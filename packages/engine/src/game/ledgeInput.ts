@@ -10,6 +10,7 @@ import {
   type LedgeRoute,
   type LedgeStance,
   routeHolds,
+  sameGrip,
 } from '../core/ledge.ts';
 import { type LedgeEffortActor, type LedgeQuote, ledgeQuote } from '../core/ledgeEffort.ts';
 import { LedgeTraversal } from '../core/ledgeTraversal.ts';
@@ -91,7 +92,7 @@ export const facing = (yaw: number): readonly [number, number] => [-Math.sin(yaw
 
 const STILL: LedgeTick = { jump: false, moved: false };
 
-const lipOf = (found: LedgeFound) => (found.route ? found.route.lip : found.lip);
+const gripOf = (found: LedgeFound) => found.route ?? found.grip;
 
 export class LedgeInput {
   private state: State = { kind: 'ready' };
@@ -192,13 +193,10 @@ export class LedgeInput {
 
   private commit(standing: LedgeStanding, { found, toward }: Extract<State, { kind: 'deciding' }>): State {
     const now = this.find(standing, toward);
-    const lip = lipOf(found);
-    const next = now && lipOf(now);
-    // The edge pressed on, still held where it was and the same way, up or down.
+    // The grip pressed on, still held, offered again as it was and the same way, up or down.
     const same =
       now &&
-      next &&
-      Math.hypot(next[0] - lip[0], next[2] - lip[2]) * this.ports.blockSize <= SAME_EDGE_METRES &&
+      sameGrip(gripOf(found), gripOf(now), SAME_EDGE_METRES / this.ports.blockSize) &&
       (!found.route || gripHolds(this.query(standing, toward), found.route)) &&
       (found.route?.down ?? found.down) === (now.route?.down ?? now.down);
     if (!same) {

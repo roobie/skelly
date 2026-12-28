@@ -42,9 +42,17 @@ export type LedgeFound =
   | {
       readonly route?: undefined;
       readonly refusal: 'noRoom' | 'noLanding' | 'tooHigh';
-      readonly lip: Vec3;
+      readonly grip: Grip;
       readonly down: boolean;
     };
+
+/** Where a hand takes hold; a route is one as well. */
+export interface Grip {
+  /** A point on top of what holds it. */
+  readonly lip: Vec3;
+  /** The vehicle build held; absent on terrain. */
+  readonly build?: number | undefined;
+}
 
 export interface LedgeQuery {
   readonly body: Body;
@@ -188,6 +196,12 @@ export const gripHolds = (query: LedgeQuery, { lip, build }: LedgeRoute): boolea
   return contact !== undefined && contact.build === build;
 };
 
+/** Whether a grip found again is the one offered: the same build's, as high, and within `reach` blocks along the level. */
+export const sameGrip = (offered: Grip, found: Grip, reach: number): boolean =>
+  offered.build === found.build &&
+  Math.abs(found.lip[1] - offered.lip[1]) <= SUPPORT_SLACK &&
+  Math.hypot(found.lip[0] - offered.lip[0], found.lip[2] - offered.lip[2]) <= reach;
+
 /**
  * Whether the surfaces a route was planned on are still where it found them: the grip and the landing. A support that
  * was taken away, or a vehicle that started to move, no longer holds.
@@ -197,11 +211,6 @@ export const routeHolds = (query: LedgeQuery, route: LedgeRoute): boolean => {
   const height = landingHeight(query, { x: landing[0], z: landing[2] }, landing[1]);
   return height !== undefined && Math.abs(height - landing[1]) <= SUPPORT_SLACK && gripHolds(query, route);
 };
-
-interface Grip {
-  readonly lip: Vec3;
-  readonly build: number | undefined;
-}
 
 /** Whether the body can travel `route`'s segments. */
 const routeClear = (query: LedgeQuery, corners: readonly Vec3[], height: number): boolean =>
@@ -326,7 +335,7 @@ const findDescent = (query: LedgeQuery, { forward: edge, grip }: Edge): LedgeFou
       : routeTo(query, [point.x, y, point.z], { down: true, grip, riseMetres: (feet - y) * blockSize });
   });
   // No room below is still nowhere to land, and the words for no room speak of up.
-  return found.route ? { route: found.route } : { refusal: 'noLanding', lip: grip.lip, down: true };
+  return found.route ? { route: found.route } : { refusal: 'noLanding', grip, down: true };
 };
 
 /** How far ahead something taller than a step stands, when something does within the approach. */
@@ -410,7 +419,7 @@ const findAscent = (query: LedgeQuery, contact: number): LedgeFound | undefined 
   if (!topped) {
     return undefined;
   }
-  return { refusal: beyond && !found.refusal ? 'tooHigh' : 'noRoom', lip: grip.lip, down: false };
+  return { refusal: beyond && !found.refusal ? 'tooHigh' : 'noRoom', grip, down: false };
 };
 
 /**

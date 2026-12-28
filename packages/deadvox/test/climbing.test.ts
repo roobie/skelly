@@ -587,10 +587,37 @@ const makeGrip = ({ affordable = true, stamina = 100, carried = (): number => 0 
     become: (pieces: readonly ConvexPiece[], build = 0) => {
       solids = solidsOver(pieces, 45, build);
     },
+    /** Adds pieces of another build beside what is already there. */
+    join: (pieces: readonly ConvexPiece[], build: number) => {
+      const [first, second] = [solids, solidsOver(pieces, 45, build)];
+      solids = {
+        ...first,
+        sweep: (...args) => {
+          const [a, b] = [first.sweep(...args), second.sweep(...args)];
+          return a && b && b.fraction < a.fraction ? b : (a ?? b);
+        },
+        overlaps: (...args) => first.overlaps(...args) || second.overlaps(...args),
+        overlapping: (...args) => [...first.overlapping(...args), ...second.overlapping(...args)],
+      };
+    },
   };
 };
 
+/** Just in front of the panel, so what appears there becomes the nearest thing to grip. */
+const inFront = (top: number) => box([-4, 1, -1], [4, top, -0.85]);
+
 describe('the grip on a ledge', () => {
+  it.each([
+    ['a lower edge of the same build', 3.2, 0],
+    ['an edge of another build', 4, 1],
+  ] as const)('starts no climb on %s that appears beside the one pressed on', (_case, top, build) => {
+    const { ledge, tick, press, join } = makeGrip();
+    press();
+    join([inFront(top)], build);
+    tick({}, holdTicks);
+    expect(ledge.climbing).toBe(false);
+  });
+
   it.each([
     ['is taken away from the deck behind it', [deck], 0],
     ['turns out to belong to another build', [deck, panel], 1],
