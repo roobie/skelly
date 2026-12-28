@@ -147,6 +147,7 @@ import {
   type VehicleWorkTarget,
   validVehicleWorkPlacement,
 } from './vehicleInstances.ts';
+import { KeptGeometry } from './vehicleKept.ts';
 import type { RigidPose } from './vehiclePose.ts';
 import { drawVehicleState, stowedKey } from './vehicleState.ts';
 import {
@@ -660,6 +661,7 @@ export class Inventory {
   }
   readonly entities: BlockEntities;
   readonly vehicles = new VehicleInstances();
+  private readonly fits = new KeptGeometry();
   /** Goes up on every change, so views know when to redraw. */
   version = 0;
   /** Whether a pile's block is within reach; the game sets it from the player's position. */
@@ -1371,7 +1373,7 @@ export class Inventory {
     if (!this.supportsVehiclePlacement(vehicle, target, part)) {
       return coreMessage(this.registry, 'partNeedsSupport');
     }
-    const stands = Boolean(site?.service || part.addon) && this.fitsAmongParts(vehicle, target, item, site?.drive);
+    const stands = Boolean(site?.service || part.addon) && this.fitsAmongParts(vehicleId, target, item, site?.drive);
     return stands ? undefined : coreMessage(this.registry, 'partDoesNotFit');
   }
 
@@ -1381,15 +1383,27 @@ export class Inventory {
    * `vehicleTransfer` fits it.
    */
   private fitsAmongParts(
+    vehicleId: number,
+    target: VehicleWorkTarget,
+    item: Item,
+    drive: VehicleInstance['sites'][number]['drive'],
+  ): boolean {
+    const vehicle = this.vehicles.get(vehicleId)!;
+    const fitted = vehicle.fittings.find(({ item: owned }) => owned.uid === item.uid);
+    if (fitted && (fitted.id !== target.id || !sameVehiclePlacement(fitted, target))) {
+      return false;
+    }
+    // Equal spares fit alike, so the answer is kept by shape for as long as the build stands as it is.
+    const key = JSON.stringify([target, item.type, item.cargo, drive, fitted?.id]);
+    return this.fits.get(this.vehicles, vehicleId, key, () => this.fitsBeside(vehicle, target, item, drive));
+  }
+
+  private fitsBeside(
     vehicle: VehicleInstance,
     target: VehicleWorkTarget,
     item: Item,
     drive: VehicleInstance['sites'][number]['drive'],
   ): boolean {
-    const fitted = vehicle.fittings.find(({ item: owned }) => owned.uid === item.uid);
-    if (fitted && (fitted.id !== target.id || !sameVehiclePlacement(fitted, target))) {
-      return false;
-    }
     const present = vehicle.fittings
       .filter(({ item: owned }) => owned.uid !== item.uid)
       .map((entry) =>
