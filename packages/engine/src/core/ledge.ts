@@ -224,15 +224,19 @@ const firstRoute = (
   return refusal ? { refusal } : {};
 };
 
+/** The floor a walking body would step onto at a point, up to a step under its feet. */
+const stepFloor = (query: LedgeQuery, point: Point): number | undefined => {
+  const feet = query.body.pos[1];
+  return supportAt(query, point, feet + CONTACT_SKIN, feet - query.stepHeight - 4 * CONTACT_SKIN);
+};
+
 /** How far ahead the floor gives way, when it does within the approach. */
 const edgeBelow = (query: LedgeQuery): number | undefined => {
-  const { body, stepHeight, tuning, blockSize } = query;
+  const { body, tuning, blockSize } = query;
   const reach = body.halfWidth + tuning.gap / blockSize;
-  const [, feet] = body.pos;
   for (let sample = 0; sample <= APPROACH_SAMPLES; sample += 1) {
     const forward = (reach * sample) / APPROACH_SAMPLES;
-    const floor = supportAt(query, ahead(query, forward), feet + CONTACT_SKIN, feet - stepHeight - 4 * CONTACT_SKIN);
-    if (floor === undefined) {
+    if (stepFloor(query, ahead(query, forward)) === undefined) {
       return forward;
     }
   }
@@ -244,7 +248,9 @@ const findDescent = (query: LedgeQuery, edge: number): LedgeFound => {
   const [, feet] = body.pos;
   const deepest = tuning.maxDescent / blockSize;
   const lipPoint = ahead(query, edge);
-  const lip: Vec3 = [lipPoint.x, feet, lipPoint.z];
+  // The rim may lie up to a step under what the body rests on; the grip is on the rim, where `routeHolds` looks.
+  const rim = stepFloor(query, ahead(query, edge - body.halfWidth / 2));
+  const lip: Vec3 = [lipPoint.x, rim ?? feet, lipPoint.z];
   const depths = [edge + body.halfWidth + CONTACT_SKIN, edge + 2 * body.halfWidth];
   const found = firstRoute(query, depths, (point) => {
     const below = supportAt(query, point, feet + CONTACT_SKIN, feet - deepest - stepHeight);

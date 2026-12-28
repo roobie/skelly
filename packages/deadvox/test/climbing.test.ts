@@ -17,7 +17,7 @@ const platform =
 /** High enough above a step that pulling up costs stamina, low enough to be within reach. */
 const HIGH = 3;
 
-const makeRuntime = ({ isSolid = platform(HIGH), spawn = [0, 1, 0] as Vec3 } = {}) => {
+const makeRuntime = ({ isSolid = platform(HIGH), spawn = [0, 1, 0] as Vec3, yaw = 0 } = {}) => {
   let intent: MoveIntent = { ...IDLE };
   let pitch = 0;
   const refusals: string[] = [];
@@ -35,7 +35,7 @@ const makeRuntime = ({ isSolid = platform(HIGH), spawn = [0, 1, 0] as Vec3 } = {
     controls: {
       active: () => true,
       intent: () => intent,
-      yaw: () => 0,
+      yaw: () => yaw,
       pitch: () => pitch,
       walking: () => false,
       descending: () => false,
@@ -197,5 +197,20 @@ describe('climbing a ledge', () => {
     advance(PHYSICS_RATE);
     expect(session.body.pos[1]).toBeCloseTo(1, 1);
     expect(stamina()).toBe(before);
+  });
+
+  it('lowers itself over a rim that lies under what it stands on', () => {
+    const { session, advance, lookDown, grip, finish } = makeRuntime({
+      spawn: [0, 1 + HIGH, -1.9],
+      // The outermost row of the platform is one block down, within a step.
+      isSolid: (_x, y, z) => y === 0 || (y >= 1 && ((z >= -2 && y <= HIGH) || (z >= -3 && y < HIGH))),
+    });
+    lookDown();
+    advance(PHYSICS_RATE);
+    expect(session.body.pos[1]).toBeCloseTo(1 + HIGH, 1);
+    expect(grip()).toBe(true);
+    expect(finish()).toBe(true);
+    advance(PHYSICS_RATE);
+    expect(session.body.pos[1]).toBeCloseTo(1, 1);
   });
 });
