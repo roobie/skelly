@@ -18,7 +18,7 @@ import {
   assembledVehicle,
   loadVehicleBlueprint,
   type PlacedFitting,
-  placeFitting,
+  placedAsBuilt,
 } from './vehicleBlueprint.ts';
 import type { VehicleInstance, VehicleInstances } from './vehicleInstances.ts';
 import {
@@ -331,7 +331,7 @@ const shapeOf = (registry: Registry, fitting: Fitting): FittingShape => {
     item,
     type: item.type,
     cargo: item.cargo,
-    placed: placeFitting(registry, {
+    placed: placedAsBuilt(registry, {
       id: fitting.id,
       at: fitting.at,
       ...(fitting.mirror ? { mirror: true } : {}),
