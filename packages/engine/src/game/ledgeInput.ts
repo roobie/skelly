@@ -4,6 +4,7 @@
 import type { Vec3 } from '../core/coords.ts';
 import {
   findLedge,
+  gripHolds,
   type LedgeFound,
   type LedgeQuery,
   type LedgeRoute,
@@ -192,7 +193,14 @@ export class LedgeInput {
     const now = this.find(standing, toward);
     const lip = lipOf(found);
     const next = now && lipOf(now);
-    if (!(now && next) || Math.hypot(next[0] - lip[0], next[2] - lip[2]) * this.ports.blockSize > SAME_EDGE_METRES) {
+    // The edge pressed on, still held where it was and the same way, up or down.
+    const same =
+      now &&
+      next &&
+      Math.hypot(next[0] - lip[0], next[2] - lip[2]) * this.ports.blockSize <= SAME_EDGE_METRES &&
+      (!found.route || gripHolds(this.query(standing, toward), found.route)) &&
+      (found.route?.down ?? found.down) === (now.route?.down ?? now.down);
+    if (!same) {
       return { kind: 'consumed' };
     }
     const reason = now.route ? this.refusalOf(now.route) : now.refusal;

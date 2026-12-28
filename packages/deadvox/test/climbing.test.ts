@@ -1,5 +1,9 @@
+import { boxSource, type ConvexPiece, convexPiece } from '@skelly/engine/internal/core/convexQuery.ts';
+import { landingHeight } from '@skelly/engine/internal/core/ledge.ts';
+import type { Body } from '@skelly/engine/internal/core/physics.ts';
 import { InputReplayRecorder } from '@skelly/engine/internal/game/inputReplay.ts';
 import { InputReplayPlayer } from '@skelly/engine/internal/game/inputReplayPlayer.ts';
+import { type JumpGesture, LedgeInput } from '@skelly/engine/internal/game/ledgeInput.ts';
 import type { SaveSnapshot } from '@skelly/engine/save';
 import { createSession, IDLE, PHYSICS_RATE } from '@skelly/engine/session';
 import { makeScale, type SolidAt, type Vec3, World } from '@skelly/engine/world';
@@ -7,6 +11,7 @@ import { describe, expect, it } from 'vitest';
 import { stackActorFigureFiles } from './baseContentFiles.ts';
 import { baseRegistry } from './baseRegistry.ts';
 import type { MoveIntent } from './playerFixture.ts';
+import { solidsOver } from './vehicleHullSupport.ts';
 
 const registry = baseRegistry();
 const tuning = registry.player.get('player')!;
@@ -254,5 +259,184 @@ describe('climbing a ledge', () => {
     expect(finish()).toBe(true);
     advance(PHYSICS_RATE);
     expect(session.body.pos[1]).toBeCloseTo(1, 1);
+  });
+});
+
+const BLOCK_METRES = 0.5;
+const box = (min: Vec3, max: Vec3): ConvexPiece => convexPiece(boxSource({ min, max }));
+
+/** A standing body facing -z, in blocks, over a floor whose top is at height 1. */
+const standingBody = (): Body => ({
+  pos: [0, 1, 0],
+  vel: [0, 0, 0],
+  halfWidth: tuning.halfWidth / BLOCK_METRES,
+  height: tuning.height / BLOCK_METRES,
+  onGround: true,
+});
+
+const heights = {
+  standing: tuning.height / BLOCK_METRES,
+  crouching: tuning.crouch.bodyHeightMetres / BLOCK_METRES,
+};
+const floor: SolidAt = (_x, y) => y === 0;
+const STEP_BLOCKS = tuning.stepHeight / BLOCK_METRES;
+
+/** A deck whose top is at 4, with a thin panel along its near edge, which alone reaches the body's face of it. */
+const deck = box([-4, 1, -6], [4, 4, -1.12]);
+const panel = box([-4, 3, -1.12], [4, 4, -1]);
+
+/** The jump binding over vehicle pieces a case may change under the climber. */
+const makeGrip = () => {
+  const body = standingBody();
+  let solids = solidsOver([deck, panel]);
+  let amount = 100;
+  const ledge = new LedgeInput({
+    tuning: () => tuning.ledge,
+    blockSize: BLOCK_METRES,
+    stepHeight: STEP_BLOCKS,
+    heights,
+    jumpSpeedMetres: () => tuning.jump,
+    body: () => body,
+    around: () => ({ isSolid: floor, vehicles: solids }),
+    others: () => [],
+    actor: () => ({ carriedKg: 0, bodyMassKg: tuning.bodyMassKg, loadPace: 1, injuryPace: 1 }),
+    handFree: () => true,
+    stamina: () => ({ amount, maximum: 100, mayStart: true }),
+    spend: (spent) => {
+      amount -= spent;
+      return spent;
+    },
+    crouch: () => 0,
+    grip: () => undefined,
+    settle: () => undefined,
+    refused: () => undefined,
+  });
+  const standing = { yaw: 0, pitch: 0, stance: 'standing' as const, mayClimb: true };
+  const tick = (edges: Partial<JumpGesture> = {}, count = 1) => {
+    for (let i = 0; i < count; i++) {
+      ledge.tick(1 / PHYSICS_RATE, { held: true, pressed: false, released: false, cancelled: false, ...edges }, standing);
+    }
+  };
+  return {
+    body,
+    ledge,
+    tick,
+    press: () => tick({ pressed: true }),
+    become: (pieces: readonly ConvexPiece[], build = 0) => {
+      solids = solidsOver(pieces, 45, build);
+    },
+  };
+};
+
+describe('the grip on a ledge', () => {
+  it.each([
+    ['is taken away from the deck behind it', [deck], 0],
+    ['turns out to belong to another build', [deck, panel], 1],
+  ] as const)('ends the climb where what holds it %s', (_case, pieces, build) => {
+    const { ledge, tick, press, become, body } = makeGrip();
+    press();
+    tick({}, holdTicks);
+    expect(ledge.climbing).toBe(true);
+    become(pieces, build);
+    tick();
+    expect(ledge.climbing).toBe(false);
+    expect(body.pos[1]).toBeLessThan(4);
+  });
+
+  it('starts no climb on a grip taken away while the press waits', () => {
+    const { ledge, tick, press, become } = makeGrip();
+    press();
+    become([deck]);
+    tick({}, holdTicks);
+    expect(ledge.climbing).toBe(false);
+  });
+
+  it('gives no push off a grip that is gone', () => {
+    const { ledge, tick, press, become, body } = makeGrip();
+    press();
+    tick({}, holdTicks + 30);
+    tick({ held: false, released: true });
+    expect(ledge.pending).toBe(true);
+    become([deck]);
+    tick({ pressed: true });
+    expect(body.vel[2]).toBe(0);
+  });
+});
+
+/** A wedge rising away from the body at 30 degrees, from the floor at z = 0. */
+const slope = ((): ConvexPiece => {
+  const top = 1 + 6 * Math.tan(Math.PI / 6);
+  return convexPiece({
+    vertices: [
+      [-3, 1, 0],
+      [3, 1, 0],
+      [-3, 1, -6],
+      [3, 1, -6],
+      [-3, top, -6],
+      [3, top, -6],
+    ],
+    faces: [
+      [0, 2, 3, 1],
+      [2, 4, 5, 3],
+      [0, 1, 5, 4],
+      [0, 4, 2],
+      [1, 3, 5],
+    ],
+  });
+})();
+
+describe('a landing', () => {
+  const restOn = (pieces: readonly ConvexPiece[], z: number, near: number) =>
+    landingHeight(
+      {
+        body: standingBody(),
+        toward: [0, -1],
+        lookingDown: false,
+        stance: 'standing',
+        heights,
+        tuning: tuning.ledge,
+        blockSize: BLOCK_METRES,
+        stepHeight: STEP_BLOCKS,
+        around: { isSolid: floor, vehicles: solidsOver(pieces) },
+      },
+      { x: 0, z },
+      near,
+    );
+  const slab = box([-4, 1, -6], [4, 4, -1]);
+  /** 40 cm above the deck and 5 cm thick. */
+  const rail = box([-4, 4, -1.75], [4, 4.8, -1.65]);
+
+  it('rests on one walkable plane, never on a narrow rail above a deck', () => {
+    expect(restOn([slab], -2.2, 4)).toBeCloseTo(4, 1);
+    // Under the middle, then between the middle and the front corners.
+    expect(restOn([slab, rail], -1.7, 4)).toBeUndefined();
+    expect(restOn([slab, rail], -2.2, 4)).toBeUndefined();
+    expect(restOn([slope], -3, 1 + 3 * Math.tan(Math.PI / 6))).toBeGreaterThan(2.7);
+    // One corner of a flat top is missing.
+    const notched = [box([-4, 1, -6], [0.2, 4, -1]), box([0.2, 1, -6], [4, 4, -1.9])];
+    expect(restOn(notched, -1.7, 4)).toBeCloseTo(4, 1);
+  });
+});
+
+describe('looking down at a rise', () => {
+  /** Steps of one block going down ahead, from a landing six blocks up. */
+  const stairs: SolidAt = (_x, y, z) => y === 0 || (y >= 1 && y <= Math.min(6, 7 + z));
+
+  it('climbs a wall in reach and jumps at once before a taller one or down a stair', () => {
+    const low = makeRuntime();
+    low.lookDown();
+    low.advance();
+    expect(low.grip()).toBe(true);
+    expect(low.finish()).toBe(true);
+    expect(low.session.body.pos[1]).toBeCloseTo(1 + HIGH, 1);
+
+    for (const scene of [{ isSolid: platform(12) }, { isSolid: stairs, spawn: [0, 7, 0] as Vec3 }]) {
+      const { session, press, advance, lookDown } = makeRuntime(scene);
+      lookDown();
+      advance(PHYSICS_RATE);
+      press();
+      advance();
+      expect(session.body.onGround).toBe(false);
+    }
   });
 });

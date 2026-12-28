@@ -23,8 +23,8 @@ export const boxOf = (min: Readonly<Vec3>, max: Readonly<Vec3>): TurnedBox => ({
   yaw: 0,
 });
 
-/** The solids a body meets for some pieces, in blocks of one metre, answered by the engine's own box queries. */
-export const solidsOver = (pieces: readonly ConvexPiece[], degrees = 45): VehicleSolids => ({
+/** The solids a body meets for one build's pieces, in blocks, answered by the engine's own box queries. */
+export const solidsOver = (pieces: readonly ConvexPiece[], degrees = 45, build = 0): VehicleSolids => ({
   walkableNormalY: Math.cos((degrees * Math.PI) / 180),
   maxGrade: Math.tan((degrees * Math.PI) / 180),
   sweep: (min, max, displacement) => {
@@ -33,6 +33,7 @@ export const solidsOver = (pieces: readonly ConvexPiece[], degrees = 45): Vehicl
       const outcome = sweepBox(boxOf(min, max), displacement, piece);
       if (outcome.kind === 'hit' && (first === undefined || outcome.fraction < first.fraction)) {
         first = {
+          build,
           fraction: outcome.fraction,
           normal: outcome.normal,
           steep: piece.steep,

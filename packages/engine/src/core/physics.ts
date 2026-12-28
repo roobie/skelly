@@ -927,6 +927,18 @@ export const sweptClear = (body: Body, to: Readonly<Vec3>, around: Surroundings)
  * undefined where nothing is met or what is met is too steep to stand on.
  */
 export const restingHeight = (body: Body, depth: number, around: Surroundings): number | undefined => {
+  const contact = contactBelow(body, depth, around);
+  return contact && (contact.vehicle === undefined || supports(around.vehicles!, contact.vehicle))
+    ? contact.height
+    : undefined;
+};
+
+/** What a body that starts clear first meets within `depth` blocks below, standable or not. */
+export const contactBelow = (
+  body: Body,
+  depth: number,
+  around: Surroundings,
+): { height: number; vehicle?: VehicleContact | undefined } | undefined => {
   const probe: Body = { ...body, pos: [...body.pos], vel: [0, 0, 0] };
   let rest = depth;
   let outcome: AxisOutcome = { met: false };
@@ -936,9 +948,7 @@ export const restingHeight = (body: Body, depth: number, around: Surroundings): 
     outcome = moveAxisOutcome(probe, 1, -drop, around);
     rest -= drop;
   }
-  return outcome.met && (outcome.vehicle === undefined || supports(around.vehicles!, outcome.vehicle))
-    ? probe.pos[1]
-    : undefined;
+  return outcome.met ? { height: probe.pos[1], vehicle: outcome.vehicle } : undefined;
 };
 
 /** Moves a substep along both horizontal axes; a grounded body stays grounded only where ground still holds it. */

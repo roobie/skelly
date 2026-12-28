@@ -2,7 +2,15 @@
 // one short approach corridor, three lanes and two depths of landing.
 
 import type { Vec3 } from './coords.ts';
-import { type Body, bodyBlocked, CONTACT_SKIN, restingHeight, type Surroundings, sweptClear } from './physics.ts';
+import {
+  type Body,
+  bodyBlocked,
+  CONTACT_SKIN,
+  contactBelow,
+  restingHeight,
+  type Surroundings,
+  sweptClear,
+} from './physics.ts';
 import type { LedgeDef } from './schema/ledge.ts';
 
 export type LedgeStance = 'standing' | 'crouching';
@@ -17,8 +25,10 @@ export interface LedgeRoute {
   readonly over: Vec3;
   /** The level direction from the start to the edge. */
   readonly toward: readonly [number, number];
-  /** Where the edge is, so a later query can tell the same edge from another. */
+  /** Where the hand grips the edge: a point on top of what holds it, which `gripHolds` asks again. */
   readonly lip: Vec3;
+  /** The vehicle build the grip is on; absent on terrain. */
+  readonly build?: number | undefined;
   /** The level direction off the edge, away from what is climbed or climbed down. */
   readonly outward: readonly [number, number];
   /** What the body travels and arrives as. */
@@ -55,6 +65,8 @@ export interface LedgeQuery {
 }
 
 const APPROACH_SAMPLES = 6;
+/** How often the gap between a clear and a blocked sample is halved to find the face. */
+const FACE_HALVINGS = 4;
 /** Half width of the thin probe that finds one support point, in metres. */
 const PROBE_METRES = 0.02;
 /** How far the probe steps down to get out of an overhang above a surface, in metres. */
@@ -87,21 +99,53 @@ const probeAt = (query: LedgeQuery, point: Point, y: number): Body => ({
   onGround: false,
 });
 
-/** The highest support at a point between `top` and `bottom`, getting under an overhang that covers `top`. */
-const supportAt = (query: LedgeQuery, point: Point, top: number, bottom: number): number | undefined => {
+/** A probe clear of everything at a point, as high under `top` as it goes: an overhang that covers `top` is passed under. */
+const clearProbe = (query: LedgeQuery, point: Point, top: number, bottom: number): Body | undefined => {
   const step = OVERHANG_METRES / query.blockSize;
   for (let y = top; y > bottom; y -= step) {
     const probe = probeAt(query, point, y);
     if (!bodyBlocked(probe, query.around)) {
-      return restingHeight(probe, y - bottom, query.around);
+      return probe;
     }
   }
   return undefined;
 };
 
+/** The highest support at a point between `top` and `bottom`. */
+const supportAt = (query: LedgeQuery, point: Point, top: number, bottom: number): number | undefined => {
+  const probe = clearProbe(query, point, top, bottom);
+  return probe && restingHeight(probe, probe.pos[1] - bottom, query.around);
+};
+
+interface Contact {
+  readonly height: number;
+  readonly build: number | undefined;
+}
+
+/** The highest thing at a point between `top` and `bottom`, standable or not, and whose it is. */
+const contactAt = (query: LedgeQuery, point: Point, top: number, bottom: number): Contact | undefined => {
+  const probe = clearProbe(query, point, top, bottom);
+  const contact = probe && contactBelow(probe, probe.pos[1] - bottom, query.around);
+  return contact && { height: contact.height, build: contact.vehicle?.build };
+};
+
+/** Half the rise along one diagonal of the footprint, with the middle standing in for a corner that is missing. */
+const halfRise = (
+  middle: number,
+  low: number | undefined,
+  high: number | undefined,
+  seam: number,
+): number | undefined => {
+  if (low === undefined || high === undefined) {
+    return high === undefined ? middle - (low ?? middle) : high - middle;
+  }
+  // On a plane, opposite corners average to the middle; a rail under part of the footprint breaks that.
+  return Math.abs((low + high) / 2 - middle) <= seam ? (high - low) / 2 : undefined;
+};
+
 /**
- * The height the whole body rests at on a landing, when the supports under it hold it: the middle and enough corners,
- * each no farther below the body than the steepest walkable face falls across the body.
+ * The height the whole body rests at on a landing, when one walkable plane holds it: the middle and enough corners
+ * agree on the plane within the seam, and the body's box comes to rest no higher than it would on that plane.
  */
 export const landingHeight = (query: LedgeQuery, point: Point, near: number): number | undefined => {
   const { tuning, blockSize, around, body } = query;
@@ -110,47 +154,56 @@ export const landingHeight = (query: LedgeQuery, point: Point, near: number): nu
   const grade = around.vehicles?.maxGrade ?? 1;
   const spread = grade * 2 * body.halfWidth + seam;
   const sample = (dx: number, dz: number): number | undefined =>
-    supportAt(query, { x: point.x + dx, z: point.z + dz }, near + spread, near - spread);
+    supportAt(query, { x: point.x + dx * half, z: point.z + dz * half }, near + spread, near - spread);
   const middle = sample(0, 0);
   if (middle === undefined) {
     return undefined;
   }
-  const corners = [sample(-half, -half), sample(half, -half), sample(-half, half), sample(half, half)].filter(
-    (height) => height !== undefined,
-  );
+  const [northWest, northEast, southWest, southEast] = [sample(-1, -1), sample(1, -1), sample(-1, 1), sample(1, 1)];
+  const corners = [northWest, northEast, southWest, southEast].filter((height) => height !== undefined);
   if (corners.length < tuning.footprint.corners) {
     return undefined;
   }
-  // The whole box rests on the highest thing under it, which is at or above every sample.
+  const one = halfRise(middle, northWest, southEast, seam);
+  const other = halfRise(middle, northEast, southWest, seam);
+  if (one === undefined || other === undefined || Math.hypot(one, other) > grade * Math.SQRT2 * half + seam) {
+    return undefined;
+  }
+  // How high a level box rests on that plane: on its corner farthest up it.
+  const highest = middle + (Math.max(Math.abs(one), Math.abs(other)) * body.halfWidth) / half + seam;
   const top = Math.max(middle, ...corners);
   const lift = bodyAt(query, point, top + grade * body.halfWidth + seam, query.heights.crouching);
   const from = bodyBlocked(lift, around) ? bodyAt(query, point, top + 2 * CONTACT_SKIN, lift.height) : lift;
-  if (bodyBlocked(from, around)) {
-    return top + CONTACT_SKIN;
-  }
-  const rest = restingHeight(from, from.pos[1] - top + seam, around);
-  return rest !== undefined && rest - Math.min(middle, ...corners) <= spread ? rest : undefined;
+  const rest = bodyBlocked(from, around)
+    ? top + CONTACT_SKIN
+    : restingHeight(from, from.pos[1] - top + seam, around);
+  return rest !== undefined && rest <= highest ? rest : undefined;
 };
 
 /** How far a support may have moved, in blocks, and still be the one a route was planned on. */
 const SUPPORT_SLACK = 0.05;
 
-/**
- * Whether the surfaces a route was planned on are still where it found them: the landing, and for a climb down the
- * edge gripped on the way. A support that was taken away, or a vehicle that started to move, no longer holds.
- */
-export const routeHolds = (query: LedgeQuery, { landing, lip, toward, down }: LedgeRoute): boolean => {
-  const height = landingHeight(query, { x: landing[0], z: landing[2] }, landing[1]);
-  if (height === undefined || Math.abs(height - landing[1]) > SUPPORT_SLACK) {
-    return false;
-  }
-  if (!down) {
-    return true;
-  }
-  const inward = query.body.halfWidth / 2;
-  const edge = { x: lip[0] - toward[0] * inward, z: lip[2] - toward[1] * inward };
-  return supportAt(query, edge, lip[1] + SUPPORT_SLACK, lip[1] - SUPPORT_SLACK) !== undefined;
+/** Whether what a route's hand grips is still there, at its height and the same build's. */
+export const gripHolds = (query: LedgeQuery, { lip, build }: LedgeRoute): boolean => {
+  const [x, y, z] = lip;
+  const contact = contactAt(query, { x, z }, y + SUPPORT_SLACK, y - SUPPORT_SLACK);
+  return contact !== undefined && contact.build === build;
 };
+
+/**
+ * Whether the surfaces a route was planned on are still where it found them: the grip and the landing. A support that
+ * was taken away, or a vehicle that started to move, no longer holds.
+ */
+export const routeHolds = (query: LedgeQuery, route: LedgeRoute): boolean => {
+  const { landing } = route;
+  const height = landingHeight(query, { x: landing[0], z: landing[2] }, landing[1]);
+  return height !== undefined && Math.abs(height - landing[1]) <= SUPPORT_SLACK && gripHolds(query, route);
+};
+
+interface Grip {
+  readonly lip: Vec3;
+  readonly build: number | undefined;
+}
 
 /** Whether the body can travel `route`'s segments. */
 const routeClear = (query: LedgeQuery, corners: readonly Vec3[], height: number): boolean =>
@@ -189,7 +242,7 @@ const clearLift = (
 const routeTo = (
   query: LedgeQuery,
   landing: Vec3,
-  { down, lip, riseMetres }: { down: boolean; lip: Vec3; riseMetres: number },
+  { down, grip, riseMetres }: { down: boolean; grip: Grip; riseMetres: number },
 ): Candidate => {
   const { body, toward, stance, heights } = query;
   const stances: readonly LedgeStance[] = stance === 'standing' ? ['standing', 'crouching'] : ['crouching'];
@@ -197,7 +250,7 @@ const routeTo = (
     const way = clearLift(query, landing, { down, height: heights[travelling] });
     if (way) {
       const outward = down ? toward : ([-toward[0], -toward[1]] as const);
-      return { ...way, down, start: [...body.pos], landing, toward, lip, outward, stance: travelling, riseMetres };
+      return { ...way, ...grip, down, start: [...body.pos], landing, toward, outward, stance: travelling, riseMetres };
     }
   }
   return 'noRoom';
@@ -224,33 +277,42 @@ const firstRoute = (
   return refusal ? { refusal } : {};
 };
 
-/** The floor a walking body would step onto at a point, up to a step under its feet. */
-const stepFloor = (query: LedgeQuery, point: Point): number | undefined => {
-  const [, feet] = query.body.pos;
-  return supportAt(query, point, feet + CONTACT_SKIN, feet - query.stepHeight - 4 * CONTACT_SKIN);
-};
+interface Edge {
+  /** How far ahead the floor gives way. */
+  readonly forward: number;
+  /** The last floor before it, which a climb down grips. */
+  readonly grip: Grip;
+}
 
-/** How far ahead the floor gives way, when it does within the approach. */
-const edgeBelow = (query: LedgeQuery): number | undefined => {
-  const { body, tuning, blockSize } = query;
+/**
+ * Where the floor gives way within the approach, following it as a walking body would, a step up or down at a time.
+ * Something standing higher than a step is a wall, not a missing floor.
+ */
+const edgeBelow = (query: LedgeQuery): Edge | undefined => {
+  const { body, tuning, blockSize, stepHeight } = query;
   const reach = body.halfWidth + tuning.gap / blockSize;
+  const behind = ahead(query, -body.halfWidth / 2);
+  let grip: Grip = { lip: [behind.x, body.pos[1], behind.z], build: undefined };
   for (let sample = 0; sample <= APPROACH_SAMPLES; sample += 1) {
     const forward = (reach * sample) / APPROACH_SAMPLES;
-    if (stepFloor(query, ahead(query, forward)) === undefined) {
-      return forward;
+    const point = ahead(query, forward);
+    const floor = grip.lip[1];
+    const next = contactAt(query, point, floor + stepHeight + CONTACT_SKIN, floor - stepHeight - 4 * CONTACT_SKIN);
+    if (next) {
+      grip = { lip: [point.x, next.height, point.z], build: next.build };
+    } else if (bodyBlocked(probeAt(query, point, floor + CONTACT_SKIN), query.around)) {
+      return undefined;
+    } else {
+      return { forward, grip };
     }
   }
   return undefined;
 };
 
-const findDescent = (query: LedgeQuery, edge: number): LedgeFound => {
+const findDescent = (query: LedgeQuery, { forward: edge, grip }: Edge): LedgeFound => {
   const { body, tuning, blockSize, stepHeight } = query;
   const [, feet] = body.pos;
   const deepest = tuning.maxDescent / blockSize;
-  const lipPoint = ahead(query, edge);
-  // The rim may lie up to a step under what the body rests on; the grip is on the rim, where `routeHolds` looks.
-  const rim = stepFloor(query, ahead(query, edge - body.halfWidth / 2));
-  const lip: Vec3 = [lipPoint.x, rim ?? feet, lipPoint.z];
   const depths = [edge + body.halfWidth + CONTACT_SKIN, edge + 2 * body.halfWidth];
   const found = firstRoute(query, depths, (point) => {
     const below = supportAt(query, point, feet + CONTACT_SKIN, feet - deepest - stepHeight);
@@ -260,9 +322,9 @@ const findDescent = (query: LedgeQuery, edge: number): LedgeFound => {
     const y = landingHeight(query, point, below);
     return y === undefined
       ? 'noLanding'
-      : routeTo(query, [point.x, y, point.z], { down: true, lip, riseMetres: (feet - y) * blockSize });
+      : routeTo(query, [point.x, y, point.z], { down: true, grip, riseMetres: (feet - y) * blockSize });
   });
-  return found.route ? { route: found.route } : { refusal: found.refusal ?? 'noLanding', lip, down: true };
+  return found.route ? { route: found.route } : { refusal: found.refusal ?? 'noLanding', lip: grip.lip, down: true };
 };
 
 /** How far ahead something taller than a step stands, when something does within the approach. */
@@ -270,11 +332,43 @@ const obstacleAhead = (query: LedgeQuery): number | undefined => {
   const { body, stepHeight, tuning, blockSize, heights, around } = query;
   const feet = body.pos[1] + stepHeight + CONTACT_SKIN;
   const height = heights.crouching - stepHeight;
+  const blockedAt = (forward: number) => bodyBlocked(bodyAt(query, ahead(query, forward), feet, height), around);
+  const spacing = tuning.gap / blockSize / APPROACH_SAMPLES;
   for (let sample = 0; sample <= APPROACH_SAMPLES; sample += 1) {
-    const forward = (tuning.gap / blockSize) * (sample / APPROACH_SAMPLES);
-    if (bodyBlocked(bodyAt(query, ahead(query, forward), feet, height), around)) {
-      // Something over the head where the body stands is no edge in front of it.
-      return sample === 0 ? undefined : forward;
+    let blocked = spacing * sample;
+    if (!blockedAt(blocked)) {
+      continue;
+    }
+    // Something over the head where the body stands is no edge in front of it.
+    if (sample === 0) {
+      return undefined;
+    }
+    // Close in on the face, so the grip is looked for just past it.
+    let clear = blocked - spacing;
+    for (let halving = 0; halving < FACE_HALVINGS; halving += 1) {
+      const middle = (clear + blocked) / 2;
+      if (blockedAt(middle)) {
+        blocked = middle;
+      } else {
+        clear = middle;
+      }
+    }
+    return blocked;
+  }
+  return undefined;
+};
+
+/** What the hand would grip: the top just past the face in front, in whichever lane has one. */
+const gripAhead = (query: LedgeQuery, contact: number): Grip | undefined => {
+  const { body, tuning, blockSize, stepHeight } = query;
+  const [, feet] = body.pos;
+  const top = feet + (tuning.maxRiseStanding + LIFTS_METRES[0]!) / blockSize;
+  const depth = contact + body.halfWidth + PROBE_METRES / blockSize;
+  for (const sideways of lanes(body.halfWidth)) {
+    const point = ahead(query, depth, sideways);
+    const held = contactAt(query, point, top, feet + stepHeight - SUPPORT_SLACK);
+    if (held) {
+      return { lip: [point.x, held.height, point.z], build: held.build };
     }
   }
   return undefined;
@@ -285,8 +379,11 @@ const findAscent = (query: LedgeQuery, contact: number): LedgeFound | undefined 
   const [, feet] = body.pos;
   const highest = tuning.maxRiseStanding / blockSize;
   const reach = stance === 'standing' ? highest : tuning.maxRiseCrouching / blockSize;
-  const face = ahead(query, contact + body.halfWidth);
-  let lip: Vec3 | undefined;
+  const grip = gripAhead(query, contact);
+  if (!grip) {
+    return undefined;
+  }
+  let topped = false;
   let beyond = false;
   const depths = [contact + 2 * body.halfWidth + CONTACT_SKIN, contact + 3 * body.halfWidth];
   const found = firstRoute(query, depths, (point) => {
@@ -294,7 +391,7 @@ const findAscent = (query: LedgeQuery, contact: number): LedgeFound | undefined 
     if (top === undefined || top - feet <= stepHeight + CONTACT_SKIN || top - feet > highest + CONTACT_SKIN) {
       return;
     }
-    lip ??= [face.x, top, face.z];
+    topped = true;
     const y = landingHeight(query, point, top);
     if (y === undefined) {
       return 'noRoom';
@@ -303,15 +400,15 @@ const findAscent = (query: LedgeQuery, contact: number): LedgeFound | undefined 
       beyond = true;
       return;
     }
-    return routeTo(query, [point.x, y, point.z], { down: false, lip, riseMetres: (y - feet) * blockSize });
+    return routeTo(query, [point.x, y, point.z], { down: false, grip, riseMetres: (y - feet) * blockSize });
   });
   if (found.route) {
     return { route: found.route };
   }
-  if (!lip) {
+  if (!topped) {
     return undefined;
   }
-  return { refusal: beyond && !found.refusal ? 'tooHigh' : 'noRoom', lip, down: false };
+  return { refusal: beyond && !found.refusal ? 'tooHigh' : 'noRoom', lip: grip.lip, down: false };
 };
 
 /**
