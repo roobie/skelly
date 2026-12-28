@@ -1,3 +1,6 @@
+import { InputReplayRecorder } from '@skelly/engine/internal/game/inputReplay.ts';
+import { InputReplayPlayer } from '@skelly/engine/internal/game/inputReplayPlayer.ts';
+import type { SaveSnapshot } from '@skelly/engine/save';
 import { createSession, IDLE, PHYSICS_RATE } from '@skelly/engine/session';
 import { makeScale, type SolidAt, type Vec3, World } from '@skelly/engine/world';
 import { describe, expect, it } from 'vitest';
@@ -67,6 +70,11 @@ const makeRuntime = ({ isSolid = platform(HIGH), spawn = [0, 1, 0] as Vec3, yaw 
     advance,
     press,
     release,
+    /** The intent the next tick reads. */
+    intent: () => intent,
+    drive: (next: MoveIntent) => {
+      intent = next;
+    },
     /** Down and up again between two ticks. */
     flick: () => {
       intent = { ...intent, jump: true, jumpPressed: true, jumpReleased: true };
@@ -156,6 +164,40 @@ describe('climbing a ledge', () => {
     expect(session.body.vel[2]).toBeGreaterThan(0);
     expect(session.body.vel[1]).toBeGreaterThan(0);
     expect(stamina()).toBeLessThan(before);
+  });
+
+  it('replays a hold, then a release and press again between two ticks, to the same place', () => {
+    const live = makeRuntime();
+    const recorder = new InputReplayRecorder({} as Readonly<SaveSnapshot>);
+    const run = (ticks: number) => {
+      for (let tick = 0; tick < ticks; tick++) {
+        recorder.recordTick({
+          active: true,
+          inputLocked: true,
+          intent: live.intent(),
+          yaw: 0,
+          pitch: 0,
+          walking: false,
+          descending: false,
+          worldReady: true,
+        });
+        live.advance();
+      }
+    };
+    live.press();
+    run(holdTicks + 30);
+    expect(live.session.ledge.climbing).toBe(true);
+    live.flick();
+    run(PHYSICS_RATE);
+
+    const replayed = makeRuntime();
+    const player = new InputReplayPlayer(recorder.copyInputs(), () => undefined);
+    for (let sample = player.next(); sample; sample = player.next()) {
+      replayed.drive(sample.intent);
+      replayed.advance();
+    }
+    expect(replayed.session.body.pos).toEqual(live.session.body.pos);
+    expect(replayed.stamina()).toBe(live.stamina());
   });
 
   it('breaks its grip where the world changes across the way up, leaving the body outside it', () => {
