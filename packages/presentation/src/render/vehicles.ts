@@ -5,6 +5,8 @@ import type { SkyBounds } from '@skelly/engine/sky';
 import {
   applyPose,
   blockingBoxes,
+  fuelLevel,
+  fuelTanksOf,
   invertPose,
   parkedPlacementOf,
   projectVehicleParts,
@@ -20,6 +22,8 @@ import {
 import { CHUNK, toChunk, type Vec3 } from '@skelly/engine/world';
 import type { ModelBox } from '@skelly/thing-core/schema';
 import { Box3, type BufferGeometry, Group, type Material, Matrix4, Mesh, type Object3D, Vector3 } from 'three';
+import { cabModelOf } from '../vehicle/cab.ts';
+import { standingNeedlesOf } from '../vehicle/carDrawing.ts';
 import { type ItemLook, itemFinishLook, itemFinishName, itemLook, partBand, partMarks } from './itemLook.ts';
 import {
   applyItemStateLook,
@@ -123,6 +127,28 @@ interface RenderedVehicle {
   swung: ReadonlySet<string>;
   /** The simulation's pose the group is drawn at, when no mover draws it. */
   stood?: RigidPose | undefined;
+  readonly needles: Needles | undefined;
+}
+
+/**
+ * A drawing's needles. What each shows turns it on the part it rests on, so it is written into the frozen matrix alone,
+ * inside the pose that part gives it.
+ */
+interface Needles {
+  readonly ids: ReadonlySet<string>;
+  readonly at: ReturnType<typeof standingNeedlesOf>;
+  /** The fuel the matrices stand at; undefined once something has posed the parts afresh. */
+  shown?: number | undefined;
+  /**
+   * What the tanks were last read as of. Fuel changes in place in a tank's item, with no new record: a pour or a draw
+   * moves the inventory's version, and a running engine's burn replaces the build's driven state.
+   */
+  read?: {
+    readonly vehicle: Vehicle;
+    readonly version: number;
+    readonly driven: ReturnType<VehicleInstances['driven']>;
+    readonly fuel: number;
+  };
 }
 
 /**
@@ -303,6 +329,8 @@ export class VehicleMeshes {
   /** The vertices first drawings have anchored in this sync. */
   private anchored = 0;
   private syncs = 0;
+  /** The inventory's version at the last sync. */
+  private version = 0;
   private readonly slice: RelightSlice;
   /** The vehicles' `revision` and `builtRevision` as the reaches were last checked against them. */
   private reachRevision = 0;
@@ -374,16 +402,20 @@ export class VehicleMeshes {
       }
     }
     if (rendered) {
+      if (rendered.needles) {
+        rendered.needles.shown = undefined;
+      }
       this.applyCarry(id, rendered);
     }
   }
 
   /** Writes the carry into the frozen matrices alone, so the parked pose stays in each node's position and rotation. */
   private applyCarry(id: number, rendered: RenderedVehicle): void {
-    const { group, posed } = rendered;
+    const { group, posed, needles } = rendered;
     const carry = this.carries.get(id);
     if (!carry) {
       this.standAt(rendered, this.occupied?.vehicles.carried(id)?.pose);
+      this.standNeedles(rendered, id);
       return;
     }
     group.matrix.copy(carry.body);
@@ -391,7 +423,12 @@ export class VehicleMeshes {
     for (const [fittingId, part] of posed) {
       const moved = carry.parts.get(fittingId);
       if (moved) {
-        part.matrix.compose(part.position, part.quaternion, part.scale).premultiply(moved);
+        part.matrix.compose(part.position, part.quaternion, part.scale);
+        if (needles?.ids.has(fittingId)) {
+          part.matrix.multiply(moved);
+        } else {
+          part.matrix.premultiply(moved);
+        }
       } else {
         part.updateMatrix();
       }
@@ -412,6 +449,59 @@ export class VehicleMeshes {
     }
     group.matrixWorldNeedsUpdate = true;
     rendered.stood = pose;
+  }
+
+  /** Stands a standing build's needles at what its tanks hold, reading them only once something may have changed it. */
+  private standNeedles({ needles, posed }: RenderedVehicle, id: number): void {
+    const vehicles = this.occupied?.vehicles;
+    const vehicle = vehicles?.get(id);
+    if (!(needles && vehicles && vehicle)) {
+      return;
+    }
+    const driven = vehicles.driven(id);
+    const { version } = this;
+    if (needles.read?.vehicle !== vehicle || needles.read.version !== version || needles.read.driven !== driven) {
+      const fuel = fuelLevel(this.registry, fuelTanksOf(this.registry, vehicle));
+      needles.read = { vehicle, version, driven, fuel };
+    }
+    const { fuel } = needles.read;
+    if (fuel === needles.shown) {
+      return;
+    }
+    needles.shown = fuel;
+    for (const [fittingId, matrix] of needles.at(fuel)) {
+      const part = posed.get(fittingId);
+      if (part) {
+        part.matrix.compose(part.position, part.quaternion, part.scale).multiply(matrix);
+        part.matrixWorldNeedsUpdate = true;
+      }
+    }
+  }
+
+  /** Stands parts at `poses` within the build, and has its needles shown afresh, which that undoes. */
+  private standParts({ posed, needles }: RenderedVehicle, poses: Iterable<readonly [string, PartPose]>): void {
+    for (const [fittingId, pose] of poses) {
+      const part = posed.get(fittingId);
+      if (part) {
+        setPose(part, pose);
+        freezeMatrices(part);
+      }
+    }
+    if (needles) {
+      needles.shown = undefined;
+    }
+  }
+
+  /** The needles a drawing of `vehicle` poses; nothing for a build that shows no value. */
+  private needlesOf(vehicle: Vehicle): Needles | undefined {
+    const { gauges } = cabModelOf(this.registry, vehicle);
+    if (gauges.length === 0) {
+      return undefined;
+    }
+    return {
+      ids: new Set(gauges.map(({ fittingId }) => fittingId)),
+      at: standingNeedlesOf(parkedPlacementOf(vehicle, this.blockSize), gauges),
+    };
   }
 
   /** How build `id` is drawn moved from where it is parked: carried, or stood where the simulation has it. */
@@ -457,6 +547,7 @@ export class VehicleMeshes {
     }
     this.anchored = 0;
     this.syncs += 1;
+    this.version = version;
     const live = new Set<number>();
     const frame = { vehicles, light: this.occupied.light, simSeconds: time, version, seatedIn };
     for (const [id, vehicle] of vehicles.records) {
@@ -620,7 +711,14 @@ export class VehicleMeshes {
     }
     const lit = lightingOf(id, parts, light, this.blockSize);
     const { vertices, ...assembled } = this.assemble(parts, kits, lit);
-    const rendered: RenderedVehicle = { drawing, drawnFrom, lit, ...assembled, swung: new Set(previous?.swung) };
+    const rendered: RenderedVehicle = {
+      drawing,
+      drawnFrom,
+      lit,
+      ...assembled,
+      swung: new Set(previous?.swung),
+      needles: this.needlesOf(vehicle),
+    };
     settle();
     // Dropped only now, so what the two drawings share is not freed and made again between them.
     if (previous) {
@@ -648,13 +746,10 @@ export class VehicleMeshes {
     if (moved.length === 0) {
       return;
     }
-    for (const { fittingId, pose } of moved) {
-      const posed = rendered.posed.get(fittingId);
-      if (posed) {
-        setPose(posed, pose);
-        freezeMatrices(posed);
-      }
-    }
+    this.standParts(
+      rendered,
+      moved.map(({ fittingId, pose }) => [fittingId, pose]),
+    );
     // Always from what the anchors are, never from a target a dropped run did not reach.
     const to = lightingOf(id, parts, light, this.blockSize);
     rendered.relight = { to, asked: this.syncs, run: relight(rendered.surfaces, rendered.lit, to, this.blockSize) };
@@ -835,15 +930,8 @@ export class VehicleMeshes {
     if (held.size === 0 && rendered.swung.size === 0) {
       return;
     }
-    const poses = vehiclePartPoses(this.registry, vehicle, this.blockSize, held);
-    for (const [fittingId, posed] of rendered.posed) {
-      // A drawing kept while the build's new models arrive may show a part that has since come off.
-      const pose = poses.get(fittingId);
-      if (pose) {
-        setPose(posed, pose);
-        freezeMatrices(posed);
-      }
-    }
+    // A drawing kept while the build's new models arrive may show a part that has since come off, which has no pose.
+    this.standParts(rendered, vehiclePartPoses(this.registry, vehicle, this.blockSize, held));
     rendered.swung = new Set(held.keys());
   }
 
