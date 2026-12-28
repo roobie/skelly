@@ -490,6 +490,65 @@ describe('a wreck in the world', () => {
     expect(shutIn(built(walls, Math.ceil(east!) - Math.floor(west!))).some((id) => sideDoors.has(id))).toBe(true);
   });
 
+  /** A spot in metres where `door` of the car at `placement` swings to, outside everything the car takes shut. */
+  const besideTheOpen = (placement: LayoutVehicle, door: string): Vec3 => {
+    const runtime = session();
+    park(runtime, [{ ...placement, open: [door] }]);
+    const [[id]] = [...runtime.inventory.vehicles.records] as unknown as [[number]];
+    const [box] = vehiclePartBoxesAt(registry, runtime.inventory.vehicles, scale.blockSize, {
+      vehicleId: id,
+      fittingId: door,
+      clock: 1,
+    });
+    const { z0, z1 } = parkedOutline(registry, placement);
+    const [low, high] = [box!.min[2], box!.max[2]];
+    const z = high - z1 > z0 - low ? high : low;
+    if (z >= z0 && z <= z1) {
+      throw new Error(`The open ${door} stays inside the room the car takes shut`);
+    }
+    return [(box!.min[0] + box!.max[0]) / 2, floor * scale.blockSize, z];
+  };
+
+  const columnOf = (metres: number) => toChunk(Math.floor(metres / scale.blockSize));
+
+  it.each<[string, (feet: Vec3, type: string) => Partial<Pick<Site, 'spawn' | 'actorsIn' | 'hordesIn'>>]>([
+    ['the player spawn', (feet) => ({ spawn: { pos: feet, yaw: 0 } })],
+    [
+      'an actor',
+      (feet, type) => ({
+        actorsIn: (cx, cz) =>
+          cx === columnOf(feet[0]) && cz === columnOf(feet[2])
+            ? [{ type, pos: feet.map((value) => value / scale.blockSize) as Vec3 }]
+            : [],
+      }),
+    ],
+    [
+      'a horde',
+      (feet, type) => ({
+        hordesIn: (cx, cz) =>
+          cx === columnOf(feet[0]) && cz === columnOf(feet[2])
+            ? [{ id: 'fixture_horde', type, members: 1, pos: feet.map((value) => value / scale.blockSize) as Vec3 }]
+            : [],
+      }),
+    ],
+  ])('keeps shut a side door a state stood open into %s', (_name, standingThere) => {
+    const key = keyWhere(car, ({ open }) => open.some((id) => sideDoors.has(id)));
+    const placement = placed(car.id, 0, { placementKey: key, state: states[0]!.id });
+    const alone = session();
+    park(alone, [placement]);
+    const door = openOf(alone).find((id) => sideDoors.has(id))!;
+    const there = standingThere(besideTheOpen(placement, door), registry.actors.keys().next().value!);
+    const shutIn = (site: Partial<Pick<Site, 'spawn' | 'actorsIn' | 'hordesIn'>>) =>
+      resolveSiteVehicles(
+        registry,
+        { terrain: { kind: 'natural' }, ...site, vehicles: [placement] },
+        { blockSize: scale.blockSize, seed, groundAt },
+      ).vehicles[0]!.inputs.shut ?? [];
+
+    expect(shutIn({})).not.toContain(door);
+    expect(shutIn(there)).toContain(door);
+  });
+
   describe('the clearance of a car a city stands', () => {
     type Stood = Parameters<typeof cityVehicleIssues>[0];
     const car0 = placed(car.id, 0);
@@ -504,7 +563,7 @@ describe('a wreck in the world', () => {
       actorSpawns: [],
       hordeSpawns: [],
     };
-    const floored = { built: () => true };
+    const floored = { built: () => true, vehicleBoxes: () => [] };
     const actor = registry.actors.keys().next().value!;
     const beneath = (type: string): Stood['actorSpawns'] => [
       { spawn: { type, pos: [x, floor, z] }, building: undefined },
@@ -519,7 +578,7 @@ describe('a wreck in the world', () => {
       ['over another car', { vehicles: [car0, { ...car0, placementKey: 'wreck.other' }] }, floored],
       ['on someone who starts there', { actorSpawns: beneath(actor) }, floored],
       ['outside the city', { bounds: { x0: x, z0: z, x1: x + 1, z1: z + 1 } }, floored],
-      ['with no floor under it', {}, { built: () => false }],
+      ['with no floor under it', {}, { ...floored, built: () => false }],
     ])('reports a car that stands %s', (_name, over, under) => {
       expect(cityVehicleIssues({ ...clear, ...over }, under)).not.toEqual([]);
     });
@@ -538,7 +597,7 @@ describe('a wreck in the world', () => {
 
     // The car parks high in the air here, so nothing the generator built is under it.
     it('takes no furniture for the floor of a car in the air', () => {
-      const def = [...registry.furniture.values()].find(({ corpse, door }) => !(corpse || door))!;
+      const def = [...registry.furniture.values()].find((piece) => !(piece.corpse || piece.door))!;
       const up = floor + 40;
       const car1 = { ...car0, position: [car0.position[0], up * scale.blockSize, car0.position[2]] as Vec3 };
       const under: Vec3 = [Math.floor(x), up - 1, Math.floor(z)];
@@ -550,6 +609,34 @@ describe('a wreck in the world', () => {
         `.vehicles[${car0.placementKey}].position`,
         expect.any(String),
       ]);
+    });
+
+    const high = floor + 40;
+    const parkedHigh = {
+      ...car0,
+      position: [car0.position[0], high * scale.blockSize, car0.position[2]] as [number, number, number],
+    };
+    const [door] = sideDoors;
+    /** The issues the certificate finds with a car parked high, its side door open by hand or shut. */
+    const found = (over: Partial<Stood>, open: boolean) => {
+      const site = bare({ ...over, vehicles: [open ? { ...parkedHigh, open: [door!] } : parkedHigh] });
+      const space = new ScenarioRouteSpace(site);
+      return cityVehicleIssues(site, { built: () => true, vehicleBoxes: (key) => space.vehicleBoxes(key) });
+    };
+
+    it('reports a car whose door, opened by hand, reaches into a wall', () => {
+      const { z0, z1 } = parkedOutline(registry, parkedHigh);
+      const sides = [Math.floor(z0 / scale.blockSize) - 1, Math.ceil(z1 / scale.blockSize)];
+      const placements = sides.map((wz) => wallAt([Math.floor(x) - 8, high, wz], 16));
+      expect(found({ placements }, false)).toEqual([]);
+      expect(found({ placements }, true)).not.toEqual([]);
+    });
+
+    it('reports a car whose door, opened by hand, reaches someone who starts there', () => {
+      const [dx, , dz] = besideTheOpen(car0, door!);
+      const there = { pos: [dx, high * scale.blockSize, dz] as Vec3, yaw: 0 };
+      expect(found({ spawn: there }, false)).toEqual([]);
+      expect(found({ spawn: there }, true)).not.toEqual([]);
     });
   });
 

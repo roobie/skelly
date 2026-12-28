@@ -437,8 +437,11 @@ so one nosed into a building must stand level with that building's lot, or one e
 
 A generated city is judged by the same clearance rule, on its own placements, structures and spawns. It is a phase of the
 scenario certificate, because a city exists only once a seed has drawn it, so content validation cannot see it; see
-`packages/engine/src/core/layoutVehicles.ts`, `cityVehicleIssues`. The certificate's route space counts each parked
-vehicle as solid, or a route could be proven through a car; see `packages/engine/src/core/scenarioRoute.ts`.
+`packages/engine/src/core/layoutVehicles.ts`, `cityVehicleIssues`. It asks twice: of the whole blueprint shut, which is
+the room the vehicle reserves, and of the vehicle as it was built, since a door swung open reaches past that room. A part
+a state would open into someone who starts there stays shut; one a placement opens by hand stands, and is reported if it
+reaches them or a wall. The certificate's route space counts each parked vehicle as solid, or a route could be proven
+through a car; see `packages/engine/src/core/scenarioRoute.ts`.
 
 A parked vehicle may stand with parts open, such as a locker's shutters up, so a site or a look fixture can show what a
 closure hides without a play step. Validation refuses a fitting its blueprint lacks or a part that does not open; see

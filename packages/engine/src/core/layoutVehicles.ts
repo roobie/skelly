@@ -1,10 +1,10 @@
 import type { ModelBox } from '@skelly/thing-core/schema';
-import { parkedClearanceIssues, placementSolidAt } from './authoredLayout.ts';
+import { parkedClearanceIssues, placementSolidAt, solidCellOf, spawnedBox } from './authoredLayout.ts';
 import { BlockEntities } from './blockEntities.ts';
 import type { CitySite } from './citySite.ts';
 import { worldOpaque, worldSolid } from './collision.ts';
 import type { Registry } from './content.ts';
-import type { Vec3 } from './coords.ts';
+import { CHUNK, toChunk, type Vec3 } from './coords.ts';
 import { type FactoryVehicleInputs, type FactoryVehicleSpec, Inventory } from './inventory.ts';
 import type { SolidAt } from './raycast.ts';
 import type { LayoutVehicle } from './schema.ts';
@@ -48,6 +48,8 @@ export interface ParkingSite {
   readonly walls?: SolidAt;
   /** The ground's height in metres. */
   readonly groundAt?: (xm: number, zm: number) => number;
+  /** The room of everyone who starts near a box of metres. */
+  readonly bodies?: (within: ModelBox) => readonly ModelBox[];
 }
 
 /** How far under the floor, in metres, an open part may reach: what rounding and a tyre's give come to. */
@@ -150,25 +152,26 @@ const anyCell = (box: ModelBox, blockSize: number, test: (cell: Vec3) => boolean
 };
 
 /**
- * Whether a wall, a fixture, ground rising over the floor or another vehicle is in the part's swing. What is under the
- * floor the build was parked on is its own footing, which a car on its belly reaches. The swing costs a loading frame
+ * Whether a wall, a fixture, ground rising over the floor, another vehicle or someone who starts there is in the part's
+ * swing. What is under the floor the build was parked on is its own footing, which a car on its belly reaches. The swing costs a loading frame
  * too much to look at for every part of a site full of wrecks, so it is looked at only where something is within reach.
  */
 const obstructed = (
   { inventory, standing }: { inventory: Inventory; standing: Standing },
   { vehicleId, floor }: Parked,
   fittingId: string,
-  { blockSize, walls = () => false, groundAt = () => Number.NEGATIVE_INFINITY }: ParkingSite,
+  { blockSize, walls = () => false, groundAt = () => Number.NEGATIVE_INFINITY, bodies = () => [] }: ParkingSite,
 ): boolean => {
   const { registry, vehicles } = inventory;
   const reach = vehiclePartReach(registry, vehicles, blockSize, { vehicleId, fittingId });
   // A cell more, so a box short of the reach that shares a cell with the swing is still asked after.
   const low = reach.min.map((value) => value - blockSize) as Vec3;
   const high = reach.max.map((value) => value + blockSize) as Vec3;
-  const others = otherBoxes(standing, vehicleId, { min: low, max: high });
+  const within = { min: low, max: high };
+  const others = [...otherBoxes(standing, vehicleId, within), ...bodies(within).filter((body) => meet(body, within))];
   const inSite = ([x, y, z]: Vec3): boolean =>
     y >= floor && (walls(x, y, z) || (y + 0.5) * blockSize < groundAt((x + 0.5) * blockSize, (z + 0.5) * blockSize));
-  if (others.length === 0 && !anyCell({ min: low, max: high }, blockSize, inSite)) {
+  if (others.length === 0 && !anyCell(within, blockSize, inSite)) {
     return false;
   }
   const swing = vehiclePartSwing(registry, vehicles, blockSize, { vehicleId, fittingId });
@@ -293,29 +296,73 @@ export const resolveLayoutVehicles = (
 export const siteWalls = (registry: Registry, site: Pick<Site, 'placements' | 'terrain'>): SolidAt =>
   placementSolidAt(registry, site.placements ?? [], site.terrain.kind === 'city' ? site.terrain.structures : []);
 
-/** A site's parked vehicles, each tried against all that the site stands about it. */
+/** How far past the box asked about, in blocks, a column's spawn is looked for: more than any body reaches. */
+const BODY_REACH = CHUNK / 2;
+
+/** A site, and whoever starts in it, as far as it says. */
+type ParkingOn = Pick<Site, 'vehicles' | 'placements' | 'terrain'> &
+  Partial<Pick<Site, 'spawn' | 'actorsIn' | 'hordesIn'>>;
+
+/** The room of the player, actors and hordes who start in the columns about a box of metres. */
+const siteBodies =
+  (registry: Registry, site: ParkingOn, blockSize: number) =>
+  ({ min, max }: ModelBox): ModelBox[] => {
+    const column = (metres: number, reach: number) => toChunk(Math.floor(metres / blockSize) + reach);
+    const bodies = site.spawn ? [spawnedBox({ type: undefined, feet: site.spawn.pos })] : [];
+    for (let cx = column(min[0], -BODY_REACH); cx <= column(max[0], BODY_REACH); cx++) {
+      for (let cz = column(min[2], -BODY_REACH); cz <= column(max[2], BODY_REACH); cz++) {
+        for (const { type, pos } of [...(site.actorsIn?.(cx, cz) ?? []), ...(site.hordesIn?.(cx, cz) ?? [])]) {
+          const feet = pos.map((value) => value * blockSize) as Vec3;
+          bodies.push(spawnedBox({ type: registry.actors.get(type), feet }));
+        }
+      }
+    }
+    return bodies;
+  };
+
+/** A site's parked vehicles, each tried against all that the site stands about it and everyone who starts there. */
 export const resolveSiteVehicles = (
   registry: Registry,
-  site: Pick<Site, 'vehicles' | 'placements' | 'terrain'>,
-  ground: Omit<ParkingSite, 'walls'>,
+  site: ParkingOn,
+  ground: Omit<ParkingSite, 'walls' | 'bodies'>,
 ): ResolvedVehicles =>
-  resolveLayoutVehicles(registry, site.vehicles ?? [], { ...ground, walls: siteWalls(registry, site) });
+  resolveLayoutVehicles(registry, site.vehicles ?? [], {
+    ...ground,
+    walls: siteWalls(registry, site),
+    bodies: siteBodies(registry, site, ground.blockSize),
+  });
 
 /**
  * Whether each vehicle a city stands, all of them a template's, is inside the city and clear of what the city places:
  * its buildings, its own structures, the other vehicles and everyone who starts there. `built` says whether a cell of
  * the built ground is solid: a vehicle stands on that, not on furniture or on a vehicle, its own cells least of all.
+ * `vehicleBoxes` gives the boxes a vehicle blocks with as it was built, open doors and missing parts and all, which the
+ * walls and the bodies are asked of too: the whole shut blueprint reserves no room for a swung door.
  */
 export const cityVehicleIssues = (
   site: Pick<CitySite, 'registry' | 'vehicles' | 'placements' | 'terrain' | 'bounds' | 'spawn'> &
     Pick<CitySite, 'actorSpawns' | 'hordeSpawns'>,
-  space: { readonly built: SolidAt },
+  space: { readonly built: SolidAt; readonly vehicleBoxes: (placementKey: string) => readonly ModelBox[] },
 ): [path: string, message: string][] => {
   const { registry, bounds } = site;
   const metres = ([x, y, z]: Readonly<Vec3>): Vec3 => [
     x * TEMPLATE_BLOCK_SIZE,
     y * TEMPLATE_BLOCK_SIZE,
     z * TEMPLATE_BLOCK_SIZE,
+  ];
+  const walls = siteWalls(registry, site);
+  const spawns = [
+    { label: 'the player spawn', type: undefined, feet: site.spawn.pos },
+    ...site.actorSpawns.map(({ spawn: { type, pos } }) => ({
+      label: `a ${type} at [${pos.join(',')}]`,
+      type: registry.actors.get(type),
+      feet: metres(pos),
+    })),
+    ...site.hordeSpawns.map(({ id, type, pos }) => ({
+      label: `the horde ${id}`,
+      type: registry.actors.get(type),
+      feet: metres(pos),
+    })),
   ];
   return parkedClearanceIssues(
     registry,
@@ -330,26 +377,25 @@ export const cityVehicleIssues = (
         z0 >= bounds.z0 * TEMPLATE_BLOCK_SIZE &&
         x1 <= bounds.x1 * TEMPLATE_BLOCK_SIZE &&
         z1 <= bounds.z1 * TEMPLATE_BLOCK_SIZE,
-      solidAt: siteWalls(registry, site),
-      spawns: [
-        { label: 'the player spawn', type: undefined, feet: site.spawn.pos },
-        ...site.actorSpawns.map(({ spawn: { type, pos } }) => ({
-          label: `a ${type} at [${pos.join(',')}]`,
-          type: registry.actors.get(type),
-          feet: metres(pos),
-        })),
-        ...site.hordeSpawns.map(({ id, type, pos }) => ({
-          label: `the horde ${id}`,
-          type: registry.actors.get(type),
-          feet: metres(pos),
-        })),
-      ],
+      solidAt: walls,
+      spawns,
     },
-    ({ vehicle: { position }, path }) => {
+    ({ vehicle: { position, placementKey }, path }) => {
       const [x, y, z] = position.map((value) => value / TEMPLATE_BLOCK_SIZE) as Vec3;
-      return space.built(Math.floor(x), Math.round(y) - 1, Math.floor(z))
-        ? []
-        : [[`${path}.position`, 'vehicle must stand on a supported surface']];
+      const boxes = space.vehicleBoxes(placementKey);
+      // As in the swing, what is under the floor the vehicle was parked on is its own footing.
+      const cut = solidCellOf(boxes, (cx, cy, cz) => cy >= Math.floor(y) && walls(cx, cy, cz));
+      return [
+        ...(space.built(Math.floor(x), Math.round(y) - 1, Math.floor(z))
+          ? []
+          : [[`${path}.position`, 'vehicle must stand on a supported surface'] as [string, string]]),
+        ...(cut
+          ? [[`${path}.position`, `as it stands, overlaps solid cell [${cut.join(',')}]`] as [string, string]]
+          : []),
+        ...spawns
+          .filter((spawn) => boxes.some((box) => meet(box, spawnedBox(spawn))))
+          .map(({ label }): [string, string] => [path, `as it stands, reaches ${label}`]),
+      ];
     },
   );
 };

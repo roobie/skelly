@@ -1,4 +1,5 @@
 // Content-side acceptance of an authored layout; shape/units are checked by schema.ts.
+import type { ModelBox } from '@skelly/thing-core/schema';
 import {
   blocks,
   buildingFootprint,
@@ -21,8 +22,10 @@ import { loadedCatalogue, slotPlacement, slotProps } from './showroom.ts';
 import { grow, type Rect, rectContains, rectDistance, rectsOverlap } from './site.ts';
 import {
   actorBodyDimensions,
+  footprintReach,
   humanBodyDimensions,
   type SpawnBody,
+  spawnFootprint,
   spawnOverlappingSolidBlock,
 } from './spawnClearance.ts';
 import type { BlockBox } from './structure.ts';
@@ -322,12 +325,8 @@ interface ClearanceSpace {
 /** Room the collision boxes leave the surface they rest on, so wheels on a floor do not count as in it. */
 const RESTING_SLACK_M = 0.05;
 
-/** The first solid cell a parked vehicle's collision cuts, if any. */
-const vehicleSolidCell = (
-  registry: Registry,
-  vehicle: LayoutVehicle,
-  solidAt: ClearanceSpace['solidAt'],
-): Vec3 | undefined => {
+/** The first solid cell a parked vehicle's collision boxes cut, if any. */
+export const solidCellOf = (boxes: readonly ModelBox[], solidAt: ClearanceSpace['solidAt']): Vec3 | undefined => {
   const cells = (min: number, max: number) => {
     const span: number[] = [];
     for (let cell = Math.floor((min + RESTING_SLACK_M) * 2); cell <= Math.floor((max - RESTING_SLACK_M) * 2); cell++) {
@@ -335,7 +334,7 @@ const vehicleSolidCell = (
     }
     return span;
   };
-  for (const { min, max } of parkedBoxes(registry, vehicle)) {
+  for (const { min, max } of boxes) {
     for (const x of cells(min[0], max[0])) {
       for (const y of cells(min[1], max[1])) {
         for (const z of cells(min[2], max[2])) {
@@ -370,7 +369,18 @@ export interface Spawned {
   readonly feet: Readonly<Vec3>;
 }
 
-/** A parked vehicle to prove clear: what an issue about another calls it, and where its own are reported. */
+/** The room a body takes where it stands, in metres; a turned one is given its reach, whichever way it faces. */
+export const spawnedBox = ({ type, feet: [x, y, z] }: Pick<Spawned, 'type' | 'feet'>): ModelBox => {
+  const footprint = type
+    ? spawnFootprint(type, 1, x, z)
+    : { x, z, halfWidth: humanBodyDimensions(1).halfWidth, halfDepth: humanBodyDimensions(1).halfWidth, turned: false };
+  const reach = footprint.turned ? footprintReach(footprint) : undefined;
+  const halfWidth = reach ?? footprint.halfWidth;
+  const halfDepth = reach ?? footprint.halfDepth;
+  return { min: [x - halfWidth, y, z - halfDepth], max: [x + halfWidth, y + bodyHeight(type), z + halfDepth] };
+};
+
+/** A parked vehicle to prove clear:what an issue about another calls it, and where its own are reported. */
 export interface Parking {
   readonly vehicle: LayoutVehicle;
   readonly name: string;
@@ -414,7 +424,7 @@ export const parkedClearanceIssues = <T extends Parking>(
     }
     const { vehicle, path } = entry;
     const own = more(entry, outline);
-    const solid = vehicleSolidCell(registry, vehicle, solidAt);
+    const solid = solidCellOf(parkedBoxes(registry, vehicle), solidAt);
     return [
       ...(inside(outline) ? [] : [[`${path}.position`, 'outside site bounds'] as Issue]),
       ...parked

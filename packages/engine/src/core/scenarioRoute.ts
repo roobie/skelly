@@ -1,3 +1,4 @@
+import type { ModelBox } from '@skelly/thing-core/schema';
 import { BlockEntities, type BlockEntity } from './blockEntities.ts';
 import type { CitySite } from './citySite.ts';
 import { terrainSolid, worldOpaque, worldSolid } from './collision.ts';
@@ -14,6 +15,7 @@ import { sitePalette, terrainShapeOf } from './sitePalette.ts';
 import { STAIR_BODY_HALF_WIDTH, STAIR_BODY_HEIGHT } from './stairFlight.ts';
 import { footprint, type Placement } from './templates.ts';
 import { createTerrainEvaluator } from './terrainEvaluator.ts';
+import { VehicleParts } from './vehicleParts.ts';
 import { World } from './world.ts';
 
 const key = (point: readonly number[]) => point.join(',');
@@ -51,6 +53,7 @@ export class ScenarioRouteSpace {
   private readonly clearCache = new Map<string, boolean>();
   private readonly furnitureReach: number;
   private readonly terrain;
+  private readonly parked: Inventory;
   private readonly ground;
   private readonly solid;
   private readonly opaque;
@@ -78,6 +81,7 @@ export class ScenarioRouteSpace {
     const inventory = new Inventory(site.registry, undefined, this.entities);
     const ground = { blockSize: TEMPLATE_BLOCK_SIZE, seed: site.seed, groundAt: this.terrain.groundAt };
     registerLayoutVehicles(inventory, resolveSiteVehicles(site.registry, site, ground).vehicles);
+    this.parked = inventory;
     const parked = { vehicles: inventory.vehicles, blockSize: TEMPLATE_BLOCK_SIZE };
     this.ground = terrainSolid(this.world, site.registry);
     this.solid = worldSolid(this.world, site.registry, this.entities, parked);
@@ -163,6 +167,13 @@ export class ScenarioRouteSpace {
   built(x: number, y: number, z: number): boolean {
     this.load(x, y, z);
     return this.ground(x, y, z);
+  }
+
+  /** The boxes a parked vehicle blocks with as it was built; none for a placement that built none. */
+  vehicleBoxes(placementKey: string): readonly ModelBox[] {
+    const { registry, vehicles } = this.parked;
+    const id = vehicles.idForPlacementKey(placementKey);
+    return id === undefined ? [] : VehicleParts.of(registry, vehicles, TEMPLATE_BLOCK_SIZE).boxesOf(id);
   }
 
   clear(point: Readonly<Vec3>): boolean {
