@@ -34,11 +34,11 @@ const liquidIssue = (
 };
 
 /**
- * What is wrong with the parts a parked vehicle or a furniture vehicle look says are gone: one the blueprint lacks or
+ * What is wrong with the parts a parked vehicle says are gone: one the blueprint lacks or
  * names twice, one also given a state only a fitted part has, none left, or one a kept part rests on. A vehicle with a
  * state loses what rests on a part with it, as its draw has it, so only one the placement also keeps is refused.
  */
-export const removedIssues = (
+const removedIssues = (
   vehicle: Pick<ParkedVehicle, 'wear' | 'liquids' | 'charge' | 'open' | 'removed' | 'state'>,
   blueprint: { readonly id: string; readonly fittings: readonly VehicleFittingDef[] },
 ): [path: string, message: string][] => {

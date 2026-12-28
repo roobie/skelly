@@ -298,7 +298,6 @@ export const liftableFurniture = (furniture: FurnitureDef): boolean =>
   furniture.door === undefined &&
   furniture.window === undefined &&
   furniture.climbable === undefined &&
-  furniture.vehicle === undefined &&
   furniture.scenarioGoal !== true;
 
 /** Fixed where it stands: such a piece neither lifts nor falls. */

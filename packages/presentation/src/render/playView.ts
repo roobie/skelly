@@ -514,7 +514,6 @@ export const createPlayView = (
   page.addEventListener('pagehide', dispose);
   const furniture = new FurnitureMeshes(s, meshes, {
     sectorChunks: graphics.furnitureSectorChunks,
-    content: { registry, models },
     lettering,
   });
   const cables = new CableMeshes({
@@ -554,10 +553,6 @@ export const createPlayView = (
     inventory.entities,
     movedPiece,
     reachTuning(registry).furnitureMove.carriedView,
-    {
-      of: (_entity, def) => furniture.modelsOf(def),
-      has: (id) => models.has(id),
-    },
   );
   held.attach(carriedPiece.group);
   scene.add(carriedPiece.floorGroup);

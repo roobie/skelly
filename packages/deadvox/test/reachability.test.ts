@@ -261,21 +261,13 @@ describe('static reachability', () => {
     expect(placed.has(under)).toBe(false);
   });
 
-  /** A composed site whose one ask stands a building holding furniture that looks like a vehicle, and parks `parked`. */
-  const carSite = (parked: boolean) => {
+  /** A composed site whose one ask stands a building and parks a vehicle without one of its parts. */
+  const carSite = () => {
     const registry = knowledgeFixture([]);
     const { blueprint, kept, gone } = takenOff();
-    const [template, piece] = [...baseline.templates.values()]
-      .flatMap((candidate) =>
-        Object.values(candidate.palette).flatMap((entry) =>
-          typeof entry === 'object' && 'furniture' in entry ? [[candidate, entry.furniture!] as const] : [],
-        ),
-      )
-      .at(0)!;
-    registry.furniture.set(piece, {
-      ...baseline.furniture.get(piece)!,
-      vehicle: { blueprint: blueprint.id, removed: [], solidFill: 1 },
-    });
+    const template = [...baseline.templates.values()].find((candidate) =>
+      Object.values(candidate.palette).some((entry) => typeof entry === 'object' && 'furniture' in entry),
+    )!;
     const scenario = [...baseline.scenarios.values()].find((candidate) => candidate.kind === 'composedSite')!;
     const removed = blueprint.fittings.filter(({ part }) => part === gone.part).map(({ id }) => id);
     registry.layouts.clear();
@@ -287,13 +279,7 @@ describe('static reachability', () => {
           id: 'fixture_yard',
           template: template.id,
           supplies: [],
-          ...(parked
-            ? {
-                vehicles: [
-                  { blueprint: blueprint.id, placementKey: 'fixture.parked', at: [0, 0], facing: 'n', removed },
-                ],
-              }
-            : {}),
+          vehicles: [{ blueprint: blueprint.id, placementKey: 'fixture.parked', at: [0, 0], facing: 'n', removed }],
         },
       ],
     });
@@ -301,13 +287,8 @@ describe('static reachability', () => {
     return { placed, kept: kept.part, gone: gone.part };
   };
 
-  it('gets no part from furniture that only looks like a vehicle', () => {
-    const { placed, kept } = carSite(false);
-    expect(placed.has(kept)).toBe(false);
-  });
-
   it("takes the parts fitted to a vehicle a scenario's ask parks, and not one it lacks", () => {
-    const { placed, kept, gone } = carSite(true);
+    const { placed, kept, gone } = carSite();
     expect(placed.has(kept)).toBe(true);
     expect(placed.has(gone)).toBe(false);
   });

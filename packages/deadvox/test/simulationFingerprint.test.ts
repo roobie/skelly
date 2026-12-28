@@ -397,8 +397,8 @@ describe('simulation source fingerprint', () => {
     );
     expect(unclassified, `Unclassified runtime source modules: ${unclassified.join(', ')}`).toEqual([]);
     expect(graph.sources.has('engine/core/authoredTerrain.mjs')).toBe(true);
-    // A vehicle piece's solid blocks come from its fitted parts, so that geometry decides collision.
-    expect(graph.sources.has('engine/core/vehicleShapeSolid.ts')).toBe(true);
+    // A vehicle's collision boxes come from its fitted parts, so that geometry is part of the simulation.
+    expect(graph.sources.has('engine/core/vehicleBlueprint.ts')).toBe(true);
   });
 
   it('classifies the isolated feasibility graph separately from production', async () => {

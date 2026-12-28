@@ -1,11 +1,10 @@
 import { applyPose } from '@skelly/engine/internal/core/vehiclePose.ts';
 import type { Inventory } from '@skelly/engine/inventory';
 import { seatedPose } from '@skelly/engine/vehicles';
-import { BLOCK_SIZE, type BlockEntity, type Vec3 } from '@skelly/engine/world';
+import type { Vec3 } from '@skelly/engine/world';
 import type { ItemLook } from '@skelly/presentation/internal/render/itemLook.ts';
 import type { ModelLibrary } from '@skelly/presentation/internal/render/models.ts';
 import { VehicleMeshes } from '@skelly/presentation/internal/render/vehicles.ts';
-import { vehicleModel } from '@skelly/presentation/internal/render/workshopVehicle.ts';
 import { Group, type Object3D, Vector3 } from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import { scale } from './snapshotTestSupport.ts';
@@ -125,47 +124,5 @@ describe('stowed kit', () => {
     expect(rounded(pose(true).rotation)).toEqual(rounded([-r0, -r1, -r2, r3, r4, r5, -r6, -r7, -r8]));
     const [x, y, z] = slot.frame.position;
     expect(rounded(applyPose(pose(true), [...seat.frame.position]))).toEqual(rounded([-x, y, z]));
-  });
-
-  /** The fixture blueprint as a vehicle prop, drawn from `library`. */
-  const propFrom = (library: ModelLibrary): Object3D => {
-    const entity: BlockEntity = {
-      uid: 1,
-      type: 'fixture_prop',
-      origin: [0, 0, 0],
-      pos: [0, 0, 0],
-      size: [8, 6, 12],
-      facing: 'n',
-      carried: false,
-      searched: false,
-      open: false,
-    };
-    const prop = vehicleModel(
-      entity,
-      { blueprint: 'fixture_kit', removed: [], solidFill: 0.5 },
-      { blockSize: BLOCK_SIZE, content: { registry, models: library } },
-    );
-    prop.updateMatrixWorld(true);
-    return prop;
-  };
-
-  it('draws a vehicle prop with its load-out seated at each slot', () => {
-    const prop = propFrom(models);
-    const racks = objectsNamed(prop, 'fixture_rack_model');
-    expect(racks).toHaveLength(2);
-    const seats = objectsNamed(prop, kitModel).map((item) => point(item, seat.frame.position));
-    for (const drawnRack of racks) {
-      expect(seats).toContainEqual(point(drawnRack, slot.frame.position));
-    }
-  });
-
-  it('draws no prop kit while the part holding it has not loaded', () => {
-    const unloadedRack = {
-      ...models,
-      part: (id: string) => (id === 'fixture_rack_model' ? undefined : named(id)),
-    } as unknown as ModelLibrary;
-    const prop = propFrom(unloadedRack);
-    expect(objectsNamed(prop, 'fixture_rack_model')).toEqual([]);
-    expect(objectsNamed(prop, kitModel)).toEqual([]);
   });
 });

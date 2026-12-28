@@ -44,13 +44,7 @@ import { castsAndReceives } from './shadowFlags.ts';
 import type { SignLettering } from './signLettering.ts';
 import { addSkyAnchors } from './skyAnchor.ts';
 import { freezeMatrices } from './staticMatrices.ts';
-import {
-  type ContentVehicleView,
-  loadingModels,
-  vehicleLookModels,
-  vehicleModel,
-  workshopLift,
-} from './workshopLift.ts';
+import { workshopLift } from './workshopLift.ts';
 
 /** Boxes are a touch smaller than their cells so their faces don't fight with walls. */
 const INSET = 0.02;
@@ -81,8 +75,6 @@ function markerEdges(): EdgesGeometry {
 
 interface Piece {
   readonly pose: string;
-  /** The models of a content vehicle look its mesh was staged without; it restages once one of them loads. */
-  readonly loading?: readonly string[] | undefined;
   /** A loose piece's mesh is drawn itself; a batched one's meshes supply its parts' look and transforms. */
   readonly mesh: Group | Mesh;
   /** The batches a piece that never moves between syncs is drawn in, one for each mesh part's look. */
@@ -136,10 +128,7 @@ export class FurnitureMeshes {
   private drawnReveal = -1;
   private readonly reveal: ColumnReveal | undefined;
   private readonly sectorBlocks: number | undefined;
-  private readonly content: ContentVehicleView | undefined;
   private readonly lettering: SignLettering | undefined;
-  /** The model library version the content vehicle looks were last checked for arrived models at. */
-  private drawnModels = -1;
   private readonly pieces = new Map<BlockEntity, Piece>();
   private readonly columns = new Map<string, RevealColumn>();
   /** Every drawn mesh part of each batch, revealed or not. */
@@ -148,22 +137,16 @@ export class FurnitureMeshes {
 
   /**
    * `sectorChunks` is the side of the square area one batch of standing pieces covers; without it one batch covers
-   * the world. `content` draws vehicle looks from the content registry's fitted part models. `lettering` letters sign
-   * faces, and this owner disposes it; without it signs stay plain.
+   * the world. `lettering` letters sign faces, and this owner disposes it; without it signs stay plain.
    */
   constructor(
     blockSize: number,
     reveal?: ColumnReveal,
-    {
-      sectorChunks,
-      content,
-      lettering,
-    }: { sectorChunks?: number; content?: ContentVehicleView; lettering?: SignLettering | undefined } = {},
+    { sectorChunks, lettering }: { sectorChunks?: number; lettering?: SignLettering | undefined } = {},
   ) {
     this.blockSize = blockSize;
     this.reveal = reveal;
     this.sectorBlocks = sectorChunks === undefined ? undefined : sectorChunks * CHUNK;
-    this.content = content;
     this.lettering = lettering;
     this.marker.visible = false;
     this.marker.receiveShadow = true;
@@ -243,28 +226,21 @@ export class FurnitureMeshes {
       ...this.updateHidden(entities, hiddenPieceUids),
     ]);
     const revealVersion = this.reveal?.revealVersion ?? 0;
-    const modelsVersion = this.content?.models.version ?? 0;
-    const modelsArrived = modelsVersion !== this.drawnModels;
     if (
       entities === this.entities &&
       entities.standing === this.drawn &&
       revealVersion === this.drawnReveal &&
-      !modelsArrived &&
       glowChanged.size === 0
     ) {
       return;
     }
     const since = entities === this.entities ? entities.standingChangesSince(this.drawn) : undefined;
-    this.drawnModels = modelsVersion;
     this.entities = entities;
     this.drawn = entities.standing;
     const redraw = new Set<string>();
     const changed = new Set(since === undefined ? [...this.pieces.keys(), ...entities.all] : since);
     for (const entity of glowChanged) {
       changed.add(entity);
-    }
-    if (modelsArrived) {
-      this.addPiecesAwaitingModels(changed);
     }
     for (const entity of changed) {
       this.restage(entity, entities, redraw);
@@ -339,32 +315,15 @@ export class FurnitureMeshes {
         ? `${poseKey(entity, entities.wearOf(entity))}:${this.glowing.has(entity)}${step}`
         : undefined;
     const kept = this.pieces.get(entity);
-    if (kept !== undefined && kept.pose === pose && !this.awaitedModelLoaded(kept)) {
+    if (kept !== undefined && kept.pose === pose) {
       return;
     }
     if (kept) {
       this.unstage(entity, kept, redraw);
     }
     if (pose !== undefined) {
-      const def = entities.defOf(entity);
-      const loading = def.vehicle && this.content ? loadingModels(def.vehicle, this.content) : undefined;
-      this.stage(entity, { ...this.piece(entity, def, pose), loading }, redraw);
+      this.stage(entity, this.piece(entity, entities.defOf(entity), pose), redraw);
     }
-  }
-
-  /** Adds each piece staged without a model, which `restage` keeps unless one of them has loaded. */
-  private addPiecesAwaitingModels(changed: Set<BlockEntity>): void {
-    for (const [entity, piece] of this.pieces) {
-      if (piece.loading?.length) {
-        changed.add(entity);
-      }
-    }
-  }
-
-  /** Whether a model the piece was staged without has loaded since, so only the wrecks that use it are drawn again. */
-  private awaitedModelLoaded(piece: Piece): boolean {
-    const models = this.content?.models;
-    return models !== undefined && (piece.loading?.some((model) => models.has(model)) ?? false);
   }
 
   private stage(entity: BlockEntity, piece: Piece, redraw: Set<string>): void {
@@ -461,16 +420,14 @@ export class FurnitureMeshes {
     }
   }
 
-  private piece(entity: BlockEntity, def: FurnitureDef, pose: string): Omit<Piece, 'loading'> {
+  private piece(entity: BlockEntity, def: FurnitureDef, pose: string): Piece {
     const column = this.columnOf(entity);
     const mesh = castsAndReceives(this.meshFor(entity, def));
     mesh.traverse((part) => {
       // Paint casts no shadow of its own; the board under it does.
       part.castShadow &&= part.userData.paint !== true;
     });
-    if (def.vehicle) {
-      setShadowCasterClass(mesh, 'vehicles');
-    } else if (def.door || def.window) {
+    if (def.door || def.window) {
       setShadowCasterClass(mesh, 'leaves');
     }
     if (!standsStill(entity, def)) {
@@ -515,7 +472,7 @@ export class FurnitureMeshes {
 
   /**
    * Frees the batches, then each geometry and material this owner made, once. Pieces from `pieceMesh` borrow those,
-   * so they go with it; vehicle and lift parts belong to their modules (workshopVehicle.ts) and stay.
+   * so they go with it; lift parts belong to their module (workshopLift.ts) and stay.
    */
   dispose(): void {
     for (const { mesh } of this.batches.values()) {
@@ -556,18 +513,10 @@ export class FurnitureMeshes {
     return this.meshFor(entity, def);
   }
 
-  /** Every model a piece of `def` is drawn with. */
-  modelsOf(def: FurnitureDef): string[] {
-    return def.vehicle && this.content ? vehicleLookModels(def.vehicle, this.content.registry) : [];
-  }
-
   private meshFor(entity: BlockEntity, def: FurnitureDef): Group | Mesh {
     const material = this.material(def.color);
     if (def.id === 'workshop_lift') {
       return this.bodyGlowMesh(entity, def, workshopLift(entity, this.blockSize));
-    }
-    if (def.vehicle) {
-      return vehicleModel(entity, def.vehicle, { blockSize: this.blockSize, content: this.content });
     }
     if (def.corpse) {
       return new Group(); // Drawn as its figure (`src/render/corpseFigures.ts`, `CorpseFigures`).
@@ -962,10 +911,9 @@ const drawnShape = (def: FurnitureDef, step: number): readonly ShapeBox[] => [
 
 const tintedShape = (shape: readonly ShapeBox[]): boolean => shape.some((box) => box.color);
 
-/** Open doors and windows swing, vehicles and the lift move their parts, and corpses are drawn elsewhere; the rest keeps still. */
+/** Open doors and windows swing, the lift moves its parts, and corpses are drawn elsewhere; the rest keeps still. */
 const standsStill = (entity: BlockEntity, def: FurnitureDef): boolean =>
   def.id !== 'workshop_lift' &&
-  !def.vehicle &&
   !def.corpse &&
   !(def.door && entity.open) &&
   !(def.window && entity.window?.open === true);

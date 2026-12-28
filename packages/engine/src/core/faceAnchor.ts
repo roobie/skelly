@@ -109,7 +109,6 @@ const hasBodySurface = (definition: FurnitureDef): boolean =>
     (definition.solid === false && !definition.shape) ||
     (definition.door && !isBodyDoor(definition)) ||
     definition.window ||
-    definition.vehicle ||
     definition.corpse ||
     (definition.stockAppearance && !definition.shape)
   );

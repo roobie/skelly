@@ -181,10 +181,7 @@ describe('content-owned item and world policies', () => {
     ]);
   });
 
-  it.each([
-    { corpse: { figure: 'fixture_figure', worn: [] }, solid: false },
-    { vehicle: { blueprint: 'fixture_vehicle', removed: [], solidFill: 0.5 } },
-  ])('refuses body glow on a separately rendered furniture path: %j', (look) => {
+  it('refuses body glow on a corpse, which is drawn as its figure', () => {
     const light = { color: '#ffd080', intensity: 1, radius: 2, seenFrom: 40 };
     const furniture = {
       id: 'fixture_glow',
@@ -193,7 +190,8 @@ describe('content-owned item and world policies', () => {
       color: '#888888',
       material: FIXTURE_MATERIAL,
       breach: fixtureBreach(),
-      ...look,
+      corpse: { figure: 'fixture_figure', worn: [] },
+      solid: false,
       power: { device: 'fixture_power', fuelLitres: 0, enabled: true, light },
     };
     expect(validateContent({ source: 'fixture.json', data: { furniture: [furniture] } })).toEqual([]);
