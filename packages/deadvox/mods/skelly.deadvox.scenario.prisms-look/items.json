@@ -1,0 +1,109 @@
+{
+  "items": [
+    {
+      "buoyancy": "mineral",
+      "category": "misc",
+      "id": "prisms_look_periscope_left",
+      "model": "apc_periscope",
+      "name": "Periscope, left",
+      "size": [3, 2],
+      "vehicle": {
+        "capabilities": ["glazing"],
+        "drops": {
+          "brass_case": "brass_case_9mm_on_metal",
+          "default": "item_drop_wood"
+        },
+        "observation": [
+          {
+            "centre": [0, 0.047, 0.125],
+            "direction": [0.6403416087687968, -0.08715574274765817, 0.7631294127377697],
+            "eyeWithinMetres": 1,
+            "field": {
+              "horizontalDegrees": 70,
+              "verticalDegrees": 30
+            },
+            "id": "glass",
+            "up": [0.05602263155122212, 0.9961946980917455, 0.0667651724177507]
+          }
+        ],
+        "obstruction": {
+          "combat": true,
+          "light": 0,
+          "sight": false,
+          "sound": true
+        }
+      },
+      "workInProgress": false
+    },
+    {
+      "buoyancy": "mineral",
+      "category": "misc",
+      "id": "prisms_look_periscope_ahead",
+      "model": "apc_periscope",
+      "name": "Periscope, ahead",
+      "size": [3, 2],
+      "vehicle": {
+        "capabilities": ["glazing"],
+        "drops": {
+          "brass_case": "brass_case_9mm_on_metal",
+          "default": "item_drop_wood"
+        },
+        "observation": [
+          {
+            "centre": [0, 0.047, 0.125],
+            "direction": [0, -0.08715574274765817, 0.9961946980917455],
+            "eyeWithinMetres": 1,
+            "field": {
+              "horizontalDegrees": 70,
+              "verticalDegrees": 30
+            },
+            "id": "glass",
+            "up": [0, 0.9961946980917455, 0.08715574274765817]
+          }
+        ],
+        "obstruction": {
+          "combat": true,
+          "light": 0,
+          "sight": false,
+          "sound": true
+        }
+      },
+      "workInProgress": false
+    },
+    {
+      "buoyancy": "mineral",
+      "category": "misc",
+      "id": "prisms_look_periscope_right",
+      "model": "apc_periscope",
+      "name": "Periscope, right",
+      "size": [3, 2],
+      "vehicle": {
+        "capabilities": ["glazing"],
+        "drops": {
+          "brass_case": "brass_case_9mm_on_metal",
+          "default": "item_drop_wood"
+        },
+        "observation": [
+          {
+            "centre": [0, 0.047, 0.125],
+            "direction": [-0.6403416087687968, -0.08715574274765817, 0.7631294127377697],
+            "eyeWithinMetres": 1,
+            "field": {
+              "horizontalDegrees": 70,
+              "verticalDegrees": 30
+            },
+            "id": "glass",
+            "up": [-0.05602263155122212, 0.9961946980917455, 0.0667651724177507]
+          }
+        ],
+        "obstruction": {
+          "combat": true,
+          "light": 0,
+          "sight": false,
+          "sound": true
+        }
+      },
+      "workInProgress": false
+    }
+  ]
+}

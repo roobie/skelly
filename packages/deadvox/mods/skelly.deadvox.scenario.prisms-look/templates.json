@@ -1,0 +1,118 @@
+{
+  "templates": [
+    {
+      "id": "prisms_look_mark",
+      "layers": [["f", "f", "f", "f", "f", "f", "f", "f", "f", "f", "f", "f", "f", "f", "f", "f"]],
+      "lootContext": {
+        "tier": "Tier1",
+        "usage": []
+      },
+      "palette": {
+        "f": "hazard_yellow"
+      },
+      "size": [1, 1, 16]
+    },
+    {
+      "id": "prisms_look_gatepost",
+      "layers": [
+        ["ff", "ff", "ff", "ff"],
+        ["cc", "cc", "cc", "cc"],
+        ["cc", "cc", "cc", "cc"],
+        ["cc", "cc", "cc", "cc"]
+      ],
+      "lootContext": {
+        "tier": "Tier1",
+        "usage": []
+      },
+      "palette": {
+        "c": "concrete",
+        "f": "asphalt"
+      },
+      "size": [2, 4, 4]
+    },
+    {
+      "id": "prisms_look_kerb",
+      "layers": [["ffffff", "ffffff"], ["cccccc", "cccccc"]],
+      "lootContext": {
+        "tier": "Tier1",
+        "usage": []
+      },
+      "palette": {
+        "c": "concrete",
+        "f": "asphalt"
+      },
+      "size": [6, 2, 2]
+    },
+    {
+      "id": "prisms_look_wall",
+      "layers": [
+        ["ffffffffffffffff", "ffffffffffffffff"],
+        ["cccccccccccccccc", "cccccccccccccccc"],
+        ["cccccccccccccccc", "cccccccccccccccc"],
+        ["cccccccccccccccc", "cccccccccccccccc"],
+        ["cccccccccccccccc", "cccccccccccccccc"]
+      ],
+      "lootContext": {
+        "tier": "Tier1",
+        "usage": []
+      },
+      "palette": {
+        "c": "brick",
+        "f": "grass"
+      },
+      "size": [16, 5, 2]
+    },
+    {
+      "id": "prisms_look_near_arm",
+      "layers": [["ff", "ff"], ["cc", "cc"], ["cc", "cc"], ["cc", "cc"], ["cc", "cc"], ["cc", "cc"]],
+      "lootContext": {
+        "tier": "Tier1",
+        "usage": []
+      },
+      "palette": {
+        "c": "siding_red",
+        "f": "grass"
+      },
+      "size": [2, 6, 2]
+    },
+    {
+      "id": "prisms_look_far_arm",
+      "layers": [["ff", "ff"], ["cc", "cc"], ["cc", "cc"], ["cc", "cc"], ["cc", "cc"], ["cc", "cc"]],
+      "lootContext": {
+        "tier": "Tier1",
+        "usage": []
+      },
+      "palette": {
+        "c": "hazard_yellow",
+        "f": "grass"
+      },
+      "size": [2, 6, 2]
+    },
+    {
+      "id": "prisms_look_left_arm",
+      "layers": [["ffff", "ffff", "ffff", "ffff"], ["cccc", "cccc", "cccc", "cccc"], ["cccc", "cccc", "cccc", "cccc"]],
+      "lootContext": {
+        "tier": "Tier1",
+        "usage": []
+      },
+      "palette": {
+        "c": "sandbag",
+        "f": "grass"
+      },
+      "size": [4, 3, 4]
+    },
+    {
+      "id": "prisms_look_right_arm",
+      "layers": [["ff", "ff"], ["cc", "cc"], ["cc", "cc"], ["cc", "cc"], ["cc", "cc"], ["cc", "cc"]],
+      "lootContext": {
+        "tier": "Tier1",
+        "usage": []
+      },
+      "palette": {
+        "c": "siding_blue",
+        "f": "grass"
+      },
+      "size": [2, 6, 2]
+    }
+  ]
+}

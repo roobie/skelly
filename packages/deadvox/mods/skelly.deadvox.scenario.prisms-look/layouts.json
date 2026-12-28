@@ -1,0 +1,115 @@
+{
+  "layouts": [
+    {
+      "actors": [
+        {
+          "position": [70, 21, -32],
+          "type": "shambler"
+        }
+      ],
+      "authoredMarkers": false,
+      "bounds": {
+        "x0": -32,
+        "x1": 96,
+        "z0": -80,
+        "z1": 32
+      },
+      "buildings": [
+        {
+          "position": [8.5, 20.5, -4],
+          "rotation": 0,
+          "template": "prisms_look_mark"
+        },
+        {
+          "position": [13.5, 20.5, -4],
+          "rotation": 0,
+          "template": "prisms_look_mark"
+        },
+        {
+          "position": [23.5, 20.5, -4],
+          "rotation": 0,
+          "template": "prisms_look_mark"
+        },
+        {
+          "position": [17, 20.5, -1.5],
+          "rotation": 0,
+          "template": "prisms_look_kerb"
+        },
+        {
+          "position": [30, 20.5, -4],
+          "rotation": 0,
+          "template": "prisms_look_gatepost"
+        },
+        {
+          "position": [30, 20.5, 2],
+          "rotation": 0,
+          "template": "prisms_look_gatepost"
+        },
+        {
+          "position": [59, 20.5, -24],
+          "rotation": 0,
+          "template": "prisms_look_near_arm"
+        },
+        {
+          "position": [43, 20.5, -27],
+          "rotation": 0,
+          "template": "prisms_look_left_arm"
+        },
+        {
+          "position": [63, 20.5, -39],
+          "rotation": 0,
+          "template": "prisms_look_right_arm"
+        },
+        {
+          "position": [48, 20.5, -43],
+          "rotation": 0,
+          "template": "prisms_look_far_arm"
+        },
+        {
+          "position": [50, 20.5, -53],
+          "rotation": 0,
+          "template": "prisms_look_wall"
+        }
+      ],
+      "demo": true,
+      "ground": 20.5,
+      "id": "prismsLook",
+      "lootContext": {
+        "tier": "Tier1",
+        "usage": []
+      },
+      "player": {
+        "bearing": 90,
+        "position": [-8, 21, 6]
+      },
+      "terrain": [],
+      "tracks": [
+        {
+          "points": [[-12, 0], [36, 0], [44, -2], [51, -8], [54, -16], [54, -52]],
+          "surface": "asphalt",
+          "width": 8
+        },
+        {
+          "points": [[34, -32], [76, -32]],
+          "surface": "asphalt",
+          "width": 8
+        }
+      ],
+      "vehicles": [
+        {
+          "blueprint": "prisms_look_tracked",
+          "facing": "n",
+          "liquids": {
+            "fuel_tank_near": {
+              "liquid": "diesel",
+              "volumeMicrolitres": 100000000
+            }
+          },
+          "placementKey": "prismsLook.tracked",
+          "position": [0, 21, 0]
+        }
+      ],
+      "woodlands": []
+    }
+  ]
+}
