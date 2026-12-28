@@ -923,10 +923,7 @@ const Axis = pipe(
   tuple([FiniteMetres, FiniteMetres, FiniteMetres]),
   check((axis) => Math.hypot(...axis) > SQUARE_TOLERANCE, 'must point somewhere'),
 );
-const FieldDegrees = pipe(
-  Positive,
-  maxValue(WIDEST_FIELD_DEGREES, `must be at most ${WIDEST_FIELD_DEGREES} degrees`),
-);
+const FieldDegrees = pipe(Positive, maxValue(WIDEST_FIELD_DEGREES, `must be at most ${WIDEST_FIELD_DEGREES} degrees`));
 
 /**
  * One optical connection a fitted part gives someone seated behind it, in the part's own frame: z forward, y up, the

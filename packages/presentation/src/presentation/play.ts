@@ -302,6 +302,7 @@ import {
   type KeyboardInput,
   shouldCancelInputForViewerFocus,
 } from './inputBindings.ts';
+import { showInstrumentHousing } from './instrumentHousing.ts';
 import { OpticZoom } from './opticZoom.ts';
 import { PlacementPicking } from './placementPicking.ts';
 import { bleedingStatusRows } from './playStatus.ts';
@@ -2744,6 +2745,9 @@ const startPlayWith = (
         } else {
           debugTools?.wheel(e.deltaY);
         }
+      } else if (input.locked && !input.menuPointer && instrumentLookedThrough() && e.deltaY !== 0) {
+        session.seat.observeStep(e.deltaY > 0 ? 1 : -1);
+        e.preventDefault();
       }
     },
     { passive: false },
@@ -2753,9 +2757,22 @@ const startPlayWith = (
     aimDirection(replaySample?.yaw ?? input.controls.yaw, replaySample?.pitch ?? input.controls.pitch, NEUTRAL_AIM);
   /** The way the listener faces: where a drawn detached view looks, else the way the player looks. */
   const listenerForward = (): Vec3 => {
-    const detached = detachedViewOf();
+    const detached = heardViewOf();
     return detached ? aimDirection(detached.yaw, detached.pitch, NEUTRAL_AIM) : lookDir();
   };
+  /** Where the player hears from: the seat while the view is out of an instrument, else where the camera is. */
+  const listenerPosition = (): Vec3 => {
+    const seated = detachedViewOf()?.instrument && driver?.seatedView;
+    return seated
+      ? (seated.position.map((value) => value * s) as Vec3)
+      : [camera.position.x, camera.position.y, camera.position.z];
+  };
+  const heardViewOf = (): DetachedView | undefined => {
+    const drawn = detachedViewOf();
+    return drawn?.instrument ? driver?.seatedView : drawn;
+  };
+  /** The instrument the seated player looks through, while the view is theirs. */
+  const instrumentLookedThrough = () => (detachedViewOf()?.instrument ? session.seat.observing : undefined);
   const clearHeldPoint = (point: Vec3): Vec3 => session.clearPlayerPoint(point, 'held');
   /** The ground the drawn avatar lies along, read as the session reads it so the view's eye is the simulation's. */
   const avatarLie = () => session.playerLie(spectator.avatarYaw(input.controls.yaw));
@@ -2812,19 +2829,36 @@ const startPlayWith = (
     if (!session.seat.occupied) {
       return router.interactionTargetAt(eye(), lookDir());
     }
-    const fromSeat = seatAim();
+    // Nothing is aimed at through an instrument: the hands are in the seat, and the view is outside.
+    const fromSeat = session.seat.observing ? undefined : seatAim();
     return fromSeat && session.seat.aimed(fromSeat);
   };
   const pressedFrom = (): PressPlace => pressPlace(session.seat.occupied, seatAim() !== undefined);
   const pressedNow = (): WorldPress => ({ target: interactionTargetAt(), place: pressedFrom() });
   /**
-   * What the use key does from a seat, on what is aimed at and nothing else: at a doorway of the player's own a tap
-   * works its door, if it has one, and a hold gets out through it; at another seat a hold moves there.
+   * A tap from a seat that leans back from the instrument looked through, or takes up the one looked toward; false
+   * when it does neither. It changes only the view, so nothing of it is a command of the game.
+   */
+  const leanedToInstrument = (): boolean => {
+    if (session.seat.observing) {
+      session.seat.stopObserving();
+      return true;
+    }
+    const look = seatAim();
+    return look !== undefined && session.seat.observe(look);
+  };
+  /**
+   * What the use key does from a seat: a tap takes up or leaves an instrument; else it acts on what is aimed at and
+   * nothing else: at a doorway of the player's own a tap works its door, if it has one, and a hold gets out through
+   * it; at another seat a hold moves there.
    */
   const seatedPayload = (
     target: InteractionTarget | undefined,
     mode: 'pocket' | 'wield',
   ): ReplayActionPayload | undefined => {
+    if (mode === 'pocket' && leanedToInstrument()) {
+      return undefined;
+    }
     const { occupied } = session.seat;
     if (occupied && target?.kind === 'vehicle' && mode === 'wield') {
       const { vehicleId, fittingId } = target;
@@ -3914,10 +3948,25 @@ const startPlayWith = (
       return doorwayHint(target);
     }
     const stands = driver?.prompt;
+    if (stands === undefined) {
+      return instrumentHint();
+    }
     if (stands !== 'engineOff') {
-      return stands && coreMessage(registry, stands);
+      return coreMessage(registry, stands);
     }
     return fillHint(screenText.vehicle[stands], { starter: keyCap(inputBindings, 'drive.starter') });
+  };
+  /** What a tap does about the instruments: lean back from one, or look through the one looked toward. */
+  const instrumentHint = (): HintText | undefined => {
+    const key = keyCap(inputBindings, 'world.interact');
+    if (session.seat.observing) {
+      return fillHint(screenText.vehicle.leanBack, { key });
+    }
+    const look = seatAim();
+    const toward = look && session.seat.instrumentAimed(look);
+    const vehicleId = session.seat.occupied?.vehicleId;
+    const part = toward && vehicleId !== undefined ? partName(vehicleId, toward.fittingId) : undefined;
+    return part ? fillHint(screenText.vehicle.lookThrough, { key, part }) : undefined;
   };
   /** The things aimed at that may hold a menu open; a carried piece leaves only a body's. */
   type TargetMenu = 'furniture' | 'plug' | 'body' | 'vehicle' | 'filler' | 'item';
@@ -4723,7 +4772,8 @@ const startPlayWith = (
     audio.setOutputMuted(unconsciousPresentation);
     updateBuriedPresentation();
     audio.updateHeartbeat(sim.body.exertion.share * 100);
-    audio.updateListener([camera.position.x, camera.position.y, camera.position.z], listenerForward());
+    audio.updateListener(listenerPosition(), listenerForward());
+    showInstrumentHousing($('instrument-housing'), detachedViewOf()?.instrument, camera.aspect);
     audio.updateLoops(worldLoops());
     audio.updateVehicleVoices(heardVehicleVoices());
     menuPointer.update();

@@ -1013,6 +1013,7 @@ const place = ({ at, mirror }: Pick<VehicleFittingDef, 'at' | 'mirror'>, [x, y, 
   at[1] + y,
   at[2] + z,
 ];
+
 export { place as placedPoint };
 
 const placeBox = (fitting: VehicleFittingDef, { min, max }: ModelBox): ModelBox => {

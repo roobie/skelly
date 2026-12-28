@@ -1095,6 +1095,22 @@ const prepareSessionResources = (
   }
 };
 
+/** Puts a new game's player at the wheel of the vehicle its start seats them in; a load keeps its own seat. */
+const seatAtStart = (
+  placementKey: string | undefined,
+  vehicles: Inventory['vehicles'],
+  sit: (vehicleId: number) => SitOutcome,
+): void => {
+  if (placementKey === undefined) {
+    return;
+  }
+  const id = vehicles.idForPlacementKey(placementKey);
+  const outcome = id === undefined ? 'noSeat' : sit(id);
+  if (outcome !== 'seated') {
+    throw new Error(`The start cannot seat the player in "${placementKey}": ${outcome}`);
+  }
+};
+
 export const createSession = (options: SessionOptions) => {
   const { registry, world, isSolid, scale, seed, controls, audio, debug, actorFigureFiles } = options;
   const text = actionText(registry);
@@ -1395,6 +1411,7 @@ export const createSession = (options: SessionOptions) => {
         partOperating({ queue, vehicles: inventory.vehicles }, vehicleId, fittingId, sim.time),
       swingClocks: (vehicleId) => inventory.vehicles.swingClocks(vehicleId, sim.time),
       stepMetres: reachTuning(registry).reachMetres,
+      conscious: () => !(sim.dead || sim.body.unconscious),
     },
     restoredPlayer?.seat,
   );
@@ -4827,14 +4844,10 @@ export const createSession = (options: SessionOptions) => {
       },
       /** The instrument the occupant's look `aim` would take up, if it points at one they can use. */
       instrumentAimed: (look: SeatAim) => playerSeat.instrumentAimed(look),
-      /** Looks out through the instrument `look` points at; false when it points at none or the player cannot act. */
-      observe: (look: SeatAim): boolean =>
-        (sim.dead?.cause ?? sim.body.actionRefusal) === undefined && playerSeat.observe(look),
+      /** Looks out through the instrument `look` points at; false when it points at none or nobody is there to. */
+      observe: (look: SeatAim): boolean => playerSeat.observe(look),
       /** The instrument looked through, if one is: a view only, which dying or passing out ends. */
       get observing() {
-        if (sim.dead || sim.body.unconscious) {
-          playerSeat.stopObserving();
-        }
         return playerSeat.observed;
       },
       observeStep: (step: -1 | 1) => playerSeat.observeStep(step),
@@ -5096,6 +5109,7 @@ export const createSession = (options: SessionOptions) => {
     },
     restored !== undefined,
   );
+  seatAtStart(restored ? undefined : options.startState?.def.startSeat, inventory.vehicles, session.seat.sit);
   return session;
 };
 

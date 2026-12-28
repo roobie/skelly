@@ -65,12 +65,12 @@ export interface PlayerSeatOptions {
   readonly swingClocks: (vehicleId: number) => ReadonlyMap<string, number>;
   /** How far out from an opening a body may step to stand, in metres: the reach of an arm. */
   readonly stepMetres: number;
+  /** Whether the player can see at all: neither dead nor passed out. */
+  readonly conscious: () => boolean;
 }
 
-const sameInstrument = (
-  a: Pick<Instrument, 'fittingId' | 'id'>,
-  b: Pick<Instrument, 'fittingId' | 'id'>,
-): boolean => a.fittingId === b.fittingId && a.id === b.id;
+const sameInstrument = (a: Pick<Instrument, 'fittingId' | 'id'>, b: Pick<Instrument, 'fittingId' | 'id'>): boolean =>
+  a.fittingId === b.fittingId && a.id === b.id;
 
 /** How far a step out of a build moves before looking again, in blocks: fine beside a body half a block wide. */
 const STEP_OUT_BLOCKS = 0.25;
@@ -280,12 +280,12 @@ export class PlayerSeat {
     this.watching = undefined;
   }
 
-  /** The occupied build's instruments, but those of a part a job is taking out. */
+  /** The occupied build's instruments, but those of a part a job is taking out; none for a player not conscious. */
   private instruments(): readonly Instrument[] {
-    const { registry, vehicles, swingClocks } = this.options;
+    const { registry, vehicles, swingClocks, conscious } = this.options;
     const { seat } = this;
     const vehicle = seat && vehicles.get(seat.vehicleId);
-    if (!(seat && vehicle && this.placeOf(seat))) {
+    if (!(conscious() && seat && vehicle && this.placeOf(seat))) {
       return [];
     }
     const clocks = swingClocks(seat.vehicleId);

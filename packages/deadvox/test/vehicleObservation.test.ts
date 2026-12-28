@@ -22,22 +22,21 @@ const built = () => {
 const named = <T extends { readonly fittingId: string }>(list: readonly T[], fittingId: string): T =>
   list.find((entry) => entry.fittingId === fittingId)!;
 
-const close = (actual: readonly number[], expected: readonly number[]): void => {
-  expected.forEach((value, axis) => expect(actual[axis]).toBeCloseTo(value, 9));
-};
+/** A point or direction to a tolerance, as a list that compares exactly. */
+const rounded = (vector: readonly number[]): number[] => vector.map((value) => Math.round(value * 1e9) / 1e9 + 0);
 
 describe('observation instruments of a build', () => {
   it('stand where their part is fitted', () => {
     const near = named(built().instruments(), 'near');
-    close(near.centre, [-0.5 - 0.1, 2.05, 1.12]);
-    close(near.direction, SIDE_OPTIC.direction);
-    close(near.up, SIDE_OPTIC.up);
+    expect(rounded(near.centre)).toEqual(rounded([-0.5 - 0.1, 2.05, 1.12]));
+    expect(rounded(near.direction)).toEqual(rounded(SIDE_OPTIC.direction));
+    expect(rounded(near.up)).toEqual(rounded(SIDE_OPTIC.up));
   });
 
   it('are reflected with a mirrored fitting', () => {
     const off = named(built().instruments(), 'off');
-    close(off.centre, [0.5 + 0.1, 2.05, 1.12]);
-    close(off.direction, [0.6, 0, 0.8]);
+    expect(rounded(off.centre)).toEqual(rounded([0.5 + 0.1, 2.05, 1.12]));
+    expect(rounded(off.direction)).toEqual(rounded([0.6, 0, 0.8]));
   });
 
   it('are carried and turned by the part they rest on', () => {
@@ -47,10 +46,9 @@ describe('observation instruments of a build', () => {
     const open = named(instruments(clocks), 'on_door');
     const pose = fittingPosesOf(registry, inventory.vehicles.get(id)!, clocks).get('on_door')!;
     expect(Math.hypot(...open.centre.map((value, axis) => value - shut.centre[axis]!))).toBeGreaterThan(0.01);
-    close(open.centre, applyPose(pose, shut.centre as Vec3));
-    close(
-      open.direction,
-      applyPose({ rotation: pose.rotation, translation: [0, 0, 0] }, shut.direction as Vec3),
+    expect(rounded(open.centre)).toEqual(rounded(applyPose(pose, shut.centre as Vec3)));
+    expect(rounded(open.direction)).toEqual(
+      rounded(applyPose({ rotation: pose.rotation, translation: [0, 0, 0] }, shut.direction as Vec3)),
     );
   });
 
@@ -59,7 +57,8 @@ describe('observation instruments of a build', () => {
     expect(instruments().map(({ fittingId }) => fittingId)).toContain('near');
     const { vehicles } = inventory;
     const vehicle = vehicles.get(id)!;
-    vehicles.replace(registry, id, { ...vehicle, fittings: vehicle.fittings.filter(({ id }) => id !== 'near') });
+    const kept = vehicle.fittings.filter((fitting) => fitting.id !== 'near');
+    vehicles.replace(registry, id, { ...vehicle, fittings: kept });
     expect(instruments().map(({ fittingId }) => fittingId)).not.toContain('near');
   });
 

@@ -1137,6 +1137,8 @@
           "empty": "{site}: empty",
           "engineOff": "{starter} (hold): start the engine",
           "getIn": "Get in",
+          "leanBack": "{key}: lean back",
+          "lookThrough": "{key}: look through the {part}",
           "moveSeat": "{key} (hold): move to the {part}",
           "noPart": "No part in reach fits",
           "openInventory": "Open inventory",

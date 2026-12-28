@@ -80,6 +80,9 @@ const UiScreenTextSchema = strictObject({
     driverSeat: [],
     /** At the wheel of a car that stands with its engine stopped. */
     engineOff: ['starter'],
+    /** From a seat, looking toward a part with an instrument to see out through, and leaning back from it. */
+    lookThrough: ['key', 'part'],
+    leanBack: ['key'],
     /**
      * A doorway of the player's own seat aimed at from it: its door shut, its door open, and a side open by design,
      * which has none. `doorwayShut` names the tap alone, so it also serves an open door of a car under way.

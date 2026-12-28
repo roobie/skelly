@@ -62,7 +62,7 @@ const fixture = () => {
   };
   session.seat.sit(id);
   run();
-  const { eye } = seatedAim(session.seat.place!.hips, new DriveLook());
+  const { eye } = seatedAim(session.seat.place!.hips, new DriveLook(1));
   /** A look from the seat straight at the middle of fitting `fittingId`'s aperture, found by trying it. */
   const at = (fittingId: string) => {
     const vehicle = session.inventory.vehicles.get(id)!;

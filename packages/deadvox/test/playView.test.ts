@@ -834,6 +834,51 @@ describe('play presentation ownership', () => {
     expect(displacement(() => true)).toBeLessThan(free);
   });
 
+  it('draws the world once through an instrument, its field undistorted, and gives the own view back', () => {
+    const { engine, view, mood } = fixture();
+    const damage = { style: { opacity: '' } } as unknown as HTMLElement;
+    const field = { horizontalDegrees: 70, verticalDegrees: 30 };
+    const [across, up] = [field.horizontalDegrees, field.verticalDegrees].map((degrees) =>
+      Math.tan((degrees / 2) * (Math.PI / 180)),
+    ) as [number, number];
+    const frame = {
+      dt: 0.1,
+      body: { pos: [2, 1, 6] as Vec3, vel: [0, 0, 0] as Vec3, halfWidth: 0.6, height: 3.6, onGround: true },
+      paused: false,
+      noclip: false,
+      yaw: 0,
+      pitch: 0,
+      stridePhase: 0,
+      stance: 'standing' as const,
+      eye: [2, 4.24, 6] as Vec3,
+      sightImpaired: false,
+    };
+    const own = engine.camera.fov;
+    engine.camera.aspect = 16 / 9;
+
+    view.updateCamera(
+      { ...frame, detachedView: { position: [4, 5, 6], yaw: 0, pitch: 0, ownEyes: true, instrument: field } },
+      damage,
+    );
+    mood.render.mockClear();
+    view.render();
+
+    expect(mood.render).toHaveBeenCalledTimes(1);
+    expect(engine.camera.position.toArray()).toEqual([2, 2.5, 3]);
+    // The field's own corner, one metre ahead, lands where a picture inside the screen has its corner.
+    engine.camera.updateMatrixWorld();
+    const corner = new Vector3(across, up, -1).applyMatrix4(engine.camera.matrixWorld).sub(engine.camera.position);
+    const onScreen = corner.add(engine.camera.position).project(engine.camera);
+    expect(onScreen.x).toBeGreaterThan(0.5);
+    expect(onScreen.x).toBeLessThan(1);
+    expect(onScreen.y).toBeLessThan(1);
+    expect((onScreen.x * engine.camera.aspect) / onScreen.y).toBeCloseTo(across / up, 6);
+
+    view.updateCamera(frame, damage);
+    expect(engine.camera.fov).toBe(own);
+    view.dispose();
+  });
+
   it('switches the presentation to third person and restores first-person hands and camera', () => {
     const { engine, view } = fixture();
     const body: Body = { pos: [2, 1, 6], vel: [0, 0, 0], halfWidth: 0.6, height: 3.6, onGround: true };

@@ -20,6 +20,7 @@ import {
   type PlayerStance,
   playerLookPose,
 } from '@skelly/engine/pose';
+import type { Instrument } from '@skelly/engine/session';
 import {
   ACTIVE_ACTOR_RATE,
   type AcidDisk,
@@ -57,6 +58,7 @@ import type { Engine } from '../presentation/engine.ts';
 import { LoadPhases } from '../presentation/loadPhases.ts';
 import { PainCue } from '../presentation/painCue.ts';
 import { THIRD_PERSON_CAMERA } from '../presentation/thirdPersonOrbit.ts';
+import { instrumentFrame } from '../vehicle/instrumentView.ts';
 import { AcidEffects } from './acidEffects.ts';
 import { ActorMeshes } from './actors.ts';
 import { createAvatarMannequin, type MannequinRequest } from './avatarMannequin.ts';
@@ -131,6 +133,11 @@ export interface DetachedView {
    * detached view shows the avatar whole.
    */
   readonly ownEyes?: boolean;
+  /**
+   * The view is out through an observation instrument of this field, fixed where it is mounted: the camera widens so
+   * that the field fills the instrument's picture on the screen, and whoever shows the view covers the rest.
+   */
+  readonly instrument?: Instrument['field'];
   /**
    * The columns around the view that are meshed, when a debug tool shapes them; the disc of the view radius otherwise.
    * The same object keeps what was streamed, so a tool hands over a new one only when the shape changes.
@@ -646,6 +653,15 @@ export const createPlayView = (
   scene.add(actorMeshes.group);
   // The shadow passes pick the renderer's figures per light (a no-op for the box fallback).
   engine.shadows?.attachCrowd(actorMeshes);
+  const ownFovDegrees = camera.fov;
+  /** Widens the camera to put an instrument's field on its picture, and gives the player's own field back after. */
+  const frameInstrument = (field: Instrument['field'] | undefined): void => {
+    const fov = field ? instrumentFrame(field, camera.aspect).cameraFovDegrees : ownFovDegrees;
+    if (camera.fov !== fov) {
+      camera.fov = fov;
+      camera.updateProjectionMatrix();
+    }
+  };
   const cameraStepOffset = new StepOffset(playerTuning(registry).stepHeight);
   const damageFeedback = new DamageFeedback(look.damageFeedback);
   const painCue = new PainCue(look.painCue);
@@ -966,6 +982,7 @@ export const createPlayView = (
       } else {
         updateFirstPersonCamera(ownCameraPosition(frame, offset), pitch + headPitch, yaw + headYaw);
       }
+      frameInstrument(detachedView?.instrument);
       damage.style.opacity = damageOpacity(detached, feedback.vignetteOpacity, sightImpaired);
       nightVision = setViewEffects(engine.mood, frame);
     },
