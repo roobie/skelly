@@ -52,7 +52,11 @@ import { SUSPENSION_GROUPS } from './collisionGroups.ts';
 import { type ContactContext, type ContactModel, MAX_STEER_RADIANS, stateOfModel } from './contactModel.ts';
 import { LEFT, UP } from './frameAxes.ts';
 
-/** The suspension's own choices; what a car weighs, where its weight sits and how hard it brakes come from the build. */
+/**
+ * The suspension's own choices; what a car weighs, where its weight sits and how hard it brakes come from the build.
+ *
+ * @internal Exported for tests.
+ */
 export const RAYCAST_TUNING = {
   /** The spring of a wheel whose parts state none. */
   suspensionHz: 2,

@@ -1107,7 +1107,7 @@ const placeDrive = (
 
 /** What a placed fitting says of how the wheels resting on it hang. */
 const placeSprung = (
-  { suspension, antiRoll, springCyclesPerSimSecond }: NonNullable<Item['vehicle']>,
+  { suspension, antiRoll, springCyclesPerSimSecond }: NonNullable<ItemDef['vehicle']>,
   fitting: VehicleFittingDef,
 ) => ({
   ...(suspension ? { suspension: placeSuspension(fitting, suspension) } : {}),

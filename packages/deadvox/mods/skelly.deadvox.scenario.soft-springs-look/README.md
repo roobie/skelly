@@ -10,8 +10,8 @@ Open the [start](/?start-mod=skelly.deadvox.scenario.soft-springs-look#{debug:tr
 
 Two fuelled saloons stand side by side, facing the same course, each in its own lane. The silver one is the saloon as
 shipped, on soft springs. The red one is the same car on stiffer springs, which only this look has. You stand behind
-them, between the lanes. The rule under judgement is in `packages/deadvox/docs/decisions/0015-handling-on-parts.md`, "Reasons and
-limits".
+them, between the lanes. The rule under judgement is in
+`packages/deadvox/docs/decisions/0015-handling-on-parts.md`, "Reasons and limits".
 
 Each lane has, in order: a shallow rough patch a few steps ahead of the car, a deeper one further on, a bend away
 from the other lane, and a long straight. The layout is in `layouts.content.ts`, the patches in `templates.content.ts`
