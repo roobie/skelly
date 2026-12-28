@@ -50,7 +50,7 @@ import {
   vehicleLookModels,
   vehicleModel,
   workshopLift,
-} from './workshopVehicle.ts';
+} from './workshopLift.ts';
 
 /** Boxes are a touch smaller than their cells so their faces don't fight with walls. */
 const INSET = 0.02;
