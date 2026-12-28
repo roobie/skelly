@@ -5,7 +5,17 @@ import { InputReplayRecorder } from '@skelly/engine/internal/game/inputReplay.ts
 import { InputReplayPlayer } from '@skelly/engine/internal/game/inputReplayPlayer.ts';
 import { type JumpGesture, LedgeInput } from '@skelly/engine/internal/game/ledgeInput.ts';
 import type { SaveSnapshot } from '@skelly/engine/save';
-import { createSession, IDLE, PHYSICS_RATE } from '@skelly/engine/session';
+import {
+  createSession,
+  createSimulationStepper,
+  DEFAULT_REPLAY_START_STATE,
+  IDLE,
+  type InputRecording,
+  PHYSICS_RATE,
+  recordStreamedColumnChange,
+  type SessionControls,
+} from '@skelly/engine/session';
+import { realSeconds as realDuration } from '@skelly/engine/sim';
 import { makeScale, type SolidAt, type Vec3, World } from '@skelly/engine/world';
 import { describe, expect, it } from 'vitest';
 import { stackActorFigureFiles } from './baseContentFiles.ts';
@@ -25,7 +35,12 @@ const platform =
 /** High enough above a step that pulling up costs stamina, low enough to be within reach. */
 const HIGH = 3;
 
-const makeRuntime = ({ isSolid = platform(HIGH), spawn = [0, 1, 0] as Vec3, yaw = 0 } = {}) => {
+const makeRuntime = ({
+  isSolid = platform(HIGH),
+  spawn = [0, 1, 0] as Vec3,
+  yaw = 0,
+  sample = undefined as SessionControls['sampleAtPlayerTick'],
+} = {}) => {
   let intent: MoveIntent = { ...IDLE };
   let pitch = 0;
   const refusals: string[] = [];
@@ -47,6 +62,7 @@ const makeRuntime = ({ isSolid = platform(HIGH), spawn = [0, 1, 0] as Vec3, yaw 
       pitch: () => pitch,
       walking: () => false,
       descending: () => false,
+      ...(sample ? { sampleAtPlayerTick: sample } : {}),
     },
     audio: { play: () => undefined },
     notice: () => undefined,
@@ -103,6 +119,37 @@ const makeRuntime = ({ isSolid = platform(HIGH), spawn = [0, 1, 0] as Vec3, yaw 
     },
     stamina: () => session.sim.body.exertion.amount,
   };
+};
+
+/** A live runtime that records each tick's sample as the session took it. */
+const makeRecorded = (columnChangeEventLimit?: number) => {
+  const recording: InputRecording = {
+    recorder: new InputReplayRecorder(
+      {} as Readonly<SaveSnapshot>,
+      undefined,
+      [],
+      columnChangeEventLimit === undefined ? {} : { columnChangeEventLimit },
+    ),
+    previous: undefined,
+    stoppedReason: undefined,
+  };
+  const runtime = makeRuntime({
+    sample: (_tick, live, time, compression) => {
+      recording.recorder!.recordTick(live, compression, time);
+      return live;
+    },
+  });
+  return { ...runtime, recording };
+};
+
+/** Plays a recording's samples back through the player's input boundary. */
+const replay = ({ recorder }: InputRecording) => {
+  const player = new InputReplayPlayer(recorder!.copyInputs(), () => undefined);
+  const runtime = makeRuntime({ sample: () => player.next()! });
+  while (!player.finished) {
+    runtime.advance();
+  }
+  return runtime;
 };
 
 const holdTicks = Math.ceil(tuning.ledge.holdSimSeconds * PHYSICS_RATE);
@@ -172,37 +219,50 @@ describe('climbing a ledge', () => {
   });
 
   it('replays a hold, then a release and press again between two ticks, to the same place', () => {
-    const live = makeRuntime();
-    const recorder = new InputReplayRecorder({} as Readonly<SaveSnapshot>);
-    const run = (ticks: number) => {
-      for (let tick = 0; tick < ticks; tick++) {
-        recorder.recordTick({
-          active: true,
-          inputLocked: true,
-          intent: live.intent(),
-          yaw: 0,
-          pitch: 0,
-          walking: false,
-          descending: false,
-          worldReady: true,
-        });
-        live.advance();
-      }
-    };
+    const live = makeRecorded();
     live.press();
-    run(holdTicks + 30);
+    live.advance(holdTicks + 30);
     expect(live.session.ledge.climbing).toBe(true);
     live.flick();
-    run(PHYSICS_RATE);
+    live.advance(PHYSICS_RATE);
 
-    const replayed = makeRuntime();
-    const player = new InputReplayPlayer(recorder.copyInputs(), () => undefined);
-    for (let sample = player.next(); sample; sample = player.next()) {
-      replayed.drive(sample.intent);
-      replayed.advance();
-    }
+    const replayed = replay(live.recording);
     expect(replayed.session.body.pos).toEqual(live.session.body.pos);
     expect(replayed.stamina()).toBe(live.stamina());
+  });
+
+  it('exports no climb that a full column log cut off part way', () => {
+    const live = makeRecorded(2);
+    const stepper = createSimulationStepper({
+      sim: live.session.sim,
+      advance: (simDt, until) => live.session.frame(simDt, until),
+      worldReady: () => true,
+      gameFrozen: () => false,
+      replayPlayer: undefined,
+      replayDriver: undefined,
+      replay: undefined,
+      recording: live.recording,
+      climb: live.session.ledge,
+      captureSnapshot: () => ({}) as Readonly<SaveSnapshot>,
+      generatedColumns: () => [],
+      captureReplayStartState: () => DEFAULT_REPLAY_START_STATE,
+    });
+    expect(live.grip()).toBe(true);
+    live.advance(30);
+    // Two changes fill the window's log and a third overflows it, which rolls the window at the next step.
+    for (const cx of [9, 10, 11]) {
+      live.advance();
+      recordStreamedColumnChange(live.recording, {
+        cx,
+        cz: 9,
+        generated: true,
+        simTimestamp: live.session.sim.time,
+        simCompression: 1,
+      });
+    }
+    expect(live.session.ledge.climbing).toBe(false);
+    // An export starts at the earlier window when there is one, and its frames would climb on past this tick.
+    expect(live.recording.previous).toBeUndefined();
   });
 
   it('breaks its grip where the world changes across the way up, leaving the body outside it', () => {

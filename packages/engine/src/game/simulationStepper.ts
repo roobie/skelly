@@ -251,8 +251,13 @@ export const createSimulationStepper = (ports: SimulationStepperPorts): Simulati
     if (recording.recorder.pendingColumnChangesExceedWindow) {
       stopInputRecordingForColumnOverflow();
     } else {
+      const cutOff = ports.climb?.pending;
       ports.climb?.drop();
       rollInputRecorderWindow();
+      if (cutOff) {
+        // The earlier window still climbs past this tick, so no export may start in it.
+        recording.previous = undefined;
+      }
     }
   };
 
