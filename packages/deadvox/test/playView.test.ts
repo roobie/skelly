@@ -17,6 +17,7 @@ import {
   type Vec3,
   World,
 } from '@skelly/engine/world';
+import { showInstrumentHousing } from '@skelly/presentation/internal/presentation/instrumentHousing.ts';
 import { ThirdPersonOrbit } from '@skelly/presentation/internal/presentation/thirdPersonOrbit.ts';
 import { itemLightSlots } from '@skelly/presentation/internal/render/lightPool.ts';
 import { MaterialPatches } from '@skelly/presentation/internal/render/materialPatches.ts';
@@ -834,7 +835,10 @@ describe('play presentation ownership', () => {
     expect(displacement(() => true)).toBeLessThan(free);
   });
 
-  it('draws the world once through an instrument, its field undistorted, and gives the own view back', () => {
+  it.each([
+    ['a very wide screen, where the height limits the picture', 4],
+    ['a narrow screen', 0.6],
+  ])('draws the world once through an instrument, its field filling the housing’s opening, on %s', (_name, aspect) => {
     const { engine, view, mood } = fixture();
     const damage = { style: { opacity: '' } } as unknown as HTMLElement;
     const field = { horizontalDegrees: 70, verticalDegrees: 30 };
@@ -854,7 +858,14 @@ describe('play presentation ownership', () => {
       sightImpaired: false,
     };
     const own = engine.camera.fov;
-    engine.camera.aspect = 16 / 9;
+    engine.camera.aspect = aspect;
+    engine.camera.updateProjectionMatrix();
+    const opening = new Map<string, number>();
+    const housing = {
+      hidden: true,
+      style: { setProperty: (name: string, value: string) => opening.set(name, Number.parseFloat(value) / 100) },
+    } as unknown as HTMLElement;
+    showInstrumentHousing(housing, field, aspect);
 
     view.updateCamera(
       { ...frame, detachedView: { position: [4, 5, 6], yaw: 0, pitch: 0, ownEyes: true, instrument: field } },
@@ -865,14 +876,14 @@ describe('play presentation ownership', () => {
 
     expect(mood.render).toHaveBeenCalledTimes(1);
     expect(engine.camera.position.toArray()).toEqual([2, 2.5, 3]);
-    // The field's own corner, one metre ahead, lands where a picture inside the screen has its corner.
+    // The field's own corner, one metre ahead, lands on the corner of what the housing leaves open. The screen runs
+    // from -1 to 1 both ways, so an opening's share of it is also its corner's distance from the middle.
     engine.camera.updateMatrixWorld();
-    const corner = new Vector3(across, up, -1).applyMatrix4(engine.camera.matrixWorld).sub(engine.camera.position);
-    const onScreen = corner.add(engine.camera.position).project(engine.camera);
-    expect(onScreen.x).toBeGreaterThan(0.5);
-    expect(onScreen.x).toBeLessThan(1);
-    expect(onScreen.y).toBeLessThan(1);
-    expect((onScreen.x * engine.camera.aspect) / onScreen.y).toBeCloseTo(across / up, 6);
+    const onScreen = new Vector3(across, up, -1).applyMatrix4(engine.camera.matrixWorld).project(engine.camera);
+    const [width, height] = [opening.get('--picture-width')!, opening.get('--picture-height')!];
+    expect(Math.max(width, height)).toBeLessThan(1);
+    expect(onScreen.x).toBeCloseTo(width, 6);
+    expect(onScreen.y).toBeCloseTo(height, 6);
 
     view.updateCamera(frame, damage);
     expect(engine.camera.fov).toBe(own);

@@ -89,7 +89,8 @@ const fixture = () => {
       fittings: vehicle.fittings.map((each) => (each.id === fittingId ? as(each) : each)),
     });
   };
-  return { session, id, eye, at, run, remove, change, original };
+  const looks = () => fittingsAsBuilt.map(({ id: fittingId }) => at(fittingId));
+  return { session, id, eye, at, looks, run, remove, change, original };
 };
 
 const [near, off] = AHEAD;
@@ -98,18 +99,20 @@ describe('looking out through an instrument from a seat', () => {
   it('leaves the body and what the seat can reach where they were', () => {
     const f = fixture();
     const body = () => [...f.session.body.pos];
-    const overhead = { eye: f.eye, direction: [0, 1, -0.2] as Vec3 };
-    const [before, reached] = [body(), f.session.seat.aimed(overhead)];
+    // Something the seat does reach, so that "unchanged" says something.
+    const handy = f.looks().find((look) => f.session.seat.aimed(look));
+    expect(handy).toBeDefined();
+    const [before, reached] = [body(), f.session.seat.aimed(handy!)];
     expect(f.session.seat.observe(f.at(near))).toBe(true);
     f.run();
     expect(f.session.seat.observing?.fittingId).toBe(near);
     expect(body()).toEqual(before);
-    expect(f.session.seat.aimed(overhead)).toEqual(reached);
+    expect(f.session.seat.aimed(handy!)).toEqual(reached);
   });
 
   it('steps to the neighbour on the asked side and stops at the outermost', () => {
     const f = fixture();
-    f.session.seat.observe(f.at(near));
+    expect(f.session.seat.observe(f.at(near))).toBe(true);
     // The build's near side is on the right of whoever faces forward.
     f.session.seat.observeStep(1);
     expect(f.session.seat.observing?.fittingId).toBe(near);
@@ -121,7 +124,8 @@ describe('looking out through an instrument from a seat', () => {
 
   it('ends when the part looked through is taken off', () => {
     const f = fixture();
-    f.session.seat.observe(f.at(near));
+    expect(f.session.seat.observe(f.at(near))).toBe(true);
+    expect(f.session.seat.observing?.fittingId).toBe(near);
     f.remove(near);
     expect(f.session.seat.observing).toBeUndefined();
   });
@@ -143,7 +147,8 @@ describe('looking out through an instrument from a seat', () => {
 
   it('does not come back by itself after leaning back', () => {
     const f = fixture();
-    f.session.seat.observe(f.at(near));
+    expect(f.session.seat.observe(f.at(near))).toBe(true);
+    expect(f.session.seat.observing?.fittingId).toBe(near);
     f.session.seat.stopObserving();
     f.run();
     expect(f.session.seat.observing).toBeUndefined();
