@@ -297,20 +297,15 @@ export class LedgeInput {
       this.state = { kind: gesture.held ? 'consumed' : 'ready' };
       return { jump: false, moved: false };
     }
-    state.ticks += 1;
-    // The interval already held counts before the edge that ends it.
-    if (state.ticks >= ticksFor(this.ports.tuning().holdSimSeconds)) {
-      this.state = this.commit(standing, state);
-      if (gesture.released) {
-        this.drop();
-      } else if (this.state.kind === 'traversing') {
-        return { jump: false, moved: true };
-      }
-      return { jump: false, moved: false };
-    }
+    // Before anything is paid: letting go on the tick the climb would start is still a tap.
     if (gesture.released) {
       this.state = { kind: 'ready' };
       return { jump: true, moved: false };
+    }
+    state.ticks += 1;
+    if (state.ticks >= ticksFor(this.ports.tuning().holdSimSeconds)) {
+      this.state = this.commit(standing, state);
+      return { jump: false, moved: this.state.kind === 'traversing' };
     }
     return {
       jump: false,

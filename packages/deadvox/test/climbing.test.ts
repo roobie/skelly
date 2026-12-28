@@ -566,14 +566,17 @@ const makeGrip = ({ affordable = true, stamina = 100, carried = (): number => 0 
     refused: () => undefined,
   });
   const standing = { yaw: 0, pitch: 0, stance: 'standing' as const, mayClimb: true };
-  const tick = (edges: Partial<JumpGesture> = {}, count = 1) => {
+  /** Returns whether the last of the ticks started a jump. */
+  const tick = (edges: Partial<JumpGesture> = {}, count = 1): boolean => {
+    let jumped = false;
     for (let i = 0; i < count; i++) {
-      ledge.tick(
+      jumped = ledge.tick(
         1 / PHYSICS_RATE,
         { held: true, pressed: false, released: false, cancelled: false, ...edges },
         standing,
-      );
+      ).jump;
     }
+    return jumped;
   };
   return {
     body,
@@ -581,6 +584,7 @@ const makeGrip = ({ affordable = true, stamina = 100, carried = (): number => 0 
     standing,
     tick,
     press: () => tick({ pressed: true }),
+    spent: () => stamina - amount,
     refused: (): string | undefined => {
       const hint = ledge.hint(standing);
       return hint?.kind === 'refused' ? hint.reason : undefined;
@@ -672,6 +676,15 @@ describe('the grip on a ledge', () => {
     expect(ledge.climbing).toBe(true);
     tick({}, 300);
     expect(body.pos[1]).toBeLessThan(1.1);
+  });
+
+  it('jumps and charges nothing when let go on the very tick the climb would start', () => {
+    const { ledge, tick, press, spent } = makeGrip();
+    press();
+    tick({}, holdTicks - 1);
+    expect(tick({ held: false, released: true })).toBe(true);
+    expect(ledge.pending).toBe(false);
+    expect(spent()).toBe(0);
   });
 
   it('gives no push off a grip that is gone', () => {
