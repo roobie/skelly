@@ -24,7 +24,12 @@ import {
   mergeExclusiveChoices,
   type StaticReachabilityIndex,
 } from './reachabilityIndex.ts';
-import type { LootRollBudget, LootRollOption, PlacementChoiceGroup } from './reachabilityWorld.ts';
+import type {
+  ConditionalBlockerNode,
+  LootRollBudget,
+  LootRollOption,
+  PlacementChoiceGroup,
+} from './reachabilityWorld.ts';
 import { SKILL_LEVEL_MIN } from './skillLevels.ts';
 
 const EPSILON = 1e-9;
@@ -53,6 +58,7 @@ export interface PowerWorldSummary {
   readonly wiredGrids: ReadonlySet<string>;
   readonly wiredGridChoices?: ReadonlyMap<string, readonly ExclusiveTag[]> | undefined;
   readonly exclusiveResourceGroups?: ReadonlyMap<string, PlacementChoiceGroup> | undefined;
+  readonly conditionalBlockers?: readonly ConditionalBlockerNode[] | undefined;
 }
 
 export interface ExclusiveEmbeddedLiquidSource {
@@ -615,6 +621,156 @@ const resolveNodeServiceSpec = (
       skills,
       truncated: alwaysRes.truncated || seededRes.truncated || merged.truncated,
     },
+  };
+};
+
+export interface GeneratorHousingRepairPlan {
+  readonly partRequirements: readonly ServicePartRequirement[];
+  readonly qualities: Readonly<Record<string, number>>;
+  readonly skills: Readonly<Record<string, number>>;
+}
+
+export interface GeneratorHousingBurnSpec {
+  readonly liquid: string;
+  readonly capacityMicrolitres: number;
+  readonly placedInitialFuelMicrolitres: number;
+  readonly canBurnMechanically: boolean;
+  readonly burnsWithoutService: boolean;
+  readonly repairPlans: readonly GeneratorHousingRepairPlan[] | undefined;
+  readonly repairPlansTruncated: boolean;
+}
+
+const resolveSlotRepairOptions = (
+  slot: NonNullable<ReturnType<typeof housingBlueprint>>['slots'][number],
+  slotReqs: readonly PartRequirementEntry[],
+  failureSlots: ReadonlySet<string>,
+):
+  | { readonly status: 'ok' }
+  | { readonly status: 'impossible' }
+  | {
+      readonly status: 'needsRepair';
+      readonly seeded: boolean;
+      readonly validParts: ServicePartRequirement[];
+    } => {
+  const initialPasses =
+    slot.initial !== undefined &&
+    slotReqs.every((req) => !partFailure(req, { type: slot.initial!.item, condition: slot.initial!.condition[0] }));
+  const isSeededFailure = initialPasses && failureSlots.has(slot.id);
+  if (initialPasses && !isSeededFailure) {
+    return { status: 'ok' };
+  }
+  const minCondition = slotReqs.reduce((acc, req) => Math.max(acc, req.minimum ?? Number.MIN_VALUE), 0);
+  const validParts = slot.accepts
+    .filter((part) => slotReqs.every((req) => req.parts.includes(part)))
+    .sort(compareCodeUnits)
+    .map((item) => ({ item, minCondition }));
+  return validParts.length === 0
+    ? { status: 'impossible' }
+    : { status: 'needsRepair', seeded: initialPasses, validParts };
+};
+
+const collectGeneratorHousingRepairPlans = (
+  registry: Registry,
+  furnitureId: string,
+  requires: readonly PartRequirementEntry[],
+): {
+  readonly burnsWithoutService: boolean;
+  readonly repairPlans: readonly GeneratorHousingRepairPlan[] | undefined;
+  readonly repairPlansTruncated: boolean;
+} => {
+  const blueprint = housingBlueprint(registry, furnitureId);
+  if (!blueprint) {
+    return { burnsWithoutService: false, repairPlans: undefined, repairPlansTruncated: false };
+  }
+  const failureSlots = new Set(blueprint.failure?.among ?? []);
+  const alwaysBrokenOptions: ServicePartRequirement[][] = [];
+  const seededFailureOptions: ServicePartRequirement[][] = [];
+  const qualities: Record<string, number> = {};
+  const skills: Record<string, number> = {};
+  for (const [slotId, slotReqs] of groupRequirementsBySlot(requires)) {
+    const slot = blueprint.slots.find(({ id }) => id === slotId);
+    if (!slot) {
+      return { burnsWithoutService: false, repairPlans: undefined, repairPlansTruncated: false };
+    }
+    const resolved = resolveSlotRepairOptions(slot, slotReqs, failureSlots);
+    if (resolved.status === 'impossible') {
+      return { burnsWithoutService: false, repairPlans: undefined, repairPlansTruncated: false };
+    }
+    if (resolved.status === 'ok') {
+      continue;
+    }
+    mergeQualityLevels(qualities, slot.service.qualities);
+    mergeQualityLevels(skills, slot.service.skills);
+    (resolved.seeded ? seededFailureOptions : alwaysBrokenOptions).push(resolved.validParts);
+  }
+  if (alwaysBrokenOptions.length === 0 && seededFailureOptions.length === 0) {
+    return { burnsWithoutService: true, repairPlans: undefined, repairPlansTruncated: false };
+  }
+  const alwaysRes = combineSlotPartOptions(alwaysBrokenOptions, 'sum');
+  const seededRes = combineSlotPartOptions(seededFailureOptions, 'max');
+  const merged = combineAlwaysAndSeededPlans(alwaysRes.plans, seededRes.plans);
+  return {
+    burnsWithoutService: false,
+    repairPlans:
+      merged.plans.length > 0
+        ? merged.plans.map((partRequirements) => ({ partRequirements, qualities, skills }))
+        : undefined,
+    repairPlansTruncated: alwaysRes.truncated || seededRes.truncated || merged.truncated,
+  };
+};
+
+/**
+ * Resolves a generator furniture type's finite tank room and operational burn/repair prerequisites
+ * (`power.ts`, `balance` and `sitePower.ts`, `available`).
+ */
+export const resolveGeneratorHousingBurnSpec = (
+  registry: Registry,
+  furnitureId: string,
+): GeneratorHousingBurnSpec | undefined => {
+  const spec = registry.furniture.get(furnitureId)?.power;
+  if (!spec) {
+    return undefined;
+  }
+  const device = registry.powerDevices.get(spec.device);
+  if (!(device?.kind === 'generator' && device.tank && device.tank.capacityLitres > 0)) {
+    return undefined;
+  }
+  const capacityMicrolitres = Math.floor(device.tank.capacityLitres * MICROLITRES_PER_LITRE);
+  const placedInitialFuelMicrolitres = Math.min(
+    capacityMicrolitres,
+    Math.ceil(Math.max(0, spec.fuelLitres) * MICROLITRES_PER_LITRE),
+  );
+  const canBurnMechanically = device.burnLitresPerGameHour > 0 && device.outputWatts > 0;
+  if (!canBurnMechanically) {
+    return {
+      liquid: device.tank.liquid,
+      capacityMicrolitres,
+      placedInitialFuelMicrolitres,
+      canBurnMechanically: false,
+      burnsWithoutService: false,
+      repairPlans: undefined,
+      repairPlansTruncated: false,
+    };
+  }
+  const { requires } = spec;
+  if (!requires || requires.length === 0) {
+    return {
+      liquid: device.tank.liquid,
+      capacityMicrolitres,
+      placedInitialFuelMicrolitres,
+      canBurnMechanically: true,
+      burnsWithoutService: true,
+      repairPlans: undefined,
+      repairPlansTruncated: false,
+    };
+  }
+  const housing = collectGeneratorHousingRepairPlans(registry, furnitureId, requires);
+  return {
+    liquid: device.tank.liquid,
+    capacityMicrolitres,
+    placedInitialFuelMicrolitres,
+    canBurnMechanically: true,
+    ...housing,
   };
 };
 
@@ -2909,12 +3065,70 @@ const isGroupConflicting = (
   );
 };
 
-const serializePlacementVariantDelta = (
-  variant: PlacementChoiceGroup['variants'][number],
-  selfGroupId: string | undefined,
-  childGroupKey: (childId: string) => string,
-  directPlacedBlocks?: ReadonlySet<string> | undefined,
+export const serializeConditionalRemovalsTopology = (
+  conditionalRemovals: PlacementChoiceGroup['variants'][number]['conditionalRemovals'],
+  conditionalBlockers: readonly ConditionalBlockerNode[] | undefined,
 ): string => {
+  if (!conditionalRemovals || conditionalRemovals.length === 0) {
+    return '';
+  }
+  if (!conditionalBlockers) {
+    return conditionalRemovals
+      .map((c) => `${c.furniture}[${c.blockers.join('+')}]`)
+      .sort(compareCodeUnits)
+      .join(',');
+  }
+  const hashMemo = new Map<number, string>();
+  const dagHash = (bIdx: number): string => {
+    const cached = hashMemo.get(bIdx);
+    if (cached !== undefined) {
+      return cached;
+    }
+    const node = conditionalBlockers[bIdx];
+    if (!node) {
+      return `missing:${bIdx}`;
+    }
+    const sub = node.aboveBlockers.map(dagHash).sort(compareCodeUnits).join(',');
+    const h = `${node.furniture}(${sub})`;
+    hashMemo.set(bIdx, h);
+    return h;
+  };
+  const sortedRemovals = [...conditionalRemovals]
+    .map((c) => ({
+      furniture: c.furniture,
+      sortedIds: [...c.blockerIds].sort((a, b) => compareCodeUnits(dagHash(a), dagHash(b)) || a - b),
+      sortKey: `${c.furniture}[${c.blockerIds.map(dagHash).sort(compareCodeUnits).join('+')}]`,
+    }))
+    .sort((a, b) => compareCodeUnits(a.sortKey, b.sortKey));
+  const localIdByGlobal = new Map<number, number>();
+  const localNodes: string[] = [];
+  const assignLocal = (bIdx: number): number => {
+    const existing = localIdByGlobal.get(bIdx);
+    if (existing !== undefined) {
+      return existing;
+    }
+    const id = localIdByGlobal.size;
+    localIdByGlobal.set(bIdx, id);
+    const node = conditionalBlockers[bIdx];
+    const above = (node?.aboveBlockers ?? [])
+      .slice()
+      .sort((a, b) => compareCodeUnits(dagHash(a), dagHash(b)) || a - b)
+      .map(assignLocal);
+    localNodes.push(`${id}=${node?.furniture ?? ''}(${above.join(',')})`);
+    return id;
+  };
+  const remSig = sortedRemovals.map((c) => `${c.furniture}[${c.sortedIds.map(assignLocal).join('+')}]`).join(',');
+  return `${remSig}|${localNodes.join(',')}`;
+};
+
+const serializePlacementVariantDelta = (params: {
+  readonly variant: PlacementChoiceGroup['variants'][number];
+  readonly selfGroupId: string | undefined;
+  readonly childGroupKey: (childId: string) => string;
+  readonly directPlacedBlocks?: ReadonlySet<string> | undefined;
+  readonly conditionalBlockers?: readonly ConditionalBlockerNode[] | undefined;
+}): string => {
+  const { variant, selfGroupId, childGroupKey, directPlacedBlocks, conditionalBlockers } = params;
   const items = variant.items
     .map(
       (e) =>
@@ -2942,9 +3156,14 @@ const serializePlacementVariantDelta = (
     .map((v) => `${v.item}:${v.liquid}=${v.volumeMicrolitres}*${v.count}`)
     .sort(compareCodeUnits)
     .join(',');
+  const emptyVessels = (variant.emptyVessels ?? [])
+    .map((v) => `${v.item}:${v.serviceable ? 1 : 0}*${v.count}`)
+    .sort(compareCodeUnits)
+    .join(',');
   const locks = [
     ...variant.doorLocks.map((l) => `dl:${l}`),
     ...variant.lockedDoorFurniture.map((f) => `ldf:${f}`),
+    ...(variant.lockedKeyedDoors ?? []).map((l) => `lkd:${l}`),
     ...variant.unlockedKeyedDoors.map((u) => `ukd:${u}`),
   ]
     .sort(compareCodeUnits)
@@ -2991,16 +3210,13 @@ const serializePlacementVariantDelta = (
     .map((a) => `${a.actor}*${a.count}`)
     .sort(compareCodeUnits)
     .join(',');
-  const condRem = (variant.conditionalRemovals ?? [])
-    .map((c) => `${c.furniture}[${c.blockers.join('+')}]`)
-    .sort(compareCodeUnits)
-    .join(',');
+  const condRem = serializeConditionalRemovalsTopology(variant.conditionalRemovals, conditionalBlockers);
   const vehicles = variant.vehicles
     .map((v) => `${v.specKey}*${v.count}`)
     .sort(compareCodeUnits)
     .join(',');
   const children = variant.childGroups.map(childGroupKey).sort(compareCodeUnits).join(',');
-  return `${variant.cableCount}|${items}|${liquids}|${pourableLiquids}|${tankLiquids}|${sealedVessels}|${brokenVessels}|${locks}|${furn}|${condRem}|${vehicles}|${dmg}|${emb}|${rolls}|${blocks}|${actors}|${children}`;
+  return `${variant.cableCount}|${items}|${liquids}|${pourableLiquids}|${tankLiquids}|${sealedVessels}|${brokenVessels}|${emptyVessels}|${locks}|${furn}|${condRem}|${vehicles}|${dmg}|${emb}|${rolls}|${blocks}|${actors}|${children}`;
 };
 
 const fullVariantExecutionSignature = (params: {
@@ -3009,10 +3225,20 @@ const fullVariantExecutionSignature = (params: {
   readonly variant: number;
   readonly powerChoiceGroups: ReadonlySet<string>;
   readonly directPlacedBlocks: ReadonlySet<string> | undefined;
+  readonly conditionalBlockers: readonly ConditionalBlockerNode[] | undefined;
   readonly groupMemo: Map<string, string>;
   readonly visiting: Set<string>;
 }): string => {
-  const { allGroups, groupId, variant, powerChoiceGroups, directPlacedBlocks, groupMemo, visiting } = params;
+  const {
+    allGroups,
+    groupId,
+    variant,
+    powerChoiceGroups,
+    directPlacedBlocks,
+    conditionalBlockers,
+    groupMemo,
+    visiting,
+  } = params;
   const group = allGroups?.get(groupId);
   const delta = group?.variants[variant];
   if (!(group && delta)) {
@@ -3036,6 +3262,7 @@ const fullVariantExecutionSignature = (params: {
         variant: vIdx,
         powerChoiceGroups,
         directPlacedBlocks,
+        conditionalBlockers,
         groupMemo,
         visiting,
       }),
@@ -3045,21 +3272,35 @@ const fullVariantExecutionSignature = (params: {
     groupMemo.set(childId, sig);
     return sig;
   };
-  return `cap=${cap}|${serializePlacementVariantDelta(delta, groupId, childGroupKey, directPlacedBlocks)}`;
+  return `cap=${cap}|${serializePlacementVariantDelta({
+    variant: delta,
+    selfGroupId: groupId,
+    childGroupKey,
+    directPlacedBlocks,
+    conditionalBlockers,
+  })}`;
 };
 
-const absentVariantSignature = (
-  groupDef: PlacementChoiceGroup | undefined,
-  variantIdx: number,
-  powerResourceKey: string,
-  directPlacedBlocks: ReadonlySet<string> | undefined,
-): string => {
+const absentVariantSignature = (params: {
+  readonly groupDef: PlacementChoiceGroup | undefined;
+  readonly variantIdx: number;
+  readonly powerResourceKey: string;
+  readonly directPlacedBlocks: ReadonlySet<string> | undefined;
+  readonly conditionalBlockers: readonly ConditionalBlockerNode[] | undefined;
+}): string => {
+  const { groupDef, variantIdx, powerResourceKey, directPlacedBlocks, conditionalBlockers } = params;
   const variant = groupDef?.variants[variantIdx];
   if (!variant) {
     return `${powerResourceKey}|missing:${variantIdx}`;
   }
   const cap = groupDef.variantCaps?.[variantIdx] ?? '';
-  return `${powerResourceKey}|cap=${cap}|${serializePlacementVariantDelta(variant, groupDef.id, (c) => `id:${c}`, directPlacedBlocks)}`;
+  return `${powerResourceKey}|cap=${cap}|${serializePlacementVariantDelta({
+    variant,
+    selfGroupId: groupDef.id,
+    childGroupKey: (c) => `id:${c}`,
+    directPlacedBlocks,
+    conditionalBlockers,
+  })}`;
 };
 
 const addAbsentVariantRepresentatives = (params: {
@@ -3068,11 +3309,20 @@ const addAbsentVariantRepresentatives = (params: {
   readonly totalVariants: number;
   readonly allGroups: ReadonlyMap<string, PlacementChoiceGroup> | undefined;
   readonly directPlacedBlocks: ReadonlySet<string> | undefined;
+  readonly conditionalBlockers: readonly ConditionalBlockerNode[] | undefined;
   readonly otherPowerVariants: ReadonlySet<number> | undefined;
   readonly variantResourceKey: (groupId: string, variant: number) => string;
 }): void => {
-  const { present, group, totalVariants, allGroups, directPlacedBlocks, otherPowerVariants, variantResourceKey } =
-    params;
+  const {
+    present,
+    group,
+    totalVariants,
+    allGroups,
+    directPlacedBlocks,
+    conditionalBlockers,
+    otherPowerVariants,
+    variantResourceKey,
+  } = params;
   if (present.length >= totalVariants) {
     return;
   }
@@ -3086,7 +3336,13 @@ const addAbsentVariantRepresentatives = (params: {
       present.push(v);
       continue;
     }
-    const key = absentVariantSignature(groupDef, v, variantResourceKey(group, v), directPlacedBlocks);
+    const key = absentVariantSignature({
+      groupDef,
+      variantIdx: v,
+      powerResourceKey: variantResourceKey(group, v),
+      directPlacedBlocks,
+      conditionalBlockers,
+    });
     if (!seenKeys.has(key)) {
       seenKeys.add(key);
       present.push(v);
@@ -3099,11 +3355,19 @@ const findFirstConflictingGroup = (params: {
   readonly resolvedGroups: ReadonlySet<string>;
   readonly allGroups: ReadonlyMap<string, PlacementChoiceGroup> | undefined;
   readonly directPlacedBlocks: ReadonlySet<string> | undefined;
+  readonly conditionalBlockers: readonly ConditionalBlockerNode[] | undefined;
   readonly otherPowerVariantsByGroup: ReadonlyMap<string, ReadonlySet<number>>;
   readonly variantResourceKey: (groupId: string, variant: number) => string;
 }): { readonly group: string; readonly variants: readonly number[] } | undefined => {
-  const { nodes, resolvedGroups, allGroups, directPlacedBlocks, otherPowerVariantsByGroup, variantResourceKey } =
-    params;
+  const {
+    nodes,
+    resolvedGroups,
+    allGroups,
+    directPlacedBlocks,
+    conditionalBlockers,
+    otherPowerVariantsByGroup,
+    variantResourceKey,
+  } = params;
   const { variantsByGroup, minDepthByGroup } = collectNodeChoiceGroups(nodes);
   let bestGroup: string | undefined;
   let bestDepth = Number.POSITIVE_INFINITY;
@@ -3128,6 +3392,7 @@ const findFirstConflictingGroup = (params: {
     totalVariants,
     allGroups,
     directPlacedBlocks,
+    conditionalBlockers,
     otherPowerVariants: otherPowerVariantsByGroup.get(bestGroup),
     variantResourceKey,
   });
@@ -3146,6 +3411,7 @@ const splitGridIntoConflictFreeComponents = (params: {
   readonly nodes: readonly ResolvedNode[];
   readonly allGroups: ReadonlyMap<string, PlacementChoiceGroup> | undefined;
   readonly directPlacedBlocks: ReadonlySet<string> | undefined;
+  readonly conditionalBlockers: readonly ConditionalBlockerNode[] | undefined;
   readonly otherPowerVariantsByGroup: ReadonlyMap<string, ReadonlySet<number>>;
   readonly variantResourceKey: (groupId: string, variant: number) => string;
 }): BuiltComponent[] => {
@@ -3156,6 +3422,7 @@ const splitGridIntoConflictFreeComponents = (params: {
     nodes,
     allGroups,
     directPlacedBlocks,
+    conditionalBlockers,
     otherPowerVariantsByGroup,
     variantResourceKey,
   } = params;
@@ -3173,6 +3440,7 @@ const splitGridIntoConflictFreeComponents = (params: {
       resolvedGroups,
       allGroups,
       directPlacedBlocks,
+      conditionalBlockers,
       otherPowerVariantsByGroup,
       variantResourceKey,
     });
@@ -3321,6 +3589,7 @@ const collectPlacedComponents = (
         nodes,
         allGroups,
         directPlacedBlocks: input.directPlacedBlocks,
+        conditionalBlockers: input.powerWorld.conditionalBlockers,
         otherPowerVariantsByGroup: otherPowerByGrid.get(grid) ?? new Map(),
         variantResourceKey,
       }),
@@ -5364,6 +5633,7 @@ const dropDuplicateVariantsInGroup = (params: {
   readonly allGroups: ReadonlyMap<string, PlacementChoiceGroup> | undefined;
   readonly powerChoiceGroups: ReadonlySet<string>;
   readonly directPlacedBlocks: ReadonlySet<string> | undefined;
+  readonly conditionalBlockers: readonly ConditionalBlockerNode[] | undefined;
   readonly groupMemo: Map<string, string>;
   readonly dropped: Set<BuiltComponent>;
 }): void => {
@@ -5377,6 +5647,7 @@ const dropDuplicateVariantsInGroup = (params: {
     allGroups,
     powerChoiceGroups,
     directPlacedBlocks,
+    conditionalBlockers,
     groupMemo,
     dropped,
   } = params;
@@ -5412,6 +5683,7 @@ const dropDuplicateVariantsInGroup = (params: {
       variant,
       powerChoiceGroups,
       directPlacedBlocks,
+      conditionalBlockers,
       groupMemo,
       visiting: new Set(),
     });
@@ -5434,6 +5706,7 @@ const collapseGlobalSymmetricChoiceVariants = (params: {
   readonly allGroups: ReadonlyMap<string, PlacementChoiceGroup> | undefined;
   readonly powerChoiceGroups: ReadonlySet<string>;
   readonly directPlacedBlocks: ReadonlySet<string> | undefined;
+  readonly conditionalBlockers: readonly ConditionalBlockerNode[] | undefined;
 }): BuiltComponent[] => {
   const {
     placedComponents,
@@ -5443,6 +5716,7 @@ const collapseGlobalSymmetricChoiceVariants = (params: {
     allGroups,
     powerChoiceGroups,
     directPlacedBlocks,
+    conditionalBlockers,
   } = params;
   const dropped = new Set<BuiltComponent>();
   const groupMemo = new Map<string, string>();
@@ -5462,6 +5736,7 @@ const collapseGlobalSymmetricChoiceVariants = (params: {
         allGroups,
         powerChoiceGroups,
         directPlacedBlocks,
+        conditionalBlockers,
         groupMemo,
         dropped,
       });
@@ -5486,6 +5761,7 @@ const collapseSymmetricChoiceVariants = (params: {
   readonly allGroups: ReadonlyMap<string, PlacementChoiceGroup> | undefined;
   readonly powerChoiceGroups: ReadonlySet<string>;
   readonly directPlacedBlocks: ReadonlySet<string> | undefined;
+  readonly conditionalBlockers: readonly ConditionalBlockerNode[] | undefined;
 }): { readonly active: BuiltComponent[]; readonly constrainedGroups: Set<string> } => {
   const {
     baseComponent,
@@ -5497,6 +5773,7 @@ const collapseSymmetricChoiceVariants = (params: {
     allGroups,
     powerChoiceGroups,
     directPlacedBlocks,
+    conditionalBlockers,
   } = params;
   const baseGroups = new Set(baseComponent.exclusiveChoices.map((t) => t.group));
   const dropped = new Set<BuiltComponent>();
@@ -5518,6 +5795,7 @@ const collapseSymmetricChoiceVariants = (params: {
         allGroups,
         powerChoiceGroups,
         directPlacedBlocks,
+        conditionalBlockers,
         groupMemo,
         dropped,
       });
@@ -8869,6 +9147,7 @@ const prepareTargetStreamingParams = (params: {
   readonly allPlacedComponents: readonly BuiltComponent[];
   readonly powerChoiceGroups: ReadonlySet<string>;
   readonly directPlacedBlocks: ReadonlySet<string> | undefined;
+  readonly conditionalBlockers: readonly ConditionalBlockerNode[] | undefined;
   readonly orderMaps: PriorityOrderMaps;
   readonly craftedProviders: readonly ResolvedNode[];
   readonly segments: readonly PowerPhaseSegment[];
@@ -8893,6 +9172,7 @@ const prepareTargetStreamingParams = (params: {
     allPlacedComponents,
     powerChoiceGroups,
     directPlacedBlocks,
+    conditionalBlockers,
     orderMaps,
     craftedProviders,
     segments,
@@ -8942,6 +9222,7 @@ const prepareTargetStreamingParams = (params: {
     allGroups,
     powerChoiceGroups,
     directPlacedBlocks,
+    conditionalBlockers,
   });
   const groups = groupEquivalentHelpers({
     registry,
@@ -8986,6 +9267,7 @@ const evaluateTargetInSubsets = (params: {
   readonly allPlacedComponents: readonly BuiltComponent[];
   readonly powerChoiceGroups: ReadonlySet<string>;
   readonly directPlacedBlocks: ReadonlySet<string> | undefined;
+  readonly conditionalBlockers: readonly ConditionalBlockerNode[] | undefined;
   readonly orderMaps: PriorityOrderMaps;
   readonly craftedProviders: readonly ResolvedNode[];
   readonly segments: readonly PowerPhaseSegment[];
@@ -9450,6 +9732,7 @@ const buildCraftedSoloRunner = (params: {
     allPlacedComponents: ctx.placedComponents,
     powerChoiceGroups: ctx.powerChoiceGroups,
     directPlacedBlocks: ctx.input.directPlacedBlocks,
+    conditionalBlockers: ctx.input.powerWorld.conditionalBlockers,
     orderMaps,
     craftedProviders: ctx.craftedProviders,
     segments: ctx.segments,
@@ -9711,6 +9994,7 @@ const buildCraftedTargetRunners = (params: {
       allPlacedComponents: ctx.placedComponents,
       powerChoiceGroups: ctx.powerChoiceGroups,
       directPlacedBlocks: ctx.input.directPlacedBlocks,
+      conditionalBlockers: ctx.input.powerWorld.conditionalBlockers,
       orderMaps,
       craftedProviders: ctx.craftedProviders,
       segments: ctx.segments,
@@ -10026,6 +10310,7 @@ const evaluateComponentTargets = (params: {
         allPlacedComponents: ctx.placedComponents,
         powerChoiceGroups: ctx.powerChoiceGroups,
         directPlacedBlocks: ctx.input.directPlacedBlocks,
+        conditionalBlockers: ctx.input.powerWorld.conditionalBlockers,
         orderMaps,
         craftedProviders: ctx.craftedProviders,
         segments: ctx.segments,
@@ -10440,6 +10725,7 @@ export const evaluatePowerState = (input: PowerEvaluationInput): PowerEvaluation
     allGroups,
     powerChoiceGroups,
     directPlacedBlocks: input.directPlacedBlocks,
+    conditionalBlockers: input.powerWorld.conditionalBlockers,
   });
   const globalPriority =
     placedComponents.length === rawPlacedComponents.length

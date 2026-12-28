@@ -53,6 +53,7 @@ import {
   type TemplateGroundLootSummary,
   type TemplatePieceSummary,
   type TemplateSummary,
+  tankHasImmediateMountedFiller,
   type VehicleDrawOutcome,
   type VehicleFittingPlan,
   type VehicleFittingSpec,
@@ -160,10 +161,27 @@ export interface EmbeddedCraftedDonor {
   readonly exclusiveChoices?: readonly ExclusiveTag[] | undefined;
 }
 
+export interface ConditionalBlockerNode {
+  /** Furniture type ID of this `takeApart`-mode standing blocker piece. */
+  readonly furniture: string;
+  /** Indices into `WorldSources.conditionalBlockers` that must be cleared before this blocker can be taken apart. */
+  readonly aboveBlockers: readonly number[];
+  readonly exclusiveChoices?: readonly ExclusiveTag[] | undefined;
+}
+
 export interface ConditionalFurnitureRemoval {
   readonly furniture: string;
+  /** Unique furniture IDs of transitive blockers (used by optimistic closure and cone seeding). */
   readonly blockers: readonly string[];
+  /** Immediate `takeApart` blocker instance indices in `WorldSources.conditionalBlockers` required to unblock this piece. */
+  readonly blockerIds: readonly number[];
   readonly exclusiveChoices?: readonly ExclusiveTag[] | undefined;
+}
+
+export interface ReplenishingFilledPourableEntry {
+  readonly item: string;
+  readonly liquid: string;
+  readonly volumeMicrolitres: number;
 }
 
 export interface LootRollOptionItem {
@@ -194,6 +212,10 @@ export interface LootRollOption {
   readonly pourableLiquids?: readonly { readonly liquid: string; readonly volumeMicrolitres: number }[] | undefined;
   readonly sealedFilledVessels?: readonly SealedFilledVesselEntry[] | undefined;
   readonly brokenFilledVessels?: readonly BrokenFilledVesselEntry[] | undefined;
+  /** Empty vessel copies spawned by this variant (tracks finite empty copies alongside replenishing filled copies). */
+  readonly emptyVessels?:
+    | readonly { readonly item: string; readonly count: number; readonly serviceable: boolean }[]
+    | undefined;
   readonly damagedItems: readonly {
     readonly item: string;
     readonly count: number;
@@ -220,6 +242,10 @@ export interface PlacementVariantDelta {
   readonly vehicleTankLiquids?: readonly { readonly liquid: string; readonly volumeMicrolitres: number }[] | undefined;
   readonly sealedFilledVessels?: readonly SealedFilledVesselEntry[] | undefined;
   readonly brokenFilledVessels?: readonly BrokenFilledVesselEntry[] | undefined;
+  /** Empty vessel copies spawned by this variant (tracks finite empty copies alongside replenishing filled copies). */
+  readonly emptyVessels?:
+    | readonly { readonly item: string; readonly count: number; readonly serviceable: boolean }[]
+    | undefined;
   readonly damagedItems: readonly {
     readonly item: string;
     readonly count: number;
@@ -232,11 +258,17 @@ export interface PlacementVariantDelta {
   readonly removableFurniture: readonly { readonly furniture: string; readonly count: number }[];
   readonly fixedFurniture: readonly { readonly furniture: string; readonly count: number }[];
   readonly conditionalRemovals?:
-    | readonly { readonly furniture: string; readonly blockers: readonly string[] }[]
+    | readonly {
+        readonly furniture: string;
+        readonly blockers: readonly string[];
+        readonly blockerIds: readonly number[];
+      }[]
     | undefined;
   readonly boardings: readonly { readonly boarding: string; readonly count: number }[];
   readonly doorLocks: readonly string[];
   readonly lockedDoorFurniture: readonly string[];
+  /** Initially locked keyed doors (`${furnitureId}\0${lockId}`), clamped when `furnitureId` is dismantled. */
+  readonly lockedKeyedDoors?: readonly string[] | undefined;
   readonly unlockedKeyedDoors: readonly string[];
   readonly lootRolls: readonly { readonly budgetId: string; readonly rolls: number }[];
   readonly embeddedDonors: readonly { readonly item: string; readonly donor: EmbeddedCraftedDonor }[];
@@ -266,6 +298,16 @@ export interface WorldSources {
   readonly replenishingItems: Set<string>;
   /** World items with an unbounded pristine (`condition >= 1`) replenishing source. */
   readonly replenishingPristineItems: Set<string>;
+  /** Vessels with a replenishing source spawning empty (honoring explicit `liquidContents` overrides). */
+  readonly replenishingEmptyVessels: Set<string>;
+  /** Vessels with a replenishing source spawning empty AND serviceable (`condition > 0`). */
+  readonly replenishingServiceableEmptyVessels: Set<string>;
+  /** Serviceable replenishing pourable vessels spawning filled (cannot provide empty capacity without draining). */
+  readonly replenishingFilledPourableVessels: Map<string, ReplenishingFilledPourableEntry[]>;
+  /** Direct non-exclusive finite empty vessel counts (all conditions, including broken empty copies). */
+  readonly directEmptyVesselCounts: Map<string, number>;
+  /** Direct non-exclusive finite serviceable (`condition > 0`) empty vessel counts. */
+  readonly directServiceableEmptyVesselCounts: Map<string, number>;
   /** Marginal upper bound per item (summed across disjoint sources, max across exclusive variants/entries). */
   readonly finiteItemCaps: Map<string, number>;
   /** Direct non-exclusive deterministic finite stock (excludes multi-entry loot rolls and exclusive placement variants). */
@@ -322,14 +364,20 @@ export interface WorldSources {
   readonly removableFurnitureCounts: Map<string, number>;
   readonly directRemovableFurnitureCounts: Map<string, number>;
   readonly conditionallyRemovableFurniture: ConditionalFurnitureRemoval[];
+  /** Deduplicated placed blocker instances referenced by `conditionallyRemovableFurniture[*].blockerIds`. */
+  readonly conditionalBlockers: ConditionalBlockerNode[];
   readonly placedBoardings: Set<string>;
   readonly placedBoardingCounts: Map<string, number>;
   readonly directPlacedBoardingCounts: Map<string, number>;
   readonly placedDoorLocks: Set<string>;
   readonly directPlacedDoorLocks: Set<string>;
+  /** Furniture types carrying each placed lock ID (`lockId -> Set<furnitureId>`). */
+  readonly placedDoorLockFurniture: Map<string, Set<string>>;
   readonly placedLockedDoorFurniture: Set<string>;
   readonly directPlacedLockedDoorFurniture: Set<string>;
   readonly directPlacedLockedDoorFurnitureCounts: Map<string, number>;
+  /** Initially locked keyed doors (`${furnitureId}\0${lockId}`), clamped when `furnitureId` is dismantled. */
+  readonly directPlacedLockedKeyedDoorCounts: Map<string, number>;
   /** Initially unlocked keyed doors (`${furnitureId}\0${lockId}`), lockable via matching key before prying. */
   readonly placedUnlockedKeyedDoors: Set<string>;
   readonly directPlacedUnlockedKeyedDoors: Set<string>;
@@ -426,6 +474,7 @@ interface MutableVariantDelta {
   readonly vehicleTankLiquids: { readonly liquid: string; readonly volumeMicrolitres: number }[];
   readonly sealedFilledVessels: SealedFilledVesselEntry[];
   readonly brokenFilledVessels: BrokenFilledVesselEntry[];
+  readonly emptyVessels: { readonly item: string; readonly count: number; readonly serviceable: boolean }[];
   readonly damagedItems: {
     readonly item: string;
     readonly count: number;
@@ -437,10 +486,15 @@ interface MutableVariantDelta {
   readonly damagedFurniture: { readonly furniture: string; readonly wear: number; readonly count: number }[];
   readonly removableFurniture: { readonly furniture: string; readonly count: number }[];
   readonly fixedFurniture: { readonly furniture: string; readonly count: number }[];
-  readonly conditionalRemovals: { readonly furniture: string; readonly blockers: readonly string[] }[];
+  readonly conditionalRemovals: {
+    readonly furniture: string;
+    readonly blockers: readonly string[];
+    readonly blockerIds: readonly number[];
+  }[];
   readonly boardings: { readonly boarding: string; readonly count: number }[];
   readonly doorLocks: string[];
   readonly lockedDoorFurniture: string[];
+  readonly lockedKeyedDoors: string[];
   readonly unlockedKeyedDoors: string[];
   readonly lootRolls: { readonly budgetId: string; readonly rolls: number }[];
   readonly embeddedDonors: { readonly item: string; readonly donor: EmbeddedCraftedDonor }[];
@@ -676,6 +730,7 @@ const createVariantDelta = (): MutableVariantDelta => ({
   vehicleTankLiquids: [],
   sealedFilledVessels: [],
   brokenFilledVessels: [],
+  emptyVessels: [],
   damagedItems: [],
   damagedFurniture: [],
   removableFurniture: [],
@@ -684,6 +739,7 @@ const createVariantDelta = (): MutableVariantDelta => ({
   boardings: [],
   doorLocks: [],
   lockedDoorFurniture: [],
+  lockedKeyedDoors: [],
   unlockedKeyedDoors: [],
   lootRolls: [],
   embeddedDonors: [],
@@ -1615,6 +1671,8 @@ interface PieceRemovalStatus {
   readonly removable: boolean;
   /** Non-empty when removal requires first taking apart fastened piece(s) standing above. */
   readonly takeApartBlockers: readonly string[];
+  /** Immediate `takeApart` blocker node indices (offset by `baseBlockerIdx`) gating this piece. */
+  readonly blockerIds: readonly number[];
 }
 
 const boxesOverlapHorizontally = (
@@ -1699,11 +1757,39 @@ const collectAboveBlockerIndices = (
   return ordered;
 };
 
+const collectImmediateBlockerPieceIndices = (
+  pieceIdx: number,
+  above: readonly (readonly number[])[],
+  ownClearMode: readonly ('free' | 'takeApart' | 'stuck')[],
+): number[] => {
+  const seen = new Set<number>();
+  const visitedFree = new Set<number>();
+  const stack = [...above[pieceIdx]!];
+  while (stack.length > 0) {
+    const j = stack.pop()!;
+    if (ownClearMode[j] === 'takeApart') {
+      seen.add(j);
+    } else if (ownClearMode[j] === 'free' && !visitedFree.has(j)) {
+      visitedFree.add(j);
+      for (const k of above[j]!) {
+        stack.push(k);
+      }
+    }
+  }
+  return [...seen].sort((a, b) => a - b);
+};
+
 /**
  * Evaluates `furnitureMove.ts#removalRefusal` support relationships over a placement's standing pieces:
  * a piece cannot be taken apart while a compatible un-clearable piece stands on its top layer (`pos[1] + size[1]`).
+ * Returns per-piece removal statuses plus deduplicated `ConditionalBlockerNode` DAG entries preserving shared
+ * blockers and independent sibling order.
  */
-const evaluatePieceRemovability = (registry: Registry, pieces: readonly StandingPieceBox[]): PieceRemovalStatus[] => {
+const evaluatePieceRemovability = (
+  registry: Registry,
+  pieces: readonly StandingPieceBox[],
+  baseBlockerIdx = 0,
+): { readonly statuses: PieceRemovalStatus[]; readonly blockers: ConditionalBlockerNode[] } => {
   const n = pieces.length;
   const above = buildSupportGraph(pieces);
   const ownClearMode = pieces.map((piece) => classifyPieceClearMode(registry, piece));
@@ -1723,91 +1809,137 @@ const evaluatePieceRemovability = (registry: Registry, pieces: readonly Standing
     }
   }
 
-  return pieces.map((_, i) => {
+  const neededBlockerPieces = new Set<number>();
+  for (let i = 0; i < n; i += 1) {
     if (!above[i]!.every((j) => clearable[j])) {
-      return { removable: false, takeApartBlockers: [] };
+      continue;
     }
+    for (const bPiece of collectAboveBlockerIndices(above[i]!, blockerIndicesFor, ownClearMode)) {
+      neededBlockerPieces.add(bPiece);
+    }
+  }
+  const blockerPieceToGlobal = new Map<number, number>();
+  const orderedBlockerPieces = [...neededBlockerPieces].sort((a, b) => a - b);
+  for (let k = 0; k < orderedBlockerPieces.length; k += 1) {
+    blockerPieceToGlobal.set(orderedBlockerPieces[k]!, baseBlockerIdx + k);
+  }
+  const blockers: ConditionalBlockerNode[] = orderedBlockerPieces.map((bPiece) => {
+    const imm = collectImmediateBlockerPieceIndices(bPiece, above, ownClearMode);
+    const aboveBlockers = imm.map((p) => blockerPieceToGlobal.get(p)!).filter((id) => id !== undefined);
+    const piece = pieces[bPiece]!;
     return {
-      removable: true,
-      takeApartBlockers: collectAboveBlockerIndices(above[i]!, blockerIndicesFor, ownClearMode).map(
-        (idx) => pieces[idx]!.furniture,
-      ),
+      furniture: piece.furniture,
+      aboveBlockers,
+      ...(piece.exclusiveChoices && piece.exclusiveChoices.length > 0
+        ? { exclusiveChoices: piece.exclusiveChoices }
+        : {}),
     };
   });
+
+  const statuses = pieces.map((_, i): PieceRemovalStatus => {
+    if (!above[i]!.every((j) => clearable[j])) {
+      return { removable: false, takeApartBlockers: [], blockerIds: [] };
+    }
+    const transitive = collectAboveBlockerIndices(above[i]!, blockerIndicesFor, ownClearMode);
+    const immediate = collectImmediateBlockerPieceIndices(i, above, ownClearMode);
+    return {
+      removable: true,
+      takeApartBlockers: transitive.map((idx) => pieces[idx]!.furniture),
+      blockerIds: immediate.map((idx) => blockerPieceToGlobal.get(idx)!).filter((id) => id !== undefined),
+    };
+  });
+  return { statuses, blockers };
 };
 
-const createWorldAccumulator = (): WorldSources => ({
-  found: new Set(),
-  placed: new Set(),
-  rolled: new Set(),
-  pristineItems: new Set(),
-  replenishingItems: new Set(),
-  replenishingPristineItems: new Set(),
-  finiteItemCaps: new Map(),
-  directFiniteItemCaps: new Map(),
-  directPristineItemCaps: new Map(),
-  directConsumableCharge: new Map(),
-  directConsumableCellBins: new Map(),
-  damagedItemBins: new Map(),
-  directDamagedItemBins: new Map(),
-  damagedFurnitureBins: new Map(),
-  directDamagedFurnitureBins: new Map(),
-  filledLiquids: new Set(),
-  replenishingLiquids: new Set(),
-  replenishingPourableLiquids: new Set(),
-  liquidVolumeMicrolitres: new Map(),
-  directLiquidVolumeMicrolitres: new Map(),
-  pourableLiquidVolumeMicrolitres: new Map(),
-  directPourableLiquidVolumeMicrolitres: new Map(),
-  vehicleTankLiquidVolumeMicrolitres: new Map(),
-  directVehicleTankLiquidVolumeMicrolitres: new Map(),
-  sealedFilledVessels: new Map(),
-  directSealedFilledVessels: new Map(),
-  brokenFilledVessels: new Map(),
-  directBrokenFilledVessels: new Map(),
-  embeddedCraftedDonors: new Map(),
-  directEmbeddedCraftedDonors: new Map(),
-  maxConsumableFill: new Map(),
-  startCaseItems: new Set(),
-  startCartridges: new Set(),
-  placedFurniture: new Set(),
-  destructibleFurnitureCounts: new Map(),
-  directDestructibleFurnitureCounts: new Map(),
-  placedFurnitureCounts: new Map(),
-  directPlacedFurnitureCounts: new Map(),
-  removableFurnitureCounts: new Map(),
-  directRemovableFurnitureCounts: new Map(),
-  conditionallyRemovableFurniture: [],
-  placedBoardings: new Set(),
-  placedBoardingCounts: new Map(),
-  directPlacedBoardingCounts: new Map(),
-  placedDoorLocks: new Set(),
-  directPlacedDoorLocks: new Set(),
-  placedLockedDoorFurniture: new Set(),
-  directPlacedLockedDoorFurniture: new Set(),
-  directPlacedLockedDoorFurnitureCounts: new Map(),
-  placedUnlockedKeyedDoors: new Set(),
-  directPlacedUnlockedKeyedDoors: new Set(),
-  directPlacedUnlockedKeyedDoorCounts: new Map(),
-  filledVesselLiquids: new Map(),
-  placedBlocks: new Set(),
-  directPlacedBlocks: new Set(),
-  powerWorld: { nodes: [], wiredGrids: new Set(), wiredGridChoices: new Map(), exclusiveResourceGroups: new Map() },
-  lootRollBudgets: new Map(),
-  placementChoiceGroups: new Map(),
-  vehicles: [],
-  vehicleIdxBySpecKey: new Map(),
-  unprovenVehicleDraws: new Set(),
-  wreckDrawVisits: 0,
-  actorTypes: new Set(),
-  directActorTypes: new Set(),
-  directActorDamageCounts: new Map(),
-  replenishingActors: new Set(),
-  hasActors: false,
-  hasHostileActors: false,
-  hasSolidWorld: false,
-  hasFires: false,
-});
+const createWorldAccumulator = (): WorldSources => {
+  const conditionalBlockers: ConditionalBlockerNode[] = [];
+  return {
+    found: new Set(),
+    placed: new Set(),
+    rolled: new Set(),
+    pristineItems: new Set(),
+    replenishingItems: new Set(),
+    replenishingPristineItems: new Set(),
+    replenishingEmptyVessels: new Set(),
+    replenishingServiceableEmptyVessels: new Set(),
+    replenishingFilledPourableVessels: new Map(),
+    directEmptyVesselCounts: new Map(),
+    directServiceableEmptyVesselCounts: new Map(),
+    finiteItemCaps: new Map(),
+    directFiniteItemCaps: new Map(),
+    directPristineItemCaps: new Map(),
+    directConsumableCharge: new Map(),
+    directConsumableCellBins: new Map(),
+    damagedItemBins: new Map(),
+    directDamagedItemBins: new Map(),
+    damagedFurnitureBins: new Map(),
+    directDamagedFurnitureBins: new Map(),
+    filledLiquids: new Set(),
+    replenishingLiquids: new Set(),
+    replenishingPourableLiquids: new Set(),
+    liquidVolumeMicrolitres: new Map(),
+    directLiquidVolumeMicrolitres: new Map(),
+    pourableLiquidVolumeMicrolitres: new Map(),
+    directPourableLiquidVolumeMicrolitres: new Map(),
+    vehicleTankLiquidVolumeMicrolitres: new Map(),
+    directVehicleTankLiquidVolumeMicrolitres: new Map(),
+    sealedFilledVessels: new Map(),
+    directSealedFilledVessels: new Map(),
+    brokenFilledVessels: new Map(),
+    directBrokenFilledVessels: new Map(),
+    embeddedCraftedDonors: new Map(),
+    directEmbeddedCraftedDonors: new Map(),
+    maxConsumableFill: new Map(),
+    startCaseItems: new Set(),
+    startCartridges: new Set(),
+    placedFurniture: new Set(),
+    destructibleFurnitureCounts: new Map(),
+    directDestructibleFurnitureCounts: new Map(),
+    placedFurnitureCounts: new Map(),
+    directPlacedFurnitureCounts: new Map(),
+    removableFurnitureCounts: new Map(),
+    directRemovableFurnitureCounts: new Map(),
+    conditionallyRemovableFurniture: [],
+    conditionalBlockers,
+    placedBoardings: new Set(),
+    placedBoardingCounts: new Map(),
+    directPlacedBoardingCounts: new Map(),
+    placedDoorLocks: new Set(),
+    directPlacedDoorLocks: new Set(),
+    placedDoorLockFurniture: new Map(),
+    placedLockedDoorFurniture: new Set(),
+    directPlacedLockedDoorFurniture: new Set(),
+    directPlacedLockedDoorFurnitureCounts: new Map(),
+    directPlacedLockedKeyedDoorCounts: new Map(),
+    placedUnlockedKeyedDoors: new Set(),
+    directPlacedUnlockedKeyedDoors: new Set(),
+    directPlacedUnlockedKeyedDoorCounts: new Map(),
+    filledVesselLiquids: new Map(),
+    placedBlocks: new Set(),
+    directPlacedBlocks: new Set(),
+    powerWorld: {
+      nodes: [],
+      wiredGrids: new Set(),
+      wiredGridChoices: new Map(),
+      exclusiveResourceGroups: new Map(),
+      conditionalBlockers,
+    },
+    lootRollBudgets: new Map(),
+    placementChoiceGroups: new Map(),
+    vehicles: [],
+    vehicleIdxBySpecKey: new Map(),
+    unprovenVehicleDraws: new Set(),
+    wreckDrawVisits: 0,
+    actorTypes: new Set(),
+    directActorTypes: new Set(),
+    directActorDamageCounts: new Map(),
+    replenishingActors: new Set(),
+    hasActors: false,
+    hasHostileActors: false,
+    hasSolidWorld: false,
+    hasFires: false,
+  };
+};
 
 const registerLootBudget = (world: WorldSources, budget: LootRollBudget, addedInitialRolls: number): void => {
   const existing = world.lootRollBudgets.get(budget.id);
@@ -2124,6 +2256,74 @@ const recordFilledVesselLiquid = (world: WorldSources, itemId: string, liquid: s
   set.add(liquid);
 };
 
+const addReplenishingFilledPourableEntry = (
+  map: Map<string, ReplenishingFilledPourableEntry[]>,
+  entry: ReplenishingFilledPourableEntry,
+): void => {
+  if (entry.volumeMicrolitres <= 0) {
+    return;
+  }
+  let list = map.get(entry.item);
+  if (!list) {
+    list = [];
+    map.set(entry.item, list);
+  }
+  if (!list.some((e) => e.liquid === entry.liquid && e.volumeMicrolitres === entry.volumeMicrolitres)) {
+    list.push({ ...entry });
+  }
+};
+
+const recordReplenishingEmptyVessel = (world: WorldSources, itemId: string, serviceable: boolean): void => {
+  world.replenishingEmptyVessels.add(itemId);
+  if (serviceable) {
+    world.replenishingServiceableEmptyVessels.add(itemId);
+  }
+};
+
+const addVariantEmptyVessel = (
+  list: { readonly item: string; readonly count: number; readonly serviceable: boolean }[],
+  item: string,
+  count: number,
+  serviceable: boolean,
+): void => {
+  if (count <= 0) {
+    return;
+  }
+  const idx = list.findIndex((entry) => entry.item === item && entry.serviceable === serviceable);
+  if (idx >= 0) {
+    const prev = list[idx]!;
+    list[idx] = { item, count: Math.min(MAX_FINITE_CAP, prev.count + count), serviceable };
+  } else {
+    list.push({ item, count, serviceable });
+  }
+};
+
+const recordEmptyVessel = (params: {
+  readonly world: WorldSources;
+  readonly itemId: string;
+  readonly count: number;
+  readonly serviceable: boolean;
+  readonly replenishing?: boolean | undefined;
+  readonly target?: ResourceTarget | undefined;
+}): void => {
+  const { world, itemId, count, serviceable, replenishing, target } = params;
+  if (count <= 0) {
+    return;
+  }
+  if (replenishing) {
+    recordReplenishingEmptyVessel(world, itemId, serviceable);
+    return;
+  }
+  if (target?.variant) {
+    addVariantEmptyVessel(target.variant.emptyVessels, itemId, count, serviceable);
+  } else if (!target) {
+    addFiniteCap(world.directEmptyVesselCounts, itemId, count);
+    if (serviceable) {
+      addFiniteCap(world.directServiceableEmptyVesselCounts, itemId, count);
+    }
+  }
+};
+
 const recordVesselInitialLiquid = (params: {
   readonly registry: Registry;
   readonly world: WorldSources;
@@ -2138,8 +2338,20 @@ const recordVesselInitialLiquid = (params: {
   if (count <= 0) {
     return;
   }
+  const vessel = registry.items.get(itemId)?.vessel;
+  if (!vessel) {
+    return;
+  }
   const liq = vesselInitialLiquidForFill(registry, itemId, fillShare);
   if (!liq) {
+    recordEmptyVessel({
+      world,
+      itemId,
+      count,
+      serviceable: condition === undefined || condition > 0,
+      replenishing,
+      target,
+    });
     return;
   }
   if (condition !== undefined && condition <= 0) {
@@ -2155,8 +2367,16 @@ const recordVesselInitialLiquid = (params: {
     return;
   }
   recordFilledVesselLiquid(world, itemId, liq.liquid);
-  const isPourable = registry.items.get(itemId)?.vessel?.pour !== undefined;
-  if (!isPourable) {
+  const isPourable = vessel.pour !== undefined;
+  if (isPourable) {
+    if (replenishing) {
+      addReplenishingFilledPourableEntry(world.replenishingFilledPourableVessels, {
+        item: itemId,
+        liquid: liq.liquid,
+        volumeMicrolitres: liq.volumeMicrolitres,
+      });
+    }
+  } else {
     recordSealedFilledVessel({
       world,
       itemId,
@@ -3237,6 +3457,55 @@ const applyWalkedTableLiquidMarginals = (params: {
   }
 };
 
+const recordReplenishingRolledVessel = (
+  world: WorldSources,
+  itemId: string,
+  vessel: NonNullable<ItemDef['vessel']>,
+  hasUsableRolledCopy: boolean,
+): void => {
+  const rolledInit = vessel.initialContents;
+  if (rolledInit.kind === 'filled' && rolledInit.volumeMicrolitres > 0) {
+    if (hasUsableRolledCopy && vessel.pour !== undefined) {
+      addReplenishingFilledPourableEntry(world.replenishingFilledPourableVessels, {
+        item: itemId,
+        liquid: rolledInit.liquid,
+        volumeMicrolitres: rolledInit.volumeMicrolitres,
+      });
+    }
+    return;
+  }
+  recordReplenishingEmptyVessel(world, itemId, hasUsableRolledCopy);
+};
+
+const noteReplenishingRolledItem = (params: {
+  readonly index: StaticReachabilityIndex;
+  readonly world: WorldSources;
+  readonly itemId: string;
+  readonly vessel: ItemDef['vessel'];
+  readonly isPristine: boolean;
+  readonly hasUsableRolledCopy: boolean;
+}): void => {
+  const { index, world, itemId, vessel, isPristine, hasUsableRolledCopy } = params;
+  world.replenishingItems.add(itemId);
+  addFiniteCap(world.directFiniteItemCaps, itemId, Number.POSITIVE_INFINITY);
+  if (vessel) {
+    recordReplenishingRolledVessel(world, itemId, vessel, hasUsableRolledCopy);
+  }
+  if (!isPristine) {
+    return;
+  }
+  world.replenishingPristineItems.add(itemId);
+  addFiniteCap(world.directPristineItemCaps, itemId, Number.POSITIVE_INFINITY);
+  addDirectConsumableCharge({
+    index,
+    charges: world.directConsumableCharge,
+    cellBins: world.directConsumableCellBins,
+    itemId,
+    count: Number.POSITIVE_INFINITY,
+    share: 1,
+  });
+};
+
 const applyWalkedTableMarginals = (params: {
   readonly index: StaticReachabilityIndex;
   readonly world: WorldSources;
@@ -3256,27 +3525,15 @@ const applyWalkedTableMarginals = (params: {
     world.rolled.add(itemId);
     addFiniteCap(marginalItems, itemId, scaleRolledCap(perRollMax, multiplier, MAX_FINITE_CAP));
     noteConsumableFill(registry, world.maxConsumableFill, itemId, 1);
-    const rolledInit = registry.items.get(itemId)?.vessel?.initialContents;
+    const vessel = registry.items.get(itemId)?.vessel;
+    const rolledInit = vessel?.initialContents;
     const hasUsableRolledCopy =
       isPristine || (walked.damagedItems.get(itemId) ?? []).some((bin) => (bin.maxCondition ?? bin.condition) > 0);
     if (hasUsableRolledCopy && rolledInit?.kind === 'filled' && rolledInit.volumeMicrolitres > 0) {
       recordFilledVesselLiquid(world, itemId, rolledInit.liquid);
     }
     if (replenishing) {
-      world.replenishingItems.add(itemId);
-      addFiniteCap(world.directFiniteItemCaps, itemId, Number.POSITIVE_INFINITY);
-      if (isPristine) {
-        world.replenishingPristineItems.add(itemId);
-        addFiniteCap(world.directPristineItemCaps, itemId, Number.POSITIVE_INFINITY);
-        addDirectConsumableCharge({
-          index,
-          charges: world.directConsumableCharge,
-          cellBins: world.directConsumableCellBins,
-          itemId,
-          count: Number.POSITIVE_INFINITY,
-          share: 1,
-        });
-      }
+      noteReplenishingRolledItem({ index, world, itemId, vessel, isPristine, hasUsableRolledCopy });
     }
   };
 
@@ -3430,7 +3687,15 @@ const recordExplicitFixedLiquidContents = (params: {
   }
   recordFilledVesselLiquid(world, itemId, liquid);
   const isPourable = index.registry.items.get(itemId)?.vessel?.pour !== undefined;
-  if (!isPourable) {
+  if (isPourable) {
+    if (replenishing) {
+      addReplenishingFilledPourableEntry(world.replenishingFilledPourableVessels, {
+        item: itemId,
+        liquid,
+        volumeMicrolitres,
+      });
+    }
+  } else {
     recordSealedFilledVessel({ world, itemId, liquid, volumeMicrolitres, count, replenishing, target });
   }
   const total =
@@ -3477,6 +3742,8 @@ const addFixedLiquids = (params: {
       replenishing,
       target,
     });
+  } else if (index.registry.items.get(row.item)?.vessel !== undefined) {
+    recordEmptyVessel({ world, itemId: row.item, count, serviceable: !broken, replenishing, target });
   }
   recordEmbeddedCraftedDonors({ world, row, count, replenishing, target });
 };
@@ -3669,6 +3936,9 @@ const addFixedItemStock = (params: {
   noteConsumableFill(registry, world.maxConsumableFill, row.item, { share: row.charge ?? 1, chargeMode });
   if (holder !== undefined) {
     recordItemStock({ index, world, itemId: holder, cap: holderCount, channel: 'placed', replenishing, target });
+    if (replenishing) {
+      recordVesselInitialLiquid({ registry, world, itemId: holder, count: holderCount, replenishing, target });
+    }
   }
   addFixedLiquids({ index, world, row, count: cap, replenishing, target });
   recordFixedItemDamageAndFitted({ index, world, row, cap, replenishing, target });
@@ -3710,12 +3980,14 @@ const recordFurnitureRemoval = (
     world.conditionallyRemovableFurniture.push({
       furniture: furnitureId,
       blockers: removal.takeApartBlockers,
+      blockerIds: removal.blockerIds,
       ...(target && target.choices.length > 0 ? { exclusiveChoices: target.choices } : {}),
     });
     if (target?.variant) {
       target.variant.conditionalRemovals.push({
         furniture: furnitureId,
         blockers: removal.takeApartBlockers,
+        blockerIds: removal.blockerIds,
       });
     }
   }
@@ -3786,28 +4058,36 @@ const recordFurnitureLockPresence = (
     return;
   }
   world.placedDoorLocks.add(lockId);
+  let lockFurns = world.placedDoorLockFurniture.get(lockId);
+  if (!lockFurns) {
+    lockFurns = new Set();
+    world.placedDoorLockFurniture.set(lockId, lockFurns);
+  }
+  lockFurns.add(furnitureId);
   if (target?.variant) {
     pushUniqueString(target.variant.doorLocks, lockId);
   } else {
     world.directPlacedDoorLocks.add(lockId);
   }
+  const keyedKey = `${furnitureId}\0${lockId}`;
   if (lockLocked) {
     world.placedLockedDoorFurniture.add(furnitureId);
     if (target?.variant) {
       target.variant.lockedDoorFurniture.push(furnitureId);
+      target.variant.lockedKeyedDoors.push(keyedKey);
     } else {
       world.directPlacedLockedDoorFurniture.add(furnitureId);
       addFiniteCap(world.directPlacedLockedDoorFurnitureCounts, furnitureId, 1);
+      addFiniteCap(world.directPlacedLockedKeyedDoorCounts, keyedKey, 1);
     }
     return;
   }
-  const unlockedKey = `${furnitureId}\0${lockId}`;
-  world.placedUnlockedKeyedDoors.add(unlockedKey);
+  world.placedUnlockedKeyedDoors.add(keyedKey);
   if (target?.variant) {
-    target.variant.unlockedKeyedDoors.push(unlockedKey);
+    target.variant.unlockedKeyedDoors.push(keyedKey);
   } else {
-    world.directPlacedUnlockedKeyedDoors.add(unlockedKey);
-    addFiniteCap(world.directPlacedUnlockedKeyedDoorCounts, unlockedKey, 1);
+    world.directPlacedUnlockedKeyedDoors.add(keyedKey);
+    addFiniteCap(world.directPlacedUnlockedKeyedDoorCounts, keyedKey, 1);
   }
 };
 
@@ -3831,7 +4111,12 @@ const addFurniturePresence = (
     addFiniteCap(world.directDestructibleFurnitureCounts, furnitureId, 1);
   }
   recordFurnitureWearAndBoarding(world, furnitureId, options);
-  recordFurnitureRemoval(world, furnitureId, options.removal ?? { removable: true, takeApartBlockers: [] }, target);
+  recordFurnitureRemoval(
+    world,
+    furnitureId,
+    options.removal ?? { removable: true, takeApartBlockers: [], blockerIds: [] },
+    target,
+  );
   recordFurnitureLockPresence(world, furnitureId, options);
   recordFurniturePowerNode(registry, world, furnitureId, options);
 };
@@ -3867,6 +4152,45 @@ const upsertWorldVehicle = (params: {
   });
 };
 
+const recordUncoveredVehicleFitting = (params: {
+  readonly index: StaticReachabilityIndex;
+  readonly world: WorldSources;
+  readonly plan: readonly VehicleFittingPlan[];
+  readonly fitting: VehicleFittingPlan;
+  readonly count: number;
+  readonly target?: ResourceTarget | undefined;
+}): void => {
+  const { index, world, plan, fitting, count, target } = params;
+  const { registry } = index;
+  if (fitting.liquid && fitting.liquid.volumeMicrolitres > 0 && tankHasImmediateMountedFiller(fitting)) {
+    recordLiquidStock({
+      world,
+      liquid: fitting.liquid.liquid,
+      microlitres: fitting.liquid.volumeMicrolitres * count,
+      source: 'vehicleTank',
+      target,
+    });
+  }
+  for (const owner of fitting.fillerOwners ?? []) {
+    if (owner.shutCoverId !== undefined) {
+      vehicleCoverGatedUnlocks(index, plan, owner.shutCoverId);
+    }
+  }
+  for (const stowed of fitting.stowed) {
+    recordItemStock({ index, world, itemId: stowed.item, cap: count, channel: 'placed', chargeShare: 1, target });
+    noteConsumableFill(registry, world.maxConsumableFill, stowed.item, 1);
+    addDefaultFitted({ index, world, itemId: stowed.item, count, channel: 'placed', target });
+    recordVesselInitialLiquid({
+      registry,
+      world,
+      itemId: stowed.item,
+      count,
+      fillShare: stowed.fillRange,
+      target,
+    });
+  }
+};
+
 const recordConcreteVehicleOutcome = (params: {
   readonly index: StaticReachabilityIndex;
   readonly world: WorldSources;
@@ -3875,7 +4199,6 @@ const recordConcreteVehicleOutcome = (params: {
   readonly target?: ResourceTarget | undefined;
 }): void => {
   const { index, world, outcome, count, target } = params;
-  const { registry } = index;
   upsertWorldVehicle({
     world,
     vehicle: outcome.spec,
@@ -3892,28 +4215,7 @@ const recordConcreteVehicleOutcome = (params: {
       vehicleCoverGatedUnlocks(index, outcome.plan, fitting.shutCoverId);
       continue;
     }
-    if (fitting.liquid && fitting.liquid.volumeMicrolitres > 0) {
-      recordLiquidStock({
-        world,
-        liquid: fitting.liquid.liquid,
-        microlitres: fitting.liquid.volumeMicrolitres * count,
-        source: 'vehicleTank',
-        target,
-      });
-    }
-    for (const stowed of fitting.stowed) {
-      recordItemStock({ index, world, itemId: stowed.item, cap: count, channel: 'placed', chargeShare: 1, target });
-      noteConsumableFill(registry, world.maxConsumableFill, stowed.item, 1);
-      addDefaultFitted({ index, world, itemId: stowed.item, count, channel: 'placed', target });
-      recordVesselInitialLiquid({
-        registry,
-        world,
-        itemId: stowed.item,
-        count,
-        fillShare: stowed.fillRange,
-        target,
-      });
-    }
+    recordUncoveredVehicleFitting({ index, world, plan: outcome.plan, fitting, count, target });
   }
 };
 
@@ -4549,7 +4851,7 @@ const visitPlacementTree = (params: {
     visitTemplatePiece(ctx, piece, {
       overridesByPos,
       serial,
-      removal: removalByPiece.get(piece) ?? { removable: true, takeApartBlockers: [] },
+      removal: removalByPiece.get(piece) ?? { removable: true, takeApartBlockers: [], blockerIds: [] },
       target,
     });
   }
@@ -4639,10 +4941,15 @@ const visitBuildingPlacement = (ctx: BuildingVisitContext): MarginalSummary => {
   });
   const taggedPieces: { readonly piece: TransformedPiece; readonly box: StandingPieceBox }[] = [];
   collectTaggedPieces(tree, outerChoices, taggedPieces);
-  const removalStatuses = evaluatePieceRemovability(
+  const baseBlockerIdx = world.conditionalBlockers.length;
+  const { statuses: removalStatuses, blockers: newBlockers } = evaluatePieceRemovability(
     index.registry,
     taggedPieces.map((entry) => entry.box),
+    baseBlockerIdx,
   );
+  if (newBlockers.length > 0) {
+    world.conditionalBlockers.push(...newBlockers);
+  }
   const removalByPiece = new Map<TransformedPiece, PieceRemovalStatus>();
   for (const [i, entry] of taggedPieces.entries()) {
     removalByPiece.set(entry.piece, removalStatuses[i]!);
@@ -5995,8 +6302,29 @@ const mergeConsumableCellBins = (
   }
 };
 
-const mergePlacementChoiceGroups = (target: WorldSources, src: WorldSources): void => {
-  for (const [groupId, group] of src.placementChoiceGroups) {
+const remapGroupBlockerIds = (group: PlacementChoiceGroup, offset: number): PlacementChoiceGroup => {
+  if (offset <= 0 || !group.variants.some((v) => (v.conditionalRemovals?.length ?? 0) > 0)) {
+    return group;
+  }
+  return {
+    ...group,
+    variants: group.variants.map((v) =>
+      (v.conditionalRemovals?.length ?? 0) === 0
+        ? v
+        : {
+            ...v,
+            conditionalRemovals: v.conditionalRemovals!.map((c) => ({
+              ...c,
+              blockerIds: c.blockerIds.map((id) => id + offset),
+            })),
+          },
+    ),
+  };
+};
+
+const mergePlacementChoiceGroups = (target: WorldSources, src: WorldSources, blockerOffset: number): void => {
+  for (const [groupId, rawGroup] of src.placementChoiceGroups) {
+    const group = remapGroupBlockerIds(rawGroup, blockerOffset);
     const existing = target.placementChoiceGroups.get(groupId);
     if (existing && group.root && groupId.startsWith('~veh-draw:')) {
       target.placementChoiceGroups.set(groupId, {
@@ -6009,32 +6337,32 @@ const mergePlacementChoiceGroups = (target: WorldSources, src: WorldSources): vo
   }
 };
 
+const mergeBrokenFilledVesselMap = (
+  target: Map<string, BrokenFilledVesselEntry[]>,
+  src: ReadonlyMap<string, readonly BrokenFilledVesselEntry[]>,
+): void => {
+  for (const entries of src.values()) {
+    for (const entry of entries) {
+      addBrokenFilledVesselEntry(target, entry);
+    }
+  }
+};
+
 const mergeWorldVesselMaps = (target: WorldSources, src: WorldSources): void => {
   for (const [itemId, liquids] of src.filledVesselLiquids) {
     for (const liquid of liquids) {
       recordFilledVesselLiquid(target, itemId, liquid);
     }
   }
-  for (const entries of src.sealedFilledVessels.values()) {
+  for (const entries of src.replenishingFilledPourableVessels.values()) {
     for (const entry of entries) {
-      addBrokenFilledVesselEntry(target.sealedFilledVessels, entry);
+      addReplenishingFilledPourableEntry(target.replenishingFilledPourableVessels, entry);
     }
   }
-  for (const entries of src.directSealedFilledVessels.values()) {
-    for (const entry of entries) {
-      addBrokenFilledVesselEntry(target.directSealedFilledVessels, entry);
-    }
-  }
-  for (const entries of src.brokenFilledVessels.values()) {
-    for (const entry of entries) {
-      addBrokenFilledVesselEntry(target.brokenFilledVessels, entry);
-    }
-  }
-  for (const entries of src.directBrokenFilledVessels.values()) {
-    for (const entry of entries) {
-      addBrokenFilledVesselEntry(target.directBrokenFilledVessels, entry);
-    }
-  }
+  mergeBrokenFilledVesselMap(target.sealedFilledVessels, src.sealedFilledVessels);
+  mergeBrokenFilledVesselMap(target.directSealedFilledVessels, src.directSealedFilledVessels);
+  mergeBrokenFilledVesselMap(target.brokenFilledVessels, src.brokenFilledVessels);
+  mergeBrokenFilledVesselMap(target.directBrokenFilledVessels, src.directBrokenFilledVessels);
 };
 
 const mergeLiquidVolumeMap = (target: Map<string, number>, src: ReadonlyMap<string, number>): void => {
@@ -6054,10 +6382,12 @@ const mergeEmbeddedDonorMap = (
   }
 };
 
-const mergeWorldMaps = (target: WorldSources, src: WorldSources): void => {
+const mergeWorldMaps = (target: WorldSources, src: WorldSources, blockerOffset: number): void => {
   mergeCountMap(target.finiteItemCaps, src.finiteItemCaps);
   mergeCountMap(target.directFiniteItemCaps, src.directFiniteItemCaps);
   mergeCountMap(target.directPristineItemCaps, src.directPristineItemCaps);
+  mergeCountMap(target.directEmptyVesselCounts, src.directEmptyVesselCounts);
+  mergeCountMap(target.directServiceableEmptyVesselCounts, src.directServiceableEmptyVesselCounts);
   for (const [id, charge] of src.directConsumableCharge) {
     const prev = target.directConsumableCharge.get(id) ?? 0;
     target.directConsumableCharge.set(
@@ -6090,21 +6420,33 @@ const mergeWorldMaps = (target: WorldSources, src: WorldSources): void => {
   mergeCountMap(target.placedBoardingCounts, src.placedBoardingCounts);
   mergeCountMap(target.directPlacedBoardingCounts, src.directPlacedBoardingCounts);
   mergeCountMap(target.directPlacedLockedDoorFurnitureCounts, src.directPlacedLockedDoorFurnitureCounts);
+  mergeCountMap(target.directPlacedLockedKeyedDoorCounts, src.directPlacedLockedKeyedDoorCounts);
   mergeCountMap(target.directPlacedUnlockedKeyedDoorCounts, src.directPlacedUnlockedKeyedDoorCounts);
+  for (const [lockId, furns] of src.placedDoorLockFurniture) {
+    let dest = target.placedDoorLockFurniture.get(lockId);
+    if (!dest) {
+      dest = new Set();
+      target.placedDoorLockFurniture.set(lockId, dest);
+    }
+    mergeSet(dest, furns);
+  }
   mergeWorldVesselMaps(target, src);
   for (const budget of src.lootRollBudgets.values()) {
     registerLootBudget(target, budget, budget.initialRolls);
   }
-  mergePlacementChoiceGroups(target, src);
+  mergePlacementChoiceGroups(target, src, blockerOffset);
 };
 
 const mergeSiteFragment = (target: WorldSources, env: ExtractionEnv, fragment: SiteWorldFragment): void => {
   const { world: src } = fragment;
+  const blockerOffset = target.conditionalBlockers.length;
   mergeSet(target.placed, src.placed);
   mergeSet(target.rolled, src.rolled);
   mergeSet(target.pristineItems, src.pristineItems);
   mergeSet(target.replenishingItems, src.replenishingItems);
   mergeSet(target.replenishingPristineItems, src.replenishingPristineItems);
+  mergeSet(target.replenishingEmptyVessels, src.replenishingEmptyVessels);
+  mergeSet(target.replenishingServiceableEmptyVessels, src.replenishingServiceableEmptyVessels);
   mergeSet(target.filledLiquids, src.filledLiquids);
   mergeSet(target.replenishingLiquids, src.replenishingLiquids);
   mergeSet(target.replenishingPourableLiquids, src.replenishingPourableLiquids);
@@ -6127,8 +6469,21 @@ const mergeSiteFragment = (target: WorldSources, env: ExtractionEnv, fragment: S
   for (const [grid, tags] of src.powerWorld.wiredGridChoices ?? []) {
     (target.powerWorld.wiredGridChoices as Map<string, readonly ExclusiveTag[]>).set(grid, tags);
   }
-  mergeWorldMaps(target, src);
-  target.conditionallyRemovableFurniture.push(...src.conditionallyRemovableFurniture);
+  mergeWorldMaps(target, src, blockerOffset);
+  for (const b of src.conditionalBlockers) {
+    target.conditionalBlockers.push(
+      blockerOffset > 0 && b.aboveBlockers.length > 0
+        ? { ...b, aboveBlockers: b.aboveBlockers.map((id) => id + blockerOffset) }
+        : b,
+    );
+  }
+  for (const c of src.conditionallyRemovableFurniture) {
+    target.conditionallyRemovableFurniture.push(
+      blockerOffset > 0 && c.blockerIds.length > 0
+        ? { ...c, blockerIds: c.blockerIds.map((id) => id + blockerOffset) }
+        : c,
+    );
+  }
   (target.powerWorld.nodes as StaticPowerNode[]).push(...src.powerWorld.nodes);
   for (const vehicle of src.vehicles) {
     upsertWorldVehicle({
@@ -7045,7 +7400,7 @@ const foldGuaranteedPlacementTree = (
     bundle.blocks.add(block);
   }
   for (const transformed of node.pieces) {
-    const status = removalByPiece.get(transformed) ?? { removable: true, takeApartBlockers: [] };
+    const status = removalByPiece.get(transformed) ?? { removable: true, takeApartBlockers: [], blockerIds: [] };
     addGuaranteedPieceToBundle({
       index,
       bundle,
@@ -7110,7 +7465,7 @@ const guaranteedSourceBundle = (env: GuaranteedWalkEnv, target: GuaranteedTarget
   });
   const tagged: { readonly piece: TransformedPiece; readonly box: StandingPieceBox }[] = [];
   collectGuaranteedTaggedPieces(env.index.registry, tree, [], tagged);
-  const statuses = evaluatePieceRemovability(
+  const { statuses } = evaluatePieceRemovability(
     env.index.registry,
     tagged.map((entry) => entry.box),
   );
@@ -7548,7 +7903,10 @@ const appendExtraLiquidHolders = (params: {
     if (compat.length === 0) {
       continue;
     }
-    if (holder.count === Number.POSITIVE_INFINITY) {
+    if (
+      holder.count === Number.POSITIVE_INFINITY ||
+      (!Number.isFinite(holder.capacity) && holder.count >= compat.length)
+    ) {
       for (const dIdx of compat) {
         infiniteCovered.add(dIdx);
       }
@@ -7712,16 +8070,27 @@ const computeGroupAllocationBounds = (
   rem: readonly number[],
   nextSuffix: readonly number[],
 ): { readonly caps: number[]; readonly lo: number[]; readonly suffixLo: number[] } => {
-  const caps = needy.map((d) => Math.ceil((rem[d]! - EPSILON) / g.capacity));
+  const caps = needy.map((d) => (Number.isFinite(g.capacity) ? Math.ceil((rem[d]! - EPSILON) / g.capacity) : 1));
   const lo = needy.map((d) => {
     const mustCover = rem[d]! - nextSuffix[d]!;
-    return mustCover > EPSILON ? Math.ceil((mustCover - EPSILON) / g.capacity) : 0;
+    if (mustCover <= EPSILON) {
+      return 0;
+    }
+    return Number.isFinite(g.capacity) ? Math.ceil((mustCover - EPSILON) / g.capacity) : 1;
   });
   const suffixLo = new Array<number>(needy.length + 1).fill(0);
   for (let i = needy.length - 1; i >= 0; i -= 1) {
     suffixLo[i] = suffixLo[i + 1]! + lo[i]!;
   }
   return { caps, lo, suffixLo };
+};
+
+const reduceDemandByGroupUse = (curRem: readonly number[], d: number, use: number, capacity: number): number[] => {
+  const nextRem = [...curRem];
+  if (use > 0) {
+    nextRem[d] = Math.max(0, nextRem[d]! - use * capacity);
+  }
+  return nextRem;
 };
 
 const searchSharedVesselAssignment = (params: {
@@ -7773,21 +8142,17 @@ const searchSharedVesselAssignment = (params: {
       return false;
     }
     const loPos = lo[pos]!;
-    const maxForPos = left - suffixLo[pos + 1]!;
-    const hi = Math.min(maxForPos, caps[pos]!);
+    const hi = Math.min(left - suffixLo[pos + 1]!, caps[pos]!);
     if (hi < loPos) {
       return false;
     }
+    const d = needy[pos]!;
     if (pos === needy.length - 1) {
-      const d = needy[pos]!;
-      const nextRem = [...curRem];
-      nextRem[d] = Math.max(0, nextRem[d]! - hi * g.capacity);
+      const nextRem = reduceDemandByGroupUse(curRem, d, hi, g.capacity);
       return searchSharedVesselAssignment({ ...params, rem: nextRem, gIdx: gIdx + 1 });
     }
-    const d = needy[pos]!;
     for (let use = hi; use >= loPos; use -= 1) {
-      const nextRem = [...curRem];
-      nextRem[d] = Math.max(0, nextRem[d]! - use * g.capacity);
+      const nextRem = reduceDemandByGroupUse(curRem, d, use, g.capacity);
       if (assignCopies(pos + 1, left - use, nextRem)) {
         return true;
       }
@@ -8094,4 +8459,634 @@ export const computeVesselClampedLiquidBranches = (params: {
     }
     return out;
   });
+};
+
+const collectServiceablePourableVesselsForLiquid = (
+  index: StaticReachabilityIndex,
+  liquid: string,
+  pourableVesselCount: (vesselId: string) => number,
+): readonly { readonly id: string; readonly capacity: number; readonly count: number }[] => {
+  const out: { readonly id: string; readonly capacity: number; readonly count: number }[] = [];
+  for (const vId of collectVesselsHoldingLiquid(index, liquid)) {
+    const vessel = index.registry.items.get(vId)?.vessel;
+    if (!vessel?.pour || vessel.capacityMicrolitres <= 0) {
+      continue;
+    }
+    const count = pourableVesselCount(vId);
+    if (count > 0) {
+      out.push({ id: vId, capacity: vessel.capacityMicrolitres, count });
+    }
+  }
+  return out;
+};
+
+/**
+ * Checks whether at least one serviceable pourable vessel accepting `liquid` is physically unoccupied
+ * (or holding only `liquid`), reserving indivisible vessels for every other finite pourable liquid
+ * currently held (`liquids.ts`, `planLiquidTransfer`).
+ */
+export const hasUnoccupiedPourableVesselForLiquid = (params: {
+  readonly index: StaticReachabilityIndex;
+  readonly liquid: string;
+  readonly currentPourableLiquids: ReadonlyMap<string, number>;
+  readonly pourableVesselCount: (vesselId: string) => number;
+  readonly minVolumeMicrolitres?: number | undefined;
+}): { readonly ok: boolean; readonly unproven: boolean } => {
+  const { index, liquid, currentPourableLiquids, pourableVesselCount, minVolumeMicrolitres = 1 } = params;
+  const candidates = collectServiceablePourableVesselsForLiquid(index, liquid, pourableVesselCount);
+  if (candidates.length === 0) {
+    return { ok: false, unproven: false };
+  }
+  const hasOtherFinite = [...currentPourableLiquids.entries()].some(
+    ([other, vol]) => other !== liquid && Number.isFinite(vol) && vol > EPSILON,
+  );
+  if (!hasOtherFinite && minVolumeMicrolitres <= 1) {
+    return { ok: true, unproven: false };
+  }
+  if (candidates.some((c) => c.count === Number.POSITIVE_INFINITY)) {
+    return { ok: true, unproven: false };
+  }
+  const demand = new Map<string, number>();
+  for (const [other, vol] of currentPourableLiquids) {
+    if (other !== liquid && Number.isFinite(vol) && vol > EPSILON) {
+      demand.set(other, vol);
+    }
+  }
+  demand.set(liquid, Math.max(1, minVolumeMicrolitres));
+  return unconsumedVesselCapacityCoversLiquids({
+    index,
+    liquidSpend: demand,
+    vesselCountAfterSpend: (vId) =>
+      index.registry.items.get(vId)?.vessel?.pour === undefined ? 0 : pourableVesselCount(vId),
+  });
+};
+
+export interface ConcreteOverflowHolder {
+  readonly id: string;
+  readonly capacity: number;
+  readonly count: number;
+  readonly accepts: 'any' | readonly string[];
+  readonly priority?: number | undefined;
+}
+
+export interface ConcreteOverflowAllocation {
+  readonly holderId: string;
+  readonly liquid: string;
+  readonly count: number;
+  readonly volumeMicrolitres: number;
+}
+
+interface ActiveOverflowHolder {
+  readonly id: string;
+  readonly capacity: number;
+  readonly count: number;
+  readonly priority: number;
+  readonly compat: readonly number[];
+}
+
+interface SharedOverflowGroup extends SharedVesselGroup {
+  readonly priority: number;
+  readonly members: readonly ActiveOverflowHolder[];
+}
+
+const isUnboundedOverflowHolder = (h: ActiveOverflowHolder): boolean =>
+  h.count === Number.POSITIVE_INFINITY || (!Number.isFinite(h.capacity) && h.count >= h.compat.length);
+
+const applyInfiniteOverflowHolders = (params: {
+  readonly holders: readonly ActiveOverflowHolder[];
+  readonly demandLiquids: readonly string[];
+  readonly remNeeds: number[];
+  readonly allocations: ConcreteOverflowAllocation[];
+}): void => {
+  const { holders, demandLiquids, remNeeds, allocations } = params;
+  for (const h of holders) {
+    if (!isUnboundedOverflowHolder(h)) {
+      continue;
+    }
+    for (const dIdx of h.compat) {
+      const need = remNeeds[dIdx]!;
+      if (need <= EPSILON) {
+        continue;
+      }
+      const copies = Number.isFinite(h.capacity) ? Math.ceil((need - EPSILON) / h.capacity) : 1;
+      allocations.push({ holderId: h.id, liquid: demandLiquids[dIdx]!, count: copies, volumeMicrolitres: need });
+      remNeeds[dIdx] = 0;
+    }
+  }
+};
+
+const applySingleDedicatedHolder = (params: {
+  readonly holder: ActiveOverflowHolder;
+  readonly demandLiquids: readonly string[];
+  readonly remNeeds: number[];
+  readonly allocations: ConcreteOverflowAllocation[];
+}): 'unused' | 'empty' | 'allocated' => {
+  const { holder, demandLiquids, remNeeds, allocations } = params;
+  const active = holder.compat.filter((idx) => remNeeds[idx]! > EPSILON);
+  if (active.length === 0) {
+    return 'empty';
+  }
+  if (active.length !== 1) {
+    return 'unused';
+  }
+  const dIdx = active[0]!;
+  const need = remNeeds[dIdx]!;
+  const copies = Number.isFinite(holder.capacity)
+    ? Math.min(holder.count, Math.ceil((need - EPSILON) / holder.capacity))
+    : 1;
+  const vol = Number.isFinite(holder.capacity) ? Math.min(need, copies * holder.capacity) : need;
+  if (copies > 0 && vol > EPSILON) {
+    allocations.push({ holderId: holder.id, liquid: demandLiquids[dIdx]!, count: copies, volumeMicrolitres: vol });
+    remNeeds[dIdx] = Math.max(0, need - vol);
+    return 'allocated';
+  }
+  return 'empty';
+};
+
+const reduceDedicatedOverflowHolders = (params: {
+  readonly holders: readonly ActiveOverflowHolder[];
+  readonly used: boolean[];
+  readonly demandLiquids: readonly string[];
+  readonly remNeeds: number[];
+  readonly allocations: ConcreteOverflowAllocation[];
+}): void => {
+  const { holders, used, demandLiquids, remNeeds, allocations } = params;
+  let changed = true;
+  while (changed) {
+    changed = false;
+    for (let i = 0; i < holders.length; i += 1) {
+      if (used[i]) {
+        continue;
+      }
+      const status = applySingleDedicatedHolder({
+        holder: holders[i]!,
+        demandLiquids,
+        remNeeds,
+        allocations,
+      });
+      if (status !== 'unused') {
+        used[i] = true;
+      }
+      if (status === 'allocated') {
+        changed = true;
+      }
+    }
+  }
+};
+
+const buildSharedOverflowGroups = (params: {
+  readonly holders: readonly ActiveOverflowHolder[];
+  readonly used: readonly boolean[];
+  readonly remNeeds: readonly number[];
+}): { readonly activeDemands: readonly number[]; readonly groups: readonly SharedOverflowGroup[] } => {
+  const { holders, used, remNeeds } = params;
+  const activeDemands: number[] = [];
+  const remap = new Map<number, number>();
+  for (let dIdx = 0; dIdx < remNeeds.length; dIdx += 1) {
+    if (remNeeds[dIdx]! > EPSILON) {
+      remap.set(dIdx, activeDemands.length);
+      activeDemands.push(dIdx);
+    }
+  }
+  const byKey = new Map<
+    string,
+    {
+      readonly capacity: number;
+      readonly priority: number;
+      readonly compat: number[];
+      count: number;
+      readonly members: ActiveOverflowHolder[];
+    }
+  >();
+  for (let i = 0; i < holders.length; i += 1) {
+    if (used[i]) {
+      continue;
+    }
+    const h = holders[i]!;
+    const mapped = h.compat.map((d) => remap.get(d)).filter((d): d is number => d !== undefined);
+    if (mapped.length === 0) {
+      continue;
+    }
+    const key = `${h.priority}:${h.capacity}:${mapped.join(',')}`;
+    const prev = byKey.get(key);
+    if (prev) {
+      prev.count = Math.min(MAX_FINITE_CAP, prev.count + h.count);
+      prev.members.push(h);
+    } else {
+      byKey.set(key, { capacity: h.capacity, priority: h.priority, compat: mapped, count: h.count, members: [h] });
+    }
+  }
+  const groups = [...byKey.values()].sort((a, b) => b.priority - a.priority || b.capacity - a.capacity);
+  return { activeDemands, groups };
+};
+
+interface OverflowGroupPick {
+  readonly dIdx: number;
+  readonly copies: number;
+}
+
+const searchSharedOverflowAssignment = (params: {
+  readonly groups: readonly SharedOverflowGroup[];
+  readonly suffixTotal: readonly number[];
+  readonly suffixByDemand: readonly (readonly number[])[];
+  readonly rem: number[];
+  readonly gIdx: number;
+  readonly picks: OverflowGroupPick[][];
+  readonly budget: { nodes: number; truncated: boolean };
+}): boolean => {
+  const { groups, suffixTotal, suffixByDemand, rem, gIdx, picks, budget } = params;
+  let totalNeed = 0;
+  for (const need of rem) {
+    if (need > EPSILON) {
+      totalNeed += need;
+    }
+  }
+  if (totalNeed <= EPSILON) {
+    return true;
+  }
+  if (!chargeVesselSearchBudget(budget)) {
+    return false;
+  }
+  if (gIdx >= groups.length || suffixTotal[gIdx]! < totalNeed - EPSILON) {
+    return false;
+  }
+  if (!suffixCoversEveryRemainingDemand(rem, suffixByDemand[gIdx]!)) {
+    return false;
+  }
+  const g = groups[gIdx]!;
+  const needy = g.compat.filter((d) => rem[d]! > EPSILON);
+  if (needy.length === 0) {
+    picks[gIdx] = [];
+    return searchSharedOverflowAssignment({ ...params, gIdx: gIdx + 1 });
+  }
+  const { caps, lo, suffixLo } = computeGroupAllocationBounds(g, needy, rem, suffixByDemand[gIdx + 1]!);
+  if (suffixLo[0]! > g.count) {
+    return false;
+  }
+  if (g.count >= caps.reduce((a, b) => a + b, 0)) {
+    const nextRem = [...rem];
+    picks[gIdx] = needy.map((d, idx) => {
+      nextRem[d] = 0;
+      return { dIdx: d, copies: caps[idx]! };
+    });
+    return searchSharedOverflowAssignment({ ...params, rem: nextRem, gIdx: gIdx + 1 });
+  }
+  const curPicks: OverflowGroupPick[] = [];
+  return assignOverflowGroupCopies({
+    searchParams: params,
+    g,
+    needy,
+    caps,
+    lo,
+    suffixLo,
+    curPicks,
+    pos: 0,
+    left: g.count,
+    curRem: rem,
+  });
+};
+
+const assignOverflowGroupCopies = (params: {
+  readonly searchParams: {
+    readonly groups: readonly SharedOverflowGroup[];
+    readonly suffixTotal: readonly number[];
+    readonly suffixByDemand: readonly (readonly number[])[];
+    readonly rem: number[];
+    readonly gIdx: number;
+    readonly picks: OverflowGroupPick[][];
+    readonly budget: { nodes: number; truncated: boolean };
+  };
+  readonly g: SharedOverflowGroup;
+  readonly needy: readonly number[];
+  readonly caps: readonly number[];
+  readonly lo: readonly number[];
+  readonly suffixLo: readonly number[];
+  readonly curPicks: OverflowGroupPick[];
+  readonly pos: number;
+  readonly left: number;
+  readonly curRem: number[];
+}): boolean => {
+  const { searchParams, g, needy, caps, lo, suffixLo, curPicks, pos, left, curRem } = params;
+  const { gIdx, picks, budget } = searchParams;
+  if (!chargeVesselSearchBudget(budget)) {
+    return false;
+  }
+  const loPos = lo[pos]!;
+  const hi = Math.min(left - suffixLo[pos + 1]!, caps[pos]!);
+  if (hi < loPos) {
+    return false;
+  }
+  const d = needy[pos]!;
+  const isLast = pos === needy.length - 1;
+  const end = isLast ? hi : loPos;
+  for (let use = hi; use >= end; use -= 1) {
+    const nextRem = [...curRem];
+    nextRem[d] = use > 0 ? Math.max(0, nextRem[d]! - use * g.capacity) : nextRem[d]!;
+    if (use > 0) {
+      curPicks.push({ dIdx: d, copies: use });
+    }
+    let ok: boolean;
+    if (isLast) {
+      picks[gIdx] = [...curPicks];
+      ok = searchSharedOverflowAssignment({ ...searchParams, rem: nextRem, gIdx: gIdx + 1 });
+    } else {
+      ok = assignOverflowGroupCopies({ ...params, pos: pos + 1, left: left - use, curRem: nextRem });
+    }
+    if (ok) {
+      return true;
+    }
+    if (use > 0) {
+      curPicks.pop();
+    }
+    if (budget.truncated) {
+      return false;
+    }
+  }
+  return false;
+};
+
+const unpackSingleGroupPicks = (params: {
+  readonly group: SharedOverflowGroup;
+  readonly groupPicks: readonly OverflowGroupPick[];
+  readonly activeDemands: readonly number[];
+  readonly demandLiquids: readonly string[];
+  readonly remNeeds: number[];
+  readonly allocations: ConcreteOverflowAllocation[];
+}): void => {
+  const { group, groupPicks, activeDemands, demandLiquids, remNeeds, allocations } = params;
+  let mIdx = 0;
+  let memberLeft = group.members[0]?.count ?? 0;
+  for (const pick of groupPicks) {
+    const origDemandIdx = activeDemands[pick.dIdx]!;
+    const liquid = demandLiquids[origDemandIdx]!;
+    let copiesNeed = pick.copies;
+    while (copiesNeed > 0 && mIdx < group.members.length) {
+      const take = Math.min(copiesNeed, memberLeft);
+      const member = group.members[mIdx]!;
+      const vol = take > 0 ? Math.min(remNeeds[origDemandIdx]!, take * member.capacity) : 0;
+      if (vol > EPSILON) {
+        allocations.push({ holderId: member.id, liquid, count: take, volumeMicrolitres: vol });
+        remNeeds[origDemandIdx] = Math.max(0, remNeeds[origDemandIdx]! - vol);
+      }
+      copiesNeed -= take;
+      memberLeft -= take;
+      if (memberLeft <= 0) {
+        mIdx += 1;
+        memberLeft = group.members[mIdx]?.count ?? 0;
+      }
+    }
+  }
+};
+
+const unpackOverflowGroupPicks = (params: {
+  readonly groups: readonly SharedOverflowGroup[];
+  readonly picks: readonly (readonly OverflowGroupPick[])[];
+  readonly activeDemands: readonly number[];
+  readonly demandLiquids: readonly string[];
+  readonly remNeeds: number[];
+  readonly allocations: ConcreteOverflowAllocation[];
+}): void => {
+  const { groups, picks, activeDemands, demandLiquids, remNeeds, allocations } = params;
+  for (let gIdx = 0; gIdx < groups.length; gIdx += 1) {
+    const groupPicks = picks[gIdx] ?? [];
+    if (groupPicks.length > 0) {
+      unpackSingleGroupPicks({
+        group: groups[gIdx]!,
+        groupPicks,
+        activeDemands,
+        demandLiquids,
+        remNeeds,
+        allocations,
+      });
+    }
+  }
+};
+
+/**
+ * Finds a concrete indivisible receiver assignment covering every overflow demand in `demands`
+ * across heterogeneous holders (generators, vehicle tanks, partially filled and empty non-pourable
+ * vessels), reporting `unproven: true` if backtracking hits `MAX_VESSEL_ASSIGNMENT_NODES`.
+ */
+export const findConcreteLiquidOverflowAssignment = (params: {
+  readonly demands: ReadonlyMap<string, number>;
+  readonly holders: readonly ConcreteOverflowHolder[];
+}): {
+  readonly ok: boolean;
+  readonly unproven: boolean;
+  readonly allocations: readonly ConcreteOverflowAllocation[];
+} => {
+  const { demands, holders } = params;
+  const demandLiquids: string[] = [];
+  const remNeeds: number[] = [];
+  for (const [liquid, vol] of demands) {
+    if (vol > EPSILON) {
+      demandLiquids.push(liquid);
+      remNeeds.push(vol);
+    }
+  }
+  if (demandLiquids.length === 0) {
+    return { ok: true, unproven: false, allocations: [] };
+  }
+  const activeHolders: ActiveOverflowHolder[] = [];
+  for (const h of holders) {
+    if (h.capacity <= 0 || h.count <= 0) {
+      continue;
+    }
+    const compat = matchExtraHolderDemands(h.accepts, demandLiquids);
+    if (compat.length > 0) {
+      activeHolders.push({ id: h.id, capacity: h.capacity, count: h.count, priority: h.priority ?? 0, compat });
+    }
+  }
+  activeHolders.sort((a, b) => b.priority - a.priority || b.capacity - a.capacity || compareCodeUnits(a.id, b.id));
+  const allocations: ConcreteOverflowAllocation[] = [];
+  applyInfiniteOverflowHolders({ holders: activeHolders, demandLiquids, remNeeds, allocations });
+  const finiteHolders = activeHolders.filter((h) => !isUnboundedOverflowHolder(h));
+  const used = new Array<boolean>(finiteHolders.length).fill(false);
+  reduceDedicatedOverflowHolders({ holders: finiteHolders, used, demandLiquids, remNeeds, allocations });
+  const { activeDemands, groups } = buildSharedOverflowGroups({ holders: finiteHolders, used, remNeeds });
+  if (activeDemands.length === 0) {
+    return { ok: true, unproven: false, allocations };
+  }
+  const activeRem = activeDemands.map((dIdx) => remNeeds[dIdx]!);
+  const { suffixTotal, suffixByDemand } = computeSuffixVesselCapacities(groups, activeRem.length);
+  const picks: OverflowGroupPick[][] = Array.from({ length: groups.length }, () => []);
+  const budget = { nodes: 0, truncated: false };
+  const ok = searchSharedOverflowAssignment({
+    groups,
+    suffixTotal,
+    suffixByDemand,
+    rem: activeRem,
+    gIdx: 0,
+    picks,
+    budget,
+  });
+  if (!ok) {
+    return { ok: false, unproven: budget.truncated, allocations: [] };
+  }
+  unpackOverflowGroupPicks({ groups, picks, activeDemands, demandLiquids, remNeeds, allocations });
+  return { ok: true, unproven: false, allocations };
+};
+
+const testSinglePourableCandidate = (params: {
+  readonly index: StaticReachabilityIndex;
+  readonly liquid: string;
+  readonly curSameVol: number;
+  readonly otherFinitePourable: ReadonlyMap<string, number>;
+  readonly pourableVesselCount: (vesselId: string) => number;
+  readonly candidateId: string;
+  readonly candidateCap: number;
+  readonly volume: number;
+}): { readonly ok: boolean; readonly unproven: boolean } => {
+  const { index, liquid, curSameVol, otherFinitePourable, pourableVesselCount, candidateId, candidateCap, volume } =
+    params;
+  const remSame = Math.max(0, curSameVol + volume - candidateCap);
+  const demand = new Map(otherFinitePourable);
+  if (remSame > EPSILON) {
+    demand.set(liquid, remSame);
+  }
+  if (demand.size === 0) {
+    return { ok: true, unproven: false };
+  }
+  return unconsumedVesselCapacityCoversLiquids({
+    index,
+    liquidSpend: demand,
+    vesselCountAfterSpend: (vId) => {
+      if (index.registry.items.get(vId)?.vessel?.pour === undefined) {
+        return 0;
+      }
+      const raw = pourableVesselCount(vId);
+      if (vId !== candidateId || raw === Number.POSITIVE_INFINITY) {
+        return raw;
+      }
+      return Math.max(0, raw - 1);
+    },
+  });
+};
+
+const maxReceiptForSinglePourableCandidate = (params: {
+  readonly index: StaticReachabilityIndex;
+  readonly liquid: string;
+  readonly curSameVol: number;
+  readonly otherFinitePourable: ReadonlyMap<string, number>;
+  readonly pourableVesselCount: (vesselId: string) => number;
+  readonly candidate: { readonly id: string; readonly capacity: number; readonly count: number };
+  readonly maxNeeded: number;
+}): { readonly received: number; readonly unproven: boolean } => {
+  const { index, liquid, curSameVol, otherFinitePourable, pourableVesselCount, candidate, maxNeeded } = params;
+  const hiTarget = Math.min(maxNeeded, candidate.capacity);
+  const fullCheck = testSinglePourableCandidate({
+    index,
+    liquid,
+    curSameVol,
+    otherFinitePourable,
+    pourableVesselCount,
+    candidateId: candidate.id,
+    candidateCap: candidate.capacity,
+    volume: hiTarget,
+  });
+  if (fullCheck.ok) {
+    return { received: hiTarget, unproven: false };
+  }
+  let { unproven } = fullCheck;
+  if (hiTarget < 1 || curSameVol <= EPSILON || curSameVol + hiTarget <= candidate.capacity + EPSILON) {
+    return { received: 0, unproven };
+  }
+  const minCheck = testSinglePourableCandidate({
+    index,
+    liquid,
+    curSameVol,
+    otherFinitePourable,
+    pourableVesselCount,
+    candidateId: candidate.id,
+    candidateCap: candidate.capacity,
+    volume: 1,
+  });
+  if (!minCheck.ok) {
+    return { received: 0, unproven: unproven || minCheck.unproven };
+  }
+  let lo = 1;
+  let hi = Math.ceil(hiTarget) - 1;
+  while (lo < hi) {
+    const mid = Math.ceil((lo + hi) / 2);
+    const midCheck = testSinglePourableCandidate({
+      index,
+      liquid,
+      curSameVol,
+      otherFinitePourable,
+      pourableVesselCount,
+      candidateId: candidate.id,
+      candidateCap: candidate.capacity,
+      volume: mid,
+    });
+    if (midCheck.ok) {
+      lo = mid;
+    } else {
+      unproven = unproven || midCheck.unproven;
+      hi = mid - 1;
+    }
+  }
+  return { received: lo, unproven };
+};
+
+const collectOtherFinitePourableLiquids = (
+  currentPourableLiquids: ReadonlyMap<string, number>,
+  skipLiquid: string,
+): Map<string, number> => {
+  const otherFinite = new Map<string, number>();
+  for (const [other, vol] of currentPourableLiquids) {
+    if (other !== skipLiquid && Number.isFinite(vol) && vol > EPSILON) {
+      otherFinite.set(other, vol);
+    }
+  }
+  return otherFinite;
+};
+
+/**
+ * Exact maximum microlitres of `liquid` (up to `recoveredVolume`) receivable into a SINGLE loose
+ * serviceable pourable vessel copy (`inventory.ts`, `planLiquidReceipts` / `liquids.ts`,
+ * `validLiquidRecoveryChoices`), preserving room for all existing finite pourable liquids.
+ */
+export const maxSinglePourableVesselReceipt = (params: {
+  readonly index: StaticReachabilityIndex;
+  readonly liquid: string;
+  readonly recoveredVolume: number;
+  readonly currentPourableLiquids: ReadonlyMap<string, number>;
+  readonly pourableVesselCount: (vesselId: string) => number;
+}): { readonly received: number; readonly vesselId: string | undefined; readonly unproven: boolean } => {
+  const { index, liquid, recoveredVolume, currentPourableLiquids, pourableVesselCount } = params;
+  if (recoveredVolume <= EPSILON) {
+    return { received: 0, vesselId: undefined, unproven: false };
+  }
+  const candidates = [...collectServiceablePourableVesselsForLiquid(index, liquid, pourableVesselCount)].sort(
+    (a, b) => b.capacity - a.capacity || compareCodeUnits(a.id, b.id),
+  );
+  const curSameRaw = currentPourableLiquids.get(liquid) ?? 0;
+  const curSameVol = Number.isFinite(curSameRaw) ? curSameRaw : 0;
+  const otherFinitePourable = collectOtherFinitePourableLiquids(currentPourableLiquids, liquid);
+  let best = 0;
+  let bestVesselId: string | undefined;
+  let unproven = false;
+  for (const cand of candidates) {
+    if (cand.capacity <= best) {
+      break;
+    }
+    const res = maxReceiptForSinglePourableCandidate({
+      index,
+      liquid,
+      curSameVol,
+      otherFinitePourable,
+      pourableVesselCount,
+      candidate: cand,
+      maxNeeded: recoveredVolume,
+    });
+    unproven = unproven || res.unproven;
+    if (res.received > best) {
+      best = res.received;
+      bestVesselId = cand.id;
+      if (best >= recoveredVolume - EPSILON) {
+        return { received: recoveredVolume, vesselId: bestVesselId, unproven: false };
+      }
+    }
+  }
+  return { received: best, vesselId: bestVesselId, unproven };
 };

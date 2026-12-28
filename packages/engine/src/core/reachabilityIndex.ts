@@ -327,6 +327,13 @@ export const repairedConditionSupportBounds = (params: {
   return { nextLow, nextHigh: boosted, nextInc: eligibleInc };
 };
 
+export interface VehicleFillerOwner {
+  /** Present fitting whose part's model draws a filler cap bound to this tank fitting. */
+  readonly ownerId: string;
+  /** Present shut non-opening peelable cover blocking the filler-bearing fitting, if any. */
+  readonly shutCoverId?: string | undefined;
+}
+
 export interface VehicleFittingPlan {
   readonly id: string;
   readonly part: string;
@@ -337,6 +344,11 @@ export interface VehicleFittingPlan {
   readonly removable: boolean;
   /** Present shut non-opening peelable cover that blocks access to this fitting's stowed cargo and liquid until peeled. */
   readonly shutCoverId?: string | undefined;
+  /**
+   * Accessible (not permanently shut away) present fittings carrying a model filler cap bound to this tank,
+   * matching `vehicleFillers.ts`, `vehicleFillers` and `reach.ts`, `fillerInReach`.
+   */
+  readonly fillerOwners?: readonly VehicleFillerOwner[] | undefined;
   readonly serviceMount?: string | undefined;
   readonly qualities: readonly (readonly [string, number])[];
   readonly stowed: readonly VehicleStowedEntry[];
@@ -349,9 +361,16 @@ export interface VehicleFittingPlan {
   readonly conditionMax: number;
   readonly conditionMaxInclusive: boolean;
   readonly conditionSupport?: ConditionSupport | undefined;
-  /** Maximum attainable liquid contents for this fitting in this outcome, if accessible. */
+  /** Maximum attainable liquid contents for this fitting in this outcome, if not permanently shut away. */
   readonly liquid?: LiquidAmount | undefined;
 }
+
+/** True iff a fitted tank has a mounted, non-shut-away filler cap immediately accessible without peeling covers. */
+export const tankHasImmediateMountedFiller = (fit: VehicleFittingPlan): boolean =>
+  fit.shutCoverId === undefined && (fit.fillerOwners?.some((owner) => owner.shutCoverId === undefined) ?? false);
+
+/** True iff a fitted tank has any accessible (immediate or cover-gated) mounted filler cap in this outcome. */
+export const tankHasAnyMountedFiller = (fit: VehicleFittingPlan): boolean => (fit.fillerOwners?.length ?? 0) > 0;
 
 export interface VehicleDrawOutcome {
   readonly outcomeKey: string;
@@ -652,6 +671,37 @@ const fittingOwnRemovable = (registry: Registry, fitting: VehicleFittingDef): bo
   );
 };
 
+const fittingBindsFillerToTank = (registry: Registry, owner: VehicleFittingDef, tankId: string): boolean => {
+  if (!owner.fillers) {
+    return false;
+  }
+  const drawn = registry.models.get(registry.items.get(owner.part)?.model ?? '')?.fillers ?? [];
+  return drawn.some((port) => owner.fillers?.[port.id] === tankId);
+};
+
+const collectAccessibleFillerOwners = (params: {
+  readonly registry: Registry;
+  readonly tankId: string;
+  readonly raw: readonly { readonly fitting: VehicleFittingDef; readonly shutCoverId: string | undefined }[];
+  readonly peelable: ReadonlySet<string>;
+}): VehicleFillerOwner[] => {
+  const { registry, tankId, raw, peelable } = params;
+  const owners: VehicleFillerOwner[] = [];
+  for (const entry of raw) {
+    if (!fittingBindsFillerToTank(registry, entry.fitting, tankId)) {
+      continue;
+    }
+    if (entry.shutCoverId !== undefined && !peelable.has(entry.shutCoverId)) {
+      continue;
+    }
+    owners.push({
+      ownerId: entry.fitting.id,
+      ...(entry.shutCoverId === undefined ? {} : { shutCoverId: entry.shutCoverId }),
+    });
+  }
+  return owners;
+};
+
 const buildOutcomeFittingPlanEntry = (params: {
   readonly registry: Registry;
   readonly spec: VehicleFittingSpec;
@@ -662,6 +712,7 @@ const buildOutcomeFittingPlanEntry = (params: {
   readonly peelable: ReadonlySet<string>;
   readonly fitting: VehicleFittingDef;
   readonly shutCoverId: string | undefined;
+  readonly fillerOwners: readonly VehicleFillerOwner[];
   readonly blockedBy: readonly string[];
   readonly service: VehicleFittingDef['service'] | undefined;
 }): { readonly entry: VehicleFittingPlan; readonly liquidOptions: readonly LiquidAmount[] } => {
@@ -675,6 +726,7 @@ const buildOutcomeFittingPlanEntry = (params: {
     peelable,
     fitting,
     shutCoverId,
+    fillerOwners,
     blockedBy,
     service,
   } = params;
@@ -701,6 +753,7 @@ const buildOutcomeFittingPlanEntry = (params: {
       blockedBy,
       removable: peelable.has(fitting.id),
       ...(coverPeelable ? { shutCoverId } : {}),
+      ...(!permanentlyShut && fillerOwners.length > 0 ? { fillerOwners } : {}),
       ...(fitting.service ? { serviceMount: fitting.service.mount } : {}),
       qualities: Object.entries(service?.qualities ?? {}),
       stowed,
@@ -822,6 +875,10 @@ const buildConcreteVehicleOutcomes = (params: {
       peelable,
       fitting,
       shutCoverId,
+      fillerOwners:
+        registry.items.get(fitting.part)?.vessel === undefined
+          ? []
+          : collectAccessibleFillerOwners({ registry, tankId: fitting.id, raw, peelable }),
       blockedBy,
       service,
     }),
@@ -987,17 +1044,19 @@ const removedFittingUnblocksService = (params: {
   readonly registry: Registry;
   readonly blueprint: NonNullable<ReturnType<Registry['vehicleBlueprints']['get']>>;
   readonly present: readonly VehicleFittingDef[];
-  readonly valuable: ReadonlySet<string>;
+  readonly coverValuable: ReadonlySet<string>;
+  readonly peelValuable: ReadonlySet<string>;
   readonly openIds: ReadonlySet<string>;
   readonly extraGone: ReadonlySet<string>;
   readonly vehicleSurvives: boolean;
   readonly removed: VehicleFittingDef;
 }): boolean => {
-  const { registry, blueprint, present, valuable, openIds, extraGone, vehicleSurvives, removed } = params;
+  const { registry, blueprint, present, coverValuable, peelValuable, openIds, extraGone, vehicleSurvives, removed } =
+    params;
   const shutNonOpening = isShutNonOpeningCover(registry, removed, openIds);
   if (
-    present.some((f) => !extraGone.has(f.id) && valuable.has(f.id) && f.behind === removed.id && shutNonOpening) ||
-    removed.supportedBy.some((supId) => !extraGone.has(supId) && valuable.has(supId))
+    present.some((f) => !extraGone.has(f.id) && coverValuable.has(f.id) && f.behind === removed.id && shutNonOpening) ||
+    removed.supportedBy.some((supId) => !extraGone.has(supId) && peelValuable.has(supId))
   ) {
     return true;
   }
@@ -1040,7 +1099,8 @@ const unitUnblocksValuableFitting = (params: {
   readonly blueprint: NonNullable<ReturnType<Registry['vehicleBlueprints']['get']>>;
   readonly present: readonly VehicleFittingDef[];
   readonly presentById: ReadonlyMap<string, VehicleFittingDef>;
-  readonly valuable: ReadonlySet<string>;
+  readonly coverValuable: ReadonlySet<string>;
+  readonly peelValuable: ReadonlySet<string>;
   readonly openIds: ReadonlySet<string>;
   readonly alwaysGone: ReadonlySet<string>;
   readonly addonObstructorsByHost: ReadonlyMap<string, ReadonlySet<string>>;
@@ -1052,7 +1112,8 @@ const unitUnblocksValuableFitting = (params: {
     blueprint,
     present,
     presentById,
-    valuable,
+    coverValuable,
+    peelValuable,
     openIds,
     alwaysGone,
     addonObstructorsByHost,
@@ -1072,7 +1133,8 @@ const unitUnblocksValuableFitting = (params: {
         registry,
         blueprint,
         present,
-        valuable,
+        coverValuable,
+        peelValuable,
         openIds,
         extraGone,
         vehicleSurvives,
@@ -1087,6 +1149,31 @@ const unitUnblocksValuableFitting = (params: {
     addonObstructorsByHost.size > 0 &&
     extraGoneObstructsSurvivingAddonHost(addonObstructorsByHost, serviceableHostIds, alwaysGone, extraGone)
   );
+};
+
+const collectValuableFittingSets = (
+  registry: Registry,
+  present: readonly VehicleFittingDef[],
+  presentById: ReadonlyMap<string, VehicleFittingDef>,
+): { readonly coverValuable: Set<string>; readonly peelValuable: Set<string> } => {
+  const coverValuable = new Set<string>();
+  const peelValuable = new Set<string>();
+  for (const f of present) {
+    const removable = fittingOwnRemovable(registry, f);
+    if (removable) {
+      peelValuable.add(f.id);
+    }
+    const hasBoundFiller = Object.values(f.fillers ?? {}).some((tankId) => tankId !== null && presentById.has(tankId));
+    if (
+      removable ||
+      Object.keys(f.stowed ?? {}).length > 0 ||
+      registry.items.get(f.part)?.vessel !== undefined ||
+      hasBoundFiller
+    ) {
+      coverValuable.add(f.id);
+    }
+  }
+  return { coverValuable, peelValuable };
 };
 
 const collectUsefulBlockerUnits = (params: {
@@ -1111,16 +1198,7 @@ const collectUsefulBlockerUnits = (params: {
   } = params;
   const present = blueprint.fittings.filter(({ id }) => !alwaysGone.has(id));
   const presentById = new Map(present.map((f) => [f.id, f]));
-  const valuable = new Set<string>();
-  for (const f of present) {
-    if (
-      fittingOwnRemovable(registry, f) ||
-      Object.keys(f.stowed ?? {}).length > 0 ||
-      registry.items.get(f.part)?.vessel !== undefined
-    ) {
-      valuable.add(f.id);
-    }
-  }
+  const { coverValuable, peelValuable } = collectValuableFittingSets(registry, present, presentById);
   return remainingUnits.filter(
     (unit) =>
       (stateDef.groups[unit.group]?.gone ?? 0) > 0 &&
@@ -1129,7 +1207,8 @@ const collectUsefulBlockerUnits = (params: {
         blueprint,
         present,
         presentById,
-        valuable,
+        coverValuable,
+        peelValuable,
         openIds,
         alwaysGone,
         addonObstructorsByHost,
@@ -1160,18 +1239,28 @@ interface DominanceContext {
   readonly addonObstructorsByHost: ReadonlyMap<string, ReadonlySet<string>>;
 }
 
+const addFittingStowedToMap = (fit: VehicleFittingPlan, stowed: Map<string, number>): void => {
+  for (const s of fit.stowed) {
+    const k = `${s.item}\0${s.fillRange?.[0] ?? ''}\0${s.fillRange?.[1] ?? ''}`;
+    stowed.set(k, (stowed.get(k) ?? 0) + 1);
+  }
+};
+
+const addFittingLiquidToMap = (fit: VehicleFittingPlan, liquids: Map<string, number>): void => {
+  if (fit.liquid && fit.liquid.volumeMicrolitres > 0) {
+    liquids.set(fit.liquid.liquid, (liquids.get(fit.liquid.liquid) ?? 0) + fit.liquid.volumeMicrolitres);
+  }
+};
+
 const addFittingResourcesToMaps = (
   fit: VehicleFittingPlan,
   liquids: Map<string, number>,
   stowed: Map<string, number>,
 ): void => {
-  if (fit.liquid) {
-    liquids.set(fit.liquid.liquid, (liquids.get(fit.liquid.liquid) ?? 0) + fit.liquid.volumeMicrolitres);
+  if (tankHasImmediateMountedFiller(fit)) {
+    addFittingLiquidToMap(fit, liquids);
   }
-  for (const s of fit.stowed) {
-    const k = `${s.item}\0${s.fillRange?.[0] ?? ''}\0${s.fillRange?.[1] ?? ''}`;
-    stowed.set(k, (stowed.get(k) ?? 0) + 1);
-  }
+  addFittingStowedToMap(fit, stowed);
 };
 
 const collectOutcomeVacantSites = (
@@ -1201,24 +1290,48 @@ const collectOutcomeVacantSites = (
   return vacantSites;
 };
 
+const getOrCreateGatedBucket = (
+  coverId: string,
+  planById: ReadonlyMap<string, VehicleFittingPlan>,
+  gatedByCover: Map<string, GatedCoverResources>,
+): GatedCoverResources => {
+  let gated = gatedByCover.get(coverId);
+  if (!gated) {
+    gated = {
+      liquids: new Map(),
+      stowed: new Map(),
+      coverBlockedBy: new Set(planById.get(coverId)?.blockedBy ?? []),
+    };
+    gatedByCover.set(coverId, gated);
+  }
+  return gated;
+};
+
 const recordGatedFittingResources = (
   fit: VehicleFittingPlan,
   planById: ReadonlyMap<string, VehicleFittingPlan>,
   gatedByCover: Map<string, GatedCoverResources>,
 ): void => {
-  if (fit.shutCoverId === undefined || (fit.liquid === undefined && fit.stowed.length === 0)) {
+  if (fit.shutCoverId !== undefined && fit.stowed.length > 0) {
+    addFittingStowedToMap(fit, getOrCreateGatedBucket(fit.shutCoverId, planById, gatedByCover).stowed);
+  }
+  if (!(fit.liquid && fit.liquid.volumeMicrolitres > 0) || tankHasImmediateMountedFiller(fit)) {
     return;
   }
-  let gated = gatedByCover.get(fit.shutCoverId);
-  if (!gated) {
-    gated = {
-      liquids: new Map(),
-      stowed: new Map(),
-      coverBlockedBy: new Set(planById.get(fit.shutCoverId)?.blockedBy ?? []),
-    };
-    gatedByCover.set(fit.shutCoverId, gated);
+  if (fit.shutCoverId !== undefined) {
+    const canUnlock = fit.fillerOwners?.some((o) => o.shutCoverId === undefined || o.shutCoverId === fit.shutCoverId);
+    if (canUnlock) {
+      addFittingLiquidToMap(fit, getOrCreateGatedBucket(fit.shutCoverId, planById, gatedByCover).liquids);
+    }
+    return;
   }
-  addFittingResourcesToMaps(fit, gated.liquids, gated.stowed);
+  const seenCovers = new Set<string>();
+  for (const owner of fit.fillerOwners ?? []) {
+    if (owner.shutCoverId !== undefined && !seenCovers.has(owner.shutCoverId)) {
+      seenCovers.add(owner.shutCoverId);
+      addFittingLiquidToMap(fit, getOrCreateGatedBucket(owner.shutCoverId, planById, gatedByCover).liquids);
+    }
+  }
 };
 
 const collectOutcomeAddonObstructors = (
@@ -1253,8 +1366,12 @@ const summarizeOutcomeForDominance = (ctx: DominanceContext, outcome: VehicleDra
     if (!fit.removable || ctx.supportRefIds.has(fit.id) || hasAddonHostCapability(ctx.registry, fit.part)) {
       presentSupportIds.add(fit.id);
     }
+    for (const owner of fit.fillerOwners ?? []) {
+      presentSupportIds.add(owner.ownerId);
+    }
     if (fit.shutCoverId === undefined) {
       addFittingResourcesToMaps(fit, liquids, stowed);
+      recordGatedFittingResources(fit, planById, gatedByCover);
     } else {
       recordGatedFittingResources(fit, planById, gatedByCover);
     }
@@ -1549,16 +1666,7 @@ const selectMustTakeChoices = (params: {
   }
   const present = blueprint.fittings.filter(({ id }) => !alwaysGone.has(id));
   const presentById = new Map(present.map((f) => [f.id, f]));
-  const valuable = new Set(
-    present
-      .filter(
-        (f) =>
-          fittingOwnRemovable(registry, f) ||
-          Object.keys(f.stowed ?? {}).length > 0 ||
-          registry.items.get(f.part)?.vessel !== undefined,
-      )
-      .map((f) => f.id),
-  );
+  const { coverValuable, peelValuable } = collectValuableFittingSets(registry, present, presentById);
   const choices: VehicleDrawUnit[] = [alwaysGoneRep];
   for (const unit of allMustUnits) {
     if (
@@ -1568,7 +1676,8 @@ const selectMustTakeChoices = (params: {
         blueprint,
         present,
         presentById,
-        valuable,
+        coverValuable,
+        peelValuable,
         openIds,
         alwaysGone,
         addonObstructorsByHost,
@@ -1713,18 +1822,36 @@ const fittingConditionComponent = (fit: VehicleFittingPlan): ConditionDistCompon
   };
 };
 
+const mergeFillerOwners = (
+  a: readonly VehicleFillerOwner[] | undefined,
+  b: readonly VehicleFillerOwner[] | undefined,
+): VehicleFillerOwner[] => {
+  const byId = new Map<string, VehicleFillerOwner>();
+  for (const owner of [...(a ?? []), ...(b ?? [])]) {
+    const prev = byId.get(owner.ownerId);
+    if (!prev) {
+      byId.set(owner.ownerId, owner);
+    } else if (prev.shutCoverId !== undefined && owner.shutCoverId === undefined) {
+      byId.set(owner.ownerId, { ownerId: owner.ownerId });
+    }
+  }
+  return [...byId.values()];
+};
+
 const mergeFittingPlanEntry = (prev: VehicleFittingPlan, fit: VehicleFittingPlan): VehicleFittingPlan => {
   const blockedBy = prev.blockedBy.filter((b) => fit.blockedBy.includes(b));
   const liquid =
     (fit.liquid?.volumeMicrolitres ?? 0) > (prev.liquid?.volumeMicrolitres ?? 0) ? fit.liquid : prev.liquid;
   const bestCharge = fit.chargeShare > prev.chargeShare ? fit : prev;
   const shutCoverId = prev.shutCoverId === undefined || fit.shutCoverId === undefined ? undefined : prev.shutCoverId;
+  const fillerOwners = mergeFillerOwners(prev.fillerOwners, fit.fillerOwners);
   const mergedCond = mergeConditionDistBounds([fittingConditionComponent(prev), fittingConditionComponent(fit)]);
   return {
     ...prev,
     blockedBy,
     removable: prev.removable || fit.removable,
     shutCoverId,
+    ...(fillerOwners.length > 0 ? { fillerOwners } : { fillerOwners: undefined }),
     stowed: prev.stowed.length >= fit.stowed.length ? prev.stowed : fit.stowed,
     chargeShare: bestCharge.chargeShare,
     ...(bestCharge.chargeMicrojoules === undefined ? {} : { chargeMicrojoules: bestCharge.chargeMicrojoules }),
@@ -1814,26 +1941,52 @@ const EMPTY_COVER_UNLOCKS: VehicleCoverGatedUnlocks = {
   sealedFilledVessels: [],
 };
 
+const getOrCreateCoverUnlockBucket = (builders: Map<string, CoverUnlockBucket>, coverId: string): CoverUnlockBucket => {
+  let bucket = builders.get(coverId);
+  if (!bucket) {
+    bucket = { items: [], liquids: [], pourableLiquids: [], vehicleTankLiquids: [], sealedFilledVessels: [] };
+    builders.set(coverId, bucket);
+  }
+  return bucket;
+};
+
+const addCoverGatedTankLiquid = (builders: Map<string, CoverUnlockBucket>, covered: VehicleFittingPlan): void => {
+  const { liquid } = covered;
+  if (!(liquid && liquid.volumeMicrolitres > 0) || tankHasImmediateMountedFiller(covered)) {
+    return;
+  }
+  const owners = covered.fillerOwners ?? [];
+  if (owners.length === 0) {
+    return;
+  }
+  const coverIds = new Set<string>();
+  if (covered.shutCoverId !== undefined) {
+    coverIds.add(covered.shutCoverId);
+  }
+  for (const owner of owners) {
+    if (owner.shutCoverId !== undefined) {
+      coverIds.add(owner.shutCoverId);
+    }
+  }
+  for (const coverId of coverIds) {
+    const bucket = getOrCreateCoverUnlockBucket(builders, coverId);
+    bucket.liquids.push(liquid);
+    bucket.vehicleTankLiquids.push(liquid);
+  }
+};
+
 const buildVehicleCoverUnlocksMap = (
   index: StaticReachabilityIndex,
   plan: readonly VehicleFittingPlan[],
 ): Map<string, VehicleCoverGatedUnlocks> => {
   const builders = new Map<string, CoverUnlockBucket>();
   for (const covered of plan) {
-    if (covered.shutCoverId === undefined) {
-      continue;
-    }
-    let bucket = builders.get(covered.shutCoverId);
-    if (!bucket) {
-      bucket = { items: [], liquids: [], pourableLiquids: [], vehicleTankLiquids: [], sealedFilledVessels: [] };
-      builders.set(covered.shutCoverId, bucket);
-    }
-    if (covered.liquid && covered.liquid.volumeMicrolitres > 0) {
-      bucket.liquids.push(covered.liquid);
-      bucket.vehicleTankLiquids.push(covered.liquid);
-    }
-    for (const stowed of covered.stowed) {
-      appendStowedCoverUnlocks(index, stowed, bucket);
+    addCoverGatedTankLiquid(builders, covered);
+    if (covered.shutCoverId !== undefined && covered.stowed.length > 0) {
+      const bucket = getOrCreateCoverUnlockBucket(builders, covered.shutCoverId);
+      for (const stowed of covered.stowed) {
+        appendStowedCoverUnlocks(index, stowed, bucket);
+      }
     }
   }
   const byCover = new Map<string, VehicleCoverGatedUnlocks>();
@@ -1997,6 +2150,7 @@ export interface StaticReachabilityIndex {
   readonly initialLiquidByVessel: ReadonlyMap<string, string>;
   readonly fillableVesselsByLiquid: ReadonlyMap<string, readonly string[]>;
   readonly anyFillableVessels: readonly string[];
+  readonly igniterItems: readonly string[];
   readonly keysByLock: ReadonlyMap<string, readonly string[]>;
   readonly cableItems: ReadonlySet<string>;
   readonly meleeBlowItems: readonly MeleeBlowItemEntry[];
@@ -2213,6 +2367,7 @@ interface ItemCapabilityMaps {
   readonly initialLiquidByVessel: Map<string, string>;
   readonly fillableVesselsByLiquid: Map<string, string[]>;
   readonly anyFillableVessels: string[];
+  readonly igniterItems: string[];
   readonly keysByLock: Map<string, string[]>;
   readonly cableItems: Set<string>;
   readonly meleeBlowItems: MeleeBlowItemEntry[];
@@ -2347,9 +2502,23 @@ const indexUtilityCombatAndTools = (item: ItemDef, maps: ItemCapabilityMaps): vo
   }
 };
 
+export const igniterCyclesPerCopy = (def: ItemDef | undefined): number => {
+  const ig = def?.igniter;
+  if (!ig) {
+    return 0;
+  }
+  if (ig.perIgnition <= 0) {
+    return Number.POSITIVE_INFINITY;
+  }
+  return Math.floor(ig.capacity / ig.perIgnition);
+};
+
 const indexUtilityItem = (item: ItemDef, maps: ItemCapabilityMaps): void => {
   if (item.cable !== undefined) {
     maps.cableItems.add(item.id);
+  }
+  if (igniterCyclesPerCopy(item) > 0) {
+    maps.igniterItems.push(item.id);
   }
   indexUtilityCombatAndTools(item, maps);
   if (item.vessel) {
@@ -2754,6 +2923,7 @@ export const buildStaticIndex = (registry: Registry): StaticReachabilityIndex =>
     initialLiquidByVessel: new Map(),
     fillableVesselsByLiquid: new Map(),
     anyFillableVessels: [],
+    igniterItems: [],
     keysByLock: new Map(),
     cableItems: new Set(),
     meleeBlowItems: [],
@@ -2818,6 +2988,7 @@ export const buildStaticIndex = (registry: Registry): StaticReachabilityIndex =>
     initialLiquidByVessel: maps.initialLiquidByVessel,
     fillableVesselsByLiquid: maps.fillableVesselsByLiquid,
     anyFillableVessels: maps.anyFillableVessels,
+    igniterItems: maps.igniterItems,
     keysByLock: maps.keysByLock,
     cableItems: maps.cableItems,
     meleeBlowItems: maps.meleeBlowItems,
