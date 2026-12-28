@@ -232,7 +232,7 @@ const partMetadataIssues = (
   if (spring) {
     issues.push(['.vehicle.springCyclesPerSimSecond', spring]);
   }
-  issues.push(...driveDataIssues(part),...voiceIssues(part, registry), ...engineFuelIssues(part, registry));
+  issues.push(...driveDataIssues(part), ...voiceIssues(part, registry), ...engineFuelIssues(part, registry));
   if (part.tyre !== undefined && !part.capabilities.includes('wheel') && !part.capabilities.includes('track')) {
     issues.push(['.vehicle.tyre', 'only a wheel or track part has a tyre']);
   }
@@ -1105,6 +1105,16 @@ const placeDrive = (
   ...(drive ? { drive } : {}),
 });
 
+/** What a placed fitting says of how the wheels resting on it hang. */
+const placeSprung = (
+  { suspension, antiRoll, springCyclesPerSimSecond }: NonNullable<Item['vehicle']>,
+  fitting: VehicleFittingDef,
+) => ({
+  ...(suspension ? { suspension: placeSuspension(fitting, suspension) } : {}),
+  ...(antiRoll ? { antiRoll } : {}),
+  ...(springCyclesPerSimSecond === undefined ? {} : { springCyclesPerSimSecond }),
+});
+
 /** Places a fitting of validated content; mass and centre come only from the part's export. */
 export const placeFitting = (registry: Registry, fitting: VehicleFittingDef): PlacedFitting => {
   const item = registry.items.get(fitting.part);
@@ -1120,11 +1130,7 @@ export const placeFitting = (registry: Registry, fitting: VehicleFittingDef): Pl
     part: fitting.part,
     capabilities: item.vehicle.capabilities,
     ...(item.vehicle.addon ? { addon: item.vehicle.addon } : {}),
-    ...(item.vehicle.suspension ? { suspension: placeSuspension(fitting, item.vehicle.suspension) } : {}),
-    ...(item.vehicle.antiRoll ? { antiRoll: item.vehicle.antiRoll } : {}),
-    ...(item.vehicle.springCyclesPerSimSecond === undefined
-      ? {}
-      : { springCyclesPerSimSecond: item.vehicle.springCyclesPerSimSecond }),
+    ...placeSprung(item.vehicle, fitting),
     ...(item.vehicle.brake ? { brake: item.vehicle.brake } : {}),
     ...(item.vehicle.tyre ? { tyre: item.vehicle.tyre } : {}),
     ...placeDrive(item.vehicle, fitting),

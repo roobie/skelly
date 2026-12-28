@@ -89,16 +89,18 @@ export const springsOf = (
   return wheels.map(({ fittingId }) => {
     // Nearest first: a set visits what is added to it as it is walked, each once.
     const chain = new Set(fittingId === undefined ? [] : [fittingId]);
+    let spring: number | undefined;
     for (const id of chain) {
       const fitting = byId.get(id);
-      if (fitting?.springCyclesPerSimSecond !== undefined) {
-        return fitting.springCyclesPerSimSecond;
+      spring = fitting?.springCyclesPerSimSecond;
+      if (spring !== undefined) {
+        break;
       }
       for (const support of fitting?.supportedBy ?? []) {
         chain.add(support);
       }
     }
-    return undefined;
+    return spring;
   });
 };
 
