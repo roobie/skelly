@@ -402,6 +402,9 @@ export class VehicleMeshes {
       }
     }
     if (rendered) {
+      if (rendered.needles) {
+        rendered.needles.shown = undefined;
+      }
       this.applyCarry(id, rendered);
     }
   }
@@ -430,9 +433,6 @@ export class VehicleMeshes {
         part.updateMatrix();
       }
       part.matrixWorldNeedsUpdate = true;
-    }
-    if (needles) {
-      needles.shown = undefined;
     }
   }
 
