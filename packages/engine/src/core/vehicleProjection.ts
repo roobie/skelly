@@ -84,6 +84,11 @@ export interface VehiclePartProjection {
    * exported without pieces, which has only its boxes.
    */
   readonly hulls: readonly ConvexPiece[];
+  /**
+   * A box in world metres holding every vertex of `hulls` and of its kit's, found without preparing them; absent where
+   * there are none. It may be looser than the pieces' own bounds, and says nothing of the collision boxes.
+   */
+  readonly pieceBounds: ModelBox | undefined;
   /** The kit seated in its stowage slots, which blocks and is picked as its own. */
   readonly stowed: readonly StowedKitProjection[];
 }
@@ -484,6 +489,45 @@ const worldHulls = ({ frame, carried }: VehicleRig, pieces: readonly ConvexSourc
     ),
   );
 
+/** Each set of placed pieces' own bounds, by the array: placed geometry is never changed in place. */
+const sourceBounds = new WeakMap<readonly ConvexSource[], ModelBox | null>();
+
+const boundsOfSources = (pieces: readonly ConvexSource[]): ModelBox | null => {
+  let held = sourceBounds.get(pieces);
+  if (held === undefined) {
+    const min: Vec3 = [Number.POSITIVE_INFINITY, Number.POSITIVE_INFINITY, Number.POSITIVE_INFINITY];
+    const max: Vec3 = [Number.NEGATIVE_INFINITY, Number.NEGATIVE_INFINITY, Number.NEGATIVE_INFINITY];
+    for (const { vertices } of pieces) {
+      for (const vertex of vertices) {
+        for (let axis = 0; axis < 3; axis++) {
+          min[axis] = Math.min(min[axis]!, vertex[axis]!);
+          max[axis] = Math.max(max[axis]!, vertex[axis]!);
+        }
+      }
+    }
+    held = min[0] <= max[0] ? { min, max } : null;
+    sourceBounds.set(pieces, held);
+  }
+  return held;
+};
+
+/**
+ * The world box of each set of pieces, moved as `worldHulls` moves them: a rigid move of a box's corners holds all it
+ * carries.
+ */
+const worldPieceBounds = (
+  rig: VehicleRig,
+  sets: readonly (readonly ConvexSource[])[],
+  pose: RigidPose,
+): ModelBox | undefined => {
+  const boxes = worldBoxes(
+    rig,
+    sets.flatMap((pieces) => boundsOfSources(pieces) ?? []),
+    pose,
+  );
+  return boxes.length === 0 ? undefined : boundsOf(boxes.flatMap(boxCorners));
+};
+
 /**
  * `worldHulls`, made on the first read: a shipped vehicle bakes thousands of pieces, and a carried one is projected
  * every step, while the cell projections read only its boxes.
@@ -541,7 +585,8 @@ const partsOfRig = (registry: Registry, vehicleId: number, rig: VehicleRig): rea
     const pose = poses.get(fitting.id)!;
     const moved = inWorld(toWorld, pose);
     const posed = carried ? composePoses(carried, moved) : moved;
-    const hulls = lazyOwnHulls(rig, shapeOf(registry, fitting), pose);
+    const shape = shapeOf(registry, fitting);
+    const hulls = lazyOwnHulls(rig, shape, pose);
     return {
       vehicleId,
       fittingId: fitting.id,
@@ -554,6 +599,9 @@ const partsOfRig = (registry: Registry, vehicleId: number, rig: VehicleRig): rea
       ownBoxes: rig.placed[index]!.collision,
       get hulls() {
         return hulls();
+      },
+      get pieceBounds() {
+        return worldPieceBounds(rig, [shape.placed.pieces, ...rig.stowed[index]!.map(({ pieces }) => pieces)], pose);
       },
       stowed: rig.stowed[index]!.map(({ slot, item, collision, aim, pieces }) => {
         const kitHulls = lazyHulls(rig, pieces, pose);
