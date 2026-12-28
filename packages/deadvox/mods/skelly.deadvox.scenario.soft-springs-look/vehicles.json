@@ -1,0 +1,646 @@
+{
+  "items": [
+    {
+      "buoyancy": "metal",
+      "category": "misc",
+      "id": "stiff_front_strut",
+      "model": "front_strut",
+      "name": "Front strut, stiff",
+      "size": [4, 6],
+      "vehicle": {
+        "brake": {
+          "torqueNewtonMetres": 900
+        },
+        "capabilities": ["steered", "structure"],
+        "drops": {
+          "brass_case": "brass_case_9mm_on_metal",
+          "default": "item_drop_wood"
+        },
+        "finalDrive": 4.1,
+        "obstruction": {
+          "combat": true,
+          "light": 0.35,
+          "sight": true,
+          "sound": true
+        },
+        "sites": {
+          "wheel": {
+            "far": "Far front wheel",
+            "near": "Near front wheel"
+          }
+        }
+      },
+      "workInProgress": false
+    },
+    {
+      "buoyancy": "metal",
+      "category": "misc",
+      "id": "stiff_twist_beam",
+      "model": "twist_beam",
+      "name": "Twist beam axle, stiff",
+      "size": [12, 3],
+      "vehicle": {
+        "antiRoll": {
+          "dampingNewtonSimSecondsPerMetre": 1000,
+          "stiffnessNewtonsPerMetre": 20000
+        },
+        "brake": {
+          "handbrakeNewtonMetres": 2800,
+          "torqueNewtonMetres": 1300
+        },
+        "capabilities": ["structure"],
+        "drops": {
+          "brass_case": "brass_case_9mm_on_metal",
+          "default": "item_drop_wood"
+        },
+        "obstruction": {
+          "combat": true,
+          "light": 0.35,
+          "sight": true,
+          "sound": true
+        },
+        "sites": {
+          "wheel": {
+            "far": "Far rear wheel",
+            "near": "Near rear wheel"
+          }
+        }
+      },
+      "workInProgress": false
+    }
+  ],
+  "vehicleBlueprints": [
+    {
+      "fittings": [
+        {
+          "at": [0, 0, 0],
+          "fillers": {
+            "filler": "fuel_tank"
+          },
+          "finish": "paint-red",
+          "id": "shell",
+          "openings": {
+            "front_door_far": ["front_door_far"],
+            "front_door_near": ["front_door_near"],
+            "rear_door_far": ["rear_door_far"],
+            "rear_door_near": ["rear_door_near"]
+          },
+          "part": "saloon_shell",
+          "supportedBy": []
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-red",
+          "id": "windscreen",
+          "part": "saloon_windscreen",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-red",
+          "id": "boot_lid",
+          "part": "saloon_boot_lid",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-red",
+          "id": "bonnet",
+          "part": "saloon_bonnet",
+          "service": {
+            "mount": "saloon_bonnet",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "bonnet",
+            "provider": "saloon_shell"
+          },
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-red",
+          "id": "front_bumper",
+          "part": "saloon_front_bumper",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-red",
+          "id": "rear_bumper",
+          "part": "saloon_rear_bumper",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-red",
+          "id": "dashboard",
+          "part": "saloon_dashboard",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [0, 0.28, 1.38],
+          "finish": "paint-red",
+          "id": "engine",
+          "part": "engine_i4_petrol_core",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [-0.32, 0.39, 1.535],
+          "finish": "paint-red",
+          "id": "alternator",
+          "part": "alternator_light",
+          "supportedBy": ["engine"]
+        },
+        {
+          "at": [-0.275, 0.43500000000000005, 1.2899999999999998],
+          "finish": "paint-red",
+          "id": "starter_motor",
+          "part": "starter_motor_light",
+          "supportedBy": ["engine"]
+        },
+        {
+          "at": [-0.45280000000000004, 0.5, 1.38],
+          "finish": "paint-red",
+          "id": "air_box",
+          "part": "air_box_light",
+          "supportedBy": ["engine"]
+        },
+        {
+          "at": [-0.069, 0.7310000000000001, 1.1638],
+          "finish": "paint-red",
+          "id": "fuel_pump",
+          "part": "fuel_pump_light",
+          "supportedBy": ["engine"]
+        },
+        {
+          "at": [0, 0.39, 1.6099999999999999],
+          "finish": "paint-red",
+          "id": "drive_belt",
+          "part": "drive_belt_light",
+          "supportedBy": ["engine"]
+        },
+        {
+          "at": [0.36, 0.3, 1.38],
+          "drive": {
+            "from": "engine"
+          },
+          "finish": "paint-red",
+          "id": "gearbox",
+          "part": "gearbox_transaxle",
+          "supportedBy": ["engine"]
+        },
+        {
+          "at": [0, 0.32, 2.0500000000000003],
+          "finish": "paint-red",
+          "id": "radiator",
+          "part": "radiator_car_core",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [0, 0.53, 2.0200000000000005],
+          "finish": "paint-red",
+          "id": "cooling_fan",
+          "part": "cooling_fan_light",
+          "supportedBy": ["radiator"]
+        },
+        {
+          "at": [-0.36, 0.6799999999999999, 2.0050000000000003],
+          "finish": "paint-red",
+          "id": "radiator_hose_upper",
+          "part": "radiator_hose_light",
+          "supportedBy": ["radiator", "engine"]
+        },
+        {
+          "at": [0.36, 0.38, 2.0050000000000003],
+          "finish": "paint-red",
+          "id": "radiator_hose_lower",
+          "part": "radiator_hose_light",
+          "supportedBy": ["radiator", "engine"]
+        },
+        {
+          "at": [0, 0.13999999999999999, -0.7000000000000001],
+          "finish": "paint-red",
+          "id": "fuel_tank",
+          "part": "fuel_tank_car_body",
+          "supportedBy": ["fuel_tank_strap_front", "fuel_tank_strap_rear"]
+        },
+        {
+          "at": [-0.3, 0.21999999999999997, -0.7000000000000001],
+          "finish": "paint-red",
+          "id": "fuel_tank_filler_neck",
+          "part": "fuel_filler_neck_light",
+          "supportedBy": ["fuel_tank"]
+        },
+        {
+          "at": [0, 0.13999999999999999, -0.56],
+          "finish": "paint-red",
+          "id": "fuel_tank_strap_front",
+          "part": "fuel_tank_car_strap",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [0, 0.13999999999999999, -0.8400000000000001],
+          "finish": "paint-red",
+          "id": "fuel_tank_strap_rear",
+          "part": "fuel_tank_car_strap",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [0.26000000000000006, 0.56, 1.205],
+          "finish": "paint-red",
+          "id": "exhaust_front_pipe",
+          "part": "exhaust_saloon_front_pipe",
+          "supportedBy": ["engine"]
+        },
+        {
+          "at": [-0.42, 0.19, 0.34999999999999964],
+          "finish": "paint-red",
+          "id": "exhaust_mid_pipe",
+          "part": "exhaust_saloon_mid_pipe",
+          "supportedBy": ["catalytic_converter", "shell"]
+        },
+        {
+          "at": [-0.42, 0.19, -2.1000000000000005],
+          "finish": "paint-red",
+          "id": "exhaust_tailpipe",
+          "part": "exhaust_saloon_tailpipe",
+          "supportedBy": ["muffler"]
+        },
+        {
+          "at": [-0.42, 0.19, 0.5299999999999998],
+          "finish": "paint-red",
+          "id": "catalytic_converter",
+          "part": "catalytic_converter_light",
+          "supportedBy": ["exhaust_front_pipe", "shell"]
+        },
+        {
+          "at": [-0.42, 0.19, -1.8900000000000006],
+          "finish": "paint-red",
+          "id": "muffler",
+          "part": "muffler_light",
+          "supportedBy": ["exhaust_mid_pipe", "shell"]
+        },
+        {
+          "at": [0, 0, -1.35],
+          "finish": "paint-red",
+          "id": "rear_axle",
+          "part": "stiff_twist_beam",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [0.37, 0.76, 0.41999999999999993],
+          "finish": "paint-red",
+          "id": "steering_wheel",
+          "part": "steering_wheel",
+          "supportedBy": ["dashboard"]
+        },
+        {
+          "at": [0, 0.55, 0.41999999999999993],
+          "finish": "paint-red",
+          "id": "gear_lever",
+          "part": "gear_lever",
+          "supportedBy": ["dashboard"]
+        },
+        {
+          "at": [0, 0.3, -0.55],
+          "finish": "paint-red",
+          "id": "rear_bench",
+          "part": "bench_seat_3",
+          "supportedBy": ["shell"],
+          "wayIn": [
+            [
+              {
+                "opening": "rear_door_near",
+                "owner": "shell"
+              }
+            ]
+          ]
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-red",
+          "id": "front_wing_near",
+          "part": "saloon_front_wing",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-red",
+          "id": "front_wing_far",
+          "mirror": true,
+          "part": "saloon_front_wing",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-red",
+          "id": "front_door_near",
+          "part": "saloon_front_door",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-red",
+          "id": "front_door_far",
+          "mirror": true,
+          "part": "saloon_front_door",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-red",
+          "id": "rear_door_near",
+          "part": "saloon_rear_door",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-red",
+          "id": "rear_door_far",
+          "mirror": true,
+          "part": "saloon_rear_door",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-red",
+          "id": "tail_lamp_near",
+          "part": "saloon_tail_lamp",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-red",
+          "id": "tail_lamp_far",
+          "mirror": true,
+          "part": "saloon_tail_lamp",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [-0.745, 0.28, 1.4],
+          "drive": {
+            "from": "gearbox"
+          },
+          "finish": "paint-red",
+          "id": "front_strut_near",
+          "part": "stiff_front_strut",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [0.745, 0.28, 1.4],
+          "drive": {
+            "from": "gearbox"
+          },
+          "finish": "paint-red",
+          "id": "front_strut_far",
+          "mirror": true,
+          "part": "stiff_front_strut",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [-0.795, 0.316, 1.4],
+          "finish": "paint-red",
+          "id": "front_wheel_near",
+          "part": "wheel_205_55r16",
+          "service": {
+            "mount": "hub_5x112",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 8
+          },
+          "site": {
+            "key": "wheel",
+            "position": "near",
+            "provider": "stiff_front_strut"
+          },
+          "spin": true,
+          "supportedBy": ["front_strut_near"]
+        },
+        {
+          "at": [0.795, 0.316, 1.4],
+          "finish": "paint-red",
+          "id": "front_wheel_far",
+          "mirror": true,
+          "part": "wheel_205_55r16",
+          "service": {
+            "mount": "hub_5x112",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 8
+          },
+          "site": {
+            "key": "wheel",
+            "position": "far",
+            "provider": "stiff_front_strut"
+          },
+          "spin": true,
+          "supportedBy": ["front_strut_far"]
+        },
+        {
+          "at": [-0.8250000000000001, 0.316, 1.4],
+          "finish": "paint-red",
+          "id": "front_wheel_brake_disc_near",
+          "part": "brake_disc_light",
+          "spin": true,
+          "supportedBy": ["front_strut_near"]
+        },
+        {
+          "at": [0.8250000000000001, 0.316, 1.4],
+          "finish": "paint-red",
+          "id": "front_wheel_brake_disc_far",
+          "mirror": true,
+          "part": "brake_disc_light",
+          "spin": true,
+          "supportedBy": ["front_strut_far"]
+        },
+        {
+          "at": [-0.7825000000000001, 0.316, 1.4],
+          "finish": "paint-red",
+          "id": "front_wheel_caliper_near",
+          "part": "brake_caliper_light",
+          "supportedBy": ["front_strut_near"]
+        },
+        {
+          "at": [0.7825000000000001, 0.316, 1.4],
+          "finish": "paint-red",
+          "id": "front_wheel_caliper_far",
+          "mirror": true,
+          "part": "brake_caliper_light",
+          "supportedBy": ["front_strut_far"]
+        },
+        {
+          "at": [-0.795, 0.316, -1.35],
+          "finish": "paint-red",
+          "id": "rear_wheel_near",
+          "part": "wheel_205_55r16",
+          "service": {
+            "mount": "hub_5x112",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 8
+          },
+          "site": {
+            "key": "wheel",
+            "position": "near",
+            "provider": "stiff_twist_beam"
+          },
+          "spin": true,
+          "supportedBy": ["rear_axle"]
+        },
+        {
+          "at": [0.795, 0.316, -1.35],
+          "finish": "paint-red",
+          "id": "rear_wheel_far",
+          "mirror": true,
+          "part": "wheel_205_55r16",
+          "service": {
+            "mount": "hub_5x112",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 8
+          },
+          "site": {
+            "key": "wheel",
+            "position": "far",
+            "provider": "stiff_twist_beam"
+          },
+          "spin": true,
+          "supportedBy": ["rear_axle"]
+        },
+        {
+          "at": [-0.8250000000000001, 0.316, -1.35],
+          "finish": "paint-red",
+          "id": "rear_wheel_brake_disc_near",
+          "part": "brake_disc_light",
+          "spin": true,
+          "supportedBy": ["rear_axle"]
+        },
+        {
+          "at": [0.8250000000000001, 0.316, -1.35],
+          "finish": "paint-red",
+          "id": "rear_wheel_brake_disc_far",
+          "mirror": true,
+          "part": "brake_disc_light",
+          "spin": true,
+          "supportedBy": ["rear_axle"]
+        },
+        {
+          "at": [-0.7825000000000001, 0.316, -1.35],
+          "finish": "paint-red",
+          "id": "rear_wheel_caliper_near",
+          "part": "brake_caliper_light",
+          "supportedBy": ["rear_axle"]
+        },
+        {
+          "at": [0.7825000000000001, 0.316, -1.35],
+          "finish": "paint-red",
+          "id": "rear_wheel_caliper_far",
+          "mirror": true,
+          "part": "brake_caliper_light",
+          "supportedBy": ["rear_axle"]
+        },
+        {
+          "at": [-0.37, 0.3, 0.05],
+          "finish": "paint-red",
+          "id": "front_seat_near",
+          "part": "front_seat",
+          "supportedBy": ["shell"],
+          "wayIn": [
+            [
+              {
+                "opening": "front_door_near",
+                "owner": "shell"
+              }
+            ]
+          ]
+        },
+        {
+          "at": [0.37, 0.3, 0.05],
+          "finish": "paint-red",
+          "id": "front_seat_far",
+          "mirror": true,
+          "part": "front_seat",
+          "supportedBy": ["shell"],
+          "wayIn": [
+            [
+              {
+                "opening": "front_door_far",
+                "owner": "shell"
+              }
+            ]
+          ]
+        },
+        {
+          "at": [-0.87, 0.96, 0.7799999999999999],
+          "finish": "paint-red",
+          "id": "door_mirror_near",
+          "part": "door_mirror",
+          "supportedBy": ["front_door_near"]
+        },
+        {
+          "at": [0.87, 0.96, 0.7799999999999999],
+          "finish": "paint-red",
+          "id": "door_mirror_far",
+          "mirror": true,
+          "part": "door_mirror",
+          "supportedBy": ["front_door_far"]
+        },
+        {
+          "at": [-0.62, 0.66, 2.2800000000000002],
+          "finish": "paint-red",
+          "id": "headlamp_near",
+          "part": "car_headlamp",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [0.62, 0.66, 2.2800000000000002],
+          "finish": "paint-red",
+          "id": "headlamp_far",
+          "mirror": true,
+          "part": "car_headlamp",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [0.44, 0.5, 1.17],
+          "finish": "paint-red",
+          "id": "battery_tray",
+          "part": "battery_tray",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [0.44, 0.53, 1.17],
+          "behind": "bonnet",
+          "finish": "paint-red",
+          "id": "battery",
+          "part": "car_battery",
+          "service": {
+            "mount": "car_battery",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "battery",
+            "provider": "battery_tray"
+          },
+          "supportedBy": ["battery_tray"]
+        }
+      ],
+      "id": "saloon_stiff_springs",
+      "name": "Saloon, stiff springs"
+    }
+  ]
+}
