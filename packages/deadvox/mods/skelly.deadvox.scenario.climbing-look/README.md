@@ -17,6 +17,7 @@ What to judge:
 - Releasing part way, and pressing again at once to push off.
 - The reach and the approach distance against the vehicles, the counters and the drops.
 - Whether the time and the stamina spent are enough of a penalty, unladen and with each pack.
-- The tracked vehicle's driver's hatch: climb the hull, stand clear of the lid, open it, look in and hold to get in; then get out and come down.
+- The tracked vehicle's driver's hatch: climb the hull from the far side, because the gun closes the near deck to the hatch. Stand toward the nose, open the lid, crouch, look in and hold to get in; then get out, which sets you on the ground.
+- The light tactical vehicle: climb the bonnet, walk back to the windscreen, climb the roof and come down again.
 
 No start begins tired or already laden, no chasing shambler waits, and the site has no narrow rail: a whole block is wide enough to stand on.
