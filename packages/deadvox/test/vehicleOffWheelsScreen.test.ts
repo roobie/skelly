@@ -9,12 +9,18 @@ import { scale } from './snapshotTestSupport.ts';
 import { registry } from './vehicleDriveReplaySupport.ts';
 import { jobOf, LAST, oneWheelLeft, onRoof } from './vehicleLyingSupport.ts';
 
-it('offers a removal again once somebody who stood on the car has left', () => {
+const inTheWay = actionText(registry).vehicleParts.inTheWay.other;
+
+/** The screen over the last wheel, and an actor to put on the car's roof or well away from it. */
+const overLastWheel = () => {
   const stage = oneWheelLeft();
-  const { session, sim } = stage.runtime;
+  const { session } = stage.runtime;
   const actor = session.actors.add(registry.actors.get('shambler')!, [0, 200, 0]);
   const { body } = session.actors.store.get(actor)!;
-  body.pos = onRoof(stage);
+  const roof = onRoof(stage);
+  const stand = (on: boolean) => {
+    body.pos = on ? roof : [roof[0], roof[1], roof[2] + 100];
+  };
   const root = document.createElement('section');
   document.body.append(root);
   const controller = mountCraftPanel(root, session, {
@@ -24,23 +30,59 @@ it('offers a removal again once somebody who stood on the car has left', () => {
     details: vi.fn(),
     pickSpot: vi.fn(),
   });
-  const onScreen = () => {
-    controller.update(true, { target: { kind: 'vehicle', id: stage.id }, operation: 'take_apart', site: LAST });
-    return root.querySelector<HTMLButtonElement>('.craft-start')!;
+  return {
+    stage,
+    session,
+    stand,
+    /** One update, and what the screen then shows. */
+    shown: () => {
+      controller.update(true, { target: { kind: 'vehicle', id: stage.id }, operation: 'take_apart', site: LAST });
+      const start = root.querySelector<HTMLButtonElement>('.craft-start')!;
+      return {
+        start,
+        offered: start.getAttribute('aria-disabled') === 'false',
+        reason: root.querySelector('.craft-reason')?.textContent,
+      };
+    },
+    dispose: () => {
+      controller.update(false);
+      root.remove();
+    },
   };
+};
+
+it('takes back a removal and offers it again as somebody steps onto the car and off, at the same reach', () => {
+  const screen = overLastWheel();
+  const { session, stand, shown } = screen;
   try {
-    expect(onScreen().getAttribute('aria-disabled')).toBe('true');
-    expect(root.querySelector('.craft-reason')?.textContent).toBe(actionText(registry).vehicleParts.inTheWay.other);
+    stand(false);
+    expect(shown().offered).toBe(true);
     const reach = session.reach();
-    body.pos = [body.pos[0], body.pos[1], body.pos[2] + 100];
-    // Long enough to be asked again, with nothing that reach reads changed.
-    sim.scheduler.advance(0.6);
+    stand(true);
+    expect(shown()).toMatchObject({ offered: false, reason: inTheWay });
+    stand(false);
+    expect(shown().offered).toBe(true);
+    // Nothing the screen reads of the player changed, so only judging again could have shown any of it.
     expect(session.reach()).toBe(reach);
-    expect(onScreen().getAttribute('aria-disabled')).toBe('false');
-    onScreen().click();
-    expect(jobOf(stage).work?.kind).toBe('partService');
+    shown().start.click();
+    expect(jobOf(screen.stage).work?.kind).toBe('partService');
   } finally {
-    controller.update(false);
-    root.remove();
+    screen.dispose();
+  }
+});
+
+it('judges a press by where bodies stand then, not by what the screen last showed', () => {
+  const screen = overLastWheel();
+  const { stand, shown } = screen;
+  try {
+    stand(false);
+    const { start, offered } = shown();
+    expect(offered).toBe(true);
+    stand(true);
+    start.click();
+    expect(jobOf(screen.stage)).toBeUndefined();
+    expect(shown()).toMatchObject({ offered: false, reason: inTheWay });
+  } finally {
+    screen.dispose();
   }
 });

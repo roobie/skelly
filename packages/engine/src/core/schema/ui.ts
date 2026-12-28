@@ -82,7 +82,7 @@ const UiScreenTextSchema = strictObject({
     engineOff: ['starter'],
     /**
      * A doorway of the player's own seat aimed at from it: its door shut, its door open, and a side open by design,
-     * which has none.
+     * which has none. `doorwayShut` names the tap alone, so it also serves an open door of a car under way.
      */
     doorwayShut: ['key', 'action', 'part'],
     doorwayOpen: ['key', 'action', 'part'],
@@ -93,7 +93,16 @@ const UiScreenTextSchema = strictObject({
     /** A vessel in one hand while the other holds one too, as the item of a pour. */
     vesselInHand: ['item', 'hand'],
     empty: ['site'],
+    /** The line naming what a build lacks to drive, and how its places are listed: in turn, or any one of several. */
+    noDrive: ['parts'],
+    partList: ['list', 'part'],
+    partChoice: ['list', 'part'],
+    /** The marks on the empty places that line names: one needed whatever else is chosen, or any one of several. */
+    missingForDrive: [],
+    driveOption: [],
     noPart: [],
+    /** An empty place named as missing that offers no work. */
+    noWork: [],
     cancel: [],
   }),
   /**

@@ -10,9 +10,11 @@ import { type PileMove, pilesWhere, planVehicleRemovalPiles } from './furnitureM
 import type { Inventory } from './inventory.ts';
 import type { SolidAt } from './raycast.ts';
 import type { VehicleInstance, VehicleInstances } from './vehicleInstances.ts';
+import { KeptGeometry, shapeKey } from './vehicleKept.ts';
 import { VehicleOccupancy } from './vehicleOccupancy.ts';
+import { VehicleParts } from './vehicleParts.ts';
 import type { RigidPose } from './vehiclePose.ts';
-import { blockingBoxes, projectBuild } from './vehicleProjection.ts';
+import { blockingBoxes } from './vehicleProjection.ts';
 
 export interface LayingWorld {
   /** Holds the piles and the furniture. */
@@ -58,7 +60,9 @@ const cellBoxes = (
   { vehicleId, fittingId }: { vehicleId: number; fittingId: string },
 ): CellBox[] =>
   blockingBoxes(
-    projectBuild(registry, vehicles, blockSize, vehicleId).find((part) => part.fittingId === fittingId)!,
+    VehicleParts.of(registry, vehicles, blockSize)
+      .partsOf(vehicleId)
+      .find((part) => part.fittingId === fittingId)!,
   ).map(({ min, max }) => {
     const pos = min.map((value) => Math.floor(value / blockSize)) as Vec3;
     return { pos, size: max.map((value, axis) => Math.ceil(value / blockSize) - pos[axis]!) as Vec3 };
@@ -78,7 +82,22 @@ export interface Laying {
   readonly spareInWay: boolean;
 }
 
-export const planLaying = (world: LayingWorld, { vehicleId, after, carried, keepClear }: LayingJob): Laying => {
+/** The build as the job leaves it, alone, and the cells it then fills; `kept` carries them on to the next judgement. */
+const leftBehind = (
+  { inventory, blockSize }: LayingWorld,
+  { vehicleId, after, carried }: LayingJob,
+  kept: KeptGeometry,
+) => {
+  const { registry, vehicles } = inventory;
+  const key = `left:${shapeKey(registry, after)}:${JSON.stringify(carried)}:${blockSize}`;
+  return kept.get(vehicles, vehicleId, key, () => {
+    const only = vehicles.alone(vehicleId, after, carried);
+    return { only, left: VehicleOccupancy.of(registry, only, blockSize) };
+  });
+};
+
+export const planLaying = (world: LayingWorld, job: LayingJob, kept = new KeptGeometry()): Laying => {
+  const { vehicleId, after, carried, keepClear } = job;
   const { inventory, blockSize, readBox } = world;
   const { registry, vehicles } = inventory;
   const had = vehicles.get(vehicleId)!.fittings;
@@ -86,8 +105,7 @@ export const planLaying = (world: LayingWorld, { vehicleId, after, carried, keep
   const fitted = after.find(({ id }) => !had.some((fitting) => fitting.id === id));
   const standing = VehicleOccupancy.of(registry, vehicles, blockSize);
   // The last part out ends the build, which then fills nothing.
-  const only = after.length === 0 ? undefined : vehicles.alone(vehicleId, after, carried);
-  const left = only && VehicleOccupancy.of(registry, only, blockSize);
+  const { only, left } = after.length === 0 ? {} : leftBehind(world, job, kept);
   const terrainSolid: SolidAt = (x, y, z) =>
     world.solid(x, y, z) || standing.isSolidExcept(vehicleId, x, y, z) || left?.isSolid(x, y, z) === true;
   // A car that moves is cleared of all on and under it; one that stays, only of what lies where its new wheel goes.

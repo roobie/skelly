@@ -436,16 +436,17 @@ The turret is the defence that fights unattended, so what bounds it is where it 
 the player's attention. It covers a wedge in front of it, which makes aiming it at a way in a choice, and it draws
 enough that running turrets competes with the rest of the home. It fires only where its beam can reach, so a fence or a
 window that stops zombies and not the beam is a place to stand it behind. A window's frame stops the beam in the whole
-block it stands in, as it stops sight, so a large window serves and a house casement leaves a turret very little to
-see. It holds fire while its owner is near the line: a defence that can shoot the player would be one to switch off
+block it stands in, as it stops sight, so a turret sees out only past a pane level with its trunnion: a large window
+serves better than a house casement, and a high sill leaves it nothing. It holds fire while its owner is near the line: a defence that can shoot the player would be one to switch off
 before going home. See `packages/engine/src/core/turret.ts`, `Turrets`.
 
-It looks like a ship's close-in gun in miniature, so a glance says that it finds its own targets. The white dome makes
-it easy to find across a yard at dusk. Since it covers only what is in front of it, its front and its back must differ
-in the player's hands too, where the dome is most of what shows: hence the dark hatch behind and the long barrel ahead.
-The barrel is no longer than lets a turret stand right behind a window without piercing the pane. Its mount is cover
-for anybody else and hides nothing from the turret itself: sight stops at whole blocks, so a crawler at its foot would
-otherwise be safe from it. See `packages/engine/src/core/turret.ts`, `Mount`.
+It is an armoured gunhouse with the laser slung on one flank: the middle is taken by the systems a weapon of that power
+needs. It is big and heavy enough that the player drags it to where it stands instead of carrying it. Since it covers
+only what is in front of it, its front and its back differ: the sloped armour and the lens ahead, the framed hatch and
+the inlet behind. The gun looks and fires from where it is drawn, so the yaw allows for its place beside the turn centre
+and the player sees the beam leave the lens. Its armour, as it stands at rest, is cover for anybody else and hides
+nothing from the turret itself: sight stops at whole blocks, so a crawler at its foot would otherwise be safe from it.
+See `packages/engine/src/core/turret.ts`, `Mount`, and `packages/engine/src/core/blockEntities.ts`, `drawnBlocks`.
 
 Each shot sounds like stored energy let go at once, which makes the turret a weapon and not a gadget. It is heard far
 off and draws more, as fighting at a fence does, so the guard is not free. The hum and the whine before a shot are for

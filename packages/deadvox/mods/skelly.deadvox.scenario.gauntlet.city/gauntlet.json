@@ -23389,7 +23389,7 @@
           "role": "support"
         },
         "T": {
-          "facing": "w",
+          "facing": "n",
           "furniture": "roof_hatch"
         }
       },
@@ -27368,7 +27368,7 @@
           "furniture": "ladder"
         },
         "T": {
-          "facing": "w",
+          "facing": "n",
           "furniture": "roof_hatch"
         }
       },
@@ -38850,7 +38850,7 @@
       },
       "palette": {
         "F": {
-          "facing": "w",
+          "facing": "n",
           "furniture": "roof_hatch"
         }
       },

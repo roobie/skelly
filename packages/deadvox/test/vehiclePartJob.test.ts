@@ -310,6 +310,19 @@ it('takes no second part job, at any site', () => {
   expect(jobOn(runtime, id)).toBe(work);
 });
 
+it("refuses a Start for the row's reason while a running job would refuse it too", () => {
+  const { runtime, id } = stage();
+  started(runtime, id, 'front_wheel_near');
+  const request = {
+    target: { kind: 'vehicle' as const, vehicleId: id, site: planFor(runtime, id, 'box').site.target },
+    operation: 'remove' as const,
+  };
+  const row = runtime.session.crafting.previewPartService(request)!.refusal;
+
+  expect(row).toBeDefined();
+  expect(runtime.session.crafting.servicePart(request)).toEqual(row);
+});
+
 it('keeps a paused job, its progress and its spare while another starts elsewhere', () => {
   const { runtime, id } = stage({ absent: ['front_wheel_near'] });
   const spare = made(runtime, 'wheel_205_55r16');

@@ -29,7 +29,7 @@ const TYRE: WheelFitting['tyre'] = {
 };
 
 /** An engine that pulls the fixture past motorway speed within seconds, through an automatic box. */
-const POWERTRAIN: Pick<DrivePlan, 'engine' | 'gearbox'> = {
+const POWERTRAIN: Required<Pick<DrivePlan, 'engine' | 'gearbox'>> = {
   engine: {
     idleRevs: 800,
     redlineRevs: 6500,

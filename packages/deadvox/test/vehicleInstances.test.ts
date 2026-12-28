@@ -7,7 +7,7 @@ import { layoutVehiclePlacements } from '@skelly/engine/internal/game/layoutVehi
 import type { Inventory } from '@skelly/engine/inventory';
 import { decodeSave, type SaveSnapshot } from '@skelly/engine/save';
 import { IDLE } from '@skelly/engine/session';
-import { copyVehicleWorkPlacement } from '@skelly/engine/vehicles';
+import { copyVehicleWorkPlacement, type VehicleInstance } from '@skelly/engine/vehicles';
 import { terrainShapeOf, toChunk } from '@skelly/engine/world';
 import { describe, expect, it, vi } from 'vitest';
 import { BASE_CLOCK } from './dayPhaseFixture.ts';
@@ -240,6 +240,30 @@ describe('production vehicle ownership', () => {
     const saved = corrupt.world.vehicles.instances.find((entry) => entry.id === id)!.vehicle;
     Object.assign(saved.fittings!.find((fitting) => fitting.id === still.id)!, { open: true });
     expect(() => createRuntime(corrupt)).toThrow();
+  });
+
+  it('publishes nothing of a part opening that what else must take it refuses', () => {
+    const { inventory } = createRuntime();
+    const id = inventory.registerVehicle({ ...spec('fixture.refused'), blueprint: 'hatchback' });
+    const { vehicles } = inventory;
+    const moving = vehicles
+      .get(id)!
+      .fittings.find((fitting) => registry.items.get(fitting.item.type)?.vehicle?.opening)!;
+    vehicles.swingOpen(registry, id, { fittingId: moving.id, open: true }, 0);
+    const [before, state, { revision }] = [vehicles.get(id), vehicles.snapshotState(), vehicles];
+
+    const shown: (boolean | undefined)[] = [];
+    const takes = (next: VehicleInstance) => {
+      shown.push(next.fittings.find((fitting) => fitting.id === moving.id)!.open);
+      return 'no';
+    };
+    const refusal = vehicles.swingOpen(registry, id, { fittingId: moving.id, open: false, takes }, 0.1);
+
+    expect(refusal).toBe('no');
+    expect(shown).toEqual([undefined]);
+    expect(vehicles.get(id)).toBe(before);
+    expect(vehicles.snapshotState()).toEqual(state);
+    expect(vehicles.revision).toBe(revision);
   });
 
   it('rejects an invalid replacement without making the session unsavable', async () => {

@@ -43,19 +43,19 @@
     },
     {
       "kind": "json",
-      "path": "things/air_box_heavy.model.json"
-    },
-    {
-      "kind": "json",
       "path": "things/air_box_light.model.json"
     },
     {
       "kind": "json",
-      "path": "things/alternator_heavy.model.json"
+      "path": "things/air_box_plant.model.json"
     },
     {
       "kind": "json",
       "path": "things/alternator_light.model.json"
+    },
+    {
+      "kind": "json",
+      "path": "things/alternator_plant.model.json"
     },
     {
       "kind": "json",
@@ -407,6 +407,10 @@
     },
     {
       "kind": "json",
+      "path": "things/classic_4x4_fuel_needle.model.json"
+    },
+    {
+      "kind": "json",
       "path": "things/classic_4x4_fuel_tank.model.json"
     },
     {
@@ -603,11 +607,11 @@
     },
     {
       "kind": "json",
-      "path": "things/drive_belt_heavy.model.json"
+      "path": "things/drive_belt_light.model.json"
     },
     {
       "kind": "json",
-      "path": "things/drive_belt_light.model.json"
+      "path": "things/drive_belt_plant.model.json"
     },
     {
       "kind": "json",
@@ -631,7 +635,7 @@
     },
     {
       "kind": "json",
-      "path": "things/engine_v8_diesel_heavy_core.model.json"
+      "path": "things/engine_v8_diesel_narrow_core.model.json"
     },
     {
       "kind": "json",
@@ -795,11 +799,11 @@
     },
     {
       "kind": "json",
-      "path": "things/fuel_pump_heavy.model.json"
+      "path": "things/fuel_pump_light.model.json"
     },
     {
       "kind": "json",
-      "path": "things/fuel_pump_light.model.json"
+      "path": "things/fuel_pump_plant.model.json"
     },
     {
       "kind": "json",
@@ -1171,6 +1175,10 @@
     },
     {
       "kind": "json",
+      "path": "things/light_tactical_vehicle_front_body.model.json"
+    },
+    {
+      "kind": "json",
       "path": "things/light_tactical_vehicle_front_door.model.json"
     },
     {
@@ -1323,7 +1331,7 @@
     },
     {
       "kind": "json",
-      "path": "things/military_truck_spare_wheel.model.json"
+      "path": "things/military_truck_spare_wheel_carrier.model.json"
     },
     {
       "kind": "json",
@@ -1535,11 +1543,11 @@
     },
     {
       "kind": "json",
-      "path": "things/starter_motor_heavy.model.json"
+      "path": "things/starter_motor_light.model.json"
     },
     {
       "kind": "json",
-      "path": "things/starter_motor_light.model.json"
+      "path": "things/starter_motor_plant.model.json"
     },
     {
       "kind": "json",
@@ -1655,19 +1663,19 @@
     },
     {
       "kind": "asset",
-      "path": "assets/models/air_box_heavy.glb"
-    },
-    {
-      "kind": "asset",
       "path": "assets/models/air_box_light.glb"
     },
     {
       "kind": "asset",
-      "path": "assets/models/alternator_heavy.glb"
+      "path": "assets/models/air_box_plant.glb"
     },
     {
       "kind": "asset",
       "path": "assets/models/alternator_light.glb"
+    },
+    {
+      "kind": "asset",
+      "path": "assets/models/alternator_plant.glb"
     },
     {
       "kind": "asset",
@@ -2019,6 +2027,10 @@
     },
     {
       "kind": "asset",
+      "path": "assets/models/classic_4x4_fuel_needle.glb"
+    },
+    {
+      "kind": "asset",
       "path": "assets/models/classic_4x4_fuel_tank.glb"
     },
     {
@@ -2215,11 +2227,11 @@
     },
     {
       "kind": "asset",
-      "path": "assets/models/drive_belt_heavy.glb"
+      "path": "assets/models/drive_belt_light.glb"
     },
     {
       "kind": "asset",
-      "path": "assets/models/drive_belt_light.glb"
+      "path": "assets/models/drive_belt_plant.glb"
     },
     {
       "kind": "asset",
@@ -2243,7 +2255,7 @@
     },
     {
       "kind": "asset",
-      "path": "assets/models/engine_v8_diesel_heavy_core.glb"
+      "path": "assets/models/engine_v8_diesel_narrow_core.glb"
     },
     {
       "kind": "asset",
@@ -2407,11 +2419,11 @@
     },
     {
       "kind": "asset",
-      "path": "assets/models/fuel_pump_heavy.glb"
+      "path": "assets/models/fuel_pump_light.glb"
     },
     {
       "kind": "asset",
-      "path": "assets/models/fuel_pump_light.glb"
+      "path": "assets/models/fuel_pump_plant.glb"
     },
     {
       "kind": "asset",
@@ -2783,6 +2795,10 @@
     },
     {
       "kind": "asset",
+      "path": "assets/models/light_tactical_vehicle_front_body.glb"
+    },
+    {
+      "kind": "asset",
       "path": "assets/models/light_tactical_vehicle_front_door.glb"
     },
     {
@@ -2935,7 +2951,7 @@
     },
     {
       "kind": "asset",
-      "path": "assets/models/military_truck_spare_wheel.glb"
+      "path": "assets/models/military_truck_spare_wheel_carrier.glb"
     },
     {
       "kind": "asset",
@@ -3147,11 +3163,11 @@
     },
     {
       "kind": "asset",
-      "path": "assets/models/starter_motor_heavy.glb"
+      "path": "assets/models/starter_motor_light.glb"
     },
     {
       "kind": "asset",
-      "path": "assets/models/starter_motor_light.glb"
+      "path": "assets/models/starter_motor_plant.glb"
     },
     {
       "kind": "asset",

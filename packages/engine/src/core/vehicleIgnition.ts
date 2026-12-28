@@ -4,53 +4,20 @@
  */
 import type { Registry } from './content.ts';
 import { batteriesOf, energyHeld, startMicrojoules } from './vehicleBattery.ts';
-import { carModelOf } from './vehicleCarModel.ts';
 import { engineOf, fuelHeld, tanksFor } from './vehicleFuel.ts';
 import type { VehicleInstance } from './vehicleInstances.ts';
 
 /** A core message key (`packages/engine/src/core/coreText.ts`, `CORE_MESSAGE_SLOTS`). */
-export type StarterRefusal =
-  | 'noWheels'
-  | 'noEngine'
-  | 'noDrive'
-  | 'noBattery'
-  | 'flatBattery'
-  | 'noFuelTank'
-  | 'outOfFuel';
-
-/** Each build's answer, read once as the wheel asks every frame; a changed build is another instance. */
-const completeDrives = new WeakMap<VehicleInstance, boolean>();
-
-const drives = (registry: Registry, vehicle: VehicleInstance): boolean => {
-  let complete = completeDrives.get(vehicle);
-  if (complete === undefined) {
-    complete = carModelOf(registry, vehicle).drive !== undefined;
-    completeDrives.set(vehicle, complete);
-  }
-  return complete;
-};
-
-/** Whether anything fitted rolls, a wheel or a track. A build with nothing that does would drop on its belly. */
-export const hasWheels = (registry: Registry, vehicle: VehicleInstance): boolean =>
-  vehicle.fittings.some(({ item }) => {
-    const capabilities = registry.items.get(item.type)?.vehicle?.capabilities;
-    return capabilities?.includes('wheel') || capabilities?.includes('track');
-  });
+export type StarterRefusal = 'noEngine' | 'noBattery' | 'flatBattery' | 'noFuelTank' | 'outOfFuel';
 
 /**
- * The first thing missing, or nothing. Charge and fuel are asked only of a build with an engine, which says what a
- * start takes and what it burns.
+ * The first thing the engine lacks, or nothing: whether the car can then be driven is not the starter's to say. Charge
+ * and fuel are asked only of a build with an engine, which says what a start takes and what it burns.
  */
 export const starterRefusal = (registry: Registry, vehicle: VehicleInstance): StarterRefusal | undefined => {
-  if (!hasWheels(registry, vehicle)) {
-    return 'noWheels';
-  }
   const engine = engineOf(registry, vehicle);
   if (!engine) {
     return 'noEngine';
-  }
-  if (!drives(registry, vehicle)) {
-    return 'noDrive';
   }
   const batteries = batteriesOf(registry, vehicle);
   if (batteries.length === 0) {

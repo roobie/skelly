@@ -30,12 +30,30 @@ export const engineOf = (
   return undefined;
 };
 
-/** The fitted tanks that take `fuel`, in build order. */
-export const tanksFor = (registry: Registry, vehicle: VehicleInstance, fuel: string): readonly Fitting[] =>
+/** The fitted tanks, whatever they take, in build order. */
+export const fuelTanksOf = (registry: Registry, vehicle: VehicleInstance): readonly Fitting[] =>
   vehicle.fittings.filter(({ item }) => {
     const def = registry.items.get(item.type);
-    return Boolean(def?.vessel && def.vehicle?.capabilities.includes('fuel') && vesselAccepts(def.vessel, fuel));
+    return Boolean(def?.vessel && def.vehicle?.capabilities.includes('fuel'));
   });
+
+/** The fitted tanks that take `fuel`, in build order. */
+export const tanksFor = (registry: Registry, vehicle: VehicleInstance, fuel: string): readonly Fitting[] =>
+  fuelTanksOf(registry, vehicle).filter(({ item }) => vesselAccepts(registry.items.get(item.type)!.vessel!, fuel));
+
+/**
+ * The share of full that `tanks` hold between them, from 0 to 1, as a float reads whatever liquid is in them; 0 with no
+ * tank to read.
+ */
+export const fuelLevel = (registry: Registry, tanks: readonly Fitting[]): number => {
+  let held = 0;
+  let capacity = 0;
+  for (const { item } of tanks) {
+    capacity += registry.items.get(item.type)!.vessel!.capacityMicrolitres;
+    held += item.liquidContents?.kind === 'filled' ? item.liquidContents.volumeMicrolitres : 0;
+  }
+  return capacity > 0 ? held / capacity : 0;
+};
 
 const heldIn = ({ item }: Fitting, fuel: string): number => {
   const contents = item.liquidContents;

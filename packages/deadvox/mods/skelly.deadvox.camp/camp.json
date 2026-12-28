@@ -1447,7 +1447,7 @@
           "loot": "military_armoury"
         },
         "T": {
-          "facing": "w",
+          "facing": "n",
           "furniture": "roof_hatch"
         }
       },

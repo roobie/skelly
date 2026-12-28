@@ -40,7 +40,13 @@
     drawOut: 'Draw into {item}',
     vesselInHand: '{item} {hand}',
     empty: '{site}: empty',
+    noDrive: 'No drive: {parts}',
+    partList: '{list}, {part}',
+    partChoice: '{list} or {part}',
+    missingForDrive: 'Missing for drive',
+    driveOption: 'Drive option',
     noPart: 'No part in reach fits',
+    noWork: 'No work available',
     cancel: 'Cancel',
   },
   attachmentSlot: {

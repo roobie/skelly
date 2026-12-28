@@ -1,0 +1,133 @@
+{
+  "layouts": [
+    {
+      "actors": [],
+      "authoredMarkers": false,
+      "bounds": {
+        "x0": -32,
+        "x1": 96,
+        "z0": -48,
+        "z1": 64
+      },
+      "buildings": [
+        {
+          "position": [0, 21, 14.5],
+          "rotation": 0,
+          "template": "engine_starts_look_steps"
+        }
+      ],
+      "demo": true,
+      "ground": 20.5,
+      "id": "engineStartsLook",
+      "lootContext": {
+        "tier": "Tier1",
+        "usage": []
+      },
+      "player": {
+        "bearing": 90,
+        "position": [-9, 21, -2]
+      },
+      "terrain": [],
+      "tracks": [
+        {
+          "points": [[-12, -2], [12, -2]],
+          "surface": "asphalt",
+          "width": 28
+        }
+      ],
+      "vehicles": [
+        {
+          "blueprint": "hatchback",
+          "facing": "n",
+          "liquids": {
+            "fuel_tank": {
+              "liquid": "gasoline",
+              "volumeMicrolitres": 20000000
+            }
+          },
+          "placementKey": "engineStartsLook.onItsBelly",
+          "position": [0, 21, -12],
+          "removed": ["front_wheel_near", "front_wheel_far", "rear_wheel_near", "rear_wheel_far"]
+        },
+        {
+          "blueprint": "saloon",
+          "facing": "n",
+          "liquids": {
+            "fuel_tank": {
+              "liquid": "gasoline",
+              "volumeMicrolitres": 20000000
+            }
+          },
+          "placementKey": "engineStartsLook.noGearbox",
+          "position": [0, 21, -8],
+          "removed": ["gearbox"]
+        },
+        {
+          "blueprint": "classic_4x4",
+          "facing": "n",
+          "liquids": {
+            "fuel_tank": {
+              "liquid": "gasoline",
+              "volumeMicrolitres": 20000000
+            }
+          },
+          "placementKey": "engineStartsLook.noFrontWheels",
+          "position": [0, 21, -4],
+          "removed": ["front_wheel_near", "front_wheel_far"]
+        },
+        {
+          "blueprint": "classic_4x4",
+          "facing": "n",
+          "liquids": {
+            "fuel_tank": {
+              "liquid": "gasoline",
+              "volumeMicrolitres": 20000000
+            }
+          },
+          "placementKey": "engineStartsLook.noFrontShaft",
+          "position": [0, 21, 0],
+          "removed": ["front_wheel_near", "front_wheel_far", "front_prop_shaft"]
+        },
+        {
+          "blueprint": "hatchback",
+          "facing": "n",
+          "liquids": {
+            "fuel_tank": {
+              "liquid": "gasoline",
+              "volumeMicrolitres": 20000000
+            }
+          },
+          "placementKey": "engineStartsLook.oneFrontWheel",
+          "position": [0, 21, 4],
+          "removed": ["front_wheel_near"]
+        },
+        {
+          "blueprint": "hatchback",
+          "facing": "n",
+          "liquids": {
+            "fuel_tank": {
+              "liquid": "gasoline",
+              "volumeMicrolitres": 20000000
+            }
+          },
+          "placementKey": "engineStartsLook.whole",
+          "position": [0, 21, 8]
+        },
+        {
+          "blueprint": "cv9040",
+          "facing": "n",
+          "liquids": {
+            "fuel_tank_near": {
+              "liquid": "diesel",
+              "volumeMicrolitres": 100000000
+            }
+          },
+          "placementKey": "engineStartsLook.oneTrack",
+          "position": [0, 21, 18],
+          "removed": ["track_near"]
+        }
+      ],
+      "woodlands": []
+    }
+  ]
+}

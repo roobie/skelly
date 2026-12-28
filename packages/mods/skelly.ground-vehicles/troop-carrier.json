@@ -164,6 +164,7 @@
       "id": "apc_rifle_rack",
       "itemPresentation": {
         "materials": ["metal"],
+        "recipes": ["bare"],
         "supply": {
           "kind": "none"
         },
@@ -226,6 +227,7 @@
       "id": "apc_ammo_rack",
       "itemPresentation": {
         "materials": ["metal", "metal"],
+        "recipes": ["bare", "painted"],
         "supply": {
           "kind": "none"
         },
@@ -291,6 +293,7 @@
       "id": "apc_stowage_bin",
       "itemPresentation": {
         "materials": ["metal", "metal"],
+        "recipes": ["painted", "protected"],
         "supply": {
           "kind": "none"
         },
@@ -390,6 +393,7 @@
       "id": "apc_wall_locker",
       "itemPresentation": {
         "materials": ["metal", "metal"],
+        "recipes": ["painted", "bare"],
         "supply": {
           "kind": "none"
         },
@@ -636,6 +640,18 @@
           "finish": "paint-olive",
           "id": "gearbox",
           "part": "gearbox_heavy_automatic_4wd",
+          "service": {
+            "mount": "gearbox_heavy_integral",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 20
+          },
+          "site": {
+            "key": "gearbox",
+            "provider": "engine_v8_turbo_diesel"
+          },
           "supportedBy": ["engine"]
         },
         {
@@ -749,7 +765,7 @@
               "jacking": 1,
               "wrenching": 1
             },
-            "timeGameMinutes": 4
+            "timeGameMinutes": 8
           },
           "site": {
             "key": "wheel_0",
@@ -771,7 +787,7 @@
               "jacking": 1,
               "wrenching": 1
             },
-            "timeGameMinutes": 4
+            "timeGameMinutes": 8
           },
           "site": {
             "key": "wheel_0",
@@ -792,7 +808,7 @@
               "jacking": 1,
               "wrenching": 1
             },
-            "timeGameMinutes": 4
+            "timeGameMinutes": 8
           },
           "site": {
             "key": "wheel_1",
@@ -814,7 +830,7 @@
               "jacking": 1,
               "wrenching": 1
             },
-            "timeGameMinutes": 4
+            "timeGameMinutes": 8
           },
           "site": {
             "key": "wheel_1",
@@ -835,7 +851,7 @@
               "jacking": 1,
               "wrenching": 1
             },
-            "timeGameMinutes": 4
+            "timeGameMinutes": 8
           },
           "site": {
             "key": "wheel_2",
@@ -857,7 +873,7 @@
               "jacking": 1,
               "wrenching": 1
             },
-            "timeGameMinutes": 4
+            "timeGameMinutes": 8
           },
           "site": {
             "key": "wheel_2",
@@ -878,7 +894,7 @@
               "jacking": 1,
               "wrenching": 1
             },
-            "timeGameMinutes": 4
+            "timeGameMinutes": 8
           },
           "site": {
             "key": "wheel_3",
@@ -900,7 +916,7 @@
               "jacking": 1,
               "wrenching": 1
             },
-            "timeGameMinutes": 4
+            "timeGameMinutes": 8
           },
           "site": {
             "key": "wheel_3",
@@ -1180,7 +1196,7 @@
             "qualities": {
               "wrenching": 1
             },
-            "timeGameMinutes": 2
+            "timeGameMinutes": 4
           },
           "site": {
             "key": "battery",

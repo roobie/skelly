@@ -42,11 +42,12 @@ fill('P', [9, 1, 1], [4, 4, 1]);
 fill('P', [17, 1, 1], [4, 4, 1]);
 fill('=', [21, 1, 1], [3, 4, 1]);
 
+const turret: Vec3 = [2, 4, 2];
 const gapTurret: Vec3 = [14, 1, 6];
-// Right behind the glass, where the frame hides least.
+// Against the sill, with the laser at its right side, not the middle of its foot, before the opening.
 const windowTurret: Vec3 = [4, 1, 2];
-fill('T', gapTurret, [1, 4, 1]);
-fill('T', windowTurret, [1, 4, 1]);
+fill('T', gapTurret, turret);
+fill('T', windowTurret, turret);
 fill('B', [1, 1, 12], [1, 2, 1]);
 const generators: Vec3[] = [
   [3, 1, 12],
@@ -91,10 +92,10 @@ export default {
     {
       // Built apart, so no wiring reaches it: it takes a cable.
       id: 'turret_look_loose',
-      size: [1, 5, 1],
+      size: [2, 5, 2],
       lootContext,
       palette: { '=': 'concrete', '.': 'air', T: { furniture: 'laser_turret', wear: 0.5 } },
-      layers: [['='], ['T'], ['T'], ['T'], ['T']],
+      layers: [['==', '=='], ...Array.from({ length: 4 }, () => ['TT', 'TT'])],
     },
   ],
   layouts: [
@@ -129,7 +130,7 @@ export default {
           ...(['power_cable', 'screwdriver', 'circuit_board', 'copper_wire'] as const).map((item) => ({
             id: `turret_${item}`,
             item,
-            destination: { kind: 'pile' as const, pos: block(17, 1, 15) },
+            destination: { kind: 'pile' as const, pos: block(19, 1, 15) },
           })),
         ],
         switches: [

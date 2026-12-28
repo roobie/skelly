@@ -6,6 +6,7 @@ import {
   beamPose,
   hangWheels,
   type SuspensionBeam,
+  springsOf,
   suspensionOf,
 } from '../src/core/vehicleSuspension.ts';
 
@@ -303,5 +304,21 @@ describe('an anti-roll bar', () => {
         expect(forces[end]! + gain).toBeLessThanOrEqual(peak);
       }
     }
+  });
+});
+
+describe('the springs under the wheels', () => {
+  it('gives each wheel the spring of the nearest part beneath it that states one, and none where no part does', () => {
+    const placed = [
+      { id: 'body', supportedBy: [], springCyclesPerSimSecond: 3 },
+      { id: 'axle', supportedBy: ['body'] },
+      { id: 'strut_far', supportedBy: ['axle'], springCyclesPerSimSecond: 1 },
+      { id: 'wheel_far', supportedBy: ['strut_far'] },
+      { id: 'wheel_near', supportedBy: ['axle'] },
+      { id: 'wheel_loose', supportedBy: [] },
+    ];
+    const wheels = ['wheel_far', 'wheel_near', 'wheel_loose'].map((fittingId) => ({ fittingId }));
+
+    expect(springsOf(placed, wheels)).toStrictEqual([1, 3, undefined]);
   });
 });

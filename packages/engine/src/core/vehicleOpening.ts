@@ -36,8 +36,16 @@ export type VehicleOpeningPlan =
     }
   | { readonly ok: false; readonly reason: string };
 
-/** Whether the player can open or shut this part now, and the handling it takes; the label is the content's verb. */
-export const vehicleOpeningPlan = (inventory: Inventory, vehicleId: number, fittingId: string): VehicleOpeningPlan => {
+/**
+ * Whether the player can open or shut this part now, and the handling it takes; the label is the content's verb. A car
+ * under way refuses, but for a part worked `onTheMove`: one that shuts a doorway of the seat the player sits in.
+ */
+export const vehicleOpeningPlan = (
+  inventory: Inventory,
+  vehicleId: number,
+  fittingId: string,
+  { onTheMove = false }: { readonly onTheMove?: boolean } = {},
+): VehicleOpeningPlan => {
   const fitted = fittedOpening(inventory, vehicleId, fittingId);
   const text = actionText(inventory.registry);
   if (!fitted) {
@@ -47,7 +55,7 @@ export const vehicleOpeningPlan = (inventory: Inventory, vehicleId: number, fitt
     // Only a part whose content says how it opens is offered, and a site takes one family of part.
     throw new Error(`Vehicle fitting ${vehicleId}/${fittingId} does not open`);
   }
-  if (inventory.vehicles.carried(vehicleId)?.moving) {
+  if (!onTheMove && inventory.vehicles.carried(vehicleId)?.moving) {
     return { ok: false, reason: text.vehicleParts.stillMoving };
   }
   if (!inventory.canReachVehicle(vehicleId)) {

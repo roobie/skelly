@@ -4,7 +4,7 @@ local context = { usage: [], tier: 'Tier1' };
 local ladder = ['.J.', '.J.'];
 local shaft = {
   id: 'gauntlet_lab_descent_hatched', size: [3, 8, 2], style: 'concrete_lab', lootContext: context,
-  palette: { '.': { role: 'opening', material: 'air' }, J: { furniture: 'ladder', facing: 'w' }, T: { furniture: 'roof_hatch', facing: 'w' } },
+  palette: { '.': { role: 'opening', material: 'air' }, J: { furniture: 'ladder', facing: 'w' }, T: { furniture: 'roof_hatch', facing: 'n' } },
   layers: [ladder for _ in std.range(1, 7)] + [['TTT', 'TTT']],
   ownership: { layers: [['RSR', 'RSR'] for _ in std.range(1, 7)] + [['SSS', 'SSS']] },
   anchors: {}, ports: [],

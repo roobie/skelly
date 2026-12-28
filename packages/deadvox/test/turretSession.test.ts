@@ -2,6 +2,7 @@ import { BlockEntities } from '@skelly/engine/internal/core/blockEntities.ts';
 import { decodeSave, type SaveSnapshot } from '@skelly/engine/save';
 import type { Facing, Vec3 } from '@skelly/engine/world';
 import { PowerInstruments } from '@skelly/presentation/internal/render/powerInstruments.ts';
+import type { TurretLook } from '@skelly/presentation/internal/render/turretParts.ts';
 import { contentLookup } from '@skelly/presentation/ui';
 import { Quaternion, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
@@ -9,7 +10,7 @@ import { baseContentSources } from './baseContentFiles.ts';
 import { overlayContent } from './baseRegistry.ts';
 import { breaker, device, devices, fixture, generator, registry } from './powerCableFixture.ts';
 import { encodeFixture, formatVersion } from './snapshotTestSupport.ts';
-import { TURRET, TURRET_SOUND, turretSpec, withTurret } from './turretFixture.ts';
+import { MUZZLE, TURRET, TURRET_SOUND, turretSpec, withTurret } from './turretFixture.ts';
 
 const STEP = 1 / 20;
 
@@ -73,6 +74,21 @@ const steep = {
   }),
 };
 
+/** The same content with the gun slung beside the head. */
+const GUN_RIGHT = 0.4;
+const slung = shallow.power!.instruments as TurretLook;
+const lopsided = {
+  ...content,
+  furniture: new Map(content.furniture).set(TURRET, {
+    ...shallow,
+    power: {
+      ...shallow.power!,
+      instruments: { ...slung, lens: { ...slung.lens, position: [GUN_RIGHT, 0, -MUZZLE] as Vec3 } },
+    },
+    turret: { ...shallow.turret!, trunnionRightBlocks: GUN_RIGHT },
+  }),
+};
+
 /** The cable cases' plant with a turret facing north at a zombie four cells off. */
 const yard = (
   restore?: SaveSnapshot,
@@ -131,9 +147,9 @@ const yard = (
 };
 
 describe('a turret in play', () => {
-  it('points its drawn head to the piece front at rest, part of the way mid-turn and along its shot', () => {
+  it('points its drawn head to the front at rest, partway mid-turn and along its shot, which leaves the lens', () => {
     // Turned to face east, with the zombie ahead and off to one side so that the head has to turn to it.
-    const { session, turret, shots, run } = yard(undefined, { facing: 'e', zombieAt: [12.5, 1, 10.5] });
+    const { session, turret, shots, run } = yard(undefined, { from: lopsided, facing: 'e', zombieAt: [12.5, 1, 10.5] });
     const instruments = new PowerInstruments(0.5, []);
     const pivot = new Vector3(...turretSpec.pivot.map((value, axis) => (turret.pos[axis]! + value) * 0.5));
     /** Where the head over this turret's pivot points, as drawn. */
@@ -164,6 +180,8 @@ describe('a turret in play', () => {
     const [{ from, to }] = shots as [(typeof shots)[number]];
     const shot = new Vector3(...to).sub(new Vector3(...from)).normalize();
     expect(head().angleTo(shot)).toBeCloseTo(0, 1);
+    const lens = instruments.group.getObjectByName('lens')!.getWorldPosition(new Vector3());
+    expect(lens.distanceTo(new Vector3(...from))).toBeCloseTo(0, 3);
     expect(turning.angleTo(front)).toBeGreaterThan(0);
     expect(turning.angleTo(shot)).toBeGreaterThan(0.05);
     expect(turning.angleTo(front) + turning.angleTo(shot)).toBeCloseTo(front.angleTo(shot), 1);

@@ -5,6 +5,7 @@ import {
   carModelOf,
   type DriveInput,
   type DriveRange,
+  drivesAWheel,
   IDLE_INPUT,
   type ParkedPlacement,
   parkedPlacementOf,
@@ -129,6 +130,9 @@ export const parkedCars = (content: Registry = registry): ParkedCar[] => {
   });
 };
 
+/** Whether the build's drive turns a wheel. */
+export const drivesWheels = ({ wheels }: CarModel): boolean => drivesAWheel(wheels.map(({ leg }) => leg));
+
 /** The ranges a build drives in: the high one, and the low one where a part of it has one. */
 export const rangesOf = ({ model }: Pick<ParkedCar, 'model'>): readonly DriveRange[] =>
   model.drive?.lowRange === undefined ? ['high'] : ['high', 'low'];
@@ -152,7 +156,7 @@ export const settleInLow = (bench: Pick<VehicleBench, 'driveInput' | 'step'>): v
 
 /** Parked builds whose driver shifts the gearbox, read from the shipped content by that property rather than by id. */
 export const handShiftedCars = (): ParkedCar[] =>
-  parkedCars().filter(({ model }) => model.drive?.gearbox.shift === 'manual');
+  parkedCars().filter(({ model }) => model.drive?.gearbox?.shift === 'manual');
 
 /** Parked builds that have wheels, read from the shipped content by that property rather than by id. */
 export const wheeledCars = (count: number): ParkedCar[] =>

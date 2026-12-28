@@ -25,6 +25,11 @@ const coatGrazing = (limit: number): string =>
     `material.clearcoatF90 = ${limit.toFixed(4)};`,
   );
 
+/** A part's marks (`partWear.ts`, which defines these) wear through its coat where they show. */
+const WORN_COAT = `#if defined( PART_WEAR ) && defined( USE_CLEARCOAT )
+material.clearcoat *= 1.0 - partWearCoat;
+#endif`;
+
 /**
  * Only the coat samples the reflection. The hemisphere light stays the only ambient on a finish, and the layer under
  * the coat keeps to direct light, because its broad rough lobe spreads the map over the panel as a pale film. The
@@ -37,7 +42,7 @@ const coatOnly = (grazingLimit: number) =>
     compile: (shader) => {
       shader.fragmentShader = ensured(ensured(shader.fragmentShader, LIGHT_MAPS_CHUNK), PHYSICAL_CHUNK)
         .replace(LIGHT_MAPS_CHUNK, `${LIGHT_MAPS_CHUNK}\niblIrradiance = vec3( 0.0 );\nradiance = vec3( 0.0 );`)
-        .replace(PHYSICAL_CHUNK, coatGrazing(grazingLimit));
+        .replace(PHYSICAL_CHUNK, `${coatGrazing(grazingLimit)}\n${WORN_COAT}`);
     },
     key: () => 'vehicle-finish',
   });

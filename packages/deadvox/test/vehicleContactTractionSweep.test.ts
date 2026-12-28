@@ -12,13 +12,13 @@ import { awaitRapier, rapierWasmUrl } from '../src/core/rapier.ts';
 import { sweepGroup } from './sweeps.ts';
 import { onTiltTable, STANDS_UP_TO, stanceOfCar, TIPS_BY } from './vehicleContactRollover.ts';
 import { climbs, gradesAround, LAUNCH_BAND, launchOf, type ProbedCar, predictionOf } from './vehicleContactTraction.ts';
-import { type ParkedCar, parkedCars, vehicleTrackRegistry } from './vehicleTestSupport.ts';
+import { drivesWheels, type ParkedCar, parkedCars, vehicleTrackRegistry } from './vehicleTestSupport.ts';
 
 const LIFT_METRES = 0.2;
 
 /** The gears a probe can hold: every one of a manual box, and the first of an automatic one, which picks the rest. */
 const heldGears = ({ model }: ParkedCar): GearTraction[] =>
-  predictionOf({ model }).filter(({ gear }) => model.drive?.gearbox.shift === 'manual' || gear === 1);
+  predictionOf({ model }).filter(({ gear }) => model.drive?.gearbox?.shift === 'manual' || gear === 1);
 
 const launchText = (measured: number | undefined): string => (measured === undefined ? 'none' : decimalText(measured));
 
@@ -28,7 +28,7 @@ beforeAll(async () => {
 
 sweepGroup('traction probe', () => {
   it('holds every driven build’s launch and steepest grade, in each range and gear, to its parts’ prediction', () => {
-    const driven = parkedCars(vehicleTrackRegistry()).filter(({ model }) => model.drive !== undefined);
+    const driven = parkedCars(vehicleTrackRegistry()).filter(({ model }) => drivesWheels(model));
     expect(driven.length, 'driven builds').toBeGreaterThan(0);
     const report = [
       '| build | range | gear | pull (N) | launch (m/s²) predicted, raycast, arcade | limit | grade predicted | limit | climbs below, above |',

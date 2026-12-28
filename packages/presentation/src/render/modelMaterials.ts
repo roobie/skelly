@@ -17,6 +17,7 @@ import {
 import { parse } from 'valibot';
 import { checkFabric } from './fabricGrain.ts';
 import { glowingCopy } from './itemEmissive.ts';
+import { markSurface, STAND_IN_RECIPE } from './partWear.ts';
 import { skyAnchoredCopy } from './skyAnchor.ts';
 import { freezeMatrices } from './staticMatrices.ts';
 
@@ -134,6 +135,39 @@ const fabricStandIn = (kind: (typeof FABRIC_KINDS)[number]): MeshPhysicalMateria
 };
 
 /**
+ * The forms vehicle parts' models come in: opaque, glass and cloth, all one-sided and untextured. Another form
+ * compiles on first draw.
+ */
+const partForms = (): MeshStandardMaterial[] => [
+  new MeshStandardMaterial(),
+  new MeshStandardMaterial({ transparent: true }),
+  fabricStandIn(FABRIC_KINDS[0]),
+];
+
+// Exported models carry positions and normals, and three.js keys a program on both.
+const standInGeometry = (position: number[], normal: number[]): BufferGeometry =>
+  new BufferGeometry()
+    .setAttribute('position', new Float32BufferAttribute(position, 3))
+    .setAttribute('normal', new Float32BufferAttribute(normal, 3));
+
+/**
+ * One mesh for each program a drawing of vehicle parts away from the world takes: every form, bare and marked, with
+ * no sky anchor and no coat. A renderer of its own draws them once, so each holds a triangle.
+ */
+export const partPictureWarmUp = (): Group => {
+  const geometry = standInGeometry([0, 0, 0, 1, 0, 0, 0, 1, 0], [0, 0, 1, 0, 0, 1, 0, 0, 1]);
+  const marked = partForms();
+  for (const material of marked) {
+    markSurface(material, STAND_IN_RECIPE);
+  }
+  const group = new Group();
+  for (const material of [...partForms(), ...marked]) {
+    group.add(new Mesh(geometry, material));
+  }
+  return group;
+};
+
+/**
  * Hidden meshes holding one material for each shader program variant an exported model's material takes, so the
  * scene's warm-up compiles them before any model has loaded. A model material varies the program only by see-through,
  * double-sidedness, a colour texture, a sheen and fabric grain (colour, finish, grain kind, grain numbers and texels are
@@ -161,10 +195,7 @@ export const modelMaterialWarmUp = ({
     ]),
   );
   const variants = [...base, fabricStandIn(FABRIC_KINDS[0])];
-  // Exported models carry positions and normals, and three.js keys a program on both.
-  const geometry = new BufferGeometry()
-    .setAttribute('position', new Float32BufferAttribute([], 3))
-    .setAttribute('normal', new Float32BufferAttribute([], 3));
+  const geometry = standInGeometry([], []);
   const meshes: Mesh[] = variants.flatMap((plain) =>
     [plain, glowingCopy(plain, 0xff_ff_ff, 1)].flatMap((material) =>
       instanced
@@ -176,6 +207,18 @@ export const modelMaterialWarmUp = ({
     meshes.push(...variants.map((plain) => new Mesh(geometry, skyAnchoredCopy(plain))));
   }
   for (const material of finishedVariants ? base.flatMap(finishedVariants) : []) {
+    meshes.push(new Mesh(geometry, skyAnchoredCopy(material)));
+  }
+  const parts = partForms();
+  for (const material of parts) {
+    markSurface(material, STAND_IN_RECIPE);
+    meshes.push(new Mesh(geometry, material));
+    if (skyAnchored) {
+      meshes.push(new Mesh(geometry, skyAnchoredCopy(material)));
+    }
+  }
+  // Paint and glass take a coat; cloth does not.
+  for (const material of finishedVariants ? parts.slice(0, 2).flatMap(finishedVariants) : []) {
     meshes.push(new Mesh(geometry, skyAnchoredCopy(material)));
   }
   const group = new Group();

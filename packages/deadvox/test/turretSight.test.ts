@@ -1,4 +1,4 @@
-import type { SightLine, SightLook } from '@skelly/engine/internal/core/actorSystem.ts';
+import type { SightLine, SightLook, Viewpoint } from '@skelly/engine/internal/core/actorSystem.ts';
 import { worldOpaque, worldSolid } from '@skelly/engine/internal/core/collision.ts';
 import type { Body } from '@skelly/engine/internal/core/physics.ts';
 import type { WorldBox } from '@skelly/engine/internal/core/powerInstruments.ts';
@@ -261,7 +261,7 @@ describe('a turret and its own mount', () => {
 
   /** Where the turret whose lowest cell is at `foot` looks from, and what the rule gives its look. */
   const lookOf = (entities: BlockEntities, foot: Vec3) => {
-    const asked: { from: Vec3; look: SightLook }[] = [];
+    const asked: { from: Viewpoint; look: SightLook }[] = [];
     const observer = entities.at(...foot)!;
     const { pivot } = entities.defOf(observer).turret!;
     const [x, y, z] = observer.pos.map((value, axis) => value + pivot[axis]!) as Vec3;
@@ -294,6 +294,8 @@ describe('a turret and its own mount', () => {
       const { system, entities, addAround, along, health, lost } = yard(standPiece(type, foot));
       const { from, look } = lookOf(entities, foot);
       const { widthDegrees, downDegrees, upDegrees } = turret!.wedge;
+      const pivot = turret!.pivot.map((value, axis) => foot[axis]! + value) as Vec3;
+      const offset = turret!.trunnionRightBlocks;
       const hidden: { yaw: number; pitch: number }[] = [];
       // Its own blocks are below or above the head, so they hide the edges of the wedge before anything within it.
       for (const pitch of [-downDegrees, upDegrees]) {
@@ -301,11 +303,15 @@ describe('a turret and its own mount', () => {
           const yaw = (step / 12) * widthDegrees;
           const [turn, tilt] = [(yaw * Math.PI) / 180, (pitch * Math.PI) / 180];
           const direction: Vec3 = [Math.sin(turn) * Math.cos(tilt), Math.sin(tilt), -Math.cos(turn) * Math.cos(tilt)];
-          const target = addAround(from.map((value, axis) => value + direction[axis]! * 2.5) as Vec3);
+          // Where the gun's line at this turn and tilt is, a little way out.
+          const trunnion = [pivot[0] + offset * Math.cos(turn), pivot[1], pivot[2] + offset * Math.sin(turn)];
+          const out = trunnion.map((value, axis) => value + direction[axis]! * 2.5) as Vec3;
+          const origin = from(out)!;
+          const target = addAround(out);
           expect(system.store.get(target)!.body.pos[1], type).toBeGreaterThan(1);
           const seen = system.sightLine(from, target, look);
           const before = health(target);
-          system.fireBeam({ ...along(undefined), origin: from, direction, own: look.own });
+          system.fireBeam({ ...along(undefined), origin, direction, own: look.own });
           if (!seen || lost(before, target).length === 0) {
             hidden.push({ yaw, pitch });
           }

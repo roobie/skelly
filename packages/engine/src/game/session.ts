@@ -157,6 +157,7 @@ import {
   CONTACT_SKIN,
   type PhysicsParams,
   stepBody,
+  terrainHits,
 } from '../core/physics.ts';
 import { playerAdsPose } from '../core/playerAdsPose.ts';
 import { PlayerCombat } from '../core/playerCombat.ts';
@@ -250,6 +251,7 @@ import {
 import { gameSecondsOver, PHYSICS_RATE, simSeconds, simTimestamp } from '../core/time.ts';
 import { Turrets } from '../core/turret.ts';
 import { assertSavedVehicleState } from '../core/vehicleInstances.ts';
+import { KeptGeometry } from '../core/vehicleKept.ts';
 import { groundOf } from '../core/vehicleLie.ts';
 import type { VehicleMotionPort } from '../core/vehicleMotionPort.ts';
 import { VehicleObstacles } from '../core/vehicleObstacles.ts';
@@ -338,6 +340,7 @@ import {
   registerVehiclePartAction,
   VEHICLE_PART_ACTION,
   type VehiclePartWorld,
+  vehiclePartJob,
 } from './vehiclePartAction.ts';
 import { vehicleStanding } from './vehicleStanding.ts';
 import { registerWindowAction } from './windowAction.ts';
@@ -1374,6 +1377,10 @@ export const createSession = (options: SessionOptions) => {
   const reach = bindReach(reachPlayer);
   const otherBuildOverlaps = (piece: ConvexPiece, vehicleId: number, margin?: number): boolean =>
     vehicleOccupancy.piecesOverlap(piece, vehicleId, margin);
+  const vehicleObstacles = (): VehicleObstacles =>
+    new VehicleObstacles({ registry, entities: inventory.entities, vehicles: inventory.vehicles, blockSize: s });
+  /** Asked only for what stands near, which leaves the moving car's own reader to hear of every change. */
+  const obstaclesForParts = vehicleObstacles();
   const playerSeat = new PlayerSeat(
     {
       registry,
@@ -1401,12 +1408,7 @@ export const createSession = (options: SessionOptions) => {
       seat: playerSeat,
       body: () => body,
       port: options.vehicleMotion?.port,
-      obstacles: new VehicleObstacles({
-        registry,
-        entities: inventory.entities,
-        vehicles: inventory.vehicles,
-        blockSize: s,
-      }),
+      obstacles: vehicleObstacles(),
       dead: () => sim.dead !== undefined,
       unconscious: () => sim.body.unconscious,
       compressed: () => compression.active || compression.c > 1,
@@ -1451,7 +1453,12 @@ export const createSession = (options: SessionOptions) => {
     inventory,
     blockSize: s,
     solid: isSolid,
-    otherBuildOverlaps,
+    slope: ground.slopeAt,
+    standingPieces: (bounds, vehicleId) => [
+      ...obstaclesForParts.swungNear(bounds),
+      ...vehicleOccupancy.hullsWithin(bounds.min, bounds.max, vehicleId),
+    ],
+    seatClosures: (at) => playerSeat.doorway(at)?.closures,
     player: bodyAmongBodies,
     others: standingActorBodies,
   });
@@ -1685,13 +1692,16 @@ export const createSession = (options: SessionOptions) => {
 
   let queue = makeQueue();
   /** Starts opening a shut vehicle part or shutting an open one, as handling named by its own verb; returns why not. */
-  const operateVehiclePart = (vehicleId: number, fittingId: string): string | undefined => {
-    const plan = vehicleOpeningPlan(inventory, vehicleId, fittingId);
+  const queueVehiclePart = (vehicleId: number, fittingId: string, doorway?: SeatDoorway): string | undefined => {
+    const plan = vehicleOpeningPlan(inventory, vehicleId, fittingId, { onTheMove: doorway !== undefined });
     if (plan.ok) {
-      queue.enqueueAction(VEHICLE_PART_ACTION, plan.label, plan.durationSimSeconds, { vehicleId, fittingId });
+      const job = vehiclePartJob(vehicleId, fittingId, doorway);
+      queue.enqueueAction(VEHICLE_PART_ACTION, plan.label, plan.durationSimSeconds, job);
     }
     return plan.ok ? undefined : plan.reason;
   };
+  const operateVehiclePart = (vehicleId: number, fittingId: string): string | undefined =>
+    queueVehiclePart(vehicleId, fittingId);
   // Where bodies stopped the committed shot's pellets: `onShot` resolves them just before `onTrajectory` traces.
   let bodyStops: readonly (number | undefined)[] = [];
   const makeFirearms = (): FirearmMechanics =>
@@ -1831,6 +1841,8 @@ export const createSession = (options: SessionOptions) => {
   };
   const terrainAlone = (x: number, y: number, z: number): boolean =>
     isSolid(x, y, z) && !inventory.entities.isSolid(x, y, z);
+  /** The shapes of the jobs on the car being worked, judged again on every step taken beside it. */
+  const jobShapes = new KeptGeometry();
   /** A car loses its wheels down onto the ground, and takes one up off it. */
   const settleVehicleJob: SettleJob = (vehicleId, after, ending) =>
     planSettling(
@@ -1849,6 +1861,7 @@ export const createSession = (options: SessionOptions) => {
       },
       // As a job ends over terrain, the transfer lays things and answers for the room itself.
       { vehicleId, after, blockSize: s, laidByTransfer: ending && options.terrainDestruction !== undefined },
+      jobShapes,
     );
   const bindPersonalActions = () => {
     sim.actions.craft = craftActionHooks(inventory, character, reach, {
@@ -1984,6 +1997,7 @@ export const createSession = (options: SessionOptions) => {
       entities,
       body,
       inventory,
+      collides: (at) => terrainHits(at, { ...physics, isSolid }),
       reachBelow: physics.stepHeight,
       reach: Player.reach / s,
       bodyMassKg: Player.bodyMassKg,
@@ -3556,6 +3570,7 @@ export const createSession = (options: SessionOptions) => {
         speed: entities.defOf(ladder).climbable!.speedMetresPerSimSecond / s,
         dt,
         strafing: steered.right !== 0,
+        grip: ladderHold.grip(ladder),
       });
     const contacts: Vec3[] = [];
     const landingSpeed = stepBody(body, dt, isSolid, {
@@ -4101,6 +4116,7 @@ export const createSession = (options: SessionOptions) => {
       queue,
       parts: vehicleParts,
       playWorldSound: playNoisyWorldSound,
+      swing: (vehicleId, change, atSimSeconds) => vehicleMotion.swingOpening(vehicleId, change, atSimSeconds),
     });
     registerDownedBodyAction({ queue, player: reachPlayer, actors: actorSystem });
     registerTrapActions({
@@ -4871,13 +4887,13 @@ export const createSession = (options: SessionOptions) => {
         }
         // Every leaf is asked before any is queued, so a refused one does not leave the doorway half worked.
         for (const part of parts) {
-          const plan = vehicleOpeningPlan(inventory, at.vehicleId, part);
+          const plan = vehicleOpeningPlan(inventory, at.vehicleId, part, { onTheMove: true });
           if (!plan.ok) {
             return { refusal: plan.reason };
           }
         }
         for (const part of parts) {
-          operateVehiclePart(at.vehicleId, part);
+          queueVehiclePart(at.vehicleId, part, at);
         }
         return 'operating';
       },

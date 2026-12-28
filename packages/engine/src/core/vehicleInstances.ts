@@ -17,7 +17,7 @@ import {
   supportProblems,
   vehicleSitesIssues,
 } from './vehicleBlueprint.ts';
-import { admitDrive, type DriveTopology, type PowertrainState } from './vehicleDriveline.ts';
+import { admitDrive, type DriveTopology, NEUTRAL_GEAR, type PowertrainState } from './vehicleDriveline.ts';
 import { carriedIssues, copyPose, isRigidPose, type RigidPose } from './vehiclePose.ts';
 
 /** A site's saved service rules: the work an authored site asks for in place of its part's own. */
@@ -210,10 +210,10 @@ const validDriven = ({ handbrake, powertrain, fuelRemainder = 0, chargeRemainder
   if (typeof handbrake !== 'boolean' || !powertrain) {
     return typeof handbrake === 'boolean';
   }
-  const { running, starterHeld = 0, gear, low, shifting, slipLeft, pullingAway, engagement } = powertrain;
+  const { running, starterHeld = 0, gear, low, shifting, slipped, pullingAway, engagement } = powertrain;
   return (
     [running, low, pullingAway].every((flag) => typeof flag === 'boolean') &&
-    [starterHeld, shifting, slipLeft, engagement].every(Number.isFinite) &&
+    [starterHeld, shifting, slipped, engagement].every(Number.isFinite) &&
     Number.isInteger(gear)
   );
 };
@@ -836,6 +836,37 @@ export class VehicleInstances {
     }
   }
 
+  /** A changed box starts in neutral and high range: the gear in and the clutch's wear were the one before's. */
+  private forgetGearState(registry: Registry, id: number, before: VehicleInstance, after: VehicleInstance): void {
+    const boxes = ({ fittings }: VehicleInstance) =>
+      fittings
+        .filter(({ item }) => {
+          const role = registry.items.get(item.type)?.vehicle;
+          return role?.gearbox !== undefined || role?.lowRange !== undefined;
+        })
+        .map(({ item }) => item.uid)
+        .join();
+    if (boxes(before) === boxes(after)) {
+      return;
+    }
+    // Written for a car nobody has tried to start too: its first powertrain would otherwise come up in first gear.
+    const state = this.drives.get(id) ?? { handbrake: false };
+    this.drives.set(id, {
+      ...state,
+      powertrain: {
+        running: false,
+        starterHeld: 0,
+        ...state.powertrain,
+        gear: NEUTRAL_GEAR,
+        low: false,
+        shifting: 0,
+        slipped: 0,
+        engagement: 0,
+        pullingAway: false,
+      },
+    });
+  }
+
   /**
    * Records that kit came into, left or changed in a stowage slot of the fitted part `part`, if a build holds it. Kit
    * blocks and is picked with its build, but a part's pockets are the inventory's to change in place, so the inventory
@@ -922,6 +953,11 @@ export class VehicleInstances {
 
   /** Replaces one validated build without disturbing other instance identities or projections. */
   replace(registry: Registry, id: number, vehicle: VehicleInstance): void {
+    this.prepared(registry, id, vehicle)();
+  }
+
+  /** Checks a change to build `id` whole and returns what publishes it, which has nothing left to refuse. */
+  private prepared(registry: Registry, id: number, vehicle: VehicleInstance): () => void {
     const before = this.store.get(id);
     if (!before) {
       throw new Error(`Unknown vehicle ${id}`);
@@ -932,18 +968,19 @@ export class VehicleInstances {
     }
     validateBuild(registry, vehicle);
     assertVehicleState({ nextId: 2, instances: [{ id: 1, vehicle }], ended: [], unsettled: [], swings: [] });
-    if (!this.store.replace(id, vehicle)) {
-      throw new Error(`Unknown vehicle ${id}`);
-    }
-    this.forgetEngineState(registry, id, before, vehicle);
-    // A part that is no longer fitted has nothing left to swing, and a save of its swing would name a part not there.
-    const swings = this.swings.get(id);
-    for (const fittingId of swings?.keys() ?? []) {
-      if (!vehicle.fittings.some((fitting) => fitting.id === fittingId)) {
-        swings!.delete(fittingId);
+    return () => {
+      this.store.replace(id, vehicle);
+      this.forgetEngineState(registry, id, before, vehicle);
+      this.forgetGearState(registry, id, before, vehicle);
+      // A part that is no longer fitted has nothing left to swing, and a save of its swing would name a part not there.
+      const swings = this.swings.get(id);
+      for (const fittingId of swings?.keys() ?? []) {
+        if (!vehicle.fittings.some((fitting) => fitting.id === fittingId)) {
+          swings!.delete(fittingId);
+        }
       }
-    }
-    this.rebuilt(id);
+      this.rebuilt(id);
+    };
   }
 
   /** Forgets the swings that had come to rest by sim second `time`: a part at rest is where its saved state puts it. */
@@ -985,11 +1022,16 @@ export class VehicleInstances {
    * opens can.
    */
   setOpen(registry: Registry, id: number, fittingId: string, open: boolean): void {
+    this.replace(registry, id, this.withOpen(id, fittingId, open));
+    this.swings.get(id)?.delete(fittingId);
+  }
+
+  private withOpen(id: number, fittingId: string, open: boolean): VehicleInstance {
     const vehicle = this.store.get(id);
     if (!vehicle?.fittings.some((fitting) => fitting.id === fittingId)) {
       throw new Error(`Unknown vehicle fitting ${id}/${fittingId}`);
     }
-    this.replace(registry, id, {
+    return {
       ...vehicle,
       fittings: vehicle.fittings.map((fitting) => {
         if (fitting.id !== fittingId) {
@@ -998,34 +1040,45 @@ export class VehicleInstances {
         const { open: _was, ...closed } = fitting;
         return open ? { ...closed, open: true } : closed;
       }),
-    });
-    this.swings.get(id)?.delete(fittingId);
+    };
   }
 
   /**
    * Opens or shuts one fitted part as its handling completes at sim second `atSimSeconds`: it is set as `setOpen` sets
    * it, and swings from where it was to where it is saved over its handling time, one turned back halfway taking half.
+   *
+   * `takes` is shown the build as it would be before anything changes, for what else must take on its shape, and by
+   * returning a reason refuses the whole change, which is returned.
    */
-  swingOpen(
+  swingOpen<Refusal extends string = never>(
     registry: Registry,
     id: number,
-    { fittingId, open }: { readonly fittingId: string; readonly open: boolean },
+    {
+      fittingId,
+      open,
+      takes,
+    }: {
+      readonly fittingId: string;
+      readonly open: boolean;
+      readonly takes?: (next: VehicleInstance) => Refusal | undefined;
+    },
     atSimSeconds: number,
-  ): void {
-    const was = this.store.get(id)?.fittings.find((fitting) => fitting.id === fittingId);
+  ): Refusal | undefined {
+    const next = this.withOpen(id, fittingId, open);
+    const publish = this.prepared(registry, id, next);
+    const was = this.store.get(id)!.fittings.find((fitting) => fitting.id === fittingId)!;
+    const refusal = takes?.(next);
+    if (refusal !== undefined) {
+      return refusal;
+    }
     this.retireSwings(atSimSeconds);
     const under = this.swingOf(id, fittingId);
-    this.setOpen(registry, id, fittingId, open);
-    const seconds = registry.items.get(was!.item.type)?.vehicle?.opening?.handlingSimSeconds;
-    if (seconds === undefined) {
-      return;
-    }
+    publish();
+    const seconds = registry.items.get(was.item.type)?.vehicle?.opening?.handlingSimSeconds;
     const to = Number(open);
-    if (to === Number(was!.open === true)) {
-      if (under) {
-        this.swings.get(id)!.set(fittingId, under);
-      }
-      return;
+    // One asked to where it already stands goes on as it was.
+    if (seconds === undefined || to === Number(was.open === true)) {
+      return undefined;
     }
     const from = under ? swingClock(under, atSimSeconds) : 1 - to;
     const swings = this.swings.get(id) ?? new Map<string, PartSwing>();
@@ -1036,6 +1089,7 @@ export class VehicleInstances {
       durationSimSeconds: seconds * Math.abs(to - from),
     });
     this.swings.set(id, swings);
+    return undefined;
   }
 
   /**

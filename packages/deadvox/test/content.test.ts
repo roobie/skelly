@@ -88,6 +88,38 @@ describe('content-owned item and world policies', () => {
     ]);
   });
 
+  it('lets a vehicle part pass alone and refuses either stack field, which would merge away its identity', () => {
+    const part = [...baseRegistry.items.values()].find((item) => item.vehicle)!;
+    const copy = { ...part, id: 'fixture_stacked_part', name: 'Fixture stacked part' };
+    const issuesOf = (item: object) =>
+      buildRegistry([...base, { source: 'fixture-stacked-part.json', data: { items: [item] } }]).issues;
+    expect(issuesOf(copy)).toEqual([]);
+    for (const field of ['stack', 'stockpileStack'] as const) {
+      expect(issuesOf({ ...copy, [field]: 2 })).toEqual([
+        expect.objectContaining({ source: 'fixture-stacked-part.json', path: `items[0].${field}` }),
+      ]);
+    }
+  });
+
+  it('refuses a vehicle part whose model chooses no wear recipes', () => {
+    const part = [...baseRegistry.items.values()].find((item) => item.vehicle)!;
+    const { recipes: _recipes, ...presentation } = baseRegistry.models.get(part.model!)!.itemPresentation!;
+    const model = { ...baseRegistry.models.get(part.model!)!, id: 'fixture_unmarked', itemPresentation: presentation };
+    const { issues } = buildRegistry([
+      ...base,
+      {
+        source: 'fixture-unmarked-part.json',
+        data: {
+          models: [model],
+          items: [{ ...part, id: 'fixture_unmarked', name: 'Fixture unmarked part', model: model.id }],
+        },
+      },
+    ]);
+    expect(issues).toEqual([
+      expect.objectContaining({ source: 'fixture-unmarked-part.json', path: 'models[0].itemPresentation' }),
+    ]);
+  });
+
   it('allows an explosive without a fragmentation casing', () => {
     const grenade = baseRegistry.items.get('frag_grenade')!;
     expect(
@@ -2054,7 +2086,10 @@ describe('condition bands', () => {
           ],
         },
       },
-    ]).issues.map(({ path }) => path);
+    ])
+      // The fixture's wear look keeps one strength per base band, so only the table's own issues count.
+      .issues.filter(({ source }) => source === 'bands.json')
+      .map(({ path }) => path);
 
   it('refuses a repair ceiling that names no band', () => {
     expect(

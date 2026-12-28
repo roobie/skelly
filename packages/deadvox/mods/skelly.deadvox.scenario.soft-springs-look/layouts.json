@@ -1,0 +1,97 @@
+{
+  "layouts": [
+    {
+      "actors": [],
+      "authoredMarkers": false,
+      "bounds": {
+        "x0": -24,
+        "x1": 88,
+        "z0": -96,
+        "z1": 96
+      },
+      "buildings": [
+        {
+          "position": [4, 20.5, -11],
+          "rotation": 0,
+          "template": "soft_springs_look_shallow"
+        },
+        {
+          "position": [22, 20.5, -11],
+          "rotation": 0,
+          "template": "soft_springs_look_deep"
+        },
+        {
+          "position": [4, 20.5, 5],
+          "rotation": 0,
+          "template": "soft_springs_look_shallow"
+        },
+        {
+          "position": [22, 20.5, 5],
+          "rotation": 0,
+          "template": "soft_springs_look_deep"
+        }
+      ],
+      "demo": true,
+      "ground": 20.5,
+      "id": "softSpringsLook",
+      "lootContext": {
+        "tier": "Tier1",
+        "usage": []
+      },
+      "player": {
+        "bearing": 90,
+        "position": [-12, 21, 0]
+      },
+      "terrain": [],
+      "tracks": [
+        {
+          "points": [[-6, -8], [36, -8]],
+          "surface": "dirt",
+          "width": 14
+        },
+        {
+          "points": [[36, -8], [52, -8], [60, -12], [64, -22], [64, -88]],
+          "surface": "asphalt",
+          "width": 10
+        },
+        {
+          "points": [[-6, 8], [36, 8]],
+          "surface": "dirt",
+          "width": 14
+        },
+        {
+          "points": [[36, 8], [52, 8], [60, 12], [64, 22], [64, 88]],
+          "surface": "asphalt",
+          "width": 10
+        }
+      ],
+      "vehicles": [
+        {
+          "blueprint": "saloon_stiff_springs",
+          "facing": "n",
+          "liquids": {
+            "fuel_tank": {
+              "liquid": "gasoline",
+              "volumeMicrolitres": 30000000
+            }
+          },
+          "placementKey": "softSpringsLook.stiff",
+          "position": [0, 21, -8]
+        },
+        {
+          "blueprint": "saloon",
+          "facing": "n",
+          "liquids": {
+            "fuel_tank": {
+              "liquid": "gasoline",
+              "volumeMicrolitres": 30000000
+            }
+          },
+          "placementKey": "softSpringsLook.soft",
+          "position": [0, 21, 8]
+        }
+      ],
+      "woodlands": []
+    }
+  ]
+}

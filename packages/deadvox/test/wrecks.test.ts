@@ -199,21 +199,11 @@ describe('the draw of a wreck', () => {
     expect(resting.filter(({ id }) => !gone.has(id))).toEqual([]);
   });
 
-  it('takes the rest of the wheels when the placement takes one, so the wreck cannot be driven off', () => {
+  it('takes the rest of the wheels when the placement takes one', () => {
     const [one] = wheelsOf(car);
     const state = fixtureState({ wheel: { gone: 0.01, together: true } }, ['wheel']);
-    const [tank] = fittingsWith(car, 'fuel');
-    const { capacityMicrolitres } = registry.items.get(tank!.part)!.vessel!;
-    const fuel = car.fittings.map(({ part }) => roleOf(part).engine?.fuel).find((found) => found !== undefined)!;
     const { removed } = drawn(car, 'wreck.0', state, { removed: [one!] });
-    const runtime = session();
-    park(runtime, [
-      placed(car.id, 0, {
-        removed: [...removed],
-        liquids: { [tank!.id]: { liquid: fuel, volumeMicrolitres: capacityMicrolitres } },
-      }),
-    ]);
-    expect(starterRefusal(registry, builds(runtime)[0]!)).toBeDefined();
+    expect(removed).toEqual(expect.arrayContaining(wheelsOf(car)));
   });
 
   it('takes a part named like a group by itself', () => {
@@ -226,6 +216,44 @@ describe('the draw of a wreck', () => {
     const { removed } = drawn(renamed, 'wreck.0', state);
     expect(removed).toEqual(expect.arrayContaining(wheelsOf(car)));
     expect(removed).not.toContain('wheel');
+  });
+
+  it('stands a cover open for a part gone from behind it, and for an engine gone, but not for one beside it', () => {
+    const [battery] = fittingsWith(car, 'battery');
+    const cover = car.fittings.find(({ id }) => id === battery!.behind)!;
+    const moved = new Set([battery!.id, ...battery!.supportedBy]);
+    // The same car with its battery and tray clear of the bonnet, the battery behind nothing.
+    const apart = {
+      ...car,
+      fittings: car.fittings.map((fitting) => {
+        if (!moved.has(fitting.id)) {
+          return fitting;
+        }
+        const { behind: _, ...uncovered } = fitting;
+        const [x, y, z] = fitting.at;
+        return { ...uncovered, at: [x, y, z - 2.2] as [number, number, number] };
+      }),
+    };
+    expect(vehicleContentIssues({ ...registry, vehicleBlueprints: new Map([[apart.id, apart]]) } as Registry)).toEqual(
+      [],
+    );
+    const openFor = (blueprint: Blueprint, lost: 'battery' | 'power') =>
+      drawn(
+        blueprint,
+        'wreck.0',
+        fixtureState(
+          {
+            battery: { gone: lost === 'battery' ? 1 : 0, together: true },
+            power: { gone: lost === 'power' ? 1 : 0 },
+            bonnet: { ...states[0]!.groups.bonnet!, gone: 0, standsOpen: 0 },
+          },
+          [lost],
+        ),
+      ).open;
+    expect(openFor(car, 'battery')).toContain(cover.id);
+    expect(openFor(apart, 'battery')).not.toContain(cover.id);
+    expect(openFor(car, 'power')).toContain(cover.id);
+    expect(openFor(apart, 'power')).toContain(cover.id);
   });
 
   it('leaves each part its placement names by hand as the placement has it', () => {

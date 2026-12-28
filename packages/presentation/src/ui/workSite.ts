@@ -44,8 +44,11 @@ export const workTargetKey = ({ kind, id }: WorkTarget): string => (kind === 'pi
 export interface WorkSite {
   readonly id: string;
   readonly name: string;
-  /** Where the site stands on the model; none lists it without a pick there. */
-  readonly anchor?: SiteAnchor;
+  /**
+   * Where the site stands on the model; none lists it without a pick there. The screen reads it only for the sites it
+   * marks, so a producer may work it out when read.
+   */
+  readonly anchor?: SiteAnchor | undefined;
   /** The fitted part; none means an empty site. */
   readonly part?: {
     readonly name: string;
@@ -54,6 +57,8 @@ export interface WorkSite {
     readonly itemUid?: number;
   };
   readonly fault?: SiteFault;
+  /** Why the site offers no work, where it has to say so. */
+  readonly blocked?: string;
   /** What the fitted part holds, in words. */
   readonly holds?: string;
   /**
@@ -72,8 +77,8 @@ export interface WorkSiteProducer {
   /** The name the review's heading gives a served target. */
   readonly name: (target: WorkTarget) => string;
   readonly sites: (target: WorkTarget) => WorkSite[];
-  /** One line about the whole model, over its sites; none says nothing. */
-  readonly status?: (target: WorkTarget) => string | undefined;
+  /** Lines about the whole model, over its sites, in order; none says nothing. */
+  readonly status?: (target: WorkTarget) => readonly string[];
   /** What the target's sites show beyond the screen's own choices, so a change to it redraws the review. */
   readonly drawState: (target: WorkTarget) => unknown;
 }
@@ -88,7 +93,7 @@ export const eitherSites = (...producers: readonly WorkSiteProducer[]): WorkSite
     serves: (target) => serving(target) !== undefined,
     name: (target) => serving(target)?.name(target) ?? '',
     sites: (target) => serving(target)?.sites(target) ?? [],
-    status: (target) => serving(target)?.status?.(target),
+    status: (target) => serving(target)?.status?.(target) ?? [],
     drawState: (target) => serving(target)?.drawState(target),
   };
 };

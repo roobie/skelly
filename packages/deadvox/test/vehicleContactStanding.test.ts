@@ -214,7 +214,7 @@ describe('a car standing still', () => {
 
   for (const contact of ['arcade', 'raycast'] as const) {
     it(`${contact}: shows a shift of its hand-shifted box on its clutch`, () => {
-      const car = extremes().find(({ model }) => model.drive?.gearbox.shift === 'manual')!;
+      const car = extremes().find(({ model }) => model.drive?.gearbox?.shift === 'manual')!;
       const bench = new VehicleBench({ source: sourceOf(FLAT), handShifted: true });
       bench.addCar(car, { placement: { ...car.placement, yaw: 0 }, lift: LIFT_METRES, contactModel: contact });
       expect(comesToStand(bench), `${car.blueprint} still`).toBe(true);

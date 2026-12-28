@@ -8,6 +8,7 @@ local truckHub = 'hub_10x335';
 // One through-drive axle part serves both rear axles, so it names a site for each.
 local wheelSite(key, end) = { vehicle+: { sites+: { [key]: { near: 'Near %s wheel' % end, far: 'Far %s wheel' % end } } } };
 local wheelWork(provider, key) = { service: vehicles.wheelService(truckHub), site: { provider: provider, key: key } };
+local spareWheelCarrier = import 'packages/skelly-assets/built/skelly.ground-vehicles/things/military_truck_spare_wheel_carrier.model.json';
 // A bonneted cab and a cargo bed on a ladder chassis. Each wheel rests on its own axle: the release names the wheels of
 // the two rear axles for their place, so they are paired with the numbered axles here.
 local cargoTruckSites = (import 'packages/skelly-assets/built/skelly.ground-vehicles/vehicles/military_cargo_truck.placements.json').sites;
@@ -69,7 +70,7 @@ local cargoTruck = { id: 'military_cargo_truck', name: 'Military cargo truck', f
   front_axle: { from: 'front_shaft' },
   rear_axle_0: { from: 'prop_shaft' },
   rear_axle_1: { from: 'inter_axle_shaft' },
-}, wayIn={
+}, stowed={ spare_wheel: { wheel: 'military_truck_wheel' } }, wayIn={
   driver_seat: vehicles.through('cab', 'door_far'),
   bench: vehicles.through('cab', 'door_near'),
 }, work={
@@ -78,6 +79,11 @@ local cargoTruck = { id: 'military_cargo_truck', name: 'Military cargo truck', f
   rear_wheel: wheelWork('military_truck_axle', 'rear_wheel'),
   battery: vehicles.batteryWork('truck_battery_tray'),
   bonnet: vehicles.bonnetWork('military_truck_cab', 'military_truck_bonnet'),
+  gearbox: vehicles.kindWork('transmission', 'gearbox_heavy', 'engine_v8_diesel', 'gearbox'),
+  transfer_case: vehicles.kindWork('transmission', 'transfer_military', 'military_truck_chassis', 'transfer_case'),
+  front_shaft: vehicles.kindWork('shaft', 'shaft_military_front', 'military_truck_transfer_case', 'front_shaft'),
+  prop_shaft: vehicles.kindWork('shaft', 'prop_shaft_long', 'military_truck_transfer_case', 'prop_shaft'),
+  inter_axle_shaft: vehicles.kindWork('shaft', 'prop_shaft_short', 'military_truck_axle', 'inter_axle_shaft'),
 }) };
 // The bogie twin hangs its two rear axles from a tandem bogie, whose walking beams share the load between them about a
 // trunnion midway between the axles, where the truck's own axles each hang on their own springs. It weighs one bogie
@@ -118,7 +124,7 @@ local bogieTruck = cargoTruck + {
     import 'packages/skelly-assets/built/skelly.ground-vehicles/things/military_truck_front_shaft.model.json',
     import 'packages/skelly-assets/built/skelly.ground-vehicles/things/military_truck_winch.model.json',
     import 'packages/skelly-assets/built/skelly.ground-vehicles/things/military_truck_fuel_tank.model.json',
-    import 'packages/skelly-assets/built/skelly.ground-vehicles/things/military_truck_spare_wheel.model.json',
+    spareWheelCarrier,
     import 'packages/skelly-assets/built/skelly.ground-vehicles/things/military_truck_instruments.model.json',
     import 'packages/skelly-assets/built/skelly.ground-vehicles/things/military_truck_speedometer_needle.model.json',
     import 'packages/skelly-assets/built/skelly.ground-vehicles/things/military_truck_steering_wheel.model.json',
@@ -152,14 +158,15 @@ local bogieTruck = cargoTruck + {
           idleLitresPerSimHour: 2.0,
           litresPerKilowattHour: 0.235,
         },
+        sites: { gearbox: 'Gearbox' },
       },
     },
     part('exhaust_side_high', 'High side exhaust', [8, 3], []),
-    part('military_truck_chassis', 'Military truck chassis', pileSize, ['structure']),
+    part('military_truck_chassis', 'Military truck chassis', pileSize, ['structure']) + { vehicle+: { sites+: { transfer_case: 'Transfer case' } } },
     part('military_truck_cab', 'Military truck cab', pileSize, ['structure', 'protection']) + { vehicle+: { sites+: { bonnet: 'Bonnet' } } },
     part('military_truck_windscreen', 'Military truck windscreen', pileSize, ['glazing']),
     part('military_truck_dashboard', 'Military truck dashboard', pileSize, ['structure']),
-    part('military_truck_bonnet', 'Military truck bonnet', pileSize, ['bonnet', 'protection']) + { vehicle+: { mount: 'military_truck_bonnet' } },
+    part('military_truck_bonnet', 'Military truck bonnet', pileSize, ['bonnet', 'protection'], opening=opens.lid) + { vehicle+: { mount: 'military_truck_bonnet' } },
     part('military_truck_grille', 'Military truck grille', pileSize, ['structure', 'protection']),
     part('military_truck_front_bumper', 'Military truck front bumper', pileSize, ['protection']),
     part('military_truck_rear_bumper', 'Military truck rear bumper', pileSize, ['structure', 'protection']),
@@ -170,14 +177,23 @@ local bogieTruck = cargoTruck + {
     // range is the real low gear over the real high one, since the high range is direct here and the final drives carry
     // the rest.
     part('military_truck_front_axle', 'Military truck front axle', [12, 4], ['steered', 'structure']) + { vehicle+: { finalDrive: 5.8 } } + vehicles.braked(9000) + wheelSite('front_wheel', 'front'),
-    part('military_truck_axle', 'Military truck rear axle', [12, 4], ['structure']) + { vehicle+: { finalDrive: 5.8, split: { wheels: 0.5, through: 0.5 }, coupled: true } } + vehicles.braked(8500, 6000) + wheelSite('middle_wheel', 'middle') + wheelSite('rear_wheel', 'rear'),
-    part('military_truck_transfer_case', 'Military truck transfer case', [4, 3], ['transmission', 'structure']) + { vehicle+: { split: { front: 0.4, rear: 0.6 }, coupled: true, lowRange: 2.15 / 1.3 } },
-    part('military_truck_front_shaft', 'Military truck front shaft', [8, 1], []),
+    part('military_truck_axle', 'Military truck rear axle', [12, 4], ['structure']) + { vehicle+: { finalDrive: 5.8, split: { wheels: 0.5, through: 0.5 }, coupled: true } } + vehicles.braked(8500, 6000) + wheelSite('middle_wheel', 'middle') + wheelSite('rear_wheel', 'rear')
+    + { vehicle+: { sites+: { inter_axle_shaft: 'Inter-axle shaft' } } },
+    part('military_truck_transfer_case', 'Military truck transfer case', [4, 3], ['transmission', 'structure']) + {
+      vehicle+: {
+        mount: 'transfer_military',
+        split: { front: 0.4, rear: 0.6 },
+        coupled: true,
+        lowRange: 2.15 / 1.3,
+        sites: { front_shaft: 'Front prop shaft', prop_shaft: 'Rear prop shaft' },
+      },
+    } + vehicles.bulky,
+    part('military_truck_front_shaft', 'Military truck front shaft', [8, 1], ['shaft']) + { vehicle+: { mount: 'shaft_military_front' } } + vehicles.bulky,
     part('military_truck_winch', 'Military truck winch', [6, 4], []),
     // A military cargo truck's tank, 270 to 360 L.
     part('military_truck_fuel_tank', 'Military truck fuel tank', [9, 5], ['fuel']) + vehicles.fuelTank(300, 'diesel'),
-    // The spare stands on its cradle with the hoist that lifts it; it is not a road wheel, so it rolls on nothing.
-    part('military_truck_spare_wheel', 'Military truck spare wheel', [6, 6], []) + { vehicle+: { group: 'spare_wheel' } },
+    part('military_truck_spare_wheel_carrier', 'Military truck spare wheel carrier', [6, 4], ['storage'])
+    + { container: vehicles.stowageContainer(spareWheelCarrier) },
     part('military_truck_instruments', 'Military truck instruments', [4, 2], []),
     part('military_truck_speedometer_needle', 'Military truck speedometer needle', [1, 1], []),
     part('military_truck_steering_wheel', 'Military truck steering wheel', [5, 5], ['steering_control']),
@@ -194,7 +210,7 @@ local bogieTruck = cargoTruck + {
     part('military_truck_mudflap', 'Military truck mudflap', [4, 6], ['protection']),
     part('military_cargo_truck_bed_floor', 'Military cargo truck bed floor', pileSize, ['structure', 'load_floor']),
     part('military_cargo_truck_bed', 'Military cargo truck bed', pileSize, ['structure', 'protection']),
-    part('military_cargo_truck_tailgate', 'Military cargo truck tailgate', pileSize, ['protection'], opening=opens.lid),
+    part('military_cargo_truck_tailgate', 'Military cargo truck tailgate', pileSize, ['protection'], opening=opens.tailgate),
     part('military_cargo_truck_tilt', 'Military cargo truck tilt', pileSize, ['protection']),
     // The bogie draws as a prop shaft laid along the truck between its rear axles.
     part('tandem_bogie', 'Tandem bogie', [8, 1], ['structure']) + {

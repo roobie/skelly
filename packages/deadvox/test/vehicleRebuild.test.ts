@@ -1,4 +1,5 @@
 import process from 'node:process';
+import { isDeepStrictEqual } from 'node:util';
 import type { Registry } from '@skelly/engine/content';
 import type { SkyBounds } from '@skelly/engine/sky';
 import { projectVehicleParts, type VehicleInstances, VehicleOccupancy } from '@skelly/engine/vehicles';
@@ -9,7 +10,7 @@ import {
   SKY_ANCHOR_ATTRIBUTE,
 } from '@skelly/presentation/internal/render/skyAnchor.ts';
 import { VehicleMeshes } from '@skelly/presentation/internal/render/vehicles.ts';
-import { Matrix4, Mesh, SkinnedMesh, Vector3 } from 'three';
+import { type BufferAttribute, Matrix4, Mesh, SkinnedMesh, Vector3 } from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import { landedModels } from './landedModels.ts';
 import { carriedAbout } from './parkedPoseSupport.ts';
@@ -369,6 +370,260 @@ it("anchors a real build's surfaces exactly as testing every own box on every ra
   } finally {
     library.restore();
   }
+});
+
+describe('a drawn build whose parts swing', () => {
+  /** A sim second by which every swing begun at 0 has ended. */
+  const Settled = 100;
+
+  /** The parked build drawn, with every model in; `budget` is the runs of relighting one sync may spend. */
+  const drawn = async (reveal?: { revealVersion: number; isRevealed: () => boolean }) => {
+    const { inventory, vehicles, ids } = parked(registry, [largestBlueprint()]);
+    const [id] = ids as [number];
+    const library = landedModels(registry, partModels(registry, vehicles));
+    await Promise.all(partModels(registry, vehicles).map((model) => library.land(model)));
+    const share = { budget: Number.POSITIVE_INFINITY, spentAsked: 0 };
+    const rendered = new VehicleMeshes(registry, library.models, scale.blockSize, {
+      reveal,
+      slice: () => {
+        let left = share.budget;
+        return () => {
+          share.spentAsked += 1;
+          left -= 1;
+          return left <= 0;
+        };
+      },
+    });
+    const sync = () => rendered.sync(inventory, Settled);
+    sync();
+    const openables = vehicles
+      .get(id)!
+      .fittings.filter(({ item }) => registry.items.get(item.type)?.vehicle?.opening)
+      .map((fitting) => fitting.id);
+    return {
+      inventory,
+      vehicles,
+      id,
+      rendered,
+      share,
+      sync,
+      openables,
+      /** One sync asks for the change, and the next relights it within the budget. */
+      settle: () => {
+        sync();
+        sync();
+      },
+      work: (fittingId: string, open: boolean) => vehicles.swingOpen(registry, id, { fittingId, open }, 0),
+      /** What a renderer that never drew the build before draws. */
+      fresh: () => {
+        const other = new VehicleMeshes(registry, library.models, scale.blockSize);
+        other.sync(inventory, Settled);
+        const picture = pictureOf(other, id);
+        other.dispose();
+        return picture;
+      },
+      done: () => {
+        rendered.dispose();
+        library.restore();
+      },
+    };
+  };
+
+  const meshesOf = (rendered: VehicleMeshes, id: number): Mesh[] => {
+    const meshes: Mesh[] = [];
+    const group = rendered.groupFor(id)!;
+    group.updateWorldMatrix(true, true);
+    group.traverse((object) => {
+      if (object instanceof Mesh) {
+        meshes.push(object);
+      }
+    });
+    return meshes;
+  };
+  const anchorsOf = (mesh: Mesh) => mesh.geometry.getAttribute(SKY_ANCHOR_ATTRIBUTE) as BufferAttribute;
+  const pictureOf = (rendered: VehicleMeshes, id: number) =>
+    meshesOf(rendered, id).map((mesh) => ({
+      anchors: Float32Array.from(anchorsOf(mesh).array),
+      at: [...mesh.matrixWorld.elements],
+    }));
+  const anchorArrays = (picture: ReturnType<typeof pictureOf>) => picture.map(({ anchors }) => anchors);
+  const resources = (rendered: VehicleMeshes, id: number) =>
+    meshesOf(rendered, id).flatMap((mesh) => [mesh, mesh.geometry, anchorsOf(mesh), mesh.material]);
+
+  it('keeps its drawing and ends lit and posed as a fresh drawing of what it now is', async () => {
+    const build = await drawn();
+    try {
+      const { rendered, id, openables } = build;
+      const group = rendered.groupFor(id);
+      const held = resources(rendered, id);
+      let stillReceiversChanged = 0;
+      expect(openables.length).toBeGreaterThan(0);
+      for (const fittingId of openables) {
+        for (const open of [true, false]) {
+          const before = pictureOf(rendered, id);
+          build.work(fittingId, open);
+          build.settle();
+          const now = pictureOf(rendered, id);
+
+          expect(now, `${fittingId} ${open}`).toEqual(build.fresh());
+          stillReceiversChanged += now.filter(
+            ({ anchors, at }, index) =>
+              isDeepStrictEqual(at, before[index]!.at) && !isDeepStrictEqual(anchors, before[index]!.anchors),
+          ).length;
+        }
+      }
+      expect(stillReceiversChanged, 'no surface that stayed put was relit').toBeGreaterThan(0);
+      expect(rendered.groupFor(id)).toBe(group);
+      for (const [index, resource] of resources(rendered, id).entries()) {
+        expect(resource).toBe(held[index]);
+      }
+    } finally {
+      build.done();
+    }
+  });
+
+  it('publishes anchors whole and only for the newest pose when the parts move again before it has', async () => {
+    const build = await drawn();
+    try {
+      const { rendered, id, openables, share, sync } = build;
+      const [first, second] = openables as [string, string];
+      const shut = anchorArrays(pictureOf(rendered, id));
+      const unpublished = () => expect(anchorArrays(pictureOf(rendered, id))).toEqual(shut);
+      /** Runs some of the pending work, but not so much that it finishes. */
+      const partly = () => {
+        share.budget = 2;
+        const asked = share.spentAsked;
+        sync();
+        sync();
+        expect(share.spentAsked, 'no work was done').toBeGreaterThan(asked);
+        unpublished();
+      };
+
+      build.work(first, true);
+      partly();
+      build.work(second, true);
+      partly();
+      build.work(first, false);
+      sync();
+      const target = anchorArrays(build.fresh());
+      expect(target).not.toEqual(shut);
+      for (let syncs = 0; isDeepStrictEqual(anchorArrays(pictureOf(rendered, id)), shut); syncs++) {
+        expect(syncs, 'never published').toBeLessThan(10_000);
+        sync();
+      }
+      expect(anchorArrays(pictureOf(rendered, id))).toEqual(target);
+    } finally {
+      build.done();
+    }
+  });
+
+  it('is relit from the cells it had when the part moved, and drawn carried once', async () => {
+    const build = await drawn();
+    try {
+      const { rendered, vehicles, id, openables, share, sync } = build;
+      share.budget = 1;
+      build.work(openables[0]!, true);
+      sync();
+      sync();
+      const parkedPicture = build.fresh();
+      const pose = carriedAbout([0, 0, 0], { yaw: 0.7, by: [3, 1, 2] });
+      vehicles.carry(id, { pose, moving: false });
+      share.budget = Number.POSITIVE_INFINITY;
+      sync();
+
+      expect(anchorArrays(pictureOf(rendered, id))).toEqual(anchorArrays(parkedPicture));
+      const { rotation: r, translation: t } = pose;
+      const carried = new Matrix4().set(
+        r[0],
+        r[1],
+        r[2],
+        t[0],
+        r[3],
+        r[4],
+        r[5],
+        t[1],
+        r[6],
+        r[7],
+        r[8],
+        t[2],
+        0,
+        0,
+        0,
+        1,
+      );
+      for (const [index, { at }] of pictureOf(rendered, id).entries()) {
+        const expected = carried.clone().multiply(new Matrix4().fromArray(parkedPicture[index]!.at));
+        for (const [element, value] of at.entries()) {
+          expect(value).toBeCloseTo(expected.elements[element]!);
+        }
+      }
+    } finally {
+      build.done();
+    }
+  });
+
+  it('drops the pending anchors with a drawing it replaces', async () => {
+    const build = await drawn();
+    try {
+      const { rendered, vehicles, id, openables, share, sync } = build;
+      const geometries = meshesOf(rendered, id).map((mesh) => mesh.geometry);
+      const attributes = meshesOf(rendered, id).map(anchorsOf);
+      let disposed = 0;
+      for (const geometry of geometries) {
+        geometry.addEventListener('dispose', () => {
+          disposed += 1;
+        });
+      }
+      share.budget = 1;
+      build.work(openables[0]!, true);
+      sync();
+      sync();
+      const whole = vehicles.get(id)!;
+      const removed = whole.fittings.findLast(({ item }) => registry.items.get(item.type)?.vehicle?.opening)!;
+      vehicles.replace(registry, id, { ...whole, fittings: whole.fittings.filter((each) => each !== removed) });
+      share.budget = Number.POSITIVE_INFINITY;
+      build.settle();
+      build.settle();
+
+      expect(disposed).toBe(geometries.length);
+      expect(attributes.map(({ version }) => version)).toEqual(attributes.map(() => 0));
+      expect(pictureOf(rendered, id)).toEqual(build.fresh());
+    } finally {
+      build.done();
+    }
+  });
+
+  it('waits while hidden, and stands the parts where they are saved once shown', async () => {
+    const view = { revealVersion: 0, shown: true, isRevealed: () => view.shown };
+    const build = await drawn(view);
+    try {
+      const { rendered, id, openables, share, sync } = build;
+      const shut = anchorArrays(pictureOf(rendered, id));
+      const group = rendered.groupFor(id);
+      share.budget = 1;
+      build.work(openables[0]!, true);
+      sync();
+      sync();
+      const standing = pictureOf(rendered, id).map(({ at }) => at);
+      view.shown = false;
+      share.budget = Number.POSITIVE_INFINITY;
+      build.work(openables[1]!, true);
+      build.settle();
+      expect(anchorArrays(pictureOf(rendered, id)), 'relit while hidden').toEqual(shut);
+
+      // That swing ended unseen, so only the change of pose is left to stand the part by.
+      view.shown = true;
+      sync();
+      const saved = build.fresh().map(({ at }) => at);
+      expect(saved, 'the second part moved').not.toEqual(standing);
+      expect(rendered.groupFor(id)).toBe(group);
+      expect(pictureOf(rendered, id).map(({ at }) => at)).toEqual(saved);
+      sync();
+      expect(pictureOf(rendered, id)).toEqual(build.fresh());
+    } finally {
+      build.done();
+    }
+  });
 });
 
 describe.runIf(benchmarking)('vehicle render cost benchmark', () => {

@@ -76,6 +76,7 @@
       "id": "look_rack_model",
       "itemPresentation": {
         "materials": ["polymer", "cloth", "metal", "polymer"],
+        "recipes": ["plastic", "cloth", "bare", "plastic"],
         "supply": {
           "kind": "none"
         },
@@ -316,6 +317,18 @@
           "finish": "paint-silver",
           "id": "gearbox",
           "part": "gearbox_transaxle",
+          "service": {
+            "mount": "transaxle_car",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 20
+          },
+          "site": {
+            "key": "gearbox",
+            "provider": "engine_i4_petrol_core"
+          },
           "supportedBy": ["engine"]
         },
         {
@@ -537,7 +550,7 @@
               "jacking": 1,
               "wrenching": 1
             },
-            "timeGameMinutes": 4
+            "timeGameMinutes": 8
           },
           "site": {
             "key": "wheel",
@@ -559,7 +572,7 @@
               "jacking": 1,
               "wrenching": 1
             },
-            "timeGameMinutes": 4
+            "timeGameMinutes": 8
           },
           "site": {
             "key": "wheel",
@@ -612,7 +625,7 @@
               "jacking": 1,
               "wrenching": 1
             },
-            "timeGameMinutes": 4
+            "timeGameMinutes": 8
           },
           "site": {
             "key": "wheel",
@@ -634,7 +647,7 @@
               "jacking": 1,
               "wrenching": 1
             },
-            "timeGameMinutes": 4
+            "timeGameMinutes": 8
           },
           "site": {
             "key": "wheel",
@@ -755,7 +768,7 @@
             "qualities": {
               "wrenching": 1
             },
-            "timeGameMinutes": 2
+            "timeGameMinutes": 4
           },
           "site": {
             "key": "battery",

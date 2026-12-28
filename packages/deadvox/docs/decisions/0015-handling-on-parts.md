@@ -16,8 +16,8 @@ tags: [deadvox, adr, vehicles, driving, handling, content]
 
 A car runs and handles by the parts fitted; see `DESIGN.md`, "Vehicles". What no part
 states is a stand-in: one drag coefficient and air density stand in for every
-body (see `packages/engine/src/core/vehicleResistance.ts`, `resistanceOf`), and one set of suspension and tyre
-constants holds every car up (see `src/vehicleMotion/raycastModel.ts`,
+body (see `packages/engine/src/core/vehicleResistance.ts`, `resistanceOf`), and shared suspension and tyre
+constants serve every wheel whose parts state none (see `src/vehicleMotion/raycastModel.ts`,
 `RAYCAST_TUNING`). The parts already say which wheels steer, and a wheel takes that role from its support
 chain; see `packages/engine/src/core/vehicleCarModel.ts`, `resting`.
 
@@ -28,7 +28,7 @@ production code from its first line, and its data is content on the parts.
 
 - **Data on the part that has the property.** The engine carries its torque curve and its
   engine braking, the gearbox its ratios, an axle its final drive, suspension kind,
-  anti-roll and damping, the part a wheel rests on or a track runs round its brakes and
+  anti-roll and damping, a sprung part its spring rate, the part a wheel rests on or a track runs round its brakes and
   handbrake, and a part that divides the drive between axles its split, whether its
   outputs turn together and its low range. The
   fields belong to the part's `vehicle` block in the shared item schema
@@ -203,7 +203,13 @@ where it stands. A track run backwards to turn is not in reverse gear.
 
 Spring rate and damping come from the share of the mass the centre of mass puts on each
 wheel, so a heavy or rear-heavy build differs with no tuning, and there is no bump stop,
-since a travel limit launched the car. Every damper reads the body's motion before any
+since a travel limit launched the car. A wheel takes the spring rate of the nearest part
+under it that states one (`packages/engine/src/core/vehicleSuspension.ts`, `springsOf`). A
+softer spring lets a wheel hang further below its parked height, so it stays on twisted
+ground: a wheel that leaves the ground takes an open differential's drive with it and
+strands the car. Ordinary road cars' parts state a soft rate for that reason, at the price
+of more roll and pitch. It widens what a car can cross and does not remove the limit. Parked
+ride height does not depend on the rate. Every damper reads the body's motion before any
 spring has pushed, and every tyre before any tyre has, so the order the wheels are listed
 in cannot decide whether a build turns off a step or climbs it. Wheels a solid axle or a
 bogie couples hang from one beam (`packages/engine/src/core/vehicleSuspension.ts`,

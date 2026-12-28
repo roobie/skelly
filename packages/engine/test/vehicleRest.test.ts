@@ -7,8 +7,8 @@ const STEP_SIM_SECONDS = 1 / 60;
 const STEPS_PER_SECOND = 60;
 
 const HELD: DriveInput = { ...IDLE_INPUT, handbrake: true };
-const ON_WHEELS: StandingControls = { handbrakeOn: true, steersByTracks: false };
-const ON_TRACKS: StandingControls = { handbrakeOn: true, steersByTracks: true };
+const ON_WHEELS: StandingControls = { handbrakeOn: true, steersByTracks: false, hasWheels: true, drivesWheel: true };
+const ON_TRACKS: StandingControls = { ...ON_WHEELS, steersByTracks: true };
 
 const poseAt = (x: number, turnedY = 0): BodyPose => ({
   position: { x, y: 1, z: 0 },

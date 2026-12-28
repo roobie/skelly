@@ -13,7 +13,7 @@ local air = '........................';
       D: { furniture: 'wood_door', facing: 's', fixed: true },
       B: { furniture: 'clear_casement_window', facing: 's', fixed: true, boarding: { type: 'wood_window_boarding', side: 'front' } },
       R: { furniture: 'improvised_wood_door', facing: 's', fixed: true, boarding: { type: 'wood_door_boarding', side: 'front' } },
-      H: { furniture: 'roof_hatch', facing: 's', fixed: true },
+      H: { furniture: 'roof_hatch', facing: 'e', fixed: true },
       O: { furniture: 'wood_door', facing: 's', fixed: true },
       Q: { furniture: 'clear_hinged_window', facing: 's', fixed: true },
     },

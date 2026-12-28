@@ -204,7 +204,7 @@ interface Envelope {
 }
 
 const MAGIC = 'SKELLY_SAVE';
-export const SAVE_SCHEMA_VERSION = 118;
+export const SAVE_SCHEMA_VERSION = 120;
 export const DEFAULT_MAX_PAYLOAD_BYTES = 50 * 1024 * 1024;
 const ID = /^[a-z0-9_]+$/;
 const HASH = /^[0-9a-f]{64}$/;
@@ -816,7 +816,7 @@ const powertrainSchema = obj({
   gear: safeInt,
   low: bool,
   shifting: finite,
-  slipLeft: finite,
+  slipped: nonNegative,
   pullingAway: bool,
   engagement: finite,
 });
@@ -1154,8 +1154,13 @@ const playerState = obj({
   firearmReadyWalking: bool,
   snipingAdsUid: opt(positiveInt),
   handlingPausedForKnockout: bool,
-  /** `LadderHoldState` (src/core/ladders.ts): on a ladder, or grabbed and not reached yet. */
-  ladder: nullable(union(obj({ on: enumeration([true]) }), obj({ on: enumeration([false]), grabbedUid: positiveInt }))),
+  /** `LadderHoldState` (src/core/ladders.ts): on a face of a ladder, or grabbed and not reached yet. */
+  ladder: nullable(
+    union(
+      obj({ on: enumeration([true]), side: enumeration(['front', 'back']) }),
+      obj({ on: enumeration([false]), grabbedUid: positiveInt }),
+    ),
+  ),
   // The build and seat fitting the player sits in; see `src/core/vehicleSeat.ts`, `VehicleSeat`.
   seat: nullable(obj({ vehicleId: positiveInt, fittingId: str({ id: true }) })),
   driver: opt(driverSchema),
