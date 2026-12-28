@@ -6,7 +6,7 @@ import { composeStart, type ScenarioStart, type StartPlacementDef, startTemplate
 import type { ComposedSiteDef } from './schema/scenarios.ts';
 import type { StartDef } from './schema/starts.ts';
 import type { CityScenarioDef, FixedLootOverrideDef, ScenarioDef, TemplateDef } from './schema.ts';
-import { admittedChoices, cityRowDepth, frontFacingTurn } from './settlementPools.ts';
+import { admittedChoices, cityRowDepth, frontFacingTurn, streetPropRows } from './settlementPools.ts';
 import {
   type CompiledTemplate,
   cellsOf,
@@ -456,7 +456,7 @@ const scenarioBuildingSources = (registry: Registry, scenario: CityScenarioDef):
 
 /** What a city places outside its buildings' rows: its street props, its wall's dressing and what lies under it. */
 const cityDressingSources = (registry: Registry, { streetProps, perimeter, underground }: CityScenarioDef['city']) => [
-  ...(streetProps ?? []).flatMap((id) => (registry.mapPools.has(id) ? poolSources(registry, [id]) : [id])),
+  ...(streetProps ?? []).flatMap((id) => streetPropRows(registry, id).map(({ ref }) => ref.id)),
   ...[perimeter?.lining, perimeter?.gate].flatMap((dressing) => (dressing ? [dressing.assembly] : [])),
   ...(underground ?? []).map(({ assembly }) => assembly),
 ];

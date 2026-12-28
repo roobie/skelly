@@ -293,6 +293,26 @@ describe('static reachability', () => {
       ],
     }));
 
+  // A street takes no quota, so a row of no weight is never drawn however many of it a pool asks for.
+  it("finds nothing of a wreck that only a street pool's row of no weight stands in", () => {
+    const stands = inACity((_city, registry) => {
+      registry.templates.set('fixture_bare', {
+        ...registry.templates.get('fixture_parking')!,
+        id: 'fixture_bare',
+        palette: { V: 'air' },
+      });
+      registry.mapPools = new Map(registry.mapPools).set('fixture_cars', {
+        id: 'fixture_cars',
+        choices: [
+          { ref: { kind: 'template', id: 'fixture_bare' }, weight: 1 },
+          { ref: { kind: 'template', id: 'fixture_parking' }, weight: 0, atLeast: 1 },
+        ],
+      });
+      return { streetProps: ['fixture_cars'] };
+    });
+    expect(foundOnWreck({ unworked: 'fixed', stands }).placed.has('fixture_apart')).toBe(false);
+  });
+
   it.each([
     ['a street prop', inACity(() => ({ streetProps: ['fixture_parking'] }))],
     [

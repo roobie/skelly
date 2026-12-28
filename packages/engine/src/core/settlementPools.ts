@@ -2,6 +2,18 @@ import type { Registry } from './content.ts';
 import type { MapPoolDef, PlotFit } from './schema.ts';
 import { type Facing, footprint, type Turn, turnToward } from './templates.ts';
 
+/**
+ * The rows a street prop draws from, for placing it and for counting what it can place: a template by its own name, or
+ * a map pool's rows of positive weight, since a street takes no quota. An unknown name has none.
+ */
+export const streetPropRows = (registry: Registry, id: string): MapPoolDef['choices'] => {
+  const pool = registry.mapPools.get(id);
+  if (!pool) {
+    return registry.templates.has(id) ? [{ ref: { kind: 'template', id }, weight: 1 }] : [];
+  }
+  return pool.choices.filter(({ weight }) => weight > 0);
+};
+
 export const cityRowDepth = (grid: { blockZ: number; pad: number; rows: number; street: number }): number =>
   Math.floor((grid.blockZ - 2 * grid.pad - (grid.rows / 2 - 1) * grid.street) / grid.rows);
 
