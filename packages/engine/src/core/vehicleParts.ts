@@ -7,6 +7,7 @@ import type { VehicleInstances } from './vehicleInstances.ts';
 import {
   blockingBoxes,
   blockingHulls,
+  hullRunsOf,
   type PlacedHull,
   projectBuild,
   type VehiclePartProjection,
@@ -70,14 +71,14 @@ interface PieceRun {
 }
 
 /** A part's runs as `blockingHulls` orders and names their pieces, each box grown by `PRUNE_MARGIN` against rounding. */
-const runsOfPart = ({ vehicleId, fittingId, hullRuns }: VehiclePartProjection): PieceRun[] =>
-  hullRuns.map(({ slot, first, bounds, hulls }) => {
+const runsOfPart = (part: VehiclePartProjection): PieceRun[] =>
+  hullRunsOf(part).map(({ slot, first, bounds, hulls }) => {
     let placed: readonly PlacedHull[] | undefined;
     return {
       bounds: grown(bounds),
       placed: () => {
         placed ??= hulls().map((piece, index) => ({
-          id: { vehicleId, fittingId, slot, piece: first + index },
+          id: { vehicleId: part.vehicleId, fittingId: part.fittingId, slot, piece: first + index },
           piece,
         }));
         return placed;

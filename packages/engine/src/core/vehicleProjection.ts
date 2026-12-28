@@ -99,8 +99,6 @@ export interface VehiclePartProjection {
    * there are none. It may be looser than the pieces' own bounds, and says nothing of the collision boxes.
    */
   readonly pieceBounds: ModelBox | undefined;
-  /** `hulls`, then each kit's in slot order, in stretches that are prepared only when read. */
-  readonly hullRuns: readonly HullRun[];
   /** The kit seated in its stowage slots, which blocks and is picked as its own. */
   readonly stowed: readonly StowedKitProjection[];
 }
@@ -627,6 +625,12 @@ const rigBuild = (registry: Registry, vehicles: VehicleInstances, blockSize: num
   return rigVehicle(registry, vehicle, blockSize, vehicles.carried(vehicleId)?.pose);
 };
 
+/** Each projected part's runs, held beside it: functions on it would make two projections of one build differ. */
+const runsByPart = new WeakMap<VehiclePartProjection, () => HullRun[]>();
+
+/** A projected part's `hulls`, then each kit's in slot order, in stretches that are prepared only when read. */
+export const hullRunsOf = (part: VehiclePartProjection): readonly HullRun[] => runsByPart.get(part)!();
+
 /** Projects only occupied fittings: vacant service sites have neither a model nor a part pick shape. */
 const partsOfRig = (registry: Registry, vehicleId: number, rig: VehicleRig): readonly VehiclePartProjection[] => {
   const { vehicle, blockSize, carried } = rig;
@@ -639,7 +643,7 @@ const partsOfRig = (registry: Registry, vehicleId: number, rig: VehicleRig): rea
     const shape = shapeOf(registry, fitting);
     const own = posedOwnPieces(rig, shape, pose);
     const kit = rig.stowed[index]!.map((body) => ({ body, pieces: posedKitPieces(rig, body.pieces, pose) }));
-    return {
+    const part: VehiclePartProjection = {
       vehicleId,
       fittingId: fitting.id,
       item: fitting.item,
@@ -655,9 +659,6 @@ const partsOfRig = (registry: Registry, vehicleId: number, rig: VehicleRig): rea
       get pieceBounds() {
         return worldPieceBounds(rig, [shape.placed.pieces, ...rig.stowed[index]!.map(({ pieces }) => pieces)], pose);
       },
-      get hullRuns() {
-        return [...own.runs(undefined), ...kit.flatMap(({ body, pieces }) => pieces.runs(body.slot))];
-      },
       stowed: kit.map(({ body: { slot, item, collision, aim }, pieces }) => ({
         slot,
         item,
@@ -669,6 +670,8 @@ const partsOfRig = (registry: Registry, vehicleId: number, rig: VehicleRig): rea
         },
       })),
     };
+    runsByPart.set(part, () => [...own.runs(undefined), ...kit.flatMap(({ body, pieces }) => pieces.runs(body.slot))]);
+    return part;
   });
 };
 
