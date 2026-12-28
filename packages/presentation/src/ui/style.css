@@ -292,6 +292,29 @@ body:not(.menu-pointer-locked) .fact-detail:hover > .fact-detail-copy {
 #view canvas {
   display: block;
 }
+/* Before the screen's own text in the page, so that stays above it; the picture's size is set with the view. */
+#instrument-housing {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+#instrument-housing[hidden] {
+  display: none;
+}
+#instrument-housing > div {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: var(--picture-width);
+  height: var(--picture-height);
+  transform: translate(-50%, -50%);
+  border-radius: 0.5rem;
+  box-shadow:
+    inset 0 0 0.75rem #000,
+    0 0 0 0.5rem #16160f,
+    0 0 0 100vmax #070705;
+}
 body.buried #view::before {
   content: "";
   position: absolute;

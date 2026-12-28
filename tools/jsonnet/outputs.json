@@ -1513,6 +1513,38 @@
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.power-controls-look/starts.json"
     },
     {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.prisms-look/blueprints.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.prisms-look/blueprints.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.prisms-look/items.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.prisms-look/items.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.prisms-look/layouts.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.prisms-look/layouts.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.prisms-look/pack/manifest.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.prisms-look/pack/manifest.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.prisms-look/starts.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.prisms-look/starts.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.prisms-look/templates.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.prisms-look/templates.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.prisms-night-look/pack/manifest.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.prisms-night-look/pack/manifest.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.prisms-night-look/starts.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.prisms-night-look/starts.json"
+    },
+    {
       "source": "packages/deadvox/mods/skelly.deadvox.scenario.ramps-look/layouts.jsonnet",
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.ramps-look/layouts.json"
     },

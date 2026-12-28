@@ -16,7 +16,8 @@ import type { VehicleMeshes } from '../render/vehicles.ts';
 import { type DrawnCar, readDrawnCar } from '../vehicle/drawnCar.ts';
 import { DriveLook } from '../vehicle/driveLook.ts';
 import { seatedFigureAt } from '../vehicle/driverSeat.ts';
-import { firstPersonPose, seatedAim, seatedEyeOf } from '../vehicle/firstPersonView.ts';
+import { type CameraPose, firstPersonPose, seatedAim, seatedEyeOf } from '../vehicle/firstPersonView.ts';
+import { instrumentPose } from '../vehicle/instrumentView.ts';
 import { LookAheadCircles } from '../vehicle/lookAhead.ts';
 import { drawnAt, type Placement } from '../vehicle/poseTrail.ts';
 import { vehicleSoundStateOf } from '../vehicle/soundState.ts';
@@ -66,8 +67,10 @@ export interface Driver extends DriverConsumer {
   readonly driveLook: DriveLook;
   /** Draws and sounds the cars, once a frame, after the simulation has stepped. */
   advance: () => void;
-  /** The view from the seat; undefined on foot. */
+  /** The view from the seat, or out through the instrument looked through; undefined on foot. */
   readonly detachedView: DetachedView | undefined;
+  /** The view from the seat while `detachedView` is out of an instrument, where the player still hears from. */
+  readonly seatedView: DetachedView | undefined;
   /** Where the player's body sits in the car as drawn; undefined on foot. */
   readonly avatarSeat: FigureSeat | undefined;
   readonly voices: readonly VehicleVoiceFeed[];
@@ -94,6 +97,7 @@ export const createDriver = (ports: DriverPorts): Driver => {
   /** The builds drawn off where the simulation keeps them at the last frame. */
   let carried = new Set<number>();
   let view: DetachedView | undefined;
+  let seated: DetachedView | undefined;
   let figure: FigureSeat | undefined;
   let voices: VehicleVoiceFeed[] = [];
   let prompt: Driver['prompt'];
@@ -181,20 +185,25 @@ export const createDriver = (ports: DriverPorts): Driver => {
       return;
     }
     const speed = speedOf(state);
+    const instrument = seat.observing;
     // Only the driver's look is drawn back to the road as the car speeds up: a passenger has no road to watch, and
-    // must be able to turn to the driver's seat to reach the brake of a moving car.
-    look.settle(context === 'driving' ? speed : 0, elapsedSimSeconds);
+    // must be able to turn to the driver's seat to reach the brake of a moving car. A head at an instrument stays as
+    // it was, so leaning back shows what was left.
+    if (!instrument) {
+      look.settle(context === 'driving' ? speed : 0, elapsedSimSeconds);
+    }
     figure = seatedFigureAt(at.hips, drawn);
-    const camera = firstPersonPose(drawn, seatedEyeOf(at.hips), look);
     const shape = lookAhead(Math.atan2(state.velocity.x, state.velocity.z), speed, elapsedSimSeconds);
-    view = {
+    const viewFrom = (camera: CameraPose): DetachedView => ({
       position: [camera.position.x / blockSize, camera.position.y / blockSize, camera.position.z / blockSize],
       yaw: camera.yaw,
       pitch: camera.pitch,
       roll: camera.roll,
       ownEyes: true,
       ...(shape ? { meshShape: shape } : {}),
-    };
+    });
+    seated = viewFrom(firstPersonPose(drawn, seatedEyeOf(at.hips), look));
+    view = instrument ? { ...viewFrom(instrumentPose(drawn, instrument)), instrument: instrument.field } : seated;
   };
 
   /**
@@ -288,7 +297,10 @@ export const createDriver = (ports: DriverPorts): Driver => {
       if (!view) {
         return false;
       }
-      look.turn(movementX, movementY);
+      // An instrument is fixed in the hull: the pointer moves nothing while looking through it.
+      if (!seat.observing) {
+        look.turn(movementX, movementY);
+      }
       return true;
     },
     advance() {
@@ -301,6 +313,7 @@ export const createDriver = (ports: DriverPorts): Driver => {
         context === undefined || vehicleId === undefined ? undefined : { vehicleId, context, elapsedSimSeconds };
       if (!aboard) {
         view = undefined;
+        seated = undefined;
         figure = undefined;
         look.reset();
       }
@@ -309,6 +322,9 @@ export const createDriver = (ports: DriverPorts): Driver => {
     },
     get detachedView() {
       return view;
+    },
+    get seatedView() {
+      return seated;
     },
     get avatarSeat() {
       return figure;

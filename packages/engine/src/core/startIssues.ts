@@ -325,6 +325,14 @@ const magicIssues = (registry: Registry, start: PersonalStartDef, fail: Fail): v
   }
 };
 
+/** A start in a seat names a vehicle its own layout parks. */
+const startSeatIssues = (registry: Registry, start: StartDef, fail: (path: string, message: string) => void): void => {
+  const { startSeat, site } = start;
+  if (startSeat && !registry.layouts.get(site)?.vehicles?.some(({ placementKey }) => placementKey === startSeat)) {
+    fail('.startSeat', `layout "${site}" parks no vehicle "${startSeat}"`);
+  }
+};
+
 /** A composed scenario names no start, so each start on it brings and answers for its own placement. */
 const placementIssues = (
   registry: Registry,
@@ -457,6 +465,7 @@ export const startRowIssues = (registry: Registry, start: StartDef, rival: boole
   }
   placementIssues(registry, start, scenario, fail);
   switchesIssues(registry, start, fail);
+  startSeatIssues(registry, start, fail);
   if (rival) {
     fail('.defaultForSite', `site "${start.site}" has more than one default start`);
   }

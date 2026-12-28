@@ -1458,6 +1458,7 @@ describe('the footing of a driver getting out', () => {
       operating: () => false,
       swingClocks: () => new Map(),
       stepMetres: 1.5,
+      conscious: () => true,
     });
     const body = createPlayerBody(scale, ...ORIGIN);
     seat.sit(id, body);

@@ -1,0 +1,1066 @@
+{
+  "vehicleBlueprints": [
+    {
+      "fittings": [
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-olive",
+          "id": "belly",
+          "part": "cv9040_hull_belly",
+          "supportedBy": []
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-olive",
+          "id": "nose",
+          "part": "cv9040_hull_nose",
+          "supportedBy": ["belly"]
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-olive",
+          "id": "roof",
+          "openings": {
+            "driver_hatch": ["driver_hatch"],
+            "troop_hatch": ["troop_hatch"]
+          },
+          "part": "cv9040_hull_roof",
+          "supportedBy": ["side_near", "side_far"]
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-olive",
+          "id": "engine_deck",
+          "part": "cv9040_engine_deck",
+          "supportedBy": ["nose", "roof"]
+        },
+        {
+          "at": [0, 1.65, -0.2],
+          "finish": "paint-olive",
+          "id": "turret_ring",
+          "part": "cv9040_turret_ring",
+          "supportedBy": ["roof"]
+        },
+        {
+          "at": [0, 1.7, -0.2],
+          "finish": "paint-olive",
+          "id": "turret",
+          "openings": {
+            "commander_hatch": ["commander_hatch"],
+            "gunner_hatch": ["gunner_hatch"]
+          },
+          "part": "cv9040_turret_core",
+          "supportedBy": ["turret_ring"]
+        },
+        {
+          "at": [0, 2.07, 0.6499999999999999],
+          "finish": "paint-olive",
+          "id": "main_gun",
+          "part": "bofors_40mm_l70_autocannon",
+          "supportedBy": ["turret"]
+        },
+        {
+          "at": [0.36, 2.07, 0.6499999999999999],
+          "finish": "paint-olive",
+          "id": "coaxial_machine_gun",
+          "part": "ksp_m39_machine_gun",
+          "supportedBy": ["turret"]
+        },
+        {
+          "at": [0.45, 2.45, 0.09999999999999998],
+          "finish": "paint-olive",
+          "id": "gunner_sight",
+          "part": "ifv_gunner_sight",
+          "supportedBy": ["turret"]
+        },
+        {
+          "at": [-0.45, 2.45, 0.09999999999999998],
+          "finish": "paint-olive",
+          "id": "commander_sight",
+          "part": "ifv_commander_sight",
+          "supportedBy": ["turret"]
+        },
+        {
+          "at": [-0.45, 2.45, -1.05],
+          "finish": "paint-olive",
+          "id": "turret_periscope_0",
+          "part": "ifv_turret_periscope",
+          "supportedBy": ["turret"]
+        },
+        {
+          "at": [0.45, 2.45, -1.05],
+          "finish": "paint-olive",
+          "id": "turret_periscope_1",
+          "part": "ifv_turret_periscope",
+          "supportedBy": ["turret"]
+        },
+        {
+          "at": [-0.45, 2.45, -0.5],
+          "finish": "paint-olive",
+          "id": "commander_hatch",
+          "part": "ifv_turret_hatch",
+          "supportedBy": ["turret"]
+        },
+        {
+          "at": [0.45, 2.45, -0.5],
+          "finish": "paint-olive",
+          "id": "gunner_hatch",
+          "part": "ifv_turret_hatch",
+          "supportedBy": ["turret"]
+        },
+        {
+          "at": [-1.12, 2.2, -0.44000000000000006],
+          "finish": "paint-olive",
+          "id": "smoke_launcher_0",
+          "part": "galix_launcher_76mm",
+          "supportedBy": ["turret"]
+        },
+        {
+          "at": [-1.12, 2.2, -0.30000000000000004],
+          "finish": "paint-olive",
+          "id": "smoke_launcher_1",
+          "part": "galix_launcher_76mm",
+          "supportedBy": ["turret"]
+        },
+        {
+          "at": [-1.12, 2.2, -0.16],
+          "finish": "paint-olive",
+          "id": "smoke_launcher_2",
+          "part": "galix_launcher_76mm",
+          "supportedBy": ["turret"]
+        },
+        {
+          "at": [1.12, 2.2, -0.44000000000000006],
+          "finish": "paint-olive",
+          "id": "smoke_launcher_3",
+          "part": "galix_launcher_76mm",
+          "supportedBy": ["turret"]
+        },
+        {
+          "at": [1.12, 2.2, -0.30000000000000004],
+          "finish": "paint-olive",
+          "id": "smoke_launcher_4",
+          "part": "galix_launcher_76mm",
+          "supportedBy": ["turret"]
+        },
+        {
+          "at": [1.12, 2.2, -0.16],
+          "finish": "paint-olive",
+          "id": "smoke_launcher_5",
+          "part": "galix_launcher_76mm",
+          "supportedBy": ["turret"]
+        },
+        {
+          "at": [-0.28, 0.55, 1.06],
+          "finish": "paint-olive",
+          "id": "engine",
+          "part": "engine_v8_diesel_narrow_core",
+          "supportedBy": ["belly"]
+        },
+        {
+          "at": [-0.68, 0.8900000000000001, 1.5350000000000001],
+          "finish": "paint-olive",
+          "id": "alternator",
+          "part": "alternator_plant",
+          "supportedBy": ["engine"]
+        },
+        {
+          "at": [-0.537, 0.8150000000000001, 0.6650000000000001],
+          "finish": "paint-olive",
+          "id": "starter_motor",
+          "part": "starter_motor_plant",
+          "supportedBy": ["engine"]
+        },
+        {
+          "at": [-0.31000000000000005, 1.37, 1.06],
+          "finish": "paint-olive",
+          "id": "air_box",
+          "part": "air_box_plant",
+          "supportedBy": ["engine"]
+        },
+        {
+          "at": [-0.37, 1.37, 0.5195000000000001],
+          "finish": "paint-olive",
+          "id": "fuel_pump",
+          "part": "fuel_pump_plant",
+          "supportedBy": ["engine"]
+        },
+        {
+          "at": [-0.28, 0.75, 1.635],
+          "finish": "paint-olive",
+          "id": "drive_belt",
+          "part": "drive_belt_plant",
+          "supportedBy": ["engine"]
+        },
+        {
+          "at": [-0.34, 0.55, 0.3],
+          "finish": "paint-olive",
+          "id": "radiator",
+          "part": "radiator_truck",
+          "supportedBy": ["belly"]
+        },
+        {
+          "at": [0, 0.84, 2.62],
+          "drive": {
+            "from": "engine"
+          },
+          "finish": "paint-olive",
+          "id": "transmission",
+          "part": "cv9040_transmission",
+          "service": {
+            "mount": "transmission_tracked",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 20
+          },
+          "site": {
+            "key": "transmission",
+            "provider": "cv9040_hull_belly"
+          },
+          "supportedBy": ["belly"]
+        },
+        {
+          "at": [0.54, 1.6509999999999998, 1.24],
+          "finish": "paint-olive",
+          "id": "driver_hatch",
+          "part": "cv9040_driver_hatch",
+          "supportedBy": ["roof"]
+        },
+        {
+          "at": [0.52, 0.55, 1.24],
+          "finish": "paint-olive",
+          "id": "driver_seat",
+          "part": "front_seat",
+          "supportedBy": ["belly"],
+          "wayIn": [
+            [
+              {
+                "opening": "driver_hatch",
+                "owner": "roof"
+              }
+            ]
+          ]
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-olive",
+          "id": "ammo_rack",
+          "part": "cv9040_ammo_rack",
+          "supportedBy": ["belly"]
+        },
+        {
+          "at": [0.8400000000000001, 1.65, 1.78],
+          "finish": "paint-olive",
+          "id": "driver_periscope_0",
+          "part": "prisms_look_periscope_left",
+          "supportedBy": ["roof"]
+        },
+        {
+          "at": [0.54, 1.65, 1.78],
+          "finish": "paint-olive",
+          "id": "driver_periscope_1",
+          "part": "prisms_look_periscope_ahead",
+          "supportedBy": ["roof"]
+        },
+        {
+          "at": [0.24000000000000005, 1.65, 1.78],
+          "finish": "paint-olive",
+          "id": "driver_periscope_2",
+          "part": "prisms_look_periscope_right",
+          "supportedBy": ["roof"]
+        },
+        {
+          "at": [-1.24, 0, 0],
+          "finish": "paint-olive",
+          "id": "track_near",
+          "part": "cv9040_track_band",
+          "service": {
+            "mount": "track_run",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 30
+          },
+          "site": {
+            "key": "track",
+            "position": "near",
+            "provider": "track_sprocket_armoured"
+          },
+          "supportedBy": [
+            "sprocket_near",
+            "idler_near",
+            "road_wheel_0_near",
+            "road_wheel_1_near",
+            "road_wheel_2_near",
+            "road_wheel_3_near",
+            "road_wheel_4_near",
+            "road_wheel_5_near",
+            "road_wheel_6_near"
+          ]
+        },
+        {
+          "at": [1.24, 0, 0],
+          "finish": "paint-olive",
+          "id": "track_far",
+          "mirror": true,
+          "part": "cv9040_track_band",
+          "service": {
+            "mount": "track_run",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 30
+          },
+          "site": {
+            "key": "track",
+            "position": "far",
+            "provider": "track_sprocket_armoured"
+          },
+          "supportedBy": [
+            "sprocket_far",
+            "idler_far",
+            "road_wheel_0_far",
+            "road_wheel_1_far",
+            "road_wheel_2_far",
+            "road_wheel_3_far",
+            "road_wheel_4_far",
+            "road_wheel_5_far",
+            "road_wheel_6_far"
+          ]
+        },
+        {
+          "at": [-1.24, 0.84, 2.62],
+          "drive": {
+            "from": "transmission"
+          },
+          "finish": "paint-olive",
+          "id": "sprocket_near",
+          "part": "track_sprocket_armoured",
+          "service": {
+            "mount": "sprocket_armoured",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 12
+          },
+          "site": {
+            "key": "sprocket",
+            "position": "near",
+            "provider": "cv9040_transmission"
+          },
+          "spin": true,
+          "supportedBy": ["transmission"]
+        },
+        {
+          "at": [1.24, 0.84, 2.62],
+          "drive": {
+            "from": "transmission"
+          },
+          "finish": "paint-olive",
+          "id": "sprocket_far",
+          "mirror": true,
+          "part": "track_sprocket_armoured",
+          "service": {
+            "mount": "sprocket_armoured",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 12
+          },
+          "site": {
+            "key": "sprocket",
+            "position": "far",
+            "provider": "cv9040_transmission"
+          },
+          "spin": true,
+          "supportedBy": ["transmission"]
+        },
+        {
+          "at": [-1.24, 0.62, -2.78],
+          "finish": "paint-olive",
+          "id": "idler_near",
+          "part": "track_idler_armoured",
+          "spin": true,
+          "supportedBy": ["side_near"]
+        },
+        {
+          "at": [1.24, 0.62, -2.78],
+          "finish": "paint-olive",
+          "id": "idler_far",
+          "mirror": true,
+          "part": "track_idler_armoured",
+          "spin": true,
+          "supportedBy": ["side_far"]
+        },
+        {
+          "at": [-1.24, 0.4, -2.1],
+          "finish": "paint-olive",
+          "id": "road_wheel_0_near",
+          "part": "road_wheel_armoured",
+          "service": {
+            "mount": "hub_road_wheel",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 8
+          },
+          "site": {
+            "key": "road_wheel_0",
+            "position": "near",
+            "provider": "cv9040_road_arm"
+          },
+          "spin": true,
+          "supportedBy": ["road_arm_0_near"]
+        },
+        {
+          "at": [1.24, 0.4, -2.1],
+          "finish": "paint-olive",
+          "id": "road_wheel_0_far",
+          "mirror": true,
+          "part": "road_wheel_armoured",
+          "service": {
+            "mount": "hub_road_wheel",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 8
+          },
+          "site": {
+            "key": "road_wheel_0",
+            "position": "far",
+            "provider": "cv9040_road_arm"
+          },
+          "spin": true,
+          "supportedBy": ["road_arm_0_far"]
+        },
+        {
+          "at": [-1.24, 0.4, -1.4300000000000002],
+          "finish": "paint-olive",
+          "id": "road_wheel_1_near",
+          "part": "road_wheel_armoured",
+          "service": {
+            "mount": "hub_road_wheel",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 8
+          },
+          "site": {
+            "key": "road_wheel_1",
+            "position": "near",
+            "provider": "cv9040_road_arm"
+          },
+          "spin": true,
+          "supportedBy": ["road_arm_1_near"]
+        },
+        {
+          "at": [1.24, 0.4, -1.4300000000000002],
+          "finish": "paint-olive",
+          "id": "road_wheel_1_far",
+          "mirror": true,
+          "part": "road_wheel_armoured",
+          "service": {
+            "mount": "hub_road_wheel",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 8
+          },
+          "site": {
+            "key": "road_wheel_1",
+            "position": "far",
+            "provider": "cv9040_road_arm"
+          },
+          "spin": true,
+          "supportedBy": ["road_arm_1_far"]
+        },
+        {
+          "at": [-1.24, 0.4, -0.76],
+          "finish": "paint-olive",
+          "id": "road_wheel_2_near",
+          "part": "road_wheel_armoured",
+          "service": {
+            "mount": "hub_road_wheel",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 8
+          },
+          "site": {
+            "key": "road_wheel_2",
+            "position": "near",
+            "provider": "cv9040_road_arm"
+          },
+          "spin": true,
+          "supportedBy": ["road_arm_2_near"]
+        },
+        {
+          "at": [1.24, 0.4, -0.76],
+          "finish": "paint-olive",
+          "id": "road_wheel_2_far",
+          "mirror": true,
+          "part": "road_wheel_armoured",
+          "service": {
+            "mount": "hub_road_wheel",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 8
+          },
+          "site": {
+            "key": "road_wheel_2",
+            "position": "far",
+            "provider": "cv9040_road_arm"
+          },
+          "spin": true,
+          "supportedBy": ["road_arm_2_far"]
+        },
+        {
+          "at": [-1.24, 0.4, -0.08999999999999986],
+          "finish": "paint-olive",
+          "id": "road_wheel_3_near",
+          "part": "road_wheel_armoured",
+          "service": {
+            "mount": "hub_road_wheel",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 8
+          },
+          "site": {
+            "key": "road_wheel_3",
+            "position": "near",
+            "provider": "cv9040_road_arm"
+          },
+          "spin": true,
+          "supportedBy": ["road_arm_3_near"]
+        },
+        {
+          "at": [1.24, 0.4, -0.08999999999999986],
+          "finish": "paint-olive",
+          "id": "road_wheel_3_far",
+          "mirror": true,
+          "part": "road_wheel_armoured",
+          "service": {
+            "mount": "hub_road_wheel",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 8
+          },
+          "site": {
+            "key": "road_wheel_3",
+            "position": "far",
+            "provider": "cv9040_road_arm"
+          },
+          "spin": true,
+          "supportedBy": ["road_arm_3_far"]
+        },
+        {
+          "at": [-1.24, 0.4, 0.5800000000000001],
+          "finish": "paint-olive",
+          "id": "road_wheel_4_near",
+          "part": "road_wheel_armoured",
+          "service": {
+            "mount": "hub_road_wheel",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 8
+          },
+          "site": {
+            "key": "road_wheel_4",
+            "position": "near",
+            "provider": "cv9040_road_arm"
+          },
+          "spin": true,
+          "supportedBy": ["road_arm_4_near"]
+        },
+        {
+          "at": [1.24, 0.4, 0.5800000000000001],
+          "finish": "paint-olive",
+          "id": "road_wheel_4_far",
+          "mirror": true,
+          "part": "road_wheel_armoured",
+          "service": {
+            "mount": "hub_road_wheel",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 8
+          },
+          "site": {
+            "key": "road_wheel_4",
+            "position": "far",
+            "provider": "cv9040_road_arm"
+          },
+          "spin": true,
+          "supportedBy": ["road_arm_4_far"]
+        },
+        {
+          "at": [-1.24, 0.4, 1.25],
+          "finish": "paint-olive",
+          "id": "road_wheel_5_near",
+          "part": "road_wheel_armoured",
+          "service": {
+            "mount": "hub_road_wheel",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 8
+          },
+          "site": {
+            "key": "road_wheel_5",
+            "position": "near",
+            "provider": "cv9040_road_arm"
+          },
+          "spin": true,
+          "supportedBy": ["road_arm_5_near"]
+        },
+        {
+          "at": [1.24, 0.4, 1.25],
+          "finish": "paint-olive",
+          "id": "road_wheel_5_far",
+          "mirror": true,
+          "part": "road_wheel_armoured",
+          "service": {
+            "mount": "hub_road_wheel",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 8
+          },
+          "site": {
+            "key": "road_wheel_5",
+            "position": "far",
+            "provider": "cv9040_road_arm"
+          },
+          "spin": true,
+          "supportedBy": ["road_arm_5_far"]
+        },
+        {
+          "at": [-1.24, 0.4, 1.9200000000000004],
+          "finish": "paint-olive",
+          "id": "road_wheel_6_near",
+          "part": "road_wheel_armoured",
+          "service": {
+            "mount": "hub_road_wheel",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 8
+          },
+          "site": {
+            "key": "road_wheel_6",
+            "position": "near",
+            "provider": "cv9040_road_arm"
+          },
+          "spin": true,
+          "supportedBy": ["road_arm_6_near"]
+        },
+        {
+          "at": [1.24, 0.4, 1.9200000000000004],
+          "finish": "paint-olive",
+          "id": "road_wheel_6_far",
+          "mirror": true,
+          "part": "road_wheel_armoured",
+          "service": {
+            "mount": "hub_road_wheel",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 8
+          },
+          "site": {
+            "key": "road_wheel_6",
+            "position": "far",
+            "provider": "cv9040_road_arm"
+          },
+          "spin": true,
+          "supportedBy": ["road_arm_6_far"]
+        },
+        {
+          "at": [0, 0.4, -2.1],
+          "finish": "paint-olive",
+          "id": "road_arm_0_near",
+          "part": "cv9040_road_arm",
+          "supportedBy": ["belly"]
+        },
+        {
+          "at": [0, 0.4, -2.1],
+          "finish": "paint-olive",
+          "id": "road_arm_0_far",
+          "mirror": true,
+          "part": "cv9040_road_arm",
+          "supportedBy": ["belly"]
+        },
+        {
+          "at": [0, 0.4, -1.4300000000000002],
+          "finish": "paint-olive",
+          "id": "road_arm_1_near",
+          "part": "cv9040_road_arm",
+          "supportedBy": ["belly"]
+        },
+        {
+          "at": [0, 0.4, -1.4300000000000002],
+          "finish": "paint-olive",
+          "id": "road_arm_1_far",
+          "mirror": true,
+          "part": "cv9040_road_arm",
+          "supportedBy": ["belly"]
+        },
+        {
+          "at": [0, 0.4, -0.76],
+          "finish": "paint-olive",
+          "id": "road_arm_2_near",
+          "part": "cv9040_road_arm",
+          "supportedBy": ["belly"]
+        },
+        {
+          "at": [0, 0.4, -0.76],
+          "finish": "paint-olive",
+          "id": "road_arm_2_far",
+          "mirror": true,
+          "part": "cv9040_road_arm",
+          "supportedBy": ["belly"]
+        },
+        {
+          "at": [0, 0.4, -0.08999999999999986],
+          "finish": "paint-olive",
+          "id": "road_arm_3_near",
+          "part": "cv9040_road_arm",
+          "supportedBy": ["belly"]
+        },
+        {
+          "at": [0, 0.4, -0.08999999999999986],
+          "finish": "paint-olive",
+          "id": "road_arm_3_far",
+          "mirror": true,
+          "part": "cv9040_road_arm",
+          "supportedBy": ["belly"]
+        },
+        {
+          "at": [0, 0.4, 0.5800000000000001],
+          "finish": "paint-olive",
+          "id": "road_arm_4_near",
+          "part": "cv9040_road_arm",
+          "supportedBy": ["belly"]
+        },
+        {
+          "at": [0, 0.4, 0.5800000000000001],
+          "finish": "paint-olive",
+          "id": "road_arm_4_far",
+          "mirror": true,
+          "part": "cv9040_road_arm",
+          "supportedBy": ["belly"]
+        },
+        {
+          "at": [0, 0.4, 1.25],
+          "finish": "paint-olive",
+          "id": "road_arm_5_near",
+          "part": "cv9040_road_arm",
+          "supportedBy": ["belly"]
+        },
+        {
+          "at": [0, 0.4, 1.25],
+          "finish": "paint-olive",
+          "id": "road_arm_5_far",
+          "mirror": true,
+          "part": "cv9040_road_arm",
+          "supportedBy": ["belly"]
+        },
+        {
+          "at": [0, 0.4, 1.9200000000000004],
+          "finish": "paint-olive",
+          "id": "road_arm_6_near",
+          "part": "cv9040_road_arm",
+          "supportedBy": ["belly"]
+        },
+        {
+          "at": [0, 0.4, 1.9200000000000004],
+          "finish": "paint-olive",
+          "id": "road_arm_6_far",
+          "mirror": true,
+          "part": "cv9040_road_arm",
+          "supportedBy": ["belly"]
+        },
+        {
+          "at": [0, 0, 0],
+          "fillers": {
+            "filler": "fuel_tank_near"
+          },
+          "finish": "paint-olive",
+          "id": "side_near",
+          "part": "cv9040_hull_side",
+          "supportedBy": ["belly"]
+        },
+        {
+          "at": [0, 0, 0],
+          "fillers": {
+            "filler": "fuel_tank_far"
+          },
+          "finish": "paint-olive",
+          "id": "side_far",
+          "mirror": true,
+          "part": "cv9040_hull_side",
+          "supportedBy": ["belly"]
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-olive",
+          "id": "fuel_tank_near",
+          "part": "cv9040_fuel_tank",
+          "supportedBy": ["belly"]
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-olive",
+          "id": "fuel_tank_far",
+          "mirror": true,
+          "part": "cv9040_fuel_tank",
+          "supportedBy": ["belly"]
+        },
+        {
+          "at": [-1.25, 1.3937956204379562, 2.5],
+          "finish": "paint-olive",
+          "id": "headlamp_near",
+          "part": "headlamp_military",
+          "supportedBy": ["nose"]
+        },
+        {
+          "at": [1.25, 1.3937956204379562, 2.5],
+          "finish": "paint-olive",
+          "id": "headlamp_far",
+          "mirror": true,
+          "part": "headlamp_military",
+          "supportedBy": ["nose"]
+        },
+        {
+          "at": [-1.3, 1.45, -3.23],
+          "finish": "paint-olive",
+          "id": "tail_lamp_near",
+          "part": "tail_lamp_small",
+          "supportedBy": ["rear"]
+        },
+        {
+          "at": [1.3, 1.45, -3.23],
+          "finish": "paint-olive",
+          "id": "tail_lamp_far",
+          "mirror": true,
+          "part": "tail_lamp_small",
+          "supportedBy": ["rear"]
+        },
+        {
+          "at": [-0.5, 0.55, -0.75],
+          "finish": "paint-olive",
+          "id": "battery_tray",
+          "part": "truck_battery_tray",
+          "supportedBy": ["belly"]
+        },
+        {
+          "at": [-0.5, 0.5800000000000001, -0.75],
+          "finish": "paint-olive",
+          "id": "battery",
+          "part": "car_battery",
+          "service": {
+            "mount": "car_battery",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "battery",
+            "provider": "truck_battery_tray"
+          },
+          "supportedBy": ["battery_tray"]
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-olive",
+          "id": "rear",
+          "openings": {
+            "rear_door": ["rear_door"]
+          },
+          "part": "cv9040_hull_rear",
+          "supportedBy": ["belly"]
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-olive",
+          "id": "rear_door",
+          "part": "cv9040_rear_door",
+          "supportedBy": ["rear"]
+        },
+        {
+          "at": [0, 1.6509999999999998, -2.565],
+          "finish": "paint-olive",
+          "id": "troop_hatch",
+          "part": "cv9040_troop_hatch",
+          "supportedBy": ["roof"]
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-olive",
+          "id": "side_skirt_near",
+          "part": "cv9040_side_skirt",
+          "supportedBy": ["side_near"]
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-olive",
+          "id": "side_skirt_far",
+          "mirror": true,
+          "part": "cv9040_side_skirt",
+          "supportedBy": ["side_far"]
+        },
+        {
+          "at": [-0.7899999999999999, 0.55, -2.8],
+          "finish": "paint-olive",
+          "id": "troop_seat_0_near",
+          "part": "cv9040_troop_seat",
+          "supportedBy": ["belly"],
+          "wayIn": [
+            [
+              {
+                "opening": "rear_door",
+                "owner": "rear"
+              }
+            ]
+          ]
+        },
+        {
+          "at": [0.7899999999999999, 0.55, -2.8],
+          "finish": "paint-olive",
+          "id": "troop_seat_0_far",
+          "mirror": true,
+          "part": "cv9040_troop_seat",
+          "supportedBy": ["belly"],
+          "wayIn": [
+            [
+              {
+                "opening": "rear_door",
+                "owner": "rear"
+              }
+            ]
+          ]
+        },
+        {
+          "at": [-0.7899999999999999, 0.55, -2.3],
+          "finish": "paint-olive",
+          "id": "troop_seat_1_near",
+          "part": "cv9040_troop_seat",
+          "supportedBy": ["belly"],
+          "wayIn": [
+            [
+              {
+                "opening": "rear_door",
+                "owner": "rear"
+              }
+            ]
+          ]
+        },
+        {
+          "at": [0.7899999999999999, 0.55, -2.3],
+          "finish": "paint-olive",
+          "id": "troop_seat_1_far",
+          "mirror": true,
+          "part": "cv9040_troop_seat",
+          "supportedBy": ["belly"],
+          "wayIn": [
+            [
+              {
+                "opening": "rear_door",
+                "owner": "rear"
+              }
+            ]
+          ]
+        },
+        {
+          "at": [-0.7899999999999999, 0.55, -1.7999999999999998],
+          "finish": "paint-olive",
+          "id": "troop_seat_2_near",
+          "part": "cv9040_troop_seat",
+          "supportedBy": ["belly"],
+          "wayIn": [
+            [
+              {
+                "opening": "rear_door",
+                "owner": "rear"
+              }
+            ]
+          ]
+        },
+        {
+          "at": [0.7899999999999999, 0.55, -1.7999999999999998],
+          "finish": "paint-olive",
+          "id": "troop_seat_2_far",
+          "mirror": true,
+          "part": "cv9040_troop_seat",
+          "supportedBy": ["belly"],
+          "wayIn": [
+            [
+              {
+                "opening": "rear_door",
+                "owner": "rear"
+              }
+            ]
+          ]
+        },
+        {
+          "at": [-0.7899999999999999, 0.55, -1.2999999999999998],
+          "finish": "paint-olive",
+          "id": "troop_seat_3_near",
+          "part": "cv9040_troop_seat",
+          "supportedBy": ["belly"],
+          "wayIn": [
+            [
+              {
+                "opening": "rear_door",
+                "owner": "rear"
+              }
+            ]
+          ]
+        },
+        {
+          "at": [0.7899999999999999, 0.55, -1.2999999999999998],
+          "finish": "paint-olive",
+          "id": "troop_seat_3_far",
+          "mirror": true,
+          "part": "cv9040_troop_seat",
+          "supportedBy": ["belly"],
+          "wayIn": [
+            [
+              {
+                "opening": "rear_door",
+                "owner": "rear"
+              }
+            ]
+          ]
+        }
+      ],
+      "id": "prisms_look_tracked",
+      "name": "Tracked fighting vehicle"
+    }
+  ]
+}

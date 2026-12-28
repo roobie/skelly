@@ -126,6 +126,8 @@ export const StartSchema = strictObject({
   startTimeGameTimeOfDay: optional(GameTimeOfDay),
   /** The run's view radius in place of the graphics default; a debug hash radius still wins. */
   viewRadiusM: optional(ViewRadiusM),
+  /** The parked vehicle, by its placement key in the site's layout, whose driver's seat the player starts in. */
+  startSeat: optional(Name),
   placement: optional(
     strictObject({
       template: Id,

@@ -53,15 +53,27 @@ export interface PlayCrosshairFrame {
   readonly screenPosition?: { readonly left: number; readonly top: number };
 }
 
+/** What leaves no aiming mark of any kind on screen. */
+export interface AimMarkBlockers {
+  readonly opticReticle?: boolean;
+  readonly pressCheck?: boolean;
+  /** An observation instrument has no sight, and a mark over it would give the steering a fixed reference. */
+  readonly instrument?: boolean;
+}
+
+/** Whether any mark may be drawn at the aim, the play crosshair's and the debug tools' alike. */
+export const aimMarkAllowed = (enabled: boolean, hiddenBy: AimMarkBlockers): boolean =>
+  enabled && !hiddenBy.opticReticle && !hiddenBy.pressCheck && !hiddenBy.instrument;
+
 export const playCrosshairFrame = (
   enabled: boolean,
   firearmWielded: boolean,
   screenPosition: { readonly left: number; readonly top: number } | undefined,
-  hiddenBy: { readonly opticReticle?: boolean; readonly pressCheck?: boolean } = {},
+  hiddenBy: AimMarkBlockers = {},
 ): PlayCrosshairFrame => {
   const position = firearmWielded ? screenPosition : undefined;
   return {
-    visible: enabled && !hiddenBy.opticReticle && !hiddenBy.pressCheck && (!firearmWielded || position !== undefined),
+    visible: aimMarkAllowed(enabled, hiddenBy) && (!firearmWielded || position !== undefined),
     ...(position === undefined ? {} : { screenPosition: position }),
   };
 };
@@ -217,7 +229,7 @@ export interface PlayPromptState {
   readonly notice: string;
   readonly noticeUntil: number;
   readonly interactionHint: HintText | undefined;
-  readonly itemActionHint: string | undefined;
+  readonly itemActionHint: HintText | undefined;
   readonly interruption: string | undefined;
   readonly resting: boolean;
 }

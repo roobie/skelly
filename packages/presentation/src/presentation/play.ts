@@ -236,6 +236,7 @@ import { mountMenuPointer } from '../ui/menuPointer.ts';
 import { computeMenuState } from '../ui/menuState.ts';
 import { askBeforePageLeave, reloadPage } from '../ui/pageLoad.ts';
 import {
+  aimMarkAllowed,
   conditionedName,
   heldPoolsStatus,
   type PlayStatus,
@@ -302,6 +303,7 @@ import {
   type KeyboardInput,
   shouldCancelInputForViewerFocus,
 } from './inputBindings.ts';
+import { showInstrumentHousing } from './instrumentHousing.ts';
 import { OpticZoom } from './opticZoom.ts';
 import { PlacementPicking } from './placementPicking.ts';
 import { bleedingStatusRows } from './playStatus.ts';
@@ -319,7 +321,7 @@ import {
 } from './thirdPersonOrbit.ts';
 import { TierNotice } from './tierNotice.ts';
 import { finishLoadingFrame, WorldLoading } from './worldLoading.ts';
-import { type PressPlace, pressPlace, pressStands, type WorldPress } from './worldPress.ts';
+import { type PressPlace, pressPlace, pressStands, type SeatTap, seatTap, type WorldPress } from './worldPress.ts';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -2744,6 +2746,9 @@ const startPlayWith = (
         } else {
           debugTools?.wheel(e.deltaY);
         }
+      } else if (input.locked && !input.menuPointer && instrumentLookedThrough() && e.deltaY !== 0) {
+        session.seat.observeStep(e.deltaY > 0 ? 1 : -1);
+        e.preventDefault();
       }
     },
     { passive: false },
@@ -2753,9 +2758,22 @@ const startPlayWith = (
     aimDirection(replaySample?.yaw ?? input.controls.yaw, replaySample?.pitch ?? input.controls.pitch, NEUTRAL_AIM);
   /** The way the listener faces: where a drawn detached view looks, else the way the player looks. */
   const listenerForward = (): Vec3 => {
-    const detached = detachedViewOf();
+    const detached = heardViewOf();
     return detached ? aimDirection(detached.yaw, detached.pitch, NEUTRAL_AIM) : lookDir();
   };
+  /** Where the player hears from: the seat while the view is out of an instrument, else where the camera is. */
+  const listenerPosition = (): Vec3 => {
+    const seated = detachedViewOf()?.instrument && driver?.seatedView;
+    return seated
+      ? (seated.position.map((value) => value * s) as Vec3)
+      : [camera.position.x, camera.position.y, camera.position.z];
+  };
+  const heardViewOf = (): DetachedView | undefined => {
+    const drawn = detachedViewOf();
+    return drawn?.instrument ? driver?.seatedView : drawn;
+  };
+  /** The instrument the seated player looks through, while the view is theirs. */
+  const instrumentLookedThrough = () => (detachedViewOf()?.instrument ? session.seat.observing : undefined);
   const clearHeldPoint = (point: Vec3): Vec3 => session.clearPlayerPoint(point, 'held');
   /** The ground the drawn avatar lies along, read as the session reads it so the view's eye is the simulation's. */
   const avatarLie = () => session.playerLie(spectator.avatarYaw(input.controls.yaw));
@@ -2812,19 +2830,50 @@ const startPlayWith = (
     if (!session.seat.occupied) {
       return router.interactionTargetAt(eye(), lookDir());
     }
-    const fromSeat = seatAim();
+    // Nothing is aimed at through an instrument: the hands are in the seat, and the view is outside.
+    const fromSeat = session.seat.observing ? undefined : seatAim();
     return fromSeat && session.seat.aimed(fromSeat);
   };
   const pressedFrom = (): PressPlace => pressPlace(session.seat.occupied, seatAim() !== undefined);
-  const pressedNow = (): WorldPress => ({ target: interactionTargetAt(), place: pressedFrom() });
+  const seatTapAt = (target: InteractionTarget | undefined): SeatTap | undefined => {
+    if (!session.seat.occupied) {
+      return undefined;
+    }
+    const look = seatAim();
+    const picked = look && session.seat.instrumentAimed(look);
+    return seatTap({
+      observing: session.seat.observing !== undefined,
+      worksDoor: target?.kind === 'doorway' && Boolean(session.seat.doorway(target)?.closures.length),
+      toward: picked && {
+        aim: { eye: [...look.eye], direction: [...look.direction] },
+        fittingId: picked.fittingId,
+      },
+    });
+  };
+  const pressedAt = (target: InteractionTarget | undefined): WorldPress => ({
+    target,
+    place: pressedFrom(),
+    tap: seatTapAt(target),
+  });
+  const pressedNow = (): WorldPress => pressedAt(interactionTargetAt());
+  /** Takes up or leaves an instrument; false for a tap that does neither. */
+  const leaned = (tap: SeatTap | undefined): boolean => {
+    if (tap?.kind === 'leanBack') {
+      session.seat.stopObserving();
+    } else if (tap?.kind === 'lookThrough') {
+      session.seat.observe(tap.aim);
+    }
+    return tap?.kind === 'leanBack' || tap?.kind === 'lookThrough';
+  };
   /**
-   * What the use key does from a seat, on what is aimed at and nothing else: at a doorway of the player's own a tap
+   * What the use key does from a seat: a tap takes up or leaves an instrument, which changes only the view and so is
+   * no command of the game; else it acts on what is aimed at and nothing else: at a doorway of the player's own a tap
    * works its door, if it has one, and a hold gets out through it; at another seat a hold moves there.
    */
-  const seatedPayload = (
-    target: InteractionTarget | undefined,
-    mode: 'pocket' | 'wield',
-  ): ReplayActionPayload | undefined => {
+  const seatedPayload = ({ target, tap }: WorldPress, mode: 'pocket' | 'wield'): ReplayActionPayload | undefined => {
+    if (mode === 'pocket' && leaned(tap)) {
+      return undefined;
+    }
     const { occupied } = session.seat;
     if (occupied && target?.kind === 'vehicle' && mode === 'wield') {
       const { vehicleId, fittingId } = target;
@@ -2834,7 +2883,7 @@ const startPlayWith = (
       return undefined;
     }
     const { vehicleId, seat, owner, opening } = target;
-    if (mode === 'pocket' && !session.seat.doorway(target)?.closures.length) {
+    if (mode === 'pocket' && tap?.kind !== 'door') {
       return undefined;
     }
     return { kind: 'vehicle.doorway', vehicleId, seat, owner, opening, act: mode === 'wield' ? 'leave' : 'door' };
@@ -3253,7 +3302,7 @@ const startPlayWith = (
       return;
     }
     placementPicking.end();
-    const payload = session.seat.occupied ? seatedPayload(target, mode) : footPayload(target, mode);
+    const payload = session.seat.occupied ? seatedPayload(press, mode) : footPayload(target, mode);
     if (!payload) {
       return;
     }
@@ -3914,10 +3963,26 @@ const startPlayWith = (
       return doorwayHint(target);
     }
     const stands = driver?.prompt;
+    if (stands === undefined) {
+      return undefined;
+    }
     if (stands !== 'engineOff') {
-      return stands && coreMessage(registry, stands);
+      return coreMessage(registry, stands);
     }
     return fillHint(screenText.vehicle[stands], { starter: keyCap(inputBindings, 'drive.starter') });
+  };
+  /** What a tap does about the instruments, shown beside whatever else the seat offers. */
+  const instrumentOffer = (tap: SeatTap | undefined): HintText | undefined => {
+    const key = keyCap(inputBindings, 'world.interact');
+    if (tap?.kind === 'leanBack') {
+      return fillHint(screenText.vehicle.leanBack, { key });
+    }
+    const vehicleId = session.seat.occupied?.vehicleId;
+    if (tap?.kind !== 'lookThrough' || vehicleId === undefined) {
+      return undefined;
+    }
+    const part = partName(vehicleId, tap.fittingId);
+    return part ? fillHint(screenText.vehicle.lookThrough, { key, part }) : undefined;
   };
   /** The things aimed at that may hold a menu open; a carried piece leaves only a body's. */
   type TargetMenu = 'furniture' | 'plug' | 'body' | 'vehicle' | 'filler' | 'item';
@@ -3973,7 +4038,10 @@ const startPlayWith = (
     const { target, carry, pick } = seen;
     syncTargetMenus(target, pick === undefined, carry !== undefined);
     syncHeldActionMenu(sim.paused);
-    const interactionHint = shownHint(target, carry, pick);
+    // While the key is down, what it was pressed on is what is named.
+    const held =
+      interactionPress && pressStands(interactionPress.place, pressedFrom()) ? interactionPress : pressedAt(target);
+    const interactionHint = shownHint(session.seat.occupied ? held.target : target, carry, pick);
     drawActionMenu(visible.interaction && input.locked && !debugTools?.buildOn);
     return playPromptText(
       {
@@ -3981,7 +4049,7 @@ const startPlayWith = (
         notice,
         noticeUntil,
         interactionHint,
-        itemActionHint: undefined,
+        itemActionHint: instrumentOffer(held.tap),
         interruption: compression.interruption,
         resting: rest.action !== undefined,
       },
@@ -4723,7 +4791,8 @@ const startPlayWith = (
     audio.setOutputMuted(unconsciousPresentation);
     updateBuriedPresentation();
     audio.updateHeartbeat(sim.body.exertion.share * 100);
-    audio.updateListener([camera.position.x, camera.position.y, camera.position.z], listenerForward());
+    audio.updateListener(listenerPosition(), listenerForward());
+    showInstrumentHousing($('instrument-housing'), detachedViewOf()?.instrument, camera.aspect);
     audio.updateLoops(worldLoops());
     audio.updateVehicleVoices(heardVehicleVoices());
     menuPointer.update();
@@ -4734,11 +4803,18 @@ const startPlayWith = (
     const opticReticleVisible =
       !isPlayerFigureWhole(thirdPersonViewEnabled, cameraDetached()) && view.held.opticLensFrame?.reticle !== undefined;
     const pressChecking = session.pressCheckedFirearm() !== undefined;
-    const crosshair = playCrosshairFrame(visible.crosshair, bore !== undefined, crosshairScreenPosition(bore), {
+    const aimMarks = {
       opticReticle: opticReticleVisible,
       pressCheck: pressChecking,
-    });
-    debugTools?.setCrosshairVisible(visible.crosshair && !opticReticleVisible && !pressChecking);
+      instrument: instrumentLookedThrough() !== undefined,
+    };
+    const crosshair = playCrosshairFrame(
+      visible.crosshair,
+      bore !== undefined,
+      crosshairScreenPosition(bore),
+      aimMarks,
+    );
+    debugTools?.setCrosshairVisible(aimMarkAllowed(visible.crosshair, aimMarks));
     $('throw-stance').hidden = !throwStanceCueVisible(visible.interaction);
     renderPlayHud(
       { hud, prompt, crosshair: $('crosshair') },

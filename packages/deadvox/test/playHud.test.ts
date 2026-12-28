@@ -9,6 +9,7 @@ import { fillText, statText } from '@skelly/engine/text';
 import { BlockEntities } from '@skelly/engine/world';
 import { DEFAULT_HUD_OPTIONS, hudVisibility } from '@skelly/presentation/internal/ui/hudOptions.ts';
 import {
+  aimMarkAllowed,
   heldPoolsStatus,
   playCarryText,
   playCrosshairFrame,
@@ -446,6 +447,12 @@ it('lets a presented optic reticle replace the overlapping firearm HUD crosshair
   const projected = { left: 30, top: 20 };
   expect(playCrosshairFrame(true, true, projected, { opticReticle: true }).visible).toBe(false);
   expect(playCrosshairFrame(true, true, projected).visible).toBe(true);
+});
+
+it('leaves no aiming mark, the debug one included, while looking through an instrument', () => {
+  expect(playCrosshairFrame(true, false, undefined, { instrument: true }).visible).toBe(false);
+  expect(aimMarkAllowed(true, { instrument: true })).toBe(false);
+  expect(aimMarkAllowed(true, { instrument: false })).toBe(true);
 });
 
 it('hides off-screen and behind-camera firearm crosshairs but keeps the no-firearm crosshair centered', () => {

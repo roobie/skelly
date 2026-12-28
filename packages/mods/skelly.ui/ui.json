@@ -1139,6 +1139,8 @@
           "empty": "{site}: empty",
           "engineOff": "{starter} (hold): start the engine",
           "getIn": "Get in",
+          "leanBack": "{key}: lean back",
+          "lookThrough": "{key}: look through the {part}",
           "missingForDrive": "Missing for drive",
           "moveSeat": "{key} (hold): move to the {part}",
           "noDrive": "No drive: {parts}",

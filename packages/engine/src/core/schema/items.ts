@@ -918,6 +918,47 @@ const VehicleServiceFields = {
  */
 const VehicleSiteNamesSchema = record(Id, union([Name, record(Id, Name)]));
 
+/** How far a direction and its up may be from square: above what rounding authored sines leaves. */
+const SQUARE_TOLERANCE = 1e-3;
+/** A rectilinear picture cannot reach half a turn, and a wide one stretches its edges past use well before. */
+const WIDEST_FIELD_DEGREES = 150;
+
+const Axis = pipe(
+  tuple([FiniteMetres, FiniteMetres, FiniteMetres]),
+  check((axis) => Math.hypot(...axis) > SQUARE_TOLERANCE, 'must point somewhere'),
+);
+const FieldDegrees = pipe(Positive, maxValue(WIDEST_FIELD_DEGREES, `must be at most ${WIDEST_FIELD_DEGREES} degrees`));
+
+/**
+ * One optical connection a fitted part gives someone seated behind it, in the part's own frame: z forward, y up, the
+ * near side at -x. Glazing alone gives no view; only a part listing this does.
+ */
+const ObservationSchema = pipe(
+  strictObject({
+    /** Which of the part's connections this is. */
+    id: Id,
+    /** The middle of the outside clear aperture, where the view is taken from, in metres. */
+    centre: ModelPointSchema,
+    /** The middle of the field, out of the aperture. */
+    direction: Axis,
+    /** The top of the picture, square to `direction`. */
+    up: Axis,
+    /** The exterior field the instrument shows, unmagnified and undistorted. */
+    field: strictObject({ horizontalDegrees: FieldDegrees, verticalDegrees: FieldDegrees }),
+    /**
+     * How far from a seated eye the aperture may be for that seat to use it. It stands in for the inside eyepiece and
+     * the head's reach to it, which a model does not yet describe.
+     */
+    eyeWithinMetres: Positive,
+  }),
+  check(({ direction, up }) => {
+    const dot = direction.reduce((sum, value, axis) => sum + value * up[axis]!, 0);
+    return Math.abs(dot) <= SQUARE_TOLERANCE * Math.hypot(...direction) * Math.hypot(...up);
+  }, 'up must be square to direction'),
+);
+
+export type ObservationDef = InferOutput<typeof ObservationSchema>;
+
 /**
  * A beam that shares what its wheels meet. `articulationMetres` is the most one end may rise over the other, a height
  * rather than an angle so the beam is posed without trigonometry.
@@ -1316,6 +1357,14 @@ export const ItemSchema = strictObject({
       service: optional(strictObject(VehicleServiceFields)),
       /** The work sites this part provides to the parts that rest on it, named here and nowhere else. */
       sites: optional(VehicleSiteNamesSchema),
+      /** The instruments this part gives an occupant to see out through. */
+      observation: optional(
+        pipe(
+          array(ObservationSchema),
+          minLength(1),
+          check((list) => new Set(list.map(({ id }) => id)).size === list.length, 'observation ids must be distinct'),
+        ),
+      ),
       addon: optional(
         strictObject({
           requires: picklist(Object.keys(VEHICLE_ADDON_FACES) as (keyof typeof VEHICLE_ADDON_FACES)[]),

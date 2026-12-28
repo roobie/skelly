@@ -33,6 +33,8 @@
     moveSeat: '{key} (hold): move to the {part}',
     driverSeat: "driver's seat",
     engineOff: '{starter} (hold): start the engine',
+    lookThrough: '{key}: look through the {part}',
+    leanBack: '{key}: lean back',
     doorwayShut: '{key}: {action} the {part}',
     doorwayOpen: '{key}: {action} the {part} · {key} (hold): get out',
     doorwayBare: '{key} (hold): get out',
