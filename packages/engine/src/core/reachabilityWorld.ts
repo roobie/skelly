@@ -175,6 +175,8 @@ export interface ConditionalFurnitureRemoval {
   readonly blockers: readonly string[];
   /** Immediate `takeApart` blocker instance indices in `WorldSources.conditionalBlockers` required to unblock this piece. */
   readonly blockerIds: readonly number[];
+  /** Placed door lock ID carried by this conditionally removable copy, when locked/keyed. */
+  readonly lockId?: string | undefined;
   readonly exclusiveChoices?: readonly ExclusiveTag[] | undefined;
 }
 
@@ -262,6 +264,7 @@ export interface PlacementVariantDelta {
         readonly furniture: string;
         readonly blockers: readonly string[];
         readonly blockerIds: readonly number[];
+        readonly lockId?: string | undefined;
       }[]
     | undefined;
   readonly boardings: readonly { readonly boarding: string; readonly count: number }[];
@@ -270,6 +273,8 @@ export interface PlacementVariantDelta {
   /** Initially locked keyed doors (`${furnitureId}\0${lockId}`), clamped when `furnitureId` is dismantled. */
   readonly lockedKeyedDoors?: readonly string[] | undefined;
   readonly unlockedKeyedDoors: readonly string[];
+  /** Fixed or conditionally-removable keyed doors (`${furnitureId}\0${lockId}`) in this variant. */
+  readonly fixedKeyedDoors?: readonly string[] | undefined;
   readonly lootRolls: readonly { readonly budgetId: string; readonly rolls: number }[];
   readonly embeddedDonors: readonly { readonly item: string; readonly donor: EmbeddedCraftedDonor }[];
   readonly blocks: readonly string[];
@@ -382,6 +387,8 @@ export interface WorldSources {
   readonly placedUnlockedKeyedDoors: Set<string>;
   readonly directPlacedUnlockedKeyedDoors: Set<string>;
   readonly directPlacedUnlockedKeyedDoorCounts: Map<string, number>;
+  /** Direct non-free-removable (permanently fixed or conditional) keyed doors (`${furnitureId}\0${lockId}`). */
+  readonly directFixedKeyedDoorCounts: Map<string, number>;
   /** Vessels observed spawning serviceable with positive liquid volume (excludes fill:0 / empty / broken overrides). */
   readonly filledVesselLiquids: Map<string, Set<string>>;
   readonly placedBlocks: Set<string>;
@@ -490,12 +497,14 @@ interface MutableVariantDelta {
     readonly furniture: string;
     readonly blockers: readonly string[];
     readonly blockerIds: readonly number[];
+    readonly lockId?: string | undefined;
   }[];
   readonly boardings: { readonly boarding: string; readonly count: number }[];
   readonly doorLocks: string[];
   readonly lockedDoorFurniture: string[];
   readonly lockedKeyedDoors: string[];
   readonly unlockedKeyedDoors: string[];
+  readonly fixedKeyedDoors: string[];
   readonly lootRolls: { readonly budgetId: string; readonly rolls: number }[];
   readonly embeddedDonors: { readonly item: string; readonly donor: EmbeddedCraftedDonor }[];
   readonly blocks: string[];
@@ -741,6 +750,7 @@ const createVariantDelta = (): MutableVariantDelta => ({
   lockedDoorFurniture: [],
   lockedKeyedDoors: [],
   unlockedKeyedDoors: [],
+  fixedKeyedDoors: [],
   lootRolls: [],
   embeddedDonors: [],
   blocks: [],
@@ -1914,6 +1924,7 @@ const createWorldAccumulator = (): WorldSources => {
     placedUnlockedKeyedDoors: new Set(),
     directPlacedUnlockedKeyedDoors: new Set(),
     directPlacedUnlockedKeyedDoorCounts: new Map(),
+    directFixedKeyedDoorCounts: new Map(),
     filledVesselLiquids: new Map(),
     placedBlocks: new Set(),
     directPlacedBlocks: new Set(),
@@ -2273,6 +2284,21 @@ const addReplenishingFilledPourableEntry = (
   }
 };
 
+/**
+ * A replenishing serviceable pourable vessel spawning partially full can pour one copy into
+ * other unbounded copies of itself (`liquids.ts`, `planLiquidTransfer`), producing unbounded
+ * empty copies with no external sink.
+ */
+const canReplenishingPourableSelfConsolidate = (
+  vessel: NonNullable<ItemDef['vessel']>,
+  liquid: string,
+  volumeMicrolitres: number,
+): boolean =>
+  vessel.pour !== undefined &&
+  volumeMicrolitres > 0 &&
+  volumeMicrolitres < vessel.capacityMicrolitres - EPSILON &&
+  (vessel.accepts === 'any' || vessel.accepts.includes(liquid));
+
 const recordReplenishingEmptyVessel = (world: WorldSources, itemId: string, serviceable: boolean): void => {
   world.replenishingEmptyVessels.add(itemId);
   if (serviceable) {
@@ -2324,6 +2350,23 @@ const recordEmptyVessel = (params: {
   }
 };
 
+const recordReplenishingPourableInitialLiquid = (
+  world: WorldSources,
+  vessel: NonNullable<ItemDef['vessel']>,
+  itemId: string,
+  liq: { readonly liquid: string; readonly volumeMicrolitres: number },
+): void => {
+  if (canReplenishingPourableSelfConsolidate(vessel, liq.liquid, liq.volumeMicrolitres)) {
+    recordReplenishingEmptyVessel(world, itemId, true);
+  } else {
+    addReplenishingFilledPourableEntry(world.replenishingFilledPourableVessels, {
+      item: itemId,
+      liquid: liq.liquid,
+      volumeMicrolitres: liq.volumeMicrolitres,
+    });
+  }
+};
+
 const recordVesselInitialLiquid = (params: {
   readonly registry: Registry;
   readonly world: WorldSources;
@@ -2335,10 +2378,7 @@ const recordVesselInitialLiquid = (params: {
   readonly target?: ResourceTarget | undefined;
 }): void => {
   const { registry, world, itemId, count, fillShare, condition, replenishing, target } = params;
-  if (count <= 0) {
-    return;
-  }
-  const vessel = registry.items.get(itemId)?.vessel;
+  const vessel = count > 0 ? registry.items.get(itemId)?.vessel : undefined;
   if (!vessel) {
     return;
   }
@@ -2367,16 +2407,7 @@ const recordVesselInitialLiquid = (params: {
     return;
   }
   recordFilledVesselLiquid(world, itemId, liq.liquid);
-  const isPourable = vessel.pour !== undefined;
-  if (isPourable) {
-    if (replenishing) {
-      addReplenishingFilledPourableEntry(world.replenishingFilledPourableVessels, {
-        item: itemId,
-        liquid: liq.liquid,
-        volumeMicrolitres: liq.volumeMicrolitres,
-      });
-    }
-  } else {
+  if (vessel.pour === undefined) {
     recordSealedFilledVessel({
       world,
       itemId,
@@ -2386,6 +2417,8 @@ const recordVesselInitialLiquid = (params: {
       replenishing,
       target,
     });
+  } else if (replenishing) {
+    recordReplenishingPourableInitialLiquid(world, vessel, itemId, liq);
   }
   const total =
     replenishing || count === Number.POSITIVE_INFINITY ? Number.POSITIVE_INFINITY : liq.volumeMicrolitres * count;
@@ -2393,7 +2426,7 @@ const recordVesselInitialLiquid = (params: {
     world,
     liquid: liq.liquid,
     microlitres: total,
-    source: isPourable ? 'pourable' : 'sealed',
+    source: vessel.pour === undefined ? 'sealed' : 'pourable',
     replenishing,
     target,
   });
@@ -3466,11 +3499,15 @@ const recordReplenishingRolledVessel = (
   const rolledInit = vessel.initialContents;
   if (rolledInit.kind === 'filled' && rolledInit.volumeMicrolitres > 0) {
     if (hasUsableRolledCopy && vessel.pour !== undefined) {
-      addReplenishingFilledPourableEntry(world.replenishingFilledPourableVessels, {
-        item: itemId,
-        liquid: rolledInit.liquid,
-        volumeMicrolitres: rolledInit.volumeMicrolitres,
-      });
+      if (canReplenishingPourableSelfConsolidate(vessel, rolledInit.liquid, rolledInit.volumeMicrolitres)) {
+        recordReplenishingEmptyVessel(world, itemId, true);
+      } else {
+        addReplenishingFilledPourableEntry(world.replenishingFilledPourableVessels, {
+          item: itemId,
+          liquid: rolledInit.liquid,
+          volumeMicrolitres: rolledInit.volumeMicrolitres,
+        });
+      }
     }
     return;
   }
@@ -3686,14 +3723,19 @@ const recordExplicitFixedLiquidContents = (params: {
     return;
   }
   recordFilledVesselLiquid(world, itemId, liquid);
-  const isPourable = index.registry.items.get(itemId)?.vessel?.pour !== undefined;
+  const vessel = index.registry.items.get(itemId)?.vessel;
+  const isPourable = vessel?.pour !== undefined;
   if (isPourable) {
     if (replenishing) {
-      addReplenishingFilledPourableEntry(world.replenishingFilledPourableVessels, {
-        item: itemId,
-        liquid,
-        volumeMicrolitres,
-      });
+      if (vessel && canReplenishingPourableSelfConsolidate(vessel, liquid, volumeMicrolitres)) {
+        recordReplenishingEmptyVessel(world, itemId, true);
+      } else {
+        addReplenishingFilledPourableEntry(world.replenishingFilledPourableVessels, {
+          item: itemId,
+          liquid,
+          volumeMicrolitres,
+        });
+      }
     }
   } else {
     recordSealedFilledVessel({ world, itemId, liquid, volumeMicrolitres, count, replenishing, target });
@@ -3959,14 +4001,41 @@ interface FurniturePresenceOptions {
   readonly target?: ResourceTarget | undefined;
 }
 
-const recordFurnitureRemoval = (
-  world: WorldSources,
-  furnitureId: string,
-  removal: PieceRemovalStatus,
-  target?: ResourceTarget,
-): void => {
-  const isFreeRemovable = removal.removable && removal.takeApartBlockers.length === 0;
-  if (isFreeRemovable) {
+const recordConditionalRemovalEntry = (params: {
+  readonly world: WorldSources;
+  readonly furnitureId: string;
+  readonly removal: PieceRemovalStatus;
+  readonly target?: ResourceTarget | undefined;
+  readonly lockId?: string | undefined;
+}): void => {
+  const { world, furnitureId, removal, target, lockId } = params;
+  const lockPatch = lockId === undefined ? {} : { lockId };
+  world.conditionallyRemovableFurniture.push({
+    furniture: furnitureId,
+    blockers: removal.takeApartBlockers,
+    blockerIds: removal.blockerIds,
+    ...lockPatch,
+    ...(target && target.choices.length > 0 ? { exclusiveChoices: target.choices } : {}),
+  });
+  if (target?.variant) {
+    target.variant.conditionalRemovals.push({
+      furniture: furnitureId,
+      blockers: removal.takeApartBlockers,
+      blockerIds: removal.blockerIds,
+      ...lockPatch,
+    });
+  }
+};
+
+const recordFurnitureRemoval = (params: {
+  readonly world: WorldSources;
+  readonly furnitureId: string;
+  readonly removal: PieceRemovalStatus;
+  readonly target?: ResourceTarget | undefined;
+  readonly lockId?: string | undefined;
+}): void => {
+  const { world, furnitureId, removal, target, lockId } = params;
+  if (removal.removable && removal.takeApartBlockers.length === 0) {
     const marginalRem = target ? target.marginal.removableFurnitureCounts : world.removableFurnitureCounts;
     addFiniteCap(marginalRem, furnitureId, 1);
     if (target?.variant) {
@@ -3977,18 +4046,14 @@ const recordFurnitureRemoval = (
     return;
   }
   if (removal.removable && removal.takeApartBlockers.length > 0) {
-    world.conditionallyRemovableFurniture.push({
-      furniture: furnitureId,
-      blockers: removal.takeApartBlockers,
-      blockerIds: removal.blockerIds,
-      ...(target && target.choices.length > 0 ? { exclusiveChoices: target.choices } : {}),
-    });
+    recordConditionalRemovalEntry(params);
+  }
+  if (lockId !== undefined) {
+    const keyedKey = `${furnitureId}\0${lockId}`;
     if (target?.variant) {
-      target.variant.conditionalRemovals.push({
-        furniture: furnitureId,
-        blockers: removal.takeApartBlockers,
-        blockerIds: removal.blockerIds,
-      });
+      target.variant.fixedKeyedDoors.push(keyedKey);
+    } else {
+      addFiniteCap(world.directFixedKeyedDoorCounts, keyedKey, 1);
     }
   }
   if (target?.variant) {
@@ -4111,12 +4176,13 @@ const addFurniturePresence = (
     addFiniteCap(world.directDestructibleFurnitureCounts, furnitureId, 1);
   }
   recordFurnitureWearAndBoarding(world, furnitureId, options);
-  recordFurnitureRemoval(
+  recordFurnitureRemoval({
     world,
     furnitureId,
-    options.removal ?? { removable: true, takeApartBlockers: [], blockerIds: [] },
+    removal: options.removal ?? { removable: true, takeApartBlockers: [], blockerIds: [] },
     target,
-  );
+    lockId: options.lockId,
+  });
   recordFurnitureLockPresence(world, furnitureId, options);
   recordFurniturePowerNode(registry, world, furnitureId, options);
 };
@@ -6422,6 +6488,7 @@ const mergeWorldMaps = (target: WorldSources, src: WorldSources, blockerOffset: 
   mergeCountMap(target.directPlacedLockedDoorFurnitureCounts, src.directPlacedLockedDoorFurnitureCounts);
   mergeCountMap(target.directPlacedLockedKeyedDoorCounts, src.directPlacedLockedKeyedDoorCounts);
   mergeCountMap(target.directPlacedUnlockedKeyedDoorCounts, src.directPlacedUnlockedKeyedDoorCounts);
+  mergeCountMap(target.directFixedKeyedDoorCounts, src.directFixedKeyedDoorCounts);
   for (const [lockId, furns] of src.placedDoorLockFurniture) {
     let dest = target.placedDoorLockFurniture.get(lockId);
     if (!dest) {
@@ -9089,4 +9156,93 @@ export const maxSinglePourableVesselReceipt = (params: {
     }
   }
   return { received: best, vesselId: bestVesselId, unproven };
+};
+
+export interface SinglePourableVesselReceiptCandidate {
+  readonly vesselId: string;
+  readonly received: number;
+  readonly nextRemSame: number;
+}
+
+const pourableVesselClassKey = (index: StaticReachabilityIndex, vId: string, capacity: number): string => {
+  const accepts = index.registry.items.get(vId)?.vessel?.accepts;
+  const acceptsKey = accepts === 'any' || accepts === undefined ? '*' : [...accepts].sort(compareCodeUnits).join(',');
+  return `${acceptsKey}@${capacity}`;
+};
+
+/**
+ * Enumerates distinct `(accepts, capacity)` single-copy pourable vessel receipts for atomic compound
+ * recovery (`liquids.ts`, `validLiquidRecoveryChoices`), returning `nextRemSame` so callers reserve
+ * the physical receiver copy without allowing a later liquid in the same operation to repack or reuse it.
+ */
+export const collectSinglePourableVesselReceipts = (params: {
+  readonly index: StaticReachabilityIndex;
+  readonly liquid: string;
+  readonly recoveredVolume: number;
+  readonly unreservedBasePourable: ReadonlyMap<string, number>;
+  readonly pourableVesselCount: (vesselId: string) => number;
+  readonly multiLiquid: boolean;
+}): { readonly candidates: readonly SinglePourableVesselReceiptCandidate[]; readonly unproven: boolean } => {
+  const { index, liquid, recoveredVolume, unreservedBasePourable, pourableVesselCount, multiLiquid } = params;
+  if (recoveredVolume <= EPSILON) {
+    return { candidates: [], unproven: false };
+  }
+  const curSameRaw = unreservedBasePourable.get(liquid) ?? 0;
+  const curSameVol = Number.isFinite(curSameRaw) ? curSameRaw : 0;
+  const otherFinitePourable = collectOtherFinitePourableLiquids(unreservedBasePourable, liquid);
+  if (!multiLiquid) {
+    const best = maxSinglePourableVesselReceipt({
+      index,
+      liquid,
+      recoveredVolume,
+      currentPourableLiquids: unreservedBasePourable,
+      pourableVesselCount,
+    });
+    if (best.received <= EPSILON || best.vesselId === undefined) {
+      return { candidates: [], unproven: best.unproven };
+    }
+    const cap = index.registry.items.get(best.vesselId)?.vessel?.capacityMicrolitres ?? 0;
+    return {
+      candidates: [
+        {
+          vesselId: best.vesselId,
+          received: best.received,
+          nextRemSame: Math.max(0, curSameVol + best.received - cap),
+        },
+      ],
+      unproven: best.unproven,
+    };
+  }
+  const raw = [...collectServiceablePourableVesselsForLiquid(index, liquid, pourableVesselCount)].sort(
+    (a, b) => b.capacity - a.capacity || compareCodeUnits(a.id, b.id),
+  );
+  const seenClasses = new Set<string>();
+  const out: SinglePourableVesselReceiptCandidate[] = [];
+  let unproven = false;
+  for (const cand of raw) {
+    const clsKey = pourableVesselClassKey(index, cand.id, cand.capacity);
+    if (seenClasses.has(clsKey)) {
+      continue;
+    }
+    seenClasses.add(clsKey);
+    const res = maxReceiptForSinglePourableCandidate({
+      index,
+      liquid,
+      curSameVol,
+      otherFinitePourable,
+      pourableVesselCount,
+      candidate: cand,
+      maxNeeded: recoveredVolume,
+    });
+    unproven = unproven || res.unproven;
+    if (res.received > EPSILON) {
+      out.push({
+        vesselId: cand.id,
+        received: res.received,
+        nextRemSame: Math.max(0, curSameVol + res.received - cand.capacity),
+      });
+    }
+  }
+  out.sort((a, b) => b.received - a.received || compareCodeUnits(a.vesselId, b.vesselId));
+  return { candidates: out, unproven };
 };

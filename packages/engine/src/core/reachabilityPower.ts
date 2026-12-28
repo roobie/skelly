@@ -644,6 +644,7 @@ const resolveSlotRepairOptions = (
   slot: NonNullable<ReturnType<typeof housingBlueprint>>['slots'][number],
   slotReqs: readonly PartRequirementEntry[],
   failureSlots: ReadonlySet<string>,
+  reachableItems?: ReadonlySet<string>,
 ):
   | { readonly status: 'ok' }
   | { readonly status: 'impossible' }
@@ -661,7 +662,10 @@ const resolveSlotRepairOptions = (
   }
   const minCondition = slotReqs.reduce((acc, req) => Math.max(acc, req.minimum ?? Number.MIN_VALUE), 0);
   const validParts = slot.accepts
-    .filter((part) => slotReqs.every((req) => req.parts.includes(part)))
+    .filter(
+      (part) =>
+        slotReqs.every((req) => req.parts.includes(part)) && (reachableItems === undefined || reachableItems.has(part)),
+    )
     .sort(compareCodeUnits)
     .map((item) => ({ item, minCondition }));
   return validParts.length === 0
@@ -673,6 +677,7 @@ const collectGeneratorHousingRepairPlans = (
   registry: Registry,
   furnitureId: string,
   requires: readonly PartRequirementEntry[],
+  reachableItems?: ReadonlySet<string>,
 ): {
   readonly burnsWithoutService: boolean;
   readonly repairPlans: readonly GeneratorHousingRepairPlan[] | undefined;
@@ -692,7 +697,7 @@ const collectGeneratorHousingRepairPlans = (
     if (!slot) {
       return { burnsWithoutService: false, repairPlans: undefined, repairPlansTruncated: false };
     }
-    const resolved = resolveSlotRepairOptions(slot, slotReqs, failureSlots);
+    const resolved = resolveSlotRepairOptions(slot, slotReqs, failureSlots, reachableItems);
     if (resolved.status === 'impossible') {
       return { burnsWithoutService: false, repairPlans: undefined, repairPlansTruncated: false };
     }
@@ -726,6 +731,7 @@ const collectGeneratorHousingRepairPlans = (
 export const resolveGeneratorHousingBurnSpec = (
   registry: Registry,
   furnitureId: string,
+  reachableItems?: ReadonlySet<string>,
 ): GeneratorHousingBurnSpec | undefined => {
   const spec = registry.furniture.get(furnitureId)?.power;
   if (!spec) {
@@ -764,7 +770,7 @@ export const resolveGeneratorHousingBurnSpec = (
       repairPlansTruncated: false,
     };
   }
-  const housing = collectGeneratorHousingRepairPlans(registry, furnitureId, requires);
+  const housing = collectGeneratorHousingRepairPlans(registry, furnitureId, requires, reachableItems);
   return {
     liquid: device.tank.liquid,
     capacityMicrolitres,

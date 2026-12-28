@@ -34,6 +34,7 @@ import {
   readActorSummary,
   type StaticReachabilityIndex,
   spentCaseId,
+  tankHasAnyMountedFiller,
   tankHasImmediateMountedFiller,
   type VehicleFittingPlan,
   vehicleCoverGatedUnlocks,
@@ -51,6 +52,7 @@ import {
   type PowerEvaluation,
   type PowerPhaseSegment,
   recipeWorkDurationSeconds,
+  resolveGeneratorHousingBurnSpec,
   type ServicePartRequirement,
   serializePartRequirements,
 } from './reachabilityPower.ts';
@@ -191,6 +193,7 @@ interface BoundServiceWitnessQuery {
   readonly neededLiquids?: ReadonlySet<string> | undefined;
   readonly neededTransferableLiquids?: ReadonlySet<string> | undefined;
   readonly requiredRepairedBrokenVessel?: { readonly itemId: string; readonly liquid: string } | undefined;
+  readonly requiredEmbeddedLiquidRecovery?: { readonly itemId: string; readonly liquid: string } | undefined;
   readonly requiredActorTypes?: readonly string[] | undefined;
   readonly requiredBoardings?: readonly string[] | undefined;
   readonly requiredDoorLocks?: readonly string[] | undefined;
@@ -364,6 +367,7 @@ interface ClosureState {
   readonly verifiedRecoveryModifierLevel: Map<string, number>;
   readonly freshlyProducedItems: Set<string>;
   readonly repairedFilledVesselLiquids: Map<string, Set<string>>;
+  readonly verifiedEmbeddedLiquidRecoveries: Set<string>;
   readonly uncoveredVehicleLiquids: Set<string>;
   readonly uncoveredVehicleCovers: Set<string>;
   readonly pristineItems: Set<string>;
@@ -442,6 +446,7 @@ interface ClosureWorklist {
   readonly deferredWitnessBoardings: Set<string>;
   readonly deferredWitnessRecoveryModifiers: Map<string, DeferredRecoveryModifierRequest>;
   readonly deferredWitnessBrokenVesselRepairs: Set<string>;
+  readonly deferredWitnessEmbeddedLiquids: Set<string>;
   readonly pendingFurniture: Set<string>;
   readonly pendingBoardings: Set<string>;
   readonly pendingBlocks: Set<string>;
@@ -2283,9 +2288,10 @@ const collectDirectRemainingLiquidNeeds = (params: {
   readonly state: JointWitnessState;
   readonly itemSpend: ReadonlyMap<string, number>;
   readonly liquidSpend: ReadonlyMap<string, number>;
-}): Map<string, number> | undefined => {
+}): { readonly remNeed: Map<string, number>; readonly anyTankDraw: boolean } | undefined => {
   const { index, world, state, itemSpend, liquidSpend } = params;
   const remNeed = new Map<string, number>();
+  let anyTankDraw = false;
   for (const [liq, need] of liquidSpend) {
     if (need <= EPSILON || state.replenishing.pourableLiquids.has(liq)) {
       continue;
@@ -2297,9 +2303,13 @@ const collectDirectRemainingLiquidNeeds = (params: {
     const rem = sealed === Number.POSITIVE_INFINITY ? 0 : Math.max(0, need - sealed);
     if (rem > EPSILON) {
       remNeed.set(liq, rem);
+      const pourable = world.directPourableLiquidVolumeMicrolitres.get(liq) ?? 0;
+      if (rem > pourable + EPSILON) {
+        anyTankDraw = true;
+      }
     }
   }
-  return remNeed;
+  return { remNeed, anyTankDraw };
 };
 
 const directLooseNonSealedVesselCount = (params: {
@@ -2317,6 +2327,30 @@ const directLooseNonSealedVesselCount = (params: {
   const def = index.registry.items.get(itemId);
   const sealed = def?.vessel?.pour === undefined ? directSealedFilledCountForItem(world, itemId) : 0;
   return sealed === Number.POSITIVE_INFINITY ? 0 : Math.max(0, usable - sealed);
+};
+
+const buildDirectJointLiquidDemand = (
+  world: WorldSources,
+  remNeed: ReadonlyMap<string, number>,
+  anyTankDraw: boolean,
+): Map<string, number> | undefined => {
+  const jointDemand = new Map<string, number>();
+  if (anyTankDraw) {
+    for (const [other, vol] of world.directPourableLiquidVolumeMicrolitres) {
+      if (!Number.isFinite(vol)) {
+        return undefined;
+      }
+      if (vol > EPSILON) {
+        jointDemand.set(other, vol);
+      }
+    }
+  }
+  for (const [liq, rem] of remNeed) {
+    if (rem > (jointDemand.get(liq) ?? 0)) {
+      jointDemand.set(liq, rem);
+    }
+  }
+  return jointDemand;
 };
 
 const directPostSpendSatisfiesVesselConservation = (params: {
@@ -2340,16 +2374,20 @@ const directPostSpendSatisfiesVesselConservation = (params: {
   if (liquidSpend.size === 0) {
     return true;
   }
-  const remNeed = collectDirectRemainingLiquidNeeds({ index, world, state, itemSpend, liquidSpend });
-  if (remNeed === undefined) {
+  const parsed = collectDirectRemainingLiquidNeeds({ index, world, state, itemSpend, liquidSpend });
+  if (parsed === undefined) {
     return false;
   }
-  if (remNeed.size === 0) {
+  if (parsed.remNeed.size === 0) {
     return true;
+  }
+  const jointDemand = buildDirectJointLiquidDemand(world, parsed.remNeed, parsed.anyTankDraw);
+  if (jointDemand === undefined) {
+    return false;
   }
   return unconsumedVesselCapacityCoversLiquids({
     index,
-    liquidSpend: remNeed,
+    liquidSpend: jointDemand,
     vesselCountAfterSpend: (vId) => directLooseNonSealedVesselCount({ index, world, state, itemId: vId, itemSpend }),
   }).ok;
 };
@@ -2729,6 +2767,189 @@ const applySingleEmbeddedDonorLiquid = (params: {
   return true;
 };
 
+const hasDirectEmptyNonPourableReceiver = (params: {
+  readonly index: StaticReachabilityIndex;
+  readonly world: WorldSources;
+  readonly state: ClosureState;
+  readonly donorItemId: string;
+  readonly liquid: string;
+}): boolean => {
+  const { index, world, state, donorItemId, liquid } = params;
+  const compatible = [...(index.fillableVesselsByLiquid.get(liquid) ?? []), ...index.anyFillableVessels];
+  for (const vId of compatible) {
+    const vessel = index.registry.items.get(vId)?.vessel;
+    if (!vessel || vessel.pour !== undefined || vessel.capacityMicrolitres <= EPSILON) {
+      continue;
+    }
+    if (isDirectReplenishingServiceableEmptyVessel(world, state, vId)) {
+      return true;
+    }
+    const reserve = vId === donorItemId ? 1 : 0;
+    if ((world.directServiceableEmptyVesselCounts.get(vId) ?? 0) - reserve >= 1) {
+      return true;
+    }
+  }
+  return false;
+};
+
+const hasDirectPartialSealedReceiver = (params: {
+  readonly index: StaticReachabilityIndex;
+  readonly world: WorldSources;
+  readonly donorItemId: string;
+  readonly liquid: string;
+}): boolean => {
+  const { index, world, donorItemId, liquid } = params;
+  for (const [vId, entries] of world.directSealedFilledVessels) {
+    const cap = index.registry.items.get(vId)?.vessel?.capacityMicrolitres ?? 0;
+    if (cap <= EPSILON) {
+      continue;
+    }
+    const minCount = vId === donorItemId ? 2 : 1;
+    if (entries.some((e) => e.liquid === liquid && e.count >= minCount && e.volumeMicrolitres < cap - EPSILON)) {
+      return true;
+    }
+  }
+  return false;
+};
+
+const hasDirectEmbeddedLiquidReceiver = (params: {
+  readonly index: StaticReachabilityIndex;
+  readonly world: WorldSources;
+  readonly state: ClosureState;
+  readonly donorItemId: string;
+  readonly liquid: string;
+}): boolean => {
+  const { index, world, state, donorItemId, liquid } = params;
+  const itemSpend = new Map([[donorItemId, 1]]);
+  return (
+    hasDirectServiceablePourableVessel({ index, world, state, liquid, itemSpend }) ||
+    hasDirectEmptyNonPourableReceiver(params) ||
+    hasDirectPartialSealedReceiver({ index, world, donorItemId, liquid })
+  );
+};
+
+const directRecoveryToolLevel = (params: {
+  readonly index: StaticReachabilityIndex;
+  readonly world: WorldSources;
+  readonly donorItemId: string;
+  readonly needCopies: number;
+  readonly quality: string;
+}): number => {
+  const { index, world, donorItemId, needCopies, quality } = params;
+  let best = 0;
+  for (const entry of index.itemsByQuality.get(quality) ?? []) {
+    if (entry.level <= best || entry.hasConsumableSlot) {
+      continue;
+    }
+    const needTool = entry.item === donorItemId ? needCopies + 1 : 1;
+    if (directUsableToolCount(world, entry.item) >= needTool) {
+      best = entry.level;
+    }
+  }
+  return best;
+};
+
+const directOpRecoversEmbeddedLiquid = (params: {
+  readonly ctx: DerivationCtx;
+  readonly itemId: string;
+  readonly def: ItemDef;
+  readonly needCopies: number;
+  readonly syntheticItem: Parameters<typeof disassemblyLiquidOutputs>[1];
+  readonly op: 'disassembly' | 'salvage';
+  readonly liquid: string;
+}): boolean => {
+  const { ctx, itemId, def, needCopies, syntheticItem, op, liquid } = params;
+  const { index, world, state } = ctx;
+  const quals = op === 'disassembly' ? def.disassembly?.qualities : undefined;
+  if (
+    !directQualitiesCoveredByWorld({ index, world, state, qualities: quals, extraCopyItem: { itemId, needCopies } })
+  ) {
+    return false;
+  }
+  const role = op === 'disassembly' ? def.disassembly?.skill : def.salvageLiquidRecovery?.skill;
+  const skillLevel =
+    role !== undefined && claimed(index.registry.skills, role)
+      ? (state.repeatableFloor.get(role) ?? SKILL_LEVEL_MIN)
+      : SKILL_LEVEL_MIN;
+  const outs = disassemblyLiquidOutputs(index.registry, syntheticItem, skillLevel, {
+    toolLevel: (quality) => directRecoveryToolLevel({ index, world, donorItemId: itemId, needCopies, quality }),
+    operation: op,
+  });
+  return outs.some((o) => o.liquid === liquid && o.volumeMicrolitres > EPSILON);
+};
+
+const hasDirectEmbeddedDonorLiquidWitness = (params: {
+  readonly ctx: DerivationCtx;
+  readonly itemId: string;
+  readonly def: ItemDef;
+  readonly donor: EmbeddedCraftedDonor;
+  readonly ops: readonly ('disassembly' | 'salvage')[];
+  readonly liquid: string;
+}): boolean => {
+  const { ctx, itemId, def, donor, ops, liquid } = params;
+  const { index, world, state, preserveSoleItems } = ctx;
+  if ((donor.exclusiveChoices?.length ?? 0) > 0) {
+    return false;
+  }
+  const needCopies = preserveSoleItems?.has(itemId) ? 2 : 1;
+  const directCopies = world.replenishingItems.has(itemId)
+    ? Number.POSITIVE_INFINITY
+    : (world.directFiniteItemCaps.get(itemId) ?? 0);
+  if (directCopies < needCopies) {
+    return false;
+  }
+  if (
+    def.vessel !== undefined &&
+    !hasDirectEmptyVesselForRecovery({
+      index,
+      world,
+      replenishingEmptyVessels: state.replenishing.emptyVessels,
+      itemId,
+    })
+  ) {
+    return false;
+  }
+  if (!hasDirectEmbeddedLiquidReceiver({ index, world, state, donorItemId: itemId, liquid })) {
+    return false;
+  }
+  const burnTimeGameSeconds = def.light?.burnTimeGameHours;
+  const syntheticItem = {
+    uid: 0,
+    type: itemId,
+    count: 1,
+    condition: 1,
+    craftedLiquids: donor.liquids.map((row) => ({ liquid: row.liquid, volumeMicrolitres: row.volumeMicrolitres })),
+    ...(burnTimeGameSeconds === undefined || donor.burnShare >= 1
+      ? {}
+      : { burnRemainingGameSeconds: burnTimeGameSeconds * donor.burnShare }),
+  };
+  return ops.some((op) => directOpRecoversEmbeddedLiquid({ ctx, itemId, def, needCopies, syntheticItem, op, liquid }));
+};
+
+const verifyOrDeferEmbeddedLiquid = (params: {
+  readonly ctx: DerivationCtx;
+  readonly itemId: string;
+  readonly def: ItemDef;
+  readonly donor: EmbeddedCraftedDonor;
+  readonly ops: readonly ('disassembly' | 'salvage')[];
+  readonly liquid: string;
+}): boolean => {
+  const { ctx, itemId, def, donor, ops, liquid } = params;
+  if (!ctx.tools) {
+    return true;
+  }
+  const verifyKey = `${itemId}\0${liquid}`;
+  if (ctx.state.verifiedEmbeddedLiquidRecoveries.has(verifyKey)) {
+    return true;
+  }
+  if (hasDirectEmbeddedDonorLiquidWitness({ ctx, itemId, def, donor, ops, liquid })) {
+    ctx.state.verifiedEmbeddedLiquidRecoveries.add(verifyKey);
+    return true;
+  }
+  ctx.worklist.deferredWitnessEmbeddedLiquids.add(verifyKey);
+  return false;
+};
+
 const applyEmbeddedDonorContributions = (params: {
   readonly ctx: DerivationCtx;
   readonly itemId: string;
@@ -2757,6 +2978,9 @@ const applyEmbeddedDonorContributions = (params: {
     });
     const sourceKey = `embedded:${itemId}:${donorIdx}`;
     for (const liquid of anyFillableLiquids) {
+      if (!verifyOrDeferEmbeddedLiquid({ ctx, itemId, def, donor, ops, liquid })) {
+        continue;
+      }
       const hit = applySingleEmbeddedDonorLiquid({
         index,
         state,
@@ -2859,7 +3083,7 @@ const directUsableIgniterCopies = (world: WorldSources, igId: string, excludeSel
   if (world.replenishingItems.has(igId)) {
     return Number.POSITIVE_INFINITY;
   }
-  const count = Math.floor(world.directFiniteItemCaps.get(igId) ?? 0);
+  const count = directUsableToolCount(world, igId);
   return igId === excludeSelfItemId ? Math.max(0, count - 1) : count;
 };
 
@@ -4246,21 +4470,31 @@ const computeReplenishingPool = (
     }
   };
 
-  const applyFactoryFreshVessel = (id: string, vessel: NonNullable<ItemDef['vessel']>) => {
-    const init = vessel.initialContents;
-    if (init.kind === 'filled' && init.volumeMicrolitres > EPSILON) {
-      addLiquid(init.liquid, vessel.pour !== undefined);
-      if (vessel.pour === undefined && !craftedSealedFilledVessels.has(id)) {
-        craftedSealedFilledVessels.add(id);
-        enqueueExecutable(index.recipesByInputItem.get(id));
-      }
-      return;
-    }
+  const markReplenishingEmptyVessel = (id: string) => {
     if (!emptyVessels.has(id)) {
       emptyVessels.add(id);
       enqueueExecutable(index.recipesByInputItem.get(id));
     }
     serviceableEmptyVessels.add(id);
+  };
+
+  const applyFactoryFreshVessel = (id: string, vessel: NonNullable<ItemDef['vessel']>) => {
+    const init = vessel.initialContents;
+    if (init.kind !== 'filled' || init.volumeMicrolitres <= EPSILON) {
+      markReplenishingEmptyVessel(id);
+      return;
+    }
+    addLiquid(init.liquid, vessel.pour !== undefined);
+    const selfConsolidates =
+      vessel.pour !== undefined &&
+      init.volumeMicrolitres < vessel.capacityMicrolitres - EPSILON &&
+      (vessel.accepts === 'any' || vessel.accepts.includes(init.liquid));
+    if (selfConsolidates) {
+      markReplenishingEmptyVessel(id);
+    } else if (vessel.pour === undefined && !craftedSealedFilledVessels.has(id)) {
+      craftedSealedFilledVessels.add(id);
+      enqueueExecutable(index.recipesByInputItem.get(id));
+    }
   };
 
   const applyFactoryFreshEffects = (id: string) => {
@@ -5296,6 +5530,7 @@ const solveServiceBundleAtView = (params: {
     requiredLiquids: params.query.neededLiquids,
     neededTransferableLiquids: params.query.neededTransferableLiquids,
     requiredRepairedBrokenVessel: params.query.requiredRepairedBrokenVessel,
+    requiredEmbeddedLiquidRecovery: params.query.requiredEmbeddedLiquidRecovery,
     requiredPresentFurniture: params.query.requiredFurniture,
     requiredRemovableFurniture: params.query.requiredRemovableFurniture,
     requiredServiceParts: params.query.requiredParts,
@@ -5353,6 +5588,7 @@ const queryAllowsDirectHousingShortcut = (query: BoundServiceWitnessQuery): bool
   (query.neededLiquids?.size ?? 0) === 0 &&
   (query.neededTransferableLiquids?.size ?? 0) === 0 &&
   query.requiredRepairedBrokenVessel === undefined &&
+  query.requiredEmbeddedLiquidRecovery === undefined &&
   (query.requiredActorTypes?.length ?? 0) === 0 &&
   (query.requiredBoardings?.length ?? 0) === 0 &&
   (query.requiredDoorLocks?.length ?? 0) === 0 &&
@@ -5374,6 +5610,7 @@ const toSkillServiceTarget = (query: BoundServiceWitnessQuery): SkillServiceTarg
   neededLiquids: query.neededLiquids,
   neededTransferableLiquids: query.neededTransferableLiquids,
   requiredRepairedBrokenVessel: query.requiredRepairedBrokenVessel,
+  requiredEmbeddedLiquidRecovery: query.requiredEmbeddedLiquidRecovery,
   requiredActorTypes: query.requiredActorTypes,
   requiredBoardings: query.requiredBoardings,
   requiredDoorLocks: query.requiredDoorLocks,
@@ -6051,6 +6288,7 @@ const createClosureStateAndWorklist = (params: {
     verifiedRecoveryModifierLevel: new Map(),
     freshlyProducedItems: new Set(),
     repairedFilledVesselLiquids: new Map(),
+    verifiedEmbeddedLiquidRecoveries: new Set(),
     uncoveredVehicleLiquids: new Set(),
     uncoveredVehicleCovers: new Set(),
     pristineItems: new Set(world.pristineItems),
@@ -6135,6 +6373,7 @@ const createClosureStateAndWorklist = (params: {
     deferredWitnessBoardings: new Set(),
     deferredWitnessRecoveryModifiers: new Map(),
     deferredWitnessBrokenVesselRepairs: new Set(),
+    deferredWitnessEmbeddedLiquids: new Set(),
     pendingFurniture: new Set(destructibleIds),
     pendingBoardings: new Set(world.placedBoardings),
     pendingBlocks: new Set(world.placedBlocks),
@@ -6636,13 +6875,62 @@ const drainDeferredWitnessBrokenVesselRepairs = (params: {
   return changed;
 };
 
+const drainDeferredWitnessEmbeddedLiquids = (params: {
+  readonly refs: ClosureRefs;
+  readonly jointRefs: JointWitnessRefs;
+  readonly preserveSoleItems: ReadonlySet<string> | undefined;
+  readonly skillEngine: SkillProgressionEngine | undefined;
+  readonly skillView: SkillClosureView;
+}): boolean => {
+  const { refs, jointRefs, preserveSoleItems, skillEngine, skillView } = params;
+  const { state, worklist } = refs;
+  if (worklist.deferredWitnessEmbeddedLiquids.size === 0) {
+    return false;
+  }
+  let changed = false;
+  for (const key of [...worklist.deferredWitnessEmbeddedLiquids]) {
+    const sep = key.indexOf('\0');
+    if (sep <= 0) {
+      worklist.deferredWitnessEmbeddedLiquids.delete(key);
+      continue;
+    }
+    const itemId = key.slice(0, sep);
+    const liquid = key.slice(sep + 1);
+    if (state.verifiedEmbeddedLiquidRecoveries.has(key)) {
+      worklist.deferredWitnessEmbeddedLiquids.delete(key);
+      continue;
+    }
+    const res = verifyServiceJointWitness({
+      refs: jointRefs,
+      getSkillEngine: () => skillEngine,
+      skillView,
+      preserveSoleItems,
+      query: {
+        requiredSkills: {},
+        requiredEmbeddedLiquidRecovery: { itemId, liquid },
+      },
+    });
+    if (res.feasible) {
+      state.verifiedEmbeddedLiquidRecoveries.add(key);
+      state.constructiveUnproven.delete(`embeddedLiq:${key}`);
+      worklist.deferredWitnessEmbeddedLiquids.delete(key);
+      worklist.pendingEmbeddedLiquidItems.add(itemId);
+      changed = true;
+    } else if (res.unproven) {
+      state.constructiveUnproven.add(`embeddedLiq:${key}`);
+    }
+  }
+  return changed;
+};
+
 const hasDeferredWitnessWork = (worklist: ClosureWorklist): boolean =>
   worklist.deferredWitnessRecipes.size > 0 ||
   worklist.deferredWitnessRecoveries.size > 0 ||
   worklist.deferredWitnessFurnTakeApart.size > 0 ||
   worklist.deferredWitnessBoardings.size > 0 ||
   worklist.deferredWitnessRecoveryModifiers.size > 0 ||
-  worklist.deferredWitnessBrokenVesselRepairs.size > 0;
+  worklist.deferredWitnessBrokenVesselRepairs.size > 0 ||
+  worklist.deferredWitnessEmbeddedLiquids.size > 0;
 
 const runDeferredWitnessPass = (params: {
   readonly refs: ClosureRefs;
@@ -6683,6 +6971,13 @@ const runDeferredWitnessPass = (params: {
     skillEngine,
     skillView,
   });
+  const embeddedLiquidChanged = drainDeferredWitnessEmbeddedLiquids({
+    refs,
+    jointRefs,
+    preserveSoleItems,
+    skillEngine,
+    skillView,
+  });
   requeueDeferredWitnessRecipes(worklist);
   const recipeChanged = drainRecipeWorklist({
     refs,
@@ -6693,7 +6988,15 @@ const runDeferredWitnessPass = (params: {
     skillView,
     preserveSoleItems,
   });
-  return recoveryChanged || furnChanged || boardingChanged || modChanged || brokenVesselChanged || recipeChanged;
+  return (
+    recoveryChanged ||
+    furnChanged ||
+    boardingChanged ||
+    modChanged ||
+    brokenVesselChanged ||
+    embeddedLiquidChanged ||
+    recipeChanged
+  );
 };
 
 const stepClosureIteration = (params: {
@@ -8861,6 +9164,21 @@ const collectBoardingAndActorSinks = (params: {
   }
 };
 
+const generatorFurnitureAcceptsLiquid = (
+  world: WorldSources,
+  craftableEntities: ReadonlySet<string>,
+  furnitureId: string,
+  genSpec: NonNullable<ReturnType<typeof resolveGeneratorHousingBurnSpec>>,
+): boolean => {
+  const placedHasRoom =
+    (world.placedFurnitureCounts.get(furnitureId) ?? 0) > 0 &&
+    genSpec.placedInitialFuelMicrolitres < genSpec.capacityMicrolitres - EPSILON;
+  const canBurn =
+    genSpec.canBurnMechanically &&
+    (genSpec.burnsWithoutService || (genSpec.repairPlans?.length ?? 0) > 0 || Boolean(genSpec.repairPlansTruncated));
+  return placedHasRoom || craftableEntities.has(furnitureId) || canBurn;
+};
+
 const collectWorldFurnitureAndActorSinks = (params: {
   readonly index: StaticReachabilityIndex;
   readonly world: WorldSources;
@@ -8909,10 +9227,10 @@ const collectWorldFurnitureAndActorSinks = (params: {
     if ((def.power?.sockets?.length ?? 0) > 0) {
       socketedFurnitureIds.push(furnitureId);
     }
-    const device = def.power ? registry.powerDevices.get(def.power.device) : undefined;
-    if (device?.kind === 'generator' && device.tank) {
-      reachableLiquidsConsumed.add(device.tank.liquid);
-      pushToMapList(liquidConsumerFurniture, device.tank.liquid, furnitureId);
+    const genSpec = resolveGeneratorHousingBurnSpec(registry, furnitureId, reachableItems);
+    if (genSpec && generatorFurnitureAcceptsLiquid(world, craftableEntities, furnitureId, genSpec)) {
+      reachableLiquidsConsumed.add(genSpec.liquid);
+      pushToMapList(liquidConsumerFurniture, genSpec.liquid, furnitureId);
     }
     collectFurnitureQualitiesAndParts({
       index,
@@ -12679,6 +12997,30 @@ const collectReachableCargoDonorsByPart = (
  * each accepted part or addon has a consistent joint witness carrying the vehicle outcome, required cover/occupied
  * peels, compatible spare(s), and service qualities in one branch.
  */
+const isAccessibleVehicleTankForFuel = (
+  registry: Registry,
+  planById: ReadonlyMap<string, VehicleFittingPlan>,
+  fit: VehicleFittingPlan,
+  fuel: string,
+): boolean => {
+  const partVessel = registry.items.get(fit.part)?.vessel;
+  if (!(partVessel && partVessel.capacityMicrolitres > 0 && tankHasAnyMountedFiller(fit))) {
+    return false;
+  }
+  const acceptsFuel = fit.liquid
+    ? fit.liquid.liquid === fuel
+    : partVessel.accepts === 'any' || partVessel.accepts.includes(fuel);
+  if (!acceptsFuel) {
+    return false;
+  }
+  if (fit.shutCoverId !== undefined && !isPlanFittingTransitivelyRemovable(planById, fit.shutCoverId)) {
+    return false;
+  }
+  return (fit.fillerOwners ?? []).some(
+    (owner) => owner.shutCoverId === undefined || isPlanFittingTransitivelyRemovable(planById, owner.shutCoverId),
+  );
+};
+
 const collectVehicleSinks = (params: {
   readonly index: StaticReachabilityIndex;
   readonly world: WorldSources;
@@ -12724,18 +13066,20 @@ const collectVehicleSinks = (params: {
       continue;
     }
     const plan = cachedVehicleFittingPlan(index, vehicle);
+    const planById = new Map(plan.map((f) => [f.id, f]));
     const engineFuels = new Set<string>();
     for (const fitting of plan) {
       const fuel = registry.items.get(fitting.part)?.vehicle?.engine?.fuel;
       if (fuel !== undefined) {
-        reachableLiquidsConsumed.add(fuel);
         engineFuels.add(fuel);
       }
     }
     for (const fuel of engineFuels) {
-      pushToMapList(liquidConsumerVehicles, fuel, vIdx);
+      if (plan.some((fit) => isAccessibleVehicleTankForFuel(registry, planById, fit, fuel))) {
+        reachableLiquidsConsumed.add(fuel);
+        pushToMapList(liquidConsumerVehicles, fuel, vIdx);
+      }
     }
-    const planById = new Map(plan.map((f) => [f.id, f]));
     const presentIds = new Set(plan.map((f) => f.id));
     const openIds = new Set(vehicle.open ?? []);
     const sites = blueprint.fittings.map(copyVehiclePlacement);
@@ -13640,6 +13984,109 @@ const directVesselHasOwnOrTransferableLiquid = (
   );
 };
 
+const hasVesselGeneratorCraftConsumer = (params: {
+  readonly sink: SinkContext;
+  readonly furnId: string;
+  readonly vesselId: string;
+  readonly liquid: string;
+}): { readonly feasible: boolean; readonly unproven: boolean } => {
+  const { sink, furnId, vesselId, liquid } = params;
+  if (!sink.constructiveView.craftableEntities.has(furnId)) {
+    return { feasible: false, unproven: false };
+  }
+  const opts: BoundRecipeWitnessOptions = {
+    requiredCoexistingItem: vesselId,
+    requiredTransferableLiquid: liquid,
+  };
+  let anyUnproven = false;
+  for (const recipe of sink.index.registry.recipes.values()) {
+    if (!('entity' in recipe.result && recipe.result.entity === furnId)) {
+      continue;
+    }
+    if (!sink.executableRecipeIds.has(recipe.id)) {
+      continue;
+    }
+    const res = verifySinkRecipeWitness(sink, recipe, opts);
+    if (res.feasible) {
+      return { feasible: true, unproven: false };
+    }
+    anyUnproven = anyUnproven || res.unproven;
+  }
+  return { feasible: false, unproven: anyUnproven };
+};
+
+const checkGeneratorRepairPlansForVessel = (params: {
+  readonly sink: SinkContext;
+  readonly furnId: string;
+  readonly vesselId: string;
+  readonly liquid: string;
+  readonly repairPlans: NonNullable<NonNullable<ReturnType<typeof resolveGeneratorHousingBurnSpec>>['repairPlans']>;
+}): { readonly feasible: boolean; readonly unproven: boolean } => {
+  const { sink, furnId, vesselId, liquid, repairPlans } = params;
+  let anyUnproven = false;
+  for (const plan of repairPlans) {
+    const res = verifyServiceSinkWitness(sink, {
+      requiredSkills: plan.skills,
+      requiredFurniture: [furnId],
+      requiredParts: [vesselId, ...plan.partRequirements.map((r) => r.item)],
+      requiredPartRequirements: [{ item: vesselId, minCondition: Number.MIN_VALUE }, ...plan.partRequirements],
+      ...(Object.keys(plan.qualities).length > 0 ? { requiredQualities: plan.qualities } : {}),
+      neededTransferableLiquids: new Set([liquid]),
+    });
+    if (res.feasible) {
+      return { feasible: true, unproven: false };
+    }
+    anyUnproven = anyUnproven || res.unproven;
+  }
+  return { feasible: false, unproven: anyUnproven };
+};
+
+const checkSingleFurnitureLiquidConsumer = (params: {
+  readonly sink: SinkContext;
+  readonly furnId: string;
+  readonly vesselId: string;
+  readonly liquid: string;
+  readonly directReady: boolean;
+}): { readonly feasible: boolean; readonly unproven: boolean } => {
+  const { sink, furnId, vesselId, liquid, directReady } = params;
+  const genSpec = resolveGeneratorHousingBurnSpec(sink.index.registry, furnId, sink.reachableItems);
+  if (!genSpec || genSpec.liquid !== liquid) {
+    return { feasible: false, unproven: false };
+  }
+  const placedHasRoom = genSpec.placedInitialFuelMicrolitres < genSpec.capacityMicrolitres - EPSILON;
+  if (placedHasRoom || (genSpec.canBurnMechanically && genSpec.burnsWithoutService)) {
+    if (directReady && (sink.world.directPlacedFurnitureCounts.get(furnId) ?? 0) >= 1) {
+      return { feasible: true, unproven: false };
+    }
+    const res = verifyServiceSinkWitness(sink, {
+      requiredSkills: {},
+      requiredFurniture: [furnId],
+      requiredParts: [vesselId],
+      requiredPartRequirements: [{ item: vesselId, minCondition: Number.MIN_VALUE }],
+      neededTransferableLiquids: new Set([liquid]),
+    });
+    return { feasible: res.feasible, unproven: res.unproven || Boolean(genSpec.repairPlansTruncated) };
+  }
+  const repairRes = checkGeneratorRepairPlansForVessel({
+    sink,
+    furnId,
+    vesselId,
+    liquid,
+    repairPlans: genSpec.repairPlans ?? [],
+  });
+  if (repairRes.feasible) {
+    return { feasible: true, unproven: false };
+  }
+  const craftedRes = hasVesselGeneratorCraftConsumer({ sink, furnId, vesselId, liquid });
+  if (craftedRes.feasible) {
+    return { feasible: true, unproven: false };
+  }
+  return {
+    feasible: false,
+    unproven: repairRes.unproven || craftedRes.unproven || Boolean(genSpec.repairPlansTruncated),
+  };
+};
+
 const hasVesselFurnitureConsumer = (params: {
   readonly sink: SinkContext;
   readonly vesselId: string;
@@ -13652,16 +14099,7 @@ const hasVesselFurnitureConsumer = (params: {
   const directReady = directVesselHasTransferableLiquid(sink, vesselId, liquid);
   let anyUnproven = false;
   for (const furnId of sink.liquidConsumerFurniture.get(liquid) ?? []) {
-    if (directReady && (sink.world.directPlacedFurnitureCounts.get(furnId) ?? 0) >= 1) {
-      return { feasible: true, unproven: false };
-    }
-    const res = verifyServiceSinkWitness(sink, {
-      requiredSkills: {},
-      requiredFurniture: [furnId],
-      requiredParts: [vesselId],
-      requiredPartRequirements: [{ item: vesselId, minCondition: Number.MIN_VALUE }],
-      neededTransferableLiquids: new Set([liquid]),
-    });
+    const res = checkSingleFurnitureLiquidConsumer({ sink, furnId, vesselId, liquid, directReady });
     if (res.feasible) {
       return { feasible: true, unproven: false };
     }
@@ -13670,23 +14108,87 @@ const hasVesselFurnitureConsumer = (params: {
   return { feasible: false, unproven: anyUnproven };
 };
 
-const vesselLightConsumerQuery = (
-  vesselId: string,
-  lightId: string,
-  liquid: string,
-  requireTransferable: boolean,
-): BoundServiceWitnessQuery => ({
-  requiredSkills: {},
-  requiredParts: lightId === vesselId ? [vesselId] : [vesselId, lightId],
-  requiredPartRequirements:
+const vesselLightConsumerQuery = (params: {
+  readonly vesselId: string;
+  readonly lightId: string;
+  readonly liquid: string;
+  readonly requireTransferable: boolean;
+  readonly igniterId?: string | undefined;
+}): BoundServiceWitnessQuery => {
+  const { vesselId, lightId, liquid, requireTransferable, igniterId } = params;
+  const requiredParts: string[] = lightId === vesselId ? [vesselId] : [vesselId, lightId];
+  const requiredPartRequirements: ServicePartRequirement[] =
     lightId === vesselId
       ? [{ item: vesselId, minCondition: Number.MIN_VALUE }]
       : [
           { item: vesselId, minCondition: Number.MIN_VALUE },
           { item: lightId, minCondition: 0 },
-        ],
-  ...(requireTransferable ? { neededTransferableLiquids: new Set([liquid]) } : { neededLiquids: new Set([liquid]) }),
-});
+        ];
+  if (igniterId !== undefined) {
+    if (igniterId === vesselId && igniterId !== lightId) {
+      requiredPartRequirements[0] = { item: vesselId, minCondition: 0 };
+    } else {
+      requiredParts.push(igniterId);
+      requiredPartRequirements.push({ item: igniterId, minCondition: 0 });
+    }
+  }
+  return {
+    requiredSkills: {},
+    requiredParts,
+    requiredPartRequirements,
+    ...(requireTransferable ? { neededTransferableLiquids: new Set([liquid]) } : { neededLiquids: new Set([liquid]) }),
+  };
+};
+
+const checkFirestarterLightConsumer = (params: {
+  readonly sink: SinkContext;
+  readonly vesselId: string;
+  readonly lightId: string;
+  readonly liquid: string;
+  readonly requireTransferable: boolean;
+}): { readonly feasible: boolean; readonly unproven: boolean } => {
+  const { sink, vesselId, lightId, liquid, requireTransferable } = params;
+  let anyUnproven = false;
+  for (const igId of sink.index.igniterItems) {
+    if (!sink.reachableItems.has(igId) || igniterCyclesPerCopy(sink.index.registry.items.get(igId)) <= 0) {
+      continue;
+    }
+    const res = verifyServiceSinkWitness(
+      sink,
+      vesselLightConsumerQuery({ vesselId, lightId, liquid, requireTransferable, igniterId: igId }),
+    );
+    if (res.feasible) {
+      return { feasible: true, unproven: false };
+    }
+    anyUnproven = anyUnproven || res.unproven;
+  }
+  return { feasible: false, unproven: anyUnproven };
+};
+
+const checkSingleVesselLightConsumer = (params: {
+  readonly sink: SinkContext;
+  readonly vesselId: string;
+  readonly lightId: string;
+  readonly liquid: string;
+  readonly canPour: boolean;
+  readonly isFilledCandidate: boolean;
+  readonly directTransferable: boolean;
+  readonly directSelf: boolean;
+}): { readonly feasible: boolean; readonly unproven: boolean } => {
+  const { sink, vesselId, lightId, liquid, canPour, isFilledCandidate, directTransferable, directSelf } = params;
+  const needsFirestarter = sink.index.registry.items.get(lightId)?.light?.burning?.ignition === 'firestarter';
+  const directLightReady =
+    lightId === vesselId ? directSelf : directTransferable && directUsableToolCount(sink.world, lightId) >= 1;
+  const directIgniterOk = !needsFirestarter || directAvailableIgniterCycles(sink.index, sink.world, lightId) >= 1;
+  if (directLightReady && directIgniterOk) {
+    return { feasible: true, unproven: false };
+  }
+  const requireTransferable = lightId !== vesselId || canPour || !isFilledCandidate;
+  if (!needsFirestarter) {
+    return verifyServiceSinkWitness(sink, vesselLightConsumerQuery({ vesselId, lightId, liquid, requireTransferable }));
+  }
+  return checkFirestarterLightConsumer({ sink, vesselId, lightId, liquid, requireTransferable });
+};
 
 const hasVesselLightConsumer = (params: {
   readonly sink: SinkContext;
@@ -13703,20 +14205,110 @@ const hasVesselLightConsumer = (params: {
     if (lightId !== vesselId && !canPour) {
       continue;
     }
-    if (lightId === vesselId ? directSelf : directTransferable && isDirectWorldItem(sink.world, lightId)) {
-      return { feasible: true, unproven: false };
-    }
-    const requireTransferable = lightId !== vesselId || canPour || !isFilledCandidate;
-    const res = verifyServiceSinkWitness(
+    const res = checkSingleVesselLightConsumer({
       sink,
-      vesselLightConsumerQuery(vesselId, lightId, liquid, requireTransferable),
-    );
+      vesselId,
+      lightId,
+      liquid,
+      canPour,
+      isFilledCandidate,
+      directTransferable,
+      directSelf,
+    });
     if (res.feasible) {
       return { feasible: true, unproven: false };
     }
     anyUnproven = anyUnproven || res.unproven;
   }
   return { feasible: false, unproven: anyUnproven };
+};
+
+interface VehicleLiquidFillPath {
+  readonly immediate: boolean;
+  readonly requiredPeels: readonly { readonly vIdx: number; readonly fitId: string }[];
+  readonly survivingFittings: readonly { readonly vIdx: number; readonly fitId: string }[];
+}
+
+const appendFittingLiquidFillPaths = (params: {
+  readonly planById: ReadonlyMap<string, VehicleFittingPlan>;
+  readonly vIdx: number;
+  readonly fit: VehicleFittingPlan;
+  readonly paths: VehicleLiquidFillPath[];
+}): void => {
+  const { planById, vIdx, fit, paths } = params;
+  if (fit.shutCoverId !== undefined && !isPlanFittingTransitivelyRemovable(planById, fit.shutCoverId)) {
+    return;
+  }
+  for (const owner of fit.fillerOwners ?? []) {
+    if (owner.shutCoverId !== undefined && !isPlanFittingTransitivelyRemovable(planById, owner.shutCoverId)) {
+      continue;
+    }
+    const peelIds = new Set<string>();
+    if (fit.shutCoverId !== undefined) {
+      peelIds.add(fit.shutCoverId);
+    }
+    if (owner.shutCoverId !== undefined) {
+      peelIds.add(owner.shutCoverId);
+    }
+    const survivingIds = new Set<string>([fit.id, owner.ownerId]);
+    paths.push({
+      immediate: false,
+      requiredPeels: [...peelIds].map((fitId) => ({ vIdx, fitId })),
+      survivingFittings: [...survivingIds].map((fitId) => ({ vIdx, fitId })),
+    });
+  }
+};
+
+const collectVehicleLiquidFillPaths = (
+  index: StaticReachabilityIndex,
+  vehicle: WorldSources['vehicles'][number],
+  vIdx: number,
+  liquid: string,
+): readonly VehicleLiquidFillPath[] => {
+  const plan = cachedVehicleFittingPlan(index, vehicle);
+  const planById = new Map(plan.map((f) => [f.id, f]));
+  const paths: VehicleLiquidFillPath[] = [];
+  for (const fit of plan) {
+    const partVessel = index.registry.items.get(fit.part)?.vessel;
+    if (!(partVessel && partVessel.capacityMicrolitres > 0 && tankHasAnyMountedFiller(fit))) {
+      continue;
+    }
+    const accepts = fit.liquid
+      ? fit.liquid.liquid === liquid
+      : partVessel.accepts === 'any' || partVessel.accepts.includes(liquid);
+    if (!accepts) {
+      continue;
+    }
+    if (tankHasImmediateMountedFiller(fit)) {
+      return [{ immediate: true, requiredPeels: [], survivingFittings: [] }];
+    }
+    appendFittingLiquidFillPaths({ planById, vIdx, fit, paths });
+  }
+  return paths;
+};
+
+const checkVehicleLiquidFillPath = (params: {
+  readonly sink: SinkContext;
+  readonly vehicle: WorldSources['vehicles'][number];
+  readonly vIdx: number;
+  readonly vesselId: string;
+  readonly liquid: string;
+  readonly directReady: boolean;
+  readonly path: VehicleLiquidFillPath;
+}): { readonly feasible: boolean; readonly unproven: boolean } => {
+  const { sink, vehicle, vIdx, vesselId, liquid, directReady, path } = params;
+  if (path.immediate && directReady && vehicle.count >= 1) {
+    return { feasible: true, unproven: false };
+  }
+  return verifyServiceSinkWitness(sink, {
+    requiredSkills: {},
+    requiredVehicleOutcomes: [vIdx],
+    ...(path.requiredPeels.length > 0 ? { requiredVehiclePeels: path.requiredPeels } : {}),
+    ...(path.survivingFittings.length > 0 ? { requiredSurvivingVehicleFittings: path.survivingFittings } : {}),
+    requiredParts: [vesselId],
+    requiredPartRequirements: [{ item: vesselId, minCondition: Number.MIN_VALUE }],
+    neededTransferableLiquids: new Set([liquid]),
+  });
 };
 
 const hasVesselVehicleConsumer = (params: {
@@ -13731,20 +14323,17 @@ const hasVesselVehicleConsumer = (params: {
   const directReady = directVesselHasTransferableLiquid(sink, vesselId, liquid);
   let anyUnproven = false;
   for (const vIdx of sink.liquidConsumerVehicles.get(liquid) ?? []) {
-    if (directReady && (sink.world.vehicles[vIdx]?.count ?? 0) >= 1) {
-      return { feasible: true, unproven: false };
+    const vehicle = sink.world.vehicles[vIdx];
+    if (!vehicle) {
+      continue;
     }
-    const res = verifyServiceSinkWitness(sink, {
-      requiredSkills: {},
-      requiredVehicleOutcomes: [vIdx],
-      requiredParts: [vesselId],
-      requiredPartRequirements: [{ item: vesselId, minCondition: Number.MIN_VALUE }],
-      neededTransferableLiquids: new Set([liquid]),
-    });
-    if (res.feasible) {
-      return { feasible: true, unproven: false };
+    for (const path of collectVehicleLiquidFillPaths(sink.index, vehicle, vIdx, liquid)) {
+      const res = checkVehicleLiquidFillPath({ sink, vehicle, vIdx, vesselId, liquid, directReady, path });
+      if (res.feasible) {
+        return { feasible: true, unproven: false };
+      }
+      anyUnproven = anyUnproven || res.unproven;
     }
-    anyUnproven = anyUnproven || res.unproven;
   }
   return { feasible: false, unproven: anyUnproven };
 };
