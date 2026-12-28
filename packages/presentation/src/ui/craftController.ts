@@ -134,6 +134,12 @@ export const mountCraftPanel = (
   let open = false;
   let revision = 0;
   let drawn = '';
+  /**
+   * What the parts review and a vehicle's picture were last made from. A step changes reach without usually changing
+   * either, and then neither is made again.
+   */
+  let renderedParts = '';
+  let pictured = '';
   /** The spot a placement recipe's picking pinned, judged live until its Start commits; one build, one pin. */
   let placement: { recipeId: string; destination: WorldDestination; spot?: string } | undefined;
   /** A take-apart or Continue review just opened: its commitment is the one choice left, so focus lands on it. */
@@ -307,6 +313,26 @@ export const mountCraftPanel = (
   /** Whether the pinned target's take apart offers its parts as options of one review. */
   const servicesParts = (work: WorldWork | undefined) =>
     (work?.operation === 'take_apart' || work?.operation === 'work_on') && controls.sites.serves(work.target);
+  /**
+   * What a vehicle's picture is made from; empty for a piece, whose look hangs on more than this names, so it is drawn
+   * with every redraw.
+   */
+  const pictureKey = (
+    target: WorkTarget,
+    drawnAs: { pose: ReferencePose; frame: Matrix4; size: readonly number[]; sites: readonly WorkSite[] },
+  ): string =>
+    target.kind === 'vehicle'
+      ? JSON.stringify([
+          workTargetKey(target),
+          controls.targetView!.version?.(target),
+          controls.sites.drawState(target),
+          session.inventory.version,
+          drawnAs.pose,
+          drawnAs.frame.elements,
+          drawnAs.size,
+          drawnAs.sites.map(({ id, anchor }) => [id, anchor]),
+        ])
+      : '';
   const drawTarget = (): void => {
     const canvas = panel.querySelector<HTMLCanvasElement>('.craft-target-canvas');
     if (!(world && controls.targetView && canvas)) {
@@ -328,6 +354,10 @@ export const mountCraftPanel = (
     };
     // A site without work has no pick on the model, so no mark either.
     const sites = shownParts?.workable ?? [];
+    const picture = pictureKey(world.target, { pose, frame, size: [width, height], sites });
+    if (picture !== '' && picture === pictured) {
+      return;
+    }
     const depiction = controls.targetView.depiction(world.target);
     const marks = siteMarks(sites, frame, siteMark);
     const model = new Group().add(depiction.model, marks.model);
@@ -336,6 +366,7 @@ export const mountCraftPanel = (
     if (image && context) {
       context.clearRect(0, 0, width, height);
       context.drawImage(image, 0, 0, width, height);
+      pictured = picture;
     }
     placeSockets(sites, frame, { model, pose, canvas });
     depiction.dispose();
@@ -548,23 +579,49 @@ export const mountCraftPanel = (
       shownParts?.service?.somebody && Math.floor(session.sim.time * 2),
       surface(),
     ]);
+  /** Everything the parts review's template reads of a view; a site without work is read for no mark. */
+  const partsKey = (view: CraftPartsView, heading: string) => {
+    const { status, workable, others, slot, service } = view;
+    const listed = ({ id, name, part, fault, blocked, holds }: WorkSite) => [id, name, part, fault, blocked, holds];
+    return JSON.stringify([
+      heading,
+      status,
+      workable.map(listed),
+      others.map(listed),
+      view.othersOpen,
+      listed(slot),
+      slot.services.map(({ row }) => row),
+      service,
+    ]);
+  };
   const render = (reach: ReturnType<Session['reach']>): void => {
     shownParts = world && servicesParts(world) ? partsView(world) : undefined;
+    const options = reviewOptions();
+    const key = shownParts ? partsKey(shownParts, reviewHeading()) : '';
+    if (key !== '' && key === renderedParts) {
+      return;
+    }
+    renderedParts = key;
     renderCrafting(panel, shownParts ? [] : rows(reach), actions, {
-      ...reviewOptions(),
+      ...options,
       ...(shownParts ? { parts: shownParts } : {}),
     });
+  };
+  /** Known recipes and stations in reach say nothing on a review of parts. */
+  const readingsAt = (reach: ReturnType<Session['reach']>): Readings => {
+    const parts = servicesParts(world);
+    return {
+      knowledge: parts ? '' : [...session.character.knownRecipes].join('\0'),
+      skills: JSON.stringify(session.character.skills),
+      stations: parts ? '' : stationStates(reach),
+    };
   };
   const refresh = (): void => {
     if (!open) {
       return;
     }
     const reach = session.reach();
-    const readings = {
-      knowledge: [...session.character.knownRecipes].join('\0'),
-      skills: JSON.stringify(session.character.skills),
-      stations: stationStates(reach),
-    };
+    const readings = readingsAt(reach);
     if (reach === lastReach && drawKey(readings) === drawn) {
       return;
     }
@@ -620,6 +677,8 @@ export const mountCraftPanel = (
         turns = 0;
         openingYaw = undefined;
         drawn = '';
+        renderedParts = '';
+        pictured = '';
         focusStart = open && (cellWork !== undefined || (work !== undefined && work.operation !== 'repair'));
       }
       world = open ? work : undefined;
@@ -628,6 +687,8 @@ export const mountCraftPanel = (
       updateWorldData();
       if (!open) {
         drawn = '';
+        renderedParts = '';
+        pictured = '';
       }
       refresh();
     },

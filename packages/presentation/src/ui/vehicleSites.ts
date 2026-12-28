@@ -122,6 +122,43 @@ type SiteSession = Pick<Session, 'inventory'> & {
   >;
 };
 
+/**
+ * The box of a build's one fitting. It costs a projection, which changes with that part and the build's placement and
+ * never with the player, so one is kept for each place of the build last asked about.
+ */
+const keptBoxes = (registry: Registry, blockSize: number) => {
+  let of = 0;
+  const places = new Map<string, { shape: string; box: ReturnType<VehicleSiteSource['box']> }>();
+  const measured = (vehicleId: number, vehicle: Parameters<typeof projectVehicleParts>[2]) => {
+    const [placed] = projectVehicleParts(registry, vehicleId, vehicle, blockSize);
+    const { boxes } = placed!;
+    if (boxes.length === 0) {
+      return;
+    }
+    const min = [0, 1, 2].map((axis) => Math.min(...boxes.map((box) => box.min[axis]!)));
+    const max = [0, 1, 2].map((axis) => Math.max(...boxes.map((box) => box.max[axis]!)));
+    return {
+      position: min.map((value, axis) => (value + max[axis]!) / 2) as unknown as Triple,
+      size: min.map((value, axis) => max[axis]! - value) as unknown as Triple,
+    };
+  };
+  return (vehicleId: number, vehicle: Parameters<typeof projectVehicleParts>[2]) => {
+    const [fitting] = vehicle.fittings;
+    const { id, item } = fitting!;
+    const shape = JSON.stringify([vehicle.origin, vehicle.facing, { ...fitting, item: [item.type, item.cargo] }]);
+    if (of !== vehicleId) {
+      of = vehicleId;
+      places.clear();
+    }
+    let kept = places.get(id);
+    if (kept?.shape !== shape) {
+      kept = { shape, box: measured(vehicleId, vehicle) };
+      places.set(id, kept);
+    }
+    return kept.box;
+  };
+};
+
 /** The questions of `VehicleSiteSource` as a live session answers them. */
 export const vehicleSiteSource = (
   { inventory, crafting }: SiteSession,
@@ -145,6 +182,7 @@ export const vehicleSiteSource = (
   };
   // The screen asks on every redraw, and the answer changes only with what a build is made of.
   let diagnosed: { vehicleId: number; built: number; missing: MissingForDrive | undefined } | undefined;
+  const boxOf = keptBoxes(registry, blockSize);
   return {
     registry,
     vehicle: (vehicleId) => inventory.vehicles.get(vehicleId),
@@ -165,28 +203,11 @@ export const vehicleSiteSource = (
       if (!item) {
         return;
       }
+      const fitting = fitted
+        ? { ...fitted, supportedBy: [] }
+        : { id: placement.id, ...copyVehicleWorkPlacement(placement), supportedBy: [], item };
       // The part alone, placed as it would be in the build, so an empty place is marked where the part would stand.
-      const [placed] = projectVehicleParts(
-        registry,
-        vehicleId,
-        {
-          ...vehicle,
-          fittings: fitted
-            ? [{ ...fitted, supportedBy: [] }]
-            : [{ id: placement.id, ...copyVehicleWorkPlacement(placement), supportedBy: [], item }],
-        },
-        blockSize,
-      );
-      const { boxes } = placed!;
-      if (boxes.length === 0) {
-        return;
-      }
-      const min = [0, 1, 2].map((axis) => Math.min(...boxes.map((box) => box.min[axis]!)));
-      const max = [0, 1, 2].map((axis) => Math.max(...boxes.map((box) => box.max[axis]!)));
-      return {
-        position: min.map((value, axis) => (value + max[axis]!) / 2) as unknown as Triple,
-        size: min.map((value, axis) => max[axis]! - value) as unknown as Triple,
-      };
+      return boxOf(vehicleId, { ...vehicle, fittings: [fitting] });
     },
     refusal: (vehicleId) => {
       const running = inventory.vehicles.driven(vehicleId)?.powertrain?.running;
@@ -231,13 +252,42 @@ interface Context {
   readonly vehicle: VehicleView;
 }
 
-const anchorAt = (
-  { source, vehicleId }: Context,
-  placement: Placement,
-  part: Parameters<VehicleSiteSource['box']>[2],
-): { anchor?: SiteAnchor } => {
-  const box = source.box(vehicleId, placement, part);
-  return box ? { anchor: { position: box.position, pickSize: box.size, socketArt: false } } : {};
+const anchorAt =
+  ({ source, vehicleId }: Context, placement: Placement, part: () => Parameters<VehicleSiteSource['box']>[2]) =>
+  (): SiteAnchor | undefined => {
+    const box = source.box(vehicleId, placement, part());
+    return box && { position: box.position, pickSize: box.size, socketArt: false };
+  };
+
+const once = <T>(read: () => T): (() => T) => {
+  let made: { value: T } | undefined;
+  return () => {
+    made ??= { value: read() };
+    return made.value;
+  };
+};
+
+/**
+ * A site whose mark and services are worked out when first read: a mark projects a part, judging a service tries the
+ * whole build against the world, and the screen reads the marks of the sites it numbers and the shown site's services.
+ * Spreading a site reads both.
+ */
+const readLater = (
+  site: Omit<WorkSite, 'anchor' | 'services'>,
+  anchorOf: () => SiteAnchor | undefined,
+  judge: () => readonly SiteService[] = () => [],
+): WorkSite => {
+  const anchor = once(anchorOf);
+  const services = once(judge);
+  return {
+    ...site,
+    get anchor() {
+      return anchor();
+    },
+    get services() {
+      return services();
+    },
+  };
 };
 
 const targetAt = ({ vehicleId }: Context, placement: Placement): FitTarget => ({
@@ -289,21 +339,6 @@ const heldServices = ({ source, vehicleId }: Context): SiteService[] => {
   ];
 };
 
-/**
- * A site whose services are asked for when first read: judging a service tries the whole build against the world, and
- * the screen reads the shown site's alone.
- */
-const judgedWhenRead = (site: Omit<WorkSite, 'services'>, judge: () => readonly SiteService[]): WorkSite => {
-  let services: readonly SiteService[] | undefined;
-  return {
-    ...site,
-    get services() {
-      services ??= judge();
-      return services;
-    },
-  };
-};
-
 type Fitting = VehicleView['fittings'][number];
 /** The part a site holds, as the site shows it. */
 const shownPart = ({ source }: Context, { item }: Fitting): NonNullable<WorkSite['part']> => ({
@@ -334,17 +369,20 @@ const filledSite = (
   const site = {
     id: placement.id,
     name: name ?? part.name,
-    ...anchorAt(context, placement, { itemUid }),
     part,
     ...(holds === undefined ? {} : { holds }),
     ...(holds !== undefined || workable || held ? { kept: true } : {}),
   };
-  return judgedWhenRead(site, () => {
-    if (held) {
-      return heldServices(context);
-    }
-    return workable ? [removal(context, placement, itemUid)] : [];
-  });
+  return readLater(
+    site,
+    anchorAt(context, placement, () => ({ itemUid })),
+    () => {
+      if (held) {
+        return heldServices(context);
+      }
+      return workable ? [removal(context, placement, itemUid)] : [];
+    },
+  );
 };
 
 /** An empty place that takes parts: what the command owner offers there, else one that says there is nothing. */
@@ -360,16 +398,13 @@ const vacantSite = (
 ): WorkSite => {
   const { source } = context;
   const target = targetAt(context, placement);
-  const [first] = source.spares(target);
-  const site = {
-    id: placement.id,
-    name,
-    // A near miss has another part's shape, so it never marks the place.
-    ...anchorAt(context, placement, first === undefined ? { mount } : { itemUid: first }),
-    ...fault,
-    kept: true,
-  };
-  return judgedWhenRead(site, () => {
+  const site = { id: placement.id, name, ...fault, kept: true };
+  // A near miss has another part's shape, so it never marks the place.
+  const anchor = anchorAt(context, placement, () => {
+    const [first] = source.spares(target);
+    return first === undefined ? { mount } : { itemUid: first };
+  });
+  return readLater(site, anchor, () => {
     const { fits, nearMisses } = source.fits(target);
     const start = startOf(source.registry, context.vehicle);
     const services = [...fits, ...nearMisses].map((option): SiteService => {
@@ -424,16 +459,18 @@ const unworkedSites = (context: Context): ((site: VehicleView['sites'][number]) 
       return [];
     }
     const text = vehicleText(registry);
+    const listed = {
+      id: site.id,
+      name: site.site ? vehicleSiteName(registry, site.site) : registry.items.get(part)!.name,
+      fault: fault ?? { label: text.missingForDrive, detail: undefined },
+      blocked: needsLiftingGear(registry, part) ? coreMessage(registry, 'partNeedsLifting') : text.noWork,
+      kept: true,
+    };
     return [
-      {
-        id: site.id,
-        name: site.site ? vehicleSiteName(registry, site.site) : registry.items.get(part)!.name,
-        ...anchorAt(context, site, { type: part }),
-        fault: fault ?? { label: text.missingForDrive, detail: undefined },
-        blocked: needsLiftingGear(registry, part) ? coreMessage(registry, 'partNeedsLifting') : text.noWork,
-        kept: true,
-        services: [],
-      },
+      readLater(
+        listed,
+        anchorAt(context, site, () => ({ type: part })),
+      ),
     ];
   };
 };
@@ -515,8 +552,9 @@ const sitesOf = (context: Context): WorkSite[] => {
     }
     if (isHeld) {
       return [
-        judgedWhenRead(
-          { id: site.id, name, ...anchorAt(context, site, { type: held.part }), ...faultAt(site.id), kept: true },
+        readLater(
+          { id: site.id, name, ...faultAt(site.id), kept: true },
+          anchorAt(context, site, () => ({ type: held.part })),
           () => heldServices(context),
         ),
       ];
@@ -547,11 +585,16 @@ const sitesOf = (context: Context): WorkSite[] => {
       name: fillText(claimed(registry.ui, 'interface')!.screenText.vehicle.empty, {
         site: registry.items.get(held.part)!.name,
       }),
-      ...anchorAt(context, held.target, { type: held.part }),
       ...faultAt(held.target.id),
       kept: true,
     };
-    sites.push(judgedWhenRead(site, () => heldServices(context)));
+    sites.push(
+      readLater(
+        site,
+        anchorAt(context, held.target, () => ({ type: held.part })),
+        () => heldServices(context),
+      ),
+    );
   }
   return sites.sort((a, b) => Number(b.id === held?.target.id) - Number(a.id === held?.target.id));
 };

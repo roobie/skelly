@@ -44,8 +44,11 @@ export const workTargetKey = ({ kind, id }: WorkTarget): string => (kind === 'pi
 export interface WorkSite {
   readonly id: string;
   readonly name: string;
-  /** Where the site stands on the model; none lists it without a pick there. */
-  readonly anchor?: SiteAnchor;
+  /**
+   * Where the site stands on the model; none lists it without a pick there. The screen reads it only for the sites it
+   * marks, so a producer may work it out when read.
+   */
+  readonly anchor?: SiteAnchor | undefined;
   /** The fitted part; none means an empty site. */
   readonly part?: {
     readonly name: string;

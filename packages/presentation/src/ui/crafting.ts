@@ -213,8 +213,9 @@ const slotList = (parts: CraftPartsView, actions: CraftPanelActions, text: Craft
     actions.toggleOthers?.();
   };
   return html`${parts.workable.length > 0 ? list(parts.workable, text.slots, true) : nothing}${
+    // A car has dozens of parts without work, so their list is made only while the group is open.
     parts.others.length > 0
-      ? html`<details class="craft-others" ?open=${parts.othersOpen}><summary @click=${toggle}>${text.otherParts}</summary>${list(parts.others, text.otherParts, false)}</details>`
+      ? html`<details class="craft-others" ?open=${parts.othersOpen}><summary @click=${toggle}>${text.otherParts}</summary>${parts.othersOpen ? list(parts.others, text.otherParts, false) : nothing}</details>`
       : nothing
   }`;
 };

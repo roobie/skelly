@@ -9,7 +9,7 @@ const radians = (degrees: number) => (degrees * Math.PI) / 180;
 /** A site the model shows: its id and, when it has one, its anchor. */
 interface AnchoredSite {
   readonly id: string;
-  readonly anchor?: SiteAnchor;
+  readonly anchor?: SiteAnchor | undefined;
 }
 
 // Content turns about the model's fixed X, then Y, then Z axis, which is three.js's intrinsic order 'ZYX'.

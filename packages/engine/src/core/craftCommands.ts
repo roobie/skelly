@@ -196,6 +196,7 @@ export class CraftCommands {
   private readonly reach: () => ReachSnapshot;
   /** What the previews have judged since reach last changed, which is when what they show is read again. */
   private judged: { of: ReachSnapshot; verdicts: Map<string, string | undefined> } | undefined;
+  private readonly loose = new WeakMap<ReachSnapshot, readonly Item[]>();
   /** For one question's rows. */
   private verdictsAt(of: ReachSnapshot): PreviewVerdicts {
     if (this.judged?.of !== of) {
@@ -654,14 +655,7 @@ export class CraftCommands {
       return { fits: [], nearMisses: [] };
     }
     const spares = (takes: (part: NonNullable<ItemDef['vehicle']>) => boolean) =>
-      looseSpares(
-        snapshot,
-        ({ type }) => {
-          const part = registry.items.get(type)?.vehicle;
-          return part !== undefined && takes(part);
-        },
-        (item) => !this.inventory.fittingSourceRefusal(item),
-      );
+      this.looseParts(snapshot).filter(({ type }) => takes(registry.items.get(type)!.vehicle!));
     const job = registry.vehicleMounts.get(mount)?.capability;
     // Everything that holds something up is structure, so one part of it is no likelier to be meant than another.
     const near =
@@ -672,6 +666,19 @@ export class CraftCommands {
       fits: spares((part) => part.mount === mount),
       nearMisses: near.filter(({ type }, index) => near.findIndex((item) => item.type === type) === index),
     };
+  }
+  /** The vehicle parts loose in reach, gathered once for a snapshot: every vacant place of a build asks after them. */
+  private looseParts(snapshot: ReturnType<CraftCommands['reach']>): readonly Item[] {
+    let parts = this.loose.get(snapshot);
+    if (!parts) {
+      parts = looseSpares(
+        snapshot,
+        ({ type }) => this.inventory.registry.items.get(type)?.vehicle !== undefined,
+        (item) => !this.inventory.fittingSourceRefusal(item),
+      );
+      this.loose.set(snapshot, parts);
+    }
+    return parts;
   }
   /** The one service a request names, judged live; a fit's request names its spare. */
   previewPartService(request: PartServiceRequest): PartServiceOption | undefined {

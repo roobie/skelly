@@ -113,13 +113,13 @@ describe('a Work on review of sites with and without work', () => {
     const screen = open([readOnly, workable]);
     expect(screen.picks()).toEqual(['near']);
     expect(screen.others()!.open).toBe(false);
-    expect(screen.others()!.querySelector('[data-craft-slot="far"]')).not.toBeNull();
-    expect(screen.find('[data-craft-slot="far"] .craft-slot-number')!.textContent).toBe('');
     expect(screen.find('[data-craft-slot="near"]')!.closest('details')).toBeNull();
     expect(screen.find('.craft-start'), 'the site with work opens first').not.toBeNull();
 
     screen.press('details.craft-others summary');
     expect(screen.others()!.open, 'the player opens the group').toBe(true);
+    expect(screen.others()!.querySelector('[data-craft-slot="far"]')).not.toBeNull();
+    expect(screen.find('[data-craft-slot="far"] .craft-slot-number')!.textContent).toBe('');
     screen.press('[data-craft-slot="far"]');
     expect(screen.find('.craft-start'), 'a site without work commits nothing').toBeNull();
   });
