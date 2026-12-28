@@ -21,11 +21,16 @@ import {
   type CarModel,
   carModelOf,
   copyVehicleWorkPlacement,
+  IDLE_INPUT,
   vehicleFillers,
+  vehiclePartPoses,
   vehicleSiteName,
 } from '@skelly/engine/vehicles';
 import type { Vec3 } from '@skelly/engine/world';
+import { VehicleMeshes } from '@skelly/presentation/internal/render/vehicles.ts';
 import { contentLookup } from '@skelly/presentation/ui';
+import { readDrawnCar } from '@skelly/presentation/vehicles';
+import { Group, Matrix4, Quaternion, Vector3 } from 'three';
 import { beforeAll, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { buildFixtureRegistry } from './economyFixtures.ts';
 import { parkedVehicleSources } from './fixtures/parkedVehicles.ts';
@@ -199,6 +204,117 @@ describe('what a fuel gauge reads', () => {
     expect(fuelLevel(registry, tanks)).toBeCloseTo(10_000_000 / capacity);
     expect(fuelLevel(registry, empty)).toBe(0);
     expect(fuelLevel(registry, [])).toBe(0);
+  });
+});
+
+const carOf = (game: DriveGame) => readDrawnCar(registry, vehicleOf(game), scale.blockSize);
+const fuelNeedleOf = (car: ReturnType<typeof carOf>): string =>
+  car.cab.gauges.find(({ indicates }) => indicates.quantity === 'fuel_level')!.fittingId;
+
+/** A standing 4×4 drawn with a stand-in for each part, and where the drawing has its fuel needle. */
+const drawnNeedle = (game: DriveGame) => {
+  const rendered = new VehicleMeshes(
+    registry,
+    {
+      has: () => true,
+      part: (name: string) => Object.assign(new Group(), { name }),
+      partLook: () => undefined,
+    } as never,
+    scale.blockSize,
+  );
+  const car = carOf(game);
+  const needle = fuelNeedleOf(car);
+  const { item } = vehicleOf(game).fittings.find(({ id }) => id === needle)!;
+  const { model } = registry.items.get(item.type)!;
+  /** The needle's posing group, round the holder round its model. */
+  const posing = () => rendered.groupFor(game.id)!.getObjectByName(model!)!.parent!.parent!;
+  const draw = (): Matrix4 => {
+    rendered.sync(game.inventory, game.session.sim.time);
+    return posing().matrix.clone();
+  };
+  return { rendered, car, draw, posing };
+};
+
+/** Matches the elements of a matrix that stands a part as `pose` does. */
+const samePoseAs = (pose: Matrix4) => pose.elements.map((value) => expect.closeTo(value, 9));
+
+/** A mover's carry that leaves the car where it is parked, showing its tanks. */
+const carryInPlace = (car: ReturnType<typeof carOf>) =>
+  car.carryAt(
+    { position: new Vector3(), rotation: new Quaternion() },
+    { wheels: [], steer: 0, input: IDLE_INPUT, clutchEngagement: 1, speed: 0 },
+  );
+
+describe('a standing car’s fuel needle', () => {
+  it('follows a pour into its tank, in the same drawing, to where a mover’s carry has it', () => {
+    const game = driveGame({ blueprint: 'classic_4x4', litres: 0 });
+    const { rendered, car, draw, posing } = drawnNeedle(game);
+    onTestFinished(() => rendered.dispose());
+    const empty = draw();
+    const drawing = rendered.groupFor(game.id);
+
+    walkToCap(game).pour();
+    const filled = draw();
+
+    expect(filled.equals(empty), 'the needle has turned').toBe(false);
+    expect(rendered.groupFor(game.id)).toBe(drawing);
+
+    rendered.carry(game.id, carryInPlace(car));
+    expect(posing().matrix.elements).toEqual(samePoseAs(filled));
+    rendered.carry(game.id, undefined);
+    expect(posing().matrix.elements).toEqual(samePoseAs(filled));
+    rendered.carry(game.id, undefined);
+    expect(posing().matrix.elements, 'released while it already stands').toEqual(samePoseAs(filled));
+  });
+
+  it('goes with the part it rests on as that part swings, still showing the tank', () => {
+    const game = driveGame({ blueprint: 'classic_4x4', litres: 10 });
+    const { vehicles } = game.inventory;
+    const stock = vehicleOf(game);
+    const panel = stock.fittings.find(({ item }) => registry.items.get(item.type)?.vehicle?.opening)!.id;
+    const needle = fuelNeedleOf(carOf(game));
+    vehicles.replace(registry, game.id, {
+      ...stock,
+      fittings: stock.fittings.map((fitting) =>
+        fitting.id === needle ? { ...fitting, supportedBy: [panel] } : fitting,
+      ),
+    });
+    const { rendered, car, draw, posing } = drawnNeedle(game);
+    onTestFinished(() => rendered.dispose());
+    const shut = draw();
+
+    // Begun long enough ago to have ended.
+    vehicles.swingOpen(registry, game.id, { fittingId: panel, open: true }, game.session.sim.time - 100);
+    const open = draw();
+
+    const poses = vehiclePartPoses(registry, vehicleOf(game), scale.blockSize, new Map());
+    const {
+      rotation: [a, b, c, d, e, f, g, h, i],
+      translation: [x, y, z],
+    } = poses.get(panel)!;
+    const swung = new Matrix4().set(a, b, c, x, d, e, f, y, g, h, i, z, 0, 0, 0, 1);
+    expect(open.equals(shut), 'the panel has taken the needle along').toBe(false);
+    expect(open.elements).toEqual(samePoseAs(swung.multiply(shut)));
+    rendered.carry(game.id, carryInPlace(car));
+    expect(posing().matrix.elements).toEqual(samePoseAs(open));
+  });
+
+  it('follows what an engine left running burns, which changes neither the build nor the inventory', () => {
+    const game = driveGame({ blueprint: 'classic_4x4', litres: 10 });
+    sit(game);
+    holdStarter(game);
+    getOut(game);
+    const { rendered, draw } = drawnNeedle(game);
+    onTestFinished(() => rendered.dispose());
+    const before = draw();
+    const { version } = game.inventory;
+    const build = vehicleOf(game);
+
+    game.frames(600);
+
+    expect(running(game)).toBe(true);
+    expect([game.inventory.version, vehicleOf(game)]).toEqual([version, build]);
+    expect(draw().equals(before), 'the needle has turned').toBe(false);
   });
 });
 
