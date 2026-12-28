@@ -1,6 +1,6 @@
 import { BlockEntities, type BlockEntity } from './blockEntities.ts';
 import type { CitySite } from './citySite.ts';
-import { worldOpaque, worldSolid } from './collision.ts';
+import { terrainSolid, worldOpaque, worldSolid } from './collision.ts';
 import { CHUNK, toChunk, type Vec3 } from './coords.ts';
 import { authoredBodyPos, humanBodySearchBox } from './deadBody.ts';
 import { Inventory } from './inventory.ts';
@@ -51,6 +51,7 @@ export class ScenarioRouteSpace {
   private readonly clearCache = new Map<string, boolean>();
   private readonly furnitureReach: number;
   private readonly terrain;
+  private readonly ground;
   private readonly solid;
   private readonly opaque;
 
@@ -78,6 +79,7 @@ export class ScenarioRouteSpace {
     const ground = { blockSize: TEMPLATE_BLOCK_SIZE, seed: site.seed, groundAt: this.terrain.groundAt };
     registerLayoutVehicles(inventory, resolveSiteVehicles(site.registry, site, ground).vehicles);
     const parked = { vehicles: inventory.vehicles, blockSize: TEMPLATE_BLOCK_SIZE };
+    this.ground = terrainSolid(this.world, site.registry);
     this.solid = worldSolid(this.world, site.registry, this.entities, parked);
     this.opaque = worldOpaque(this.world, site.registry, this.entities, parked);
   }
@@ -155,6 +157,12 @@ export class ScenarioRouteSpace {
   blocked(x: number, y: number, z: number): boolean {
     this.load(x, y, z);
     return this.solid(x, y, z);
+  }
+
+  /** Whether the built ground is solid at a cell, with no regard for what furniture or vehicles stand there. */
+  built(x: number, y: number, z: number): boolean {
+    this.load(x, y, z);
+    return this.ground(x, y, z);
   }
 
   clear(point: Readonly<Vec3>): boolean {

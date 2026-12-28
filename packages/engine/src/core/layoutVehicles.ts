@@ -303,13 +303,13 @@ export const resolveSiteVehicles = (
 
 /**
  * Whether each vehicle a city stands, all of them a template's, is inside the city and clear of what the city places:
- * its buildings, its own structures, the other vehicles and everyone who starts there. `floored` says whether a cell of
- * the built world would hold a vehicle up.
+ * its buildings, its own structures, the other vehicles and everyone who starts there. `built` says whether a cell of
+ * the built ground is solid: a vehicle stands on that, not on furniture or on a vehicle, its own cells least of all.
  */
 export const cityVehicleIssues = (
   site: Pick<CitySite, 'registry' | 'vehicles' | 'placements' | 'terrain' | 'bounds' | 'spawn'> &
     Pick<CitySite, 'actorSpawns' | 'hordeSpawns'>,
-  floored: SolidAt,
+  space: { readonly built: SolidAt },
 ): [path: string, message: string][] => {
   const { registry, bounds } = site;
   const metres = ([x, y, z]: Readonly<Vec3>): Vec3 => [
@@ -347,7 +347,7 @@ export const cityVehicleIssues = (
     },
     ({ vehicle: { position }, path }) => {
       const [x, y, z] = position.map((value) => value / TEMPLATE_BLOCK_SIZE) as Vec3;
-      return floored(Math.floor(x), Math.round(y) - 1, Math.floor(z))
+      return space.built(Math.floor(x), Math.round(y) - 1, Math.floor(z))
         ? []
         : [[`${path}.position`, 'vehicle must stand on a supported surface']];
     },

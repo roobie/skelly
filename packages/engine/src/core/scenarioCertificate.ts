@@ -489,7 +489,7 @@ class Certificate {
       return reached;
     };
     const phases: readonly (readonly [CertificatePhase, () => void])[] = [
-      ['vehicles', () => this.issues.push(...cityVehicleIssues(this.site, (x, y, z) => this.space.blocked(x, y, z)))],
+      ['vehicles', () => this.issues.push(...cityVehicleIssues(this.site, this.space))],
       ['start', () => this.start()],
       ['lots', () => this.issues.push(...cityLotRouteIssues(this.site.plan.lots ?? [], this.space, this.startFeet))],
       ['service', () => this.serviceRoutes()],

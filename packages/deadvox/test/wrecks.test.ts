@@ -2,7 +2,10 @@
 // (`packages/deadvox/docs/vehicles.md`, "Wrecks").
 
 import type { Registry } from '@skelly/engine/content';
+import type { EntitySpec } from '@skelly/engine/internal/core/blockEntities.ts';
+import type { CitySite } from '@skelly/engine/internal/core/citySite.ts';
 import { batteryCapacityMicrojoules, batteryEnergy } from '@skelly/engine/internal/core/consumable.ts';
+import { toChunk } from '@skelly/engine/internal/core/coords.ts';
 import {
   cityVehicleIssues,
   type LayoutVehicle,
@@ -12,6 +15,7 @@ import {
   resolveSiteVehicles,
 } from '@skelly/engine/internal/core/layoutVehicles.ts';
 import { parkedVehicleIssues } from '@skelly/engine/internal/core/parkedVehicles.ts';
+import { ScenarioRouteSpace } from '@skelly/engine/internal/core/scenarioRoute.ts';
 import { VehicleStateSchema } from '@skelly/engine/internal/core/schema/items.ts';
 import type { Site } from '@skelly/engine/internal/core/site.ts';
 import { compileTemplate, type Placement, placedVehicles } from '@skelly/engine/internal/core/templates.ts';
@@ -500,7 +504,7 @@ describe('a wreck in the world', () => {
       actorSpawns: [],
       hordeSpawns: [],
     };
-    const floored = () => true;
+    const floored = { built: () => true };
     const actor = registry.actors.keys().next().value!;
     const beneath = (type: string): Stood['actorSpawns'] => [
       { spawn: { type, pos: [x, floor, z] }, building: undefined },
@@ -515,9 +519,37 @@ describe('a wreck in the world', () => {
       ['over another car', { vehicles: [car0, { ...car0, placementKey: 'wreck.other' }] }, floored],
       ['on someone who starts there', { actorSpawns: beneath(actor) }, floored],
       ['outside the city', { bounds: { x0: x, z0: z, x1: x + 1, z1: z + 1 } }, floored],
-      ['with no floor under it', {}, () => false],
+      ['with no floor under it', {}, { built: () => false }],
     ])('reports a car that stands %s', (_name, over, under) => {
       expect(cityVehicleIssues({ ...clear, ...over }, under)).not.toEqual([]);
+    });
+
+    /** A city of the natural ground with no buildings, as the certificate's route space reads one. */
+    const bare = (over: Partial<Stood>, furniture: readonly EntitySpec[] = []) =>
+      ({
+        ...clear,
+        seed,
+        furnitureIn: (cx: number, cz: number) =>
+          furniture
+            .filter(({ pos }) => toChunk(pos[0]) === cx && toChunk(pos[2]) === cz)
+            .map((spec) => ({ spec, loot: [] })),
+        ...over,
+      }) as unknown as CitySite;
+
+    // The car parks high in the air here, so nothing the generator built is under it.
+    it('takes no furniture for the floor of a car in the air', () => {
+      const def = [...registry.furniture.values()].find(({ corpse, door }) => !(corpse || door))!;
+      const up = floor + 40;
+      const car1 = { ...car0, position: [car0.position[0], up * scale.blockSize, car0.position[2]] as Vec3 };
+      const under: Vec3 = [Math.floor(x), up - 1, Math.floor(z)];
+      const site = bare({ vehicles: [car1] }, [{ type: def.id, pos: under, size: [...def.size] as Vec3, facing: 'n' }]);
+      const space = new ScenarioRouteSpace(site);
+      // Only the furniture is there.
+      expect([space.blocked(...under), space.world.getBlock(...under)]).toEqual([true, 0]);
+      expect(cityVehicleIssues(site, space)).toContainEqual([
+        `.vehicles[${car0.placementKey}].position`,
+        expect.any(String),
+      ]);
     });
   });
 
