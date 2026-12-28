@@ -59,6 +59,16 @@ export interface StowedKitProjection {
   readonly ownAimBoxes: readonly ModelBox[];
 }
 
+/** A stretch of a part's pieces, or of its kit's in `slot`, starting at piece `first` of them. */
+export interface HullRun {
+  readonly slot: string | undefined;
+  readonly first: number;
+  /** In world metres, holding every vertex of the stretch, and perhaps more. */
+  readonly bounds: ModelBox;
+  /** The pieces themselves, as `hulls` of the part or the kit holds them. */
+  readonly hulls: () => readonly ConvexPiece[];
+}
+
 export interface VehiclePartProjection {
   readonly vehicleId: number;
   readonly fittingId: string;
@@ -89,6 +99,8 @@ export interface VehiclePartProjection {
    * there are none. It may be looser than the pieces' own bounds, and says nothing of the collision boxes.
    */
   readonly pieceBounds: ModelBox | undefined;
+  /** `hulls`, then each kit's in slot order, in stretches that are prepared only when read. */
+  readonly hullRuns: readonly HullRun[];
   /** The kit seated in its stowage slots, which blocks and is picked as its own. */
   readonly stowed: readonly StowedKitProjection[];
 }
@@ -301,7 +313,8 @@ interface WorldPieces {
   readonly frame: VehicleFittingTransform;
   readonly carried: RigidPose | undefined;
   readonly pose: RigidPose;
-  readonly pieces: ConvexPiece[];
+  /** By run (`runsOfSources`); a run not yet asked for is absent. */
+  readonly runs: (ConvexPiece[] | undefined)[];
 }
 
 /**
@@ -489,24 +502,36 @@ const worldHulls = ({ frame, carried }: VehicleRig, pieces: readonly ConvexSourc
     ),
   );
 
-/** Each set of placed pieces' own bounds, by the array: placed geometry is never changed in place. */
-const sourceBounds = new WeakMap<readonly ConvexSource[], ModelBox | null>();
+/** How many pieces in a row are prepared together. */
+const RUN_PIECES = 16;
 
-const boundsOfSources = (pieces: readonly ConvexSource[]): ModelBox | null => {
-  let held = sourceBounds.get(pieces);
-  if (held === undefined) {
-    const min: Vec3 = [Number.POSITIVE_INFINITY, Number.POSITIVE_INFINITY, Number.POSITIVE_INFINITY];
-    const max: Vec3 = [Number.NEGATIVE_INFINITY, Number.NEGATIVE_INFINITY, Number.NEGATIVE_INFINITY];
-    for (const { vertices } of pieces) {
-      for (const vertex of vertices) {
-        for (let axis = 0; axis < 3; axis++) {
-          min[axis] = Math.min(min[axis]!, vertex[axis]!);
-          max[axis] = Math.max(max[axis]!, vertex[axis]!);
+/** A stretch of a set of placed pieces in their order, and the box holding it where the set was placed. */
+interface SourceRun {
+  readonly sources: readonly ConvexSource[];
+  readonly bounds: ModelBox;
+}
+
+/** Each set of placed pieces in runs, by the array: placed geometry is never changed in place. */
+const sourceRuns = new WeakMap<readonly ConvexSource[], readonly SourceRun[]>();
+
+const runsOfSources = (pieces: readonly ConvexSource[]): readonly SourceRun[] => {
+  let held = sourceRuns.get(pieces);
+  if (!held) {
+    held = Array.from({ length: Math.ceil(pieces.length / RUN_PIECES) }, (_, run) => {
+      const sources = pieces.slice(run * RUN_PIECES, (run + 1) * RUN_PIECES);
+      const min: Vec3 = [Number.POSITIVE_INFINITY, Number.POSITIVE_INFINITY, Number.POSITIVE_INFINITY];
+      const max: Vec3 = [Number.NEGATIVE_INFINITY, Number.NEGATIVE_INFINITY, Number.NEGATIVE_INFINITY];
+      for (const { vertices } of sources) {
+        for (const vertex of vertices) {
+          for (let axis = 0; axis < 3; axis++) {
+            min[axis] = Math.min(min[axis]!, vertex[axis]!);
+            max[axis] = Math.max(max[axis]!, vertex[axis]!);
+          }
         }
       }
-    }
-    held = min[0] <= max[0] ? { min, max } : null;
-    sourceBounds.set(pieces, held);
+      return { sources, bounds: { min, max } };
+    });
+    sourceRuns.set(pieces, held);
   }
   return held;
 };
@@ -522,22 +547,53 @@ const worldPieceBounds = (
 ): ModelBox | undefined => {
   const boxes = worldBoxes(
     rig,
-    sets.flatMap((pieces) => boundsOfSources(pieces) ?? []),
+    sets.flatMap((pieces) => runsOfSources(pieces).map(({ bounds }) => bounds)),
     pose,
   );
   return boxes.length === 0 ? undefined : boundsOf(boxes.flatMap(boxCorners));
 };
 
+/** One set of pieces as its part stands, prepared run by run as each is first read. */
+interface PosedPieces {
+  readonly all: () => ConvexPiece[];
+  readonly runs: (slot: string | undefined) => HullRun[];
+}
+
 /**
  * `worldHulls`, made on the first read: a shipped vehicle bakes thousands of pieces, and a carried one is projected
- * every step, while the cell projections read only its boxes.
+ * every step, while the cell projections read only its boxes. `made` says where the prepared runs are kept.
  */
-const lazyHulls = (rig: VehicleRig, pieces: readonly ConvexSource[], pose: RigidPose): (() => ConvexPiece[]) => {
-  let made: ConvexPiece[] | undefined;
-  return () => {
-    made ??= worldHulls(rig, pieces, pose);
-    return made;
+const posedPieces = (
+  rig: VehicleRig,
+  pieces: readonly ConvexSource[],
+  pose: RigidPose,
+  made: () => (ConvexPiece[] | undefined)[],
+): PosedPieces => {
+  let kept: (ConvexPiece[] | undefined)[] | undefined;
+  let all: ConvexPiece[] | undefined;
+  const runAt = ({ sources }: SourceRun, at: number): ConvexPiece[] => {
+    kept ??= made();
+    kept[at] ??= worldHulls(rig, sources, pose);
+    return kept[at]!;
   };
+  return {
+    all: () => {
+      all ??= runsOfSources(pieces).flatMap(runAt);
+      return all;
+    },
+    runs: (slot) =>
+      runsOfSources(pieces).map((run, at) => ({
+        slot,
+        first: at * RUN_PIECES,
+        bounds: worldBoxes(rig, [run.bounds], pose)[0]!,
+        hulls: () => runAt(run, at),
+      })),
+  };
+};
+
+const posedKitPieces = (rig: VehicleRig, pieces: readonly ConvexSource[], pose: RigidPose): PosedPieces => {
+  const made: (ConvexPiece[] | undefined)[] = [];
+  return posedPieces(rig, pieces, pose, () => made);
 };
 
 const sameStance = (held: WorldPieces, { frame, carried }: VehicleRig, pose: RigidPose): boolean =>
@@ -546,20 +602,15 @@ const sameStance = (held: WorldPieces, { frame, carried }: VehicleRig, pose: Rig
   (held.carried && carried ? samePose(held.carried, carried) : held.carried === carried) &&
   samePose(held.pose, pose);
 
-/** `lazyHulls` of a fitting's own pieces, kept while its build's stance and its pose are what they were. */
-const lazyOwnHulls = (rig: VehicleRig, shape: FittingShape, pose: RigidPose): (() => ConvexPiece[]) => {
-  let made: ConvexPiece[] | undefined;
-  return () => {
-    if (!made) {
-      if (!(shape.world && sameStance(shape.world, rig, pose))) {
-        const { frame, carried } = rig;
-        shape.world = { frame, carried, pose, pieces: worldHulls(rig, shape.placed.pieces, pose) };
-      }
-      made = shape.world.pieces;
+/** `posedPieces` of a fitting's own, kept while its build's stance and its pose are what they were. */
+const posedOwnPieces = (rig: VehicleRig, shape: FittingShape, pose: RigidPose): PosedPieces =>
+  posedPieces(rig, shape.placed.pieces, pose, () => {
+    if (!(shape.world && sameStance(shape.world, rig, pose))) {
+      const { frame, carried } = rig;
+      shape.world = { frame, carried, pose, runs: [] };
     }
-    return made;
-  };
-};
+    return shape.world.runs;
+  });
 
 /** A fitting's own collision and its kit's, in the vehicle frame with the part at rest: what moves with the part. */
 const heldBy = ({ placed, stowed }: VehicleRig, index: number): readonly ModelBox[] => [
@@ -586,7 +637,8 @@ const partsOfRig = (registry: Registry, vehicleId: number, rig: VehicleRig): rea
     const moved = inWorld(toWorld, pose);
     const posed = carried ? composePoses(carried, moved) : moved;
     const shape = shapeOf(registry, fitting);
-    const hulls = lazyOwnHulls(rig, shape, pose);
+    const own = posedOwnPieces(rig, shape, pose);
+    const kit = rig.stowed[index]!.map((body) => ({ body, pieces: posedKitPieces(rig, body.pieces, pose) }));
     return {
       vehicleId,
       fittingId: fitting.id,
@@ -598,24 +650,24 @@ const partsOfRig = (registry: Registry, vehicleId: number, rig: VehicleRig): rea
       boxFrame: composePoses(posed, toWorld),
       ownBoxes: rig.placed[index]!.collision,
       get hulls() {
-        return hulls();
+        return own.all();
       },
       get pieceBounds() {
         return worldPieceBounds(rig, [shape.placed.pieces, ...rig.stowed[index]!.map(({ pieces }) => pieces)], pose);
       },
-      stowed: rig.stowed[index]!.map(({ slot, item, collision, aim, pieces }) => {
-        const kitHulls = lazyHulls(rig, pieces, pose);
-        return {
-          slot,
-          item,
-          boxes: worldBoxes(rig, collision, pose),
-          aimBoxes: worldBoxes(rig, aim, pose),
-          ownAimBoxes: aim,
-          get hulls() {
-            return kitHulls();
-          },
-        };
-      }),
+      get hullRuns() {
+        return [...own.runs(undefined), ...kit.flatMap(({ body, pieces }) => pieces.runs(body.slot))];
+      },
+      stowed: kit.map(({ body: { slot, item, collision, aim }, pieces }) => ({
+        slot,
+        item,
+        boxes: worldBoxes(rig, collision, pose),
+        aimBoxes: worldBoxes(rig, aim, pose),
+        ownAimBoxes: aim,
+        get hulls() {
+          return pieces.all();
+        },
+      })),
     };
   });
 };

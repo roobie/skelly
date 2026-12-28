@@ -12,18 +12,11 @@ import {
   type VehiclePartProjection,
 } from './vehicleProjection.ts';
 
-/** One build's convex pieces in world metres. */
-interface HulledBuild {
-  readonly hulls: readonly PlacedHull[];
-  /** The same pieces in the same order, in runs, so a query passes over the ones it cannot reach together. */
-  readonly runs: readonly PieceRun[];
-}
-
 /**
  * One build's occupied parts where it is, the boxes they and their kit block with, and the bounds holding every box
  * that blocks or is aimed at, in world metres; likewise, made when first asked for, a box holding its convex pieces,
- * and the pieces themselves. A shipped vehicle bakes thousands, which are prepared only for a query that comes near
- * that box, and a carried one is projected every step, while the cell projections read only its boxes.
+ * the runs of them and the pieces themselves. A shipped vehicle bakes thousands, of which a query prepares only the
+ * runs it comes near, and a carried one is projected every step, while the cell projections read only its boxes.
  */
 interface ProjectedBuild {
   readonly parts: readonly VehiclePartProjection[];
@@ -35,7 +28,10 @@ interface ProjectedBuild {
    * its boxes make solid. Pieces may reach past the boxes, so this is not `bounds`.
    */
   readonly pieceBounds: () => ModelBox | undefined;
-  readonly hulled: () => HulledBuild;
+  /** Its pieces in the order `hullsNear` answers them, run by run. */
+  readonly runs: () => readonly PieceRun[];
+  /** Every piece, prepared. */
+  readonly hulls: () => readonly ConvexPiece[];
 }
 
 const NO_PARTS: readonly VehiclePartProjection[] = [];
@@ -62,19 +58,31 @@ const meets = ({ min, max }: ModelBox, low: Readonly<Vec3>, high: Readonly<Vec3>
   min[2] <= high[2] &&
   max[2] >= low[2];
 
-/** Pieces that follow each other in a build's order, and the bounds holding them. */
+const grown = ({ min, max }: ModelBox): ModelBox => ({
+  min: min.map((value) => value - PRUNE_MARGIN) as Vec3,
+  max: max.map((value) => value + PRUNE_MARGIN) as Vec3,
+});
+
+/** Pieces that follow each other in a build's order, prepared when first read, and a box holding them. */
 interface PieceRun {
-  readonly hulls: readonly PlacedHull[];
   readonly bounds: ModelBox;
+  readonly placed: () => readonly PlacedHull[];
 }
 
-/** How many pieces a run holds: few enough to lie near each other, many enough that a build has few runs. */
-const RUN_PIECES = 16;
-
-const runsOf = (hulls: readonly PlacedHull[]): PieceRun[] =>
-  Array.from({ length: Math.ceil(hulls.length / RUN_PIECES) }, (_, at) => {
-    const run = hulls.slice(at * RUN_PIECES, (at + 1) * RUN_PIECES);
-    return { hulls: run, bounds: boundsOf(run.map(({ piece }) => piece.bounds))! };
+/** A part's runs as `blockingHulls` orders and names their pieces, each box grown by `PRUNE_MARGIN` against rounding. */
+const runsOfPart = ({ vehicleId, fittingId, hullRuns }: VehiclePartProjection): PieceRun[] =>
+  hullRuns.map(({ slot, first, bounds, hulls }) => {
+    let placed: readonly PlacedHull[] | undefined;
+    return {
+      bounds: grown(bounds),
+      placed: () => {
+        placed ??= hulls().map((piece, index) => ({
+          id: { vehicleId, fittingId, slot, piece: first + index },
+          piece,
+        }));
+        return placed;
+      },
+    };
   });
 
 /**
@@ -146,11 +154,7 @@ export class VehicleParts {
 
   /** The convex pieces one build's parts and their kit block with, in world metres; none for an unknown build. */
   hullsOf(vehicleId: number): readonly ConvexPiece[] {
-    return (
-      this.buildOf(vehicleId)
-        ?.hulled()
-        .hulls.map(({ piece }) => piece) ?? NO_HULLS
-    );
+    return this.buildOf(vehicleId)?.hulls() ?? NO_HULLS;
   }
 
   /** The builds whose bounds meet a box in world metres, by ascending id. */
@@ -168,7 +172,8 @@ export class VehicleParts {
   /**
    * The convex pieces of standing builds whose bounds meet a box in world metres, by ascending build id and, within a
    * build, in its projection's order: each part's own pieces, then its kit's. A build is pruned by the box holding
-   * all its pieces before any of them is prepared, and each build is asked once however many columns it is filed under.
+   * all its pieces, and then each run of them by its own, before any is prepared; each build is asked once however many
+   * columns it is filed under.
    */
   hullsNear(low: Readonly<Vec3>, high: Readonly<Vec3>, except?: number): PlacedHull[] {
     this.refresh();
@@ -186,11 +191,11 @@ export class VehicleParts {
         if (!meets(build.pieceBounds()!, from, to)) {
           return near;
         }
-        for (const run of build.hulled().runs) {
+        for (const run of build.runs()) {
           if (!meets(run.bounds, from, to)) {
             continue;
           }
-          for (const placed of run.hulls) {
+          for (const placed of run.placed()) {
             if (meets(placed.piece.bounds, from, to)) {
               near.push(placed);
             }
@@ -254,7 +259,8 @@ export class VehicleParts {
     // A look asks by these, and kit with no collision box is still aimed at (`StowedKitProjection.aimBoxes`). The wider
     // bounds change no other answer: what blocks and what is reached is measured box by box.
     const bounds = boundsOf([...boxes, ...parts.flatMap(({ stowed }) => stowed.flatMap((kit) => kit.aimBoxes))]);
-    let hulled: HulledBuild | undefined;
+    let hulls: readonly ConvexPiece[] | undefined;
+    let runs: readonly PieceRun[] | undefined;
     let held: { readonly box: ModelBox | undefined } | undefined;
     this.builds.set(vehicleId, {
       parts,
@@ -263,21 +269,17 @@ export class VehicleParts {
       pieceBounds: () => {
         if (!held) {
           const box = boundsOf(parts.flatMap(({ pieceBounds }) => pieceBounds ?? []));
-          held = {
-            box: box && {
-              min: box.min.map((value) => value - PRUNE_MARGIN) as Vec3,
-              max: box.max.map((value) => value + PRUNE_MARGIN) as Vec3,
-            },
-          };
+          held = { box: box && grown(box) };
         }
         return held.box;
       },
-      hulled: () => {
-        if (!hulled) {
-          const hulls = parts.flatMap(blockingHulls);
-          hulled = { hulls, runs: runsOf(hulls) };
-        }
-        return hulled;
+      runs: () => {
+        runs ??= parts.flatMap(runsOfPart);
+        return runs;
+      },
+      hulls: () => {
+        hulls ??= parts.flatMap(blockingHulls).map(({ piece }) => piece);
+        return hulls;
       },
     });
     if (bounds) {

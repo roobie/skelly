@@ -186,8 +186,8 @@ const exhaustive = (hulls: readonly PlacedHull[]) => ({
 });
 
 /** A few builds side by side that turn each way, and one far off that no query comes near. */
-const crowd = () => {
-  const f = fixture('e');
+const crowd = (registry = hullRegistry()) => {
+  const f = fixture('e', undefined, undefined, registry);
   for (const [at, facing] of FACINGS.entries()) {
     parkHulls(f.inventory, `crowd.${facing}`, [12 * (at + 1), 7, -2], facing);
   }
@@ -252,16 +252,18 @@ describe('querying the pieces of standing builds', () => {
     expect(new Set(wide.map(({ id }) => JSON.stringify(id))).size).toBe(wide.length);
   });
 
-  it('prepares only the builds a query comes near, and answers in the same order whichever were prepared first', () => {
+  it('prepares only the pieces a query comes near, and answers in the same order whichever were prepared first', () => {
+    // Enough pieces to a part that each is prepared in more than one go.
+    const many = () => hullRegistry(20);
     // Where the first build's first piece stands, asked of another copy so that nothing here is prepared by asking.
-    const at = centre(everyHull(fixture('e'))[0]!);
-    const f = crowd();
+    const at = centre(everyHull(fixture('e', undefined, undefined, many()))[0]!);
+    const f = crowd(many());
     // Over the first build, in its columns and far above it.
     parkHulls(f.inventory, 'hulls.above', [3, 207, -2]);
     const parts = VehicleParts.of(f.registry, f.vehicles, BLOCK);
     vi.mocked(convexPiece).mockClear();
     const local = parts.hullsNear(at, at);
-    const preparedNear = vi.mocked(convexPiece).mock.calls.length;
+    const preparedNear = vi.mocked(convexPiece).mock.results.map(({ value }) => value);
 
     for (const [, { origin }] of [...f.vehicles.records].reverse()) {
       const there = origin.map((value) => value * BLOCK) as Vec3;
@@ -272,8 +274,12 @@ describe('querying the pieces of standing builds', () => {
 
     expect(local.length).toBeGreaterThan(0);
     expect(preparedAll, 'each piece is prepared once').toBe(wide.length);
-    expect(preparedNear, 'only the build at the query').toBe(wide.filter(({ id }) => id.vehicleId === f.id).length);
-    expect(preparedNear).toBeLessThan(preparedAll);
+    const ofFirst = wide.filter(({ id }) => id.vehicleId === f.id).map(({ piece }) => piece);
+    expect(
+      preparedNear.every((piece) => ofFirst.includes(piece)),
+      'none of another build',
+    ).toBe(true);
+    expect(preparedNear.length, 'nor all of the one at the query').toBeLessThan(ofFirst.length);
     expect(wide.map(({ id }) => id)).toEqual(everyHull(f).map(({ id }) => id));
   });
 
