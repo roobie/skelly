@@ -1,12 +1,14 @@
 import type { ModelBox } from '@skelly/thing-core/schema';
-import { placementSolidAt } from './authoredLayout.ts';
+import { parkedClearanceIssues, placementSolidAt } from './authoredLayout.ts';
 import { BlockEntities } from './blockEntities.ts';
+import type { CitySite } from './citySite.ts';
 import { worldOpaque, worldSolid } from './collision.ts';
 import type { Registry } from './content.ts';
 import type { Vec3 } from './coords.ts';
 import { type FactoryVehicleInputs, type FactoryVehicleSpec, Inventory } from './inventory.ts';
 import type { SolidAt } from './raycast.ts';
 import type { LayoutVehicle } from './schema.ts';
+import { TEMPLATE_BLOCK_SIZE } from './settlementSpawns.ts';
 import type { Site } from './site.ts';
 import type { SkyBounds } from './skylight.ts';
 import type { TerrainRead } from './terrainRead.ts';
@@ -298,6 +300,59 @@ export const resolveSiteVehicles = (
   ground: Omit<ParkingSite, 'walls'>,
 ): ResolvedVehicles =>
   resolveLayoutVehicles(registry, site.vehicles ?? [], { ...ground, walls: siteWalls(registry, site) });
+
+/**
+ * Whether each vehicle a city stands, all of them a template's, is inside the city and clear of what the city places:
+ * its buildings, its own structures, the other vehicles and everyone who starts there. `floored` says whether a cell of
+ * the built world would hold a vehicle up.
+ */
+export const cityVehicleIssues = (
+  site: Pick<CitySite, 'registry' | 'vehicles' | 'placements' | 'terrain' | 'bounds' | 'spawn'> &
+    Pick<CitySite, 'actorSpawns' | 'hordeSpawns'>,
+  floored: SolidAt,
+): [path: string, message: string][] => {
+  const { registry, bounds } = site;
+  const metres = ([x, y, z]: Readonly<Vec3>): Vec3 => [
+    x * TEMPLATE_BLOCK_SIZE,
+    y * TEMPLATE_BLOCK_SIZE,
+    z * TEMPLATE_BLOCK_SIZE,
+  ];
+  return parkedClearanceIssues(
+    registry,
+    site.vehicles.map((vehicle) => ({
+      vehicle,
+      name: `the vehicle ${vehicle.placementKey}`,
+      path: `.vehicles[${vehicle.placementKey}]`,
+    })),
+    {
+      inside: ({ x0, z0, x1, z1 }) =>
+        x0 >= bounds.x0 * TEMPLATE_BLOCK_SIZE &&
+        z0 >= bounds.z0 * TEMPLATE_BLOCK_SIZE &&
+        x1 <= bounds.x1 * TEMPLATE_BLOCK_SIZE &&
+        z1 <= bounds.z1 * TEMPLATE_BLOCK_SIZE,
+      solidAt: siteWalls(registry, site),
+      spawns: [
+        { label: 'the player spawn', type: undefined, feet: site.spawn.pos },
+        ...site.actorSpawns.map(({ spawn: { type, pos } }) => ({
+          label: `a ${type} at [${pos.join(',')}]`,
+          type: registry.actors.get(type),
+          feet: metres(pos),
+        })),
+        ...site.hordeSpawns.map(({ id, type, pos }) => ({
+          label: `the horde ${id}`,
+          type: registry.actors.get(type),
+          feet: metres(pos),
+        })),
+      ],
+    },
+    ({ vehicle: { position }, path }) => {
+      const [x, y, z] = position.map((value) => value / TEMPLATE_BLOCK_SIZE) as Vec3;
+      return floored(Math.floor(x), Math.round(y) - 1, Math.floor(z))
+        ? []
+        : [[`${path}.position`, 'vehicle must stand on a supported surface']];
+    },
+  );
+};
 
 /** Builds each parked vehicle not yet built, as world setup resolved it. */
 export const registerLayoutVehicles = (inventory: Inventory, vehicles: readonly ResolvedVehicle[]): void => {

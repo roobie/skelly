@@ -4,6 +4,7 @@
 import type { Registry } from '@skelly/engine/content';
 import { batteryCapacityMicrojoules, batteryEnergy } from '@skelly/engine/internal/core/consumable.ts';
 import {
+  cityVehicleIssues,
   type LayoutVehicle,
   type ParkingSite,
   registerLayoutVehicles,
@@ -483,6 +484,41 @@ describe('a wreck in the world', () => {
 
     expect(shutIn({ terrain: { kind: 'natural' } }).filter((id) => sideDoors.has(id))).toEqual([]);
     expect(shutIn(built(walls, Math.ceil(east!) - Math.floor(west!))).some((id) => sideDoors.has(id))).toBe(true);
+  });
+
+  describe('the clearance of a car a city stands', () => {
+    type Stood = Parameters<typeof cityVehicleIssues>[0];
+    const car0 = placed(car.id, 0);
+    const [x, , z] = car0.position.map((value) => value / scale.blockSize) as Vec3;
+    const clear: Stood = {
+      registry,
+      vehicles: [car0],
+      placements: [],
+      terrain: { kind: 'natural' },
+      bounds: { x0: x - 16, z0: z - 16, x1: x + 16, z1: z + 16 },
+      spawn: { pos: [car0.position[0] + 8, car0.position[1], car0.position[2]], yaw: 0 },
+      actorSpawns: [],
+      hordeSpawns: [],
+    };
+    const floored = () => true;
+    const actor = registry.actors.keys().next().value!;
+    const beneath = (type: string): Stood['actorSpawns'] => [
+      { spawn: { type, pos: [x, floor, z] }, building: undefined },
+    ];
+
+    it('finds nothing where it is clear', () => {
+      expect(cityVehicleIssues(clear, floored)).toEqual([]);
+    });
+
+    it.each<[string, Partial<Stood>, typeof floored]>([
+      ['in a wall', { placements: [wallAt([Math.floor(x) - 4, floor, Math.floor(z)], 8)] }, floored],
+      ['over another car', { vehicles: [car0, { ...car0, placementKey: 'wreck.other' }] }, floored],
+      ['on someone who starts there', { actorSpawns: beneath(actor) }, floored],
+      ['outside the city', { bounds: { x0: x, z0: z, x1: x + 1, z1: z + 1 } }, floored],
+      ['with no floor under it', {}, () => false],
+    ])('reports a car that stands %s', (_name, over, under) => {
+      expect(cityVehicleIssues({ ...clear, ...over }, under)).not.toEqual([]);
+    });
   });
 
   it('opens the first of two doors that would strike each other, and keeps the other shut', () => {

@@ -3,6 +3,8 @@ import type { CitySite } from './citySite.ts';
 import { worldOpaque, worldSolid } from './collision.ts';
 import { CHUNK, toChunk, type Vec3 } from './coords.ts';
 import { authoredBodyPos, humanBodySearchBox } from './deadBody.ts';
+import { Inventory } from './inventory.ts';
+import { registerLayoutVehicles, resolveSiteVehicles } from './layoutVehicles.ts';
 import { raycast } from './raycast.ts';
 import { type Box, bodyBox, pileDistance, reachTuning, standingChestMetres } from './reach.ts';
 import { makeScale } from './scale.ts';
@@ -54,7 +56,7 @@ export class ScenarioRouteSpace {
 
   constructor(site: CitySite) {
     this.site = site;
-    this.entities = new BlockEntities(site.registry);
+    this.entities = new BlockEntities(site.registry, site.seed);
     this.furnitureReach = Math.ceil(
       Math.max(
         ...site.placements.flatMap((placement) =>
@@ -71,8 +73,13 @@ export class ScenarioRouteSpace {
       site: site.terrain,
       structures: [],
     });
-    this.solid = worldSolid(this.world, site.registry, this.entities);
-    this.opaque = worldOpaque(this.world, site.registry, this.entities);
+    // The parked vehicles stand as play stands them, so a way one blocks does not pass as clear.
+    const inventory = new Inventory(site.registry, undefined, this.entities);
+    const ground = { blockSize: TEMPLATE_BLOCK_SIZE, seed: site.seed, groundAt: this.terrain.groundAt };
+    registerLayoutVehicles(inventory, resolveSiteVehicles(site.registry, site, ground).vehicles);
+    const parked = { vehicles: inventory.vehicles, blockSize: TEMPLATE_BLOCK_SIZE };
+    this.solid = worldSolid(this.world, site.registry, this.entities, parked);
+    this.opaque = worldOpaque(this.world, site.registry, this.entities, parked);
   }
 
   private load(x: number, y: number, z: number): void {
