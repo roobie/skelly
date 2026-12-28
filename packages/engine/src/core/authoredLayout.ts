@@ -25,6 +25,7 @@ import {
   type SpawnBody,
   spawnOverlappingSolidBlock,
 } from './spawnClearance.ts';
+import type { BlockBox } from './structure.ts';
 import {
   type CompiledTemplate,
   cellsOf,
@@ -34,6 +35,7 @@ import {
   placedPieces,
   placedSpawns,
   placedVehicles,
+  placementBounds,
   templateResolves,
 } from './templates.ts';
 import { parkedBoxes, parkedOutline } from './vehicleProjection.ts';
@@ -490,26 +492,58 @@ export const pavingSurfaceProblem = (registry: Registry, surface: string): strin
   return isFullCube(registry.blocks[index]!) ? undefined : `block "${surface}" is not ground: paving takes a full cube`;
 };
 
-/** Whether a cell is in a wall or a solid fixture of these placements, as they were planned. */
-export const placementSolidAt = (registry: Registry, placements: readonly Placement[]) => {
-  const solidFurniture = placements.flatMap(placedPieces).filter((piece) => {
-    const furniture = registry.furniture.get(piece.furniture);
-    return furniture && furniture.solid !== false;
-  });
-  return (x: number, y: number, z: number): boolean =>
-    placements.some((placement) => {
-      const block = placedBlockAt(placement, [x, y, z]);
-      return block !== undefined && registry.blocks[block]?.solid === true;
-    }) ||
-    solidFurniture.some(
-      (piece) =>
-        x >= piece.pos[0] &&
-        x < piece.pos[0] + piece.size[0] &&
-        y >= piece.pos[1] &&
-        y < piece.pos[1] + piece.size[1] &&
-        z >= piece.pos[2] &&
-        z < piece.pos[2] + piece.size[2],
+/** How many blocks a square of the solid index is across: a site's walls are asked for near one part at a time. */
+const WALL_BUCKET = 16;
+
+interface Walls {
+  readonly placements: Placement[];
+  readonly boxes: { readonly min: Vec3; readonly max: Vec3 }[];
+}
+
+/** Whether a cell is in a wall or a solid fixture of these placements, as they were planned, or in a solid structure. */
+export const placementSolidAt = (
+  registry: Registry,
+  placements: readonly Placement[],
+  structures: readonly BlockBox[] = [],
+) => {
+  const buckets = new Map<string, Walls>();
+  const filed = (min: Vec3, max: Vec3, file: (walls: Walls) => void): void => {
+    for (let x = Math.floor(min[0] / WALL_BUCKET); x * WALL_BUCKET < max[0]; x++) {
+      for (let z = Math.floor(min[2] / WALL_BUCKET); z * WALL_BUCKET < max[2]; z++) {
+        const key = `${x},${z}`;
+        const walls = buckets.get(key) ?? { placements: [], boxes: [] };
+        buckets.set(key, walls);
+        file(walls);
+      }
+    }
+  };
+  for (const placement of placements) {
+    const { min, max } = placementBounds(placement);
+    filed(min, max, (walls) => walls.placements.push(placement));
+  }
+  const fixtures = placements
+    .flatMap(placedPieces)
+    .filter((piece) => {
+      const furniture = registry.furniture.get(piece.furniture);
+      return furniture && furniture.solid !== false;
+    })
+    .map(({ pos, size }) => ({ min: pos, max: pos.map((value, axis) => value + size[axis]!) as Vec3 }));
+  for (const box of [...fixtures, ...structures.filter(({ block }) => registry.blocks[block]?.solid)]) {
+    filed(box.min, box.max, (walls) => walls.boxes.push(box));
+  }
+  return (x: number, y: number, z: number): boolean => {
+    const walls = buckets.get(`${Math.floor(x / WALL_BUCKET)},${Math.floor(z / WALL_BUCKET)}`);
+    return (
+      walls !== undefined &&
+      (walls.placements.some((placement) => {
+        const block = placedBlockAt(placement, [x, y, z]);
+        return block !== undefined && registry.blocks[block]?.solid === true;
+      }) ||
+        walls.boxes.some(
+          ({ min, max }) => x >= min[0] && x < max[0] && y >= min[1] && y < max[1] && z >= min[2] && z < max[2],
+        ))
     );
+  };
 };
 
 /**

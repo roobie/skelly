@@ -1,4 +1,5 @@
 import type { ModelBox } from '@skelly/thing-core/schema';
+import { placementSolidAt } from './authoredLayout.ts';
 import { BlockEntities } from './blockEntities.ts';
 import { worldOpaque, worldSolid } from './collision.ts';
 import type { Registry } from './content.ts';
@@ -6,6 +7,7 @@ import type { Vec3 } from './coords.ts';
 import { type FactoryVehicleInputs, type FactoryVehicleSpec, Inventory } from './inventory.ts';
 import type { SolidAt } from './raycast.ts';
 import type { LayoutVehicle } from './schema.ts';
+import type { Site } from './site.ts';
 import type { SkyBounds } from './skylight.ts';
 import type { TerrainRead } from './terrainRead.ts';
 import { VehicleParts } from './vehicleParts.ts';
@@ -284,6 +286,18 @@ export const resolveLayoutVehicles = (
     skyBoxes: parked.flatMap(({ vehicleId }) => envelopeOf(standing, vehicleId, blockSize)),
   };
 };
+
+/** Whether a cell is in a wall or a solid fixture the site stands: its buildings, and a city's own structures. */
+export const siteWalls = (registry: Registry, site: Pick<Site, 'placements' | 'terrain'>): SolidAt =>
+  placementSolidAt(registry, site.placements ?? [], site.terrain.kind === 'city' ? site.terrain.structures : []);
+
+/** A site's parked vehicles, each tried against all that the site stands about it. */
+export const resolveSiteVehicles = (
+  registry: Registry,
+  site: Pick<Site, 'vehicles' | 'placements' | 'terrain'>,
+  ground: Omit<ParkingSite, 'walls'>,
+): ResolvedVehicles =>
+  resolveLayoutVehicles(registry, site.vehicles ?? [], { ...ground, walls: siteWalls(registry, site) });
 
 /** Builds each parked vehicle not yet built, as world setup resolved it. */
 export const registerLayoutVehicles = (inventory: Inventory, vehicles: readonly ResolvedVehicle[]): void => {

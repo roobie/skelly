@@ -8,15 +8,18 @@ import {
   type ParkingSite,
   registerLayoutVehicles,
   resolveLayoutVehicles,
+  resolveSiteVehicles,
 } from '@skelly/engine/internal/core/layoutVehicles.ts';
 import { parkedVehicleIssues } from '@skelly/engine/internal/core/parkedVehicles.ts';
 import { VehicleStateSchema } from '@skelly/engine/internal/core/schema/items.ts';
-import { compileTemplate, placedVehicles } from '@skelly/engine/internal/core/templates.ts';
+import type { Site } from '@skelly/engine/internal/core/site.ts';
+import { compileTemplate, type Placement, placedVehicles } from '@skelly/engine/internal/core/templates.ts';
 import { batteriesOf } from '@skelly/engine/internal/core/vehicleBattery.ts';
 import { placeFitting, vehicleContentIssues } from '@skelly/engine/internal/core/vehicleBlueprint.ts';
 import { sweepReach } from '@skelly/engine/internal/core/vehiclePose.ts';
 import {
   blockingBoxes,
+  parkedOutline,
   parkedRoom,
   projectBuild,
   vehiclePartBoxesAt,
@@ -429,6 +432,57 @@ describe('a wreck in the world', () => {
     // A car's width and a little over to each side, so a door has nowhere to go.
     park(flanked, [placement, alongside(-5), alongside(5)]);
     expect(openOf(flanked)).not.toContain(door);
+  });
+
+  /** A wall a block thick and `length` long, along x, its lowest corner at `origin`. */
+  const wallAt = (origin: Vec3, length: number): Placement => ({
+    template: compileTemplate(registry, {
+      id: 'fixture_wall',
+      lootContext: { usage: ['Residential'], tier: 'Tier1' },
+      size: [length, 3, 1],
+      palette: { '#': 'planks' },
+      layers: Array.from({ length: 3 }, () => ['#'.repeat(length)]),
+    }),
+    origin,
+    turn: 0,
+  });
+
+  type Walled = Pick<Site, 'placements' | 'terrain'>;
+
+  it.each([
+    [
+      'a building that parks no vehicle',
+      (walls: Vec3[], length: number): Walled => ({
+        placements: walls.map((origin) => wallAt(origin, length)),
+        terrain: { kind: 'natural' },
+      }),
+    ],
+    [
+      "a city's own structure",
+      (walls: Vec3[], length: number): Walled => ({
+        terrain: {
+          kind: 'city',
+          structures: walls.map(([x, y, z]) => ({
+            min: [x, y, z],
+            max: [x + length, y + 3, z + 1],
+            block: blockId('planks'),
+          })),
+        } as unknown as Walled['terrain'],
+      }),
+    ],
+  ])('keeps shut a side door a state stood open against %s', (_name, built) => {
+    const key = keyWhere(car, ({ open }) => open.some((id) => sideDoors.has(id)));
+    const placement = placed(car.id, 0, { placementKey: key, state: states[0]!.id });
+    const { x0, z0, x1, z1 } = parkedOutline(registry, placement);
+    const [west, north, east, south] = [x0, z0, x1, z1].map((value) => value / scale.blockSize);
+    // A wall hard against each side of the car, so a side door has nowhere to go.
+    const walls = [Math.floor(north!) - 1, Math.ceil(south!)].map((z): Vec3 => [Math.floor(west!), floor, z]);
+    const shutIn = (site: Walled) =>
+      resolveSiteVehicles(registry, { ...site, vehicles: [placement] }, { blockSize: scale.blockSize, seed, groundAt })
+        .vehicles[0]!.inputs.shut ?? [];
+
+    expect(shutIn({ terrain: { kind: 'natural' } }).filter((id) => sideDoors.has(id))).toEqual([]);
+    expect(shutIn(built(walls, Math.ceil(east!) - Math.floor(west!))).some((id) => sideDoors.has(id))).toBe(true);
   });
 
   it('opens the first of two doors that would strike each other, and keeps the other shut', () => {
