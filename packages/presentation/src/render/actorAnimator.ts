@@ -127,8 +127,19 @@ export interface HeldHandlingFrame extends HeldPresentationFrame {
   readonly dt?: number;
   /** Metres the arms and held item are raised, to show a blow deflected. */
   readonly lift?: number;
+  /** How far through a climb the body is: the held item drops out of the way and the free arm braces. */
+  readonly climbing?: number | undefined;
   readonly magazineRaise?: Readonly<ReturnType<typeof createMagazineRaise>>;
 }
+
+/** Metres the held item drops, and the free hand rises and reaches, through a climb. */
+const CLIMB_ITEM_DROP = 0.18;
+const CLIMB_BRACE_RISE = 0.12;
+const CLIMB_BRACE_REACH = 0.22;
+
+/** The arms' share of the climb pose: in over the first part of a climb and out over the last. */
+const climbEnvelope = (progress: number | undefined): number =>
+  progress === undefined ? 0 : Math.max(0, Math.min(1, progress / 0.15, (1 - progress) / 0.2));
 
 /** Advance actor-owned smoothing once, then give both presentation adapters the same snapshot. */
 export const createHeldAnimation = () => {
@@ -595,6 +606,12 @@ export class ActorAnimator {
     transform.offset = transform.offset.map((value, axis) => value + throwOffset[axis]!) as Vec3;
     transform.offset[1] += 0.012 * strength + Math.max(0, handling.lift ?? 0);
     transform.offset[2] += 0.025 * strength;
+    const climb = climbEnvelope(handling.climbing);
+    if (climb > 0) {
+      const [drop, reach] = item ? [-CLIMB_ITEM_DROP, 0] : [CLIMB_BRACE_RISE, -CLIMB_BRACE_REACH];
+      transform.offset[1] += drop * climb;
+      transform.offset[2] += reach * climb;
+    }
     this.recoilRotation.setFromEuler(this.poseEuler.set(-0.08 * strength, 0, 0, 'YXZ'));
     this.poseRotation.multiply(this.recoilRotation);
     this.presentation.place(side, transform, {

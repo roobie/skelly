@@ -111,6 +111,21 @@
           "foodPoisoning": "food poisoning",
           "grenade": "a grenade"
         },
+        "climb": {
+          "hint": {
+            "down": "Hold {jump} · Climb down",
+            "up": "Hold {jump} · Climb up",
+            "upCrouched": "Hold {jump} · Climb up crouched"
+          },
+          "refused": {
+            "noHand": "I need a free hand",
+            "noLanding": "There's nowhere to land",
+            "noRoom": "There's no room up there",
+            "tooHigh": "I can't pull myself up that high",
+            "tooLaden": "I'm carrying too much",
+            "tooTired": "I'm too tired"
+          }
+        },
         "common": {
           "busy": "My hands are busy",
           "gone": "It isn't there any more",

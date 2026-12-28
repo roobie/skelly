@@ -36,6 +36,21 @@
     search: 'Search the {furniture}',
     focusUnknown: 'No showroom prop "{focus}"',
   },
+  climb: {
+    hint: {
+      up: 'Hold {jump} · Climb up',
+      upCrouched: 'Hold {jump} · Climb up crouched',
+      down: 'Hold {jump} · Climb down',
+    },
+    refused: {
+      tooLaden: "I'm carrying too much",
+      tooTired: "I'm too tired",
+      noHand: 'I need a free hand',
+      tooHigh: "I can't pull myself up that high",
+      noRoom: "There's no room up there",
+      noLanding: "There's nowhere to land",
+    },
+  },
   cables: {
     plug: 'Plug in',
     unplug: 'Unplug',

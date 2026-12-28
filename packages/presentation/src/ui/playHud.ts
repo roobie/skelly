@@ -217,7 +217,7 @@ export interface PlayPromptState {
   readonly notice: string;
   readonly noticeUntil: number;
   readonly interactionHint: HintText | undefined;
-  readonly itemActionHint: string | undefined;
+  readonly itemActionHint: HintText | undefined;
   readonly interruption: string | undefined;
   readonly resting: boolean;
 }

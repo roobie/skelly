@@ -668,6 +668,7 @@ describe('command router', () => {
     const recorded: string[] = [];
     const ring: string[] = [];
     const session = {
+      ledge: { climbing: false },
       sim: {
         actions: { cancelWaitForMovement: () => undefined },
         dead: false,

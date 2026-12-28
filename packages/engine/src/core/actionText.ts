@@ -59,6 +59,17 @@ export const ActionTextSchema = strictObject({
     actor: Line,
   }),
   /** Refusals and notices of the play loop: resting, dropping, throwing, quickbar and fuses. */
+  climb: strictObject({
+    hint: strictObject({ up: Template('jump'), upCrouched: Template('jump'), down: Template('jump') }),
+    refused: strictObject({
+      tooLaden: Line,
+      tooTired: Line,
+      noHand: Line,
+      tooHigh: Line,
+      noRoom: Line,
+      noLanding: Line,
+    }),
+  }),
   play: strictObject({
     restRefused: Template('reason'),
     sleepRefused: Template('reason'),
