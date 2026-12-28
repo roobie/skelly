@@ -7,6 +7,7 @@ import {
   Mesh,
   MeshBasicMaterial,
   MeshPhysicalMaterial,
+  MeshStandardMaterial,
   type OrthographicCamera,
   ShaderLib,
   UniformsUtils,
@@ -161,6 +162,72 @@ it('lazily owns and releases the renderer and context without disposing shared m
   expect(() => painter.paint(model, { yaw: 0, pitch: 0, framing: 1 }, 128, 128)).toThrow('disposed');
   geometry.dispose();
   material.dispose();
+});
+
+const warmable = ({ parallel = true, lost = false } = {}) => {
+  const program = { linked: false, isReady: () => program.linked, getUniforms: vi.fn() };
+  const gpu = { busy: true };
+  const context = {
+    SIGNALED: 1,
+    isContextLost: () => lost,
+    fenceSync: () => ({}),
+    flush: vi.fn(),
+    getSyncParameter: () => (gpu.busy ? 0 : 1),
+  };
+  const renderer = {
+    setSize: vi.fn(),
+    setClearColor: vi.fn(),
+    render: vi.fn(),
+    compile: vi.fn(),
+    extensions: { has: () => parallel },
+    getContext: () => context,
+    info: { programs: [program] },
+    domElement: {} as HTMLCanvasElement,
+    dispose: vi.fn(),
+    forceContextLoss: vi.fn(),
+  };
+  const painter = referencePainter(() => renderer as never);
+  const standIn = new Mesh(new BoxGeometry(), new MeshStandardMaterial());
+  return { program, gpu, renderer, painter, warmUp: painter.warmUp!([standIn]) };
+};
+
+it('asks a warm-up about its programs once the GPU has caught up, and draws once they have linked', () => {
+  const { program, gpu, renderer, warmUp } = warmable();
+  const frames = () => {
+    for (let frame = 0; frame < 4; frame++) {
+      expect(warmUp.step()).toBe(false);
+    }
+  };
+  program.linked = true;
+  frames();
+  expect(renderer.compile).toHaveBeenCalled();
+  expect(program.getUniforms, 'a link check would wait for the GPU').not.toHaveBeenCalled();
+
+  program.linked = false;
+  gpu.busy = false;
+  frames();
+  expect(renderer.render).not.toHaveBeenCalled();
+
+  program.linked = true;
+  expect(warmUp.step()).toBe(true);
+  expect(renderer.render).toHaveBeenCalledOnce();
+});
+
+it.each([
+  ['without parallel compilation', { parallel: false }, false],
+  ['on a lost context', { lost: true }, false],
+  ['once its painter is disposed', {}, true],
+])('gives a warm-up up %s rather than hold loading', (_why, options, dispose) => {
+  const { renderer, painter, warmUp } = warmable(options);
+  if (dispose) {
+    painter.dispose();
+  }
+  // The first step may only make the renderer.
+  warmUp.step();
+
+  expect(warmUp.step()).toBe(true);
+  expect(renderer.compile).not.toHaveBeenCalled();
+  expect(renderer.render).not.toHaveBeenCalled();
 });
 
 it('draws a cloth part with the fabric grain the world draws on it', () => {

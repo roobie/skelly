@@ -1,12 +1,15 @@
 import type { Registry } from '@skelly/engine/content';
 import type { GridSize, Item } from '@skelly/engine/inventory';
+import { realSeconds } from '@skelly/engine/sim';
 import type { Camera, Object3D } from 'three';
-import { AmbientLight, DirectionalLight, OrthographicCamera, Scene, Vector3, WebGLRenderer } from 'three';
+import { AmbientLight, DirectionalLight, Group, Mesh, OrthographicCamera, Scene, Vector3, WebGLRenderer } from 'three';
 import { fabricGrain } from './fabricGrain.ts';
+import { GpuPrograms } from './gpuPrograms.ts';
 import { itemLook } from './itemLook.ts';
 import { applyItemStateLook, disposeItemState } from './itemStateLook.ts';
 import { MaterialPatches } from './materialPatches.ts';
 import { ModelFlames } from './modelFlame.ts';
+import { partPictureWarmUp } from './modelMaterials.ts';
 import { groundModelFrame, type ModelLibrary, visibleBounds } from './models.ts';
 import { partWear } from './partWear.ts';
 import { retainedSurfaces } from './retainedSurfaces.ts';
@@ -19,17 +22,29 @@ export interface ReferencePose {
   readonly framing: number;
 }
 
+/** Linking a painter's programs before a picture needs them, a frame at a time. */
+export interface PictureWarmUp {
+  /** One frame's share of the work; true once nothing is left to do. */
+  step: () => boolean;
+  /** Goes up as the work moves. */
+  readonly completed: number;
+}
+
 export interface PicturePainter {
   paint: (model: Object3D, pose: ReferencePose, width: number, height: number) => string;
   /** Draws the model at a pose and returns the drawn surface; read it before the next paint or view. */
   view: (model: Object3D, pose: ReferencePose, width: number, height: number) => CanvasImageSource;
+  /** Prepares the programs that drawing `standIns` takes. A painter with no programs has none to prepare. */
+  warmUp?: (standIns: readonly Mesh[]) => PictureWarmUp;
   dispose: () => void;
 }
 
+/** A renderer without the last four cannot say when a program has linked, so it is not warmed. */
 type PictureRenderer = Pick<
   WebGLRenderer,
   'setSize' | 'setClearColor' | 'render' | 'domElement' | 'dispose' | 'forceContextLoss'
->;
+> &
+  Partial<Pick<WebGLRenderer, 'compile' | 'extensions' | 'getContext' | 'info'>>;
 
 interface DrawOptions {
   readonly pose: ReferencePose;
@@ -136,30 +151,102 @@ export const referencePainter = (
   surfacePatches.add(fabricGrain);
   surfacePatches.add(partWear);
   const retained = retainedSurfaces();
-  const draw = (model: Object3D, camera: OrthographicCamera, width: number, height: number): PictureRenderer => {
-    if (disposed) {
-      throw new Error('Picture painter is disposed');
-    }
-    renderer ??= createRenderer();
-    renderer.setSize(width, height);
-    renderer.setClearColor(0, 0);
+  /** Hands `use` the model lit and patched as every picture draws it, which is what a program is keyed by. */
+  const inReferenceScene = (model: Object3D, use: (scene: Scene) => void): void => {
     const scene = new Scene();
     scene.add(new AmbientLight(0xff_ff_ff, 2));
     const key = new DirectionalLight(0xff_ff_ff, 3);
     key.position.set(2, 3, 4);
     scene.add(key, model);
-    const painter = renderer;
     try {
       retained.draw(model, () => {
         surfacePatches.apply(scene);
-        painter.render(scene, camera);
+        use(scene);
       });
     } finally {
       scene.remove(model);
     }
-    return renderer;
+  };
+  const draw = (model: Object3D, camera: OrthographicCamera, width: number, height: number): PictureRenderer => {
+    if (disposed) {
+      throw new Error('Picture painter is disposed');
+    }
+    renderer ??= createRenderer();
+    const painter = renderer;
+    painter.setSize(width, height);
+    painter.setClearColor(0, 0);
+    inReferenceScene(model, (scene) => painter.render(scene, camera));
+    return painter;
+  };
+  /** Without parallel compilation a link blocks for as long whenever it runs, so it waits for its picture. */
+  const cannotWarm = (made: PictureRenderer): boolean =>
+    !made.extensions?.has('KHR_parallel_shader_compile') || made.getContext!().isContextLost();
+  const drawAll = (painter: PictureRenderer, standIns: readonly Mesh[]): void => {
+    const all = new Group().add(...standIns);
+    painter.setSize(1, 1);
+    inReferenceScene(all, (scene) => painter.render(scene, viewCamera(all, PICTURE_POSE, 1, 1)));
+  };
+  // One program's compile a frame, then the link checks the world's programs get, then one draw of everything, which
+  // is when a driver finishes the programs. Nothing is kept of a warm-up that stops early: a picture draws as before.
+  const warmUp = (standIns: readonly Mesh[]): PictureWarmUp => {
+    // The budget paces link checks only without parallel compilation, where nothing is warmed.
+    const programs = new GpuPrograms(realSeconds(0));
+    let next = 0;
+    let finished = false;
+    let fence: WebGLSync | null = null;
+    // A link check waits for all the GPU process has yet to do, even for a program that reports itself linked. A fence
+    // says when that is done without waiting for it.
+    const caughtUp = (painter: WebGLRenderer): boolean => {
+      const gl = painter.getContext() as WebGL2RenderingContext;
+      if (!fence) {
+        fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+        gl.flush();
+        return false;
+      }
+      return gl.getSyncParameter(fence, gl.SYNC_STATUS) === gl.SIGNALED;
+    };
+    const advance = (painter: WebGLRenderer): boolean => {
+      const standIn = standIns[next];
+      if (standIn) {
+        next += 1;
+        inReferenceScene(standIn, (scene) => painter.compile(scene, viewCamera(standIn, PICTURE_POSE, 1, 1)));
+        return false;
+      }
+      if (!(caughtUp(painter) && programs.step(painter))) {
+        return false;
+      }
+      drawAll(painter, standIns);
+      finished = true;
+      return true;
+    };
+    const step = (): boolean => {
+      if (finished || disposed) {
+        return true;
+      }
+      if (!renderer) {
+        try {
+          renderer = createRenderer();
+        } catch {
+          // No second context to be had: that is for the first picture to report, not for loading to fail on.
+          finished = true;
+        }
+        return finished;
+      }
+      if (cannotWarm(renderer)) {
+        finished = true;
+        return true;
+      }
+      return advance(renderer as WebGLRenderer);
+    };
+    return {
+      step,
+      get completed() {
+        return next + programs.completed;
+      },
+    };
   };
   return {
+    warmUp,
     paint(model, pose, width, height) {
       return draw(
         model,
@@ -187,6 +274,7 @@ export const referencePainter = (
 export class ItemPictures {
   /** The materials of the site marks drawn through `view`. */
   readonly siteMarkMaterials = siteMarkMaterials();
+  private workWarmUp: PictureWarmUp | undefined;
   private readonly cache = new Map<string, string>();
   private readonly flames = new ModelFlames('picture-light-flame');
 
@@ -229,6 +317,26 @@ export class ItemPictures {
       this.arrivals += 1;
     }
     return this.arrivals;
+  }
+
+  /**
+   * One frame's share of linking the programs `view` takes for a worked vehicle and its site marks; true once nothing
+   * is left. Its parts share a few forms, so stand-ins serve with no vehicle at hand.
+   */
+  warmUpWorkView(markColor: string): boolean {
+    if (this.disposed || !this.painter.warmUp) {
+      return true;
+    }
+    if (!this.workWarmUp) {
+      const parts = partPictureWarmUp().children as Mesh[];
+      const mark = new Mesh(parts[0]!.geometry, this.siteMarkMaterials.of(markColor));
+      this.workWarmUp = this.painter.warmUp([...parts, mark]);
+    }
+    return this.workWarmUp.step();
+  }
+
+  get warmUpCompleted(): number {
+    return this.workWarmUp?.completed ?? 0;
   }
 
   dispose(): void {
