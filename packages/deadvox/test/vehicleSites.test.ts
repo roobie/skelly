@@ -162,6 +162,16 @@ describe("a vehicle's work sites", () => {
     expect(at('cv9040').blocked).toBe(coreMessage(registry, 'partNeedsLifting'));
   });
 
+  it('say a heavy empty place takes lifting gear also when a spare that cannot go there is in reach', () => {
+    const { runtime, id } = stage(without('fire_engine', 'gearbox'), 'fire_engine');
+    const wrong = placed(runtime, 'gearbox_transaxle');
+
+    const [first, ...others] = siteOf(runtime, id, 'gearbox').services;
+    expect(first!.row.reason).toBe(coreMessage(registry, 'partNeedsLifting'));
+    expect(others).toMatchObject([{ start: { itemUid: wrong.uid } }]);
+    expect(others[0]!.row.reason).toBeDefined();
+  });
+
   it('offer the fit of a loose gearbox at the empty place of a car that lacks its own', () => {
     const { runtime, id } = stage(without('saloon', 'gearbox'), 'saloon');
     const spare = placed(runtime, 'gearbox_transaxle');

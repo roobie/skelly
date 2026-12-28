@@ -379,7 +379,8 @@ const vacantSite = (
         start: { kind: 'craft.service-part', target, operation: 'fit', itemUid: option.itemUid! },
       };
     });
-    if (services.length > 0) {
+    const heavy = heavyAt(context, placement.id);
+    if (fits.length > 0 || (services.length > 0 && !heavy)) {
       return services;
     }
     const { registry } = source;
@@ -388,10 +389,10 @@ const vacantSite = (
       itemName: name,
       kind: 'fit_part',
       length: craftTime(timeGameMinutes, craftingText(registry)),
-      // No spare to judge, so the place itself says where no hands can fit its part.
-      reason: heavyAt(context, placement.id) ? coreMessage(registry, 'partNeedsLifting') : vehicleText(registry).noPart,
+      // No spare that fits to judge, so the place itself says where no hands can fit its part.
+      reason: heavy ? coreMessage(registry, 'partNeedsLifting') : vehicleText(registry).noPart,
     });
-    return [{ row, start: undefined }];
+    return [{ row, start: undefined }, ...services];
   });
 };
 
