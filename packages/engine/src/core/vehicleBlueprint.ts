@@ -138,10 +138,10 @@ const ratingIssue = ({
   return !lifts && ratedLoadKg !== undefined ? 'only a lifting part has a rated load' : undefined;
 };
 
-/** A suspension or an anti-roll bar couples the wheels resting on the part, so only a part others rest on has one. */
+/** A suspension, a spring or an anti-roll bar acts on the wheels resting on the part, so only a part others rest on has one. */
 const couplingIssue = (
   capabilities: readonly VehicleCapability[],
-  coupling: VehicleSuspension | VehicleAntiRoll | undefined,
+  coupling: VehicleSuspension | VehicleAntiRoll | number | undefined,
   what: string,
 ) =>
   coupling && !capabilities.includes('structure')
@@ -227,6 +227,10 @@ const partMetadataIssues = (
   const antiRoll = couplingIssue(part.capabilities, part.antiRoll, 'an anti-roll bar');
   if (antiRoll) {
     issues.push(['.vehicle.antiRoll', antiRoll]);
+  }
+  const spring = couplingIssue(part.capabilities, part.springCyclesPerSimSecond, 'a spring');
+  if (spring) {
+    issues.push(['.vehicle.springCyclesPerSimSecond', spring]);
   }
   issues.push(...driveDataIssues(part), ...voiceIssues(part, registry), ...engineFuelIssues(part, registry));
   if (part.tyre !== undefined && !part.capabilities.includes('wheel') && !part.capabilities.includes('track')) {
@@ -989,6 +993,8 @@ export interface PlacedFitting {
   readonly suspension?: VehicleSuspension;
   /** How it resists the two wheels resting on it rolling against each other. */
   readonly antiRoll?: VehicleAntiRoll;
+  /** How often the body would bounce on the springs under the wheels resting on it. */
+  readonly springCyclesPerSimSecond?: number;
   /** How it brakes the wheels resting on it, or the track that runs round it. */
   readonly brake?: VehicleBrake;
   /** How a wheel or a track grips the ground. */
@@ -1127,6 +1133,16 @@ const placeDrive = (
   ...(drive ? { drive } : {}),
 });
 
+/** What a placed fitting says of how the wheels resting on it hang. */
+const placeSprung = (
+  { suspension, antiRoll, springCyclesPerSimSecond }: NonNullable<ItemDef['vehicle']>,
+  fitting: VehicleFittingDef,
+) => ({
+  ...(suspension ? { suspension: placeSuspension(fitting, suspension) } : {}),
+  ...(antiRoll ? { antiRoll } : {}),
+  ...(springCyclesPerSimSecond === undefined ? {} : { springCyclesPerSimSecond }),
+});
+
 /** Places a fitting of validated content; mass and centre come only from the part's export. */
 export const placeFitting = (registry: Registry, fitting: VehicleFittingDef): PlacedFitting => {
   const item = registry.items.get(fitting.part);
@@ -1142,8 +1158,7 @@ export const placeFitting = (registry: Registry, fitting: VehicleFittingDef): Pl
     part: fitting.part,
     capabilities: item.vehicle.capabilities,
     ...(item.vehicle.addon ? { addon: item.vehicle.addon } : {}),
-    ...(item.vehicle.suspension ? { suspension: placeSuspension(fitting, item.vehicle.suspension) } : {}),
-    ...(item.vehicle.antiRoll ? { antiRoll: item.vehicle.antiRoll } : {}),
+    ...placeSprung(item.vehicle, fitting),
     ...(item.vehicle.brake ? { brake: item.vehicle.brake } : {}),
     ...(item.vehicle.tyre ? { tyre: item.vehicle.tyre } : {}),
     ...placeDrive(item.vehicle, fitting),

@@ -4530,7 +4530,8 @@
             "far": "Far front wheel",
             "near": "Near front wheel"
           }
-        }
+        },
+        "springCyclesPerSimSecond": 1.3
       },
       "workInProgress": false
     },
@@ -4575,7 +4576,8 @@
             "far": "Far rear wheel",
             "near": "Near rear wheel"
           }
-        }
+        },
+        "springCyclesPerSimSecond": 1.3
       },
       "workInProgress": false
     },
@@ -6449,6 +6451,7 @@
             "near": "Near rear wheel"
           }
         },
+        "springCyclesPerSimSecond": 1.3,
         "suspension": {
           "articulationMetres": 0.40000000000000002,
           "kind": "solid",
@@ -6687,7 +6690,8 @@
             "far": "Far front wheel",
             "near": "Near front wheel"
           }
-        }
+        },
+        "springCyclesPerSimSecond": 1.3
       },
       "workInProgress": false
     },
@@ -7635,7 +7639,8 @@
             "far": "Far rear wheel",
             "near": "Near rear wheel"
           }
-        }
+        },
+        "springCyclesPerSimSecond": 1.3
       },
       "workInProgress": false
     },

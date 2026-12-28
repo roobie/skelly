@@ -76,6 +76,8 @@ local strutFor(axle, id, name) =
       capabilities: [capability for capability in beam.vehicle.capabilities if capability == 'steered'] + ['structure'],
       finalDrive: beam.vehicle.finalDrive,
       brake: { [key]: beam.vehicle.brake[key] / 2 for key in std.objectFields(beam.vehicle.brake) },
+      // The beam's spring, not the road car's the strut is copied from, so the pair differs only in its coupling.
+      springCyclesPerSimSecond:: null,
     },
   };
 local struts = [

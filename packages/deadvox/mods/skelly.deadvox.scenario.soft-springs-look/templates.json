@@ -1,0 +1,88 @@
+{
+  "templates": [
+    {
+      "id": "soft_springs_look_shallow",
+      "layers": [
+        [
+          "dddd....",
+          "dddd....",
+          "dddd....",
+          "dddd....",
+          "dddddddd",
+          "dddddddd",
+          "dddddddd",
+          "dddddddd",
+          "....dddd",
+          "....dddd",
+          "....dddd",
+          "....dddd"
+        ],
+        [
+          "........",
+          "........",
+          "........",
+          "........",
+          "....dddd",
+          "....dddd",
+          "....dddd",
+          "....dddd",
+          "....dddd",
+          "....dddd",
+          "....dddd",
+          "....dddd"
+        ]
+      ],
+      "lootContext": {
+        "tier": "Tier1",
+        "usage": []
+      },
+      "palette": {
+        ".": "air",
+        "d": "dirt"
+      },
+      "size": [8, 2, 12]
+    },
+    {
+      "id": "soft_springs_look_deep",
+      "layers": [
+        [
+          ".....ddddddddddd",
+          ".....ddddddddddd",
+          "dddddddddddddddd",
+          "dddddddddddddddd",
+          "dddddddddddddddd",
+          "dddddddddddddddd",
+          "dddddddddddddddd",
+          "ddddd.....dddddd",
+          "ddddd.....dddddd",
+          "ddddd.....dddddd",
+          "ddddd.....dddddd",
+          "ddddd.....dddddd"
+        ],
+        [
+          "..........ddddd.",
+          "..........ddddd.",
+          ".....ddddd......",
+          ".....ddddd......",
+          ".....ddddd......",
+          ".....ddddd......",
+          ".....ddddd......",
+          "ddddd..........d",
+          "ddddd..........d",
+          "ddddd..........d",
+          "ddddd..........d",
+          "ddddd..........d"
+        ]
+      ],
+      "lootContext": {
+        "tier": "Tier1",
+        "usage": []
+      },
+      "palette": {
+        ".": "air",
+        "d": "dirt"
+      },
+      "size": [16, 2, 12]
+    }
+  ]
+}

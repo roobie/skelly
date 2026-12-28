@@ -82,7 +82,10 @@ local pileSize = vehicles.pileSize;
 // the product of the two.
 local portalAxle(id, name, finalDrive, capabilities=['structure']) = part(id, name, [12, 4], capabilities) + { vehicle+: { finalDrive: finalDrive } };
 local wheelSites(end) = wheelSite('wheel', '%s wheel' % end);
-local frontStrut = part('front_strut', 'Front strut', [4, 6], ['steered', 'structure']) + { vehicle+: { finalDrive: 4.1 } } + wheelSites('front') + braked(900);
+// An ordinary road car rides softly, so that a small rut leaves its driven wheels on the ground: behind an open
+// differential one wheel in the air strands it.
+local roadSprung = { vehicle+: { springCyclesPerSimSecond: 1.3 } };
+local frontStrut = part('front_strut', 'Front strut', [4, 6], ['steered', 'structure']) + { vehicle+: { finalDrive: 4.1 } } + wheelSites('front') + braked(900) + roadSprung;
 // A car axle's bar, as stiff at the wheels as a road car's.
 local carAntiRoll = { stiffnessNewtonsPerMetre: 20000, dampingNewtonSimSecondsPerMetre: 1000 };
 // One beam carries both wheels and rolls as they meet the ground; its springs sit inboard of the wheels, so a bar
@@ -1218,7 +1221,7 @@ local cabOverBeam(wheel, arch) = {
         brake_disc: { near: 'Near front brake disc', far: 'Far front brake disc' },
         brake_caliper: { near: 'Near front brake caliper', far: 'Far front brake caliper' },
       } },
-    } + braked(950),
+    } + braked(950) + roadSprung,
     // A twist beam, like the saloons': its twist is the axle's anti-roll bar.
     part('hatchback_rear_axle', 'Hatchback rear axle', [12, 4], ['structure']) + {
       vehicle+: {
@@ -1230,7 +1233,7 @@ local cabOverBeam(wheel, arch) = {
         },
         antiRoll: carAntiRoll,
       },
-    } + braked(800, 2000),
+    } + braked(800, 2000) + roadSprung,
     engine('hatchback_engine', 'Hatchback engine', [6, 5], voices.engines.petrolSmall, {
       idleRevs: 850,
       redlineRevs: 6000,
@@ -1335,7 +1338,7 @@ local cabOverBeam(wheel, arch) = {
     part('box_van_front', 'Box van front wall', pileSize, ['protection']),
     part('box_van_roof', 'Box van roof', pileSize, ['protection']),
     part('beacon_blue', 'Blue beacon', [2, 2], ['light']),
-    part('beam_axle_light', 'Live axle', [12, 3], ['structure']) + liveAxle + wheelSites('rear') + braked(1700, 3400),
+    part('beam_axle_light', 'Live axle', [12, 3], ['structure']) + liveAxle + wheelSites('rear') + braked(1700, 3400) + roadSprung,
     part('bench_seat_2', 'Two-seat rear bench', pileSize, ['seat']),
     part('bench_seat_3', 'Three-seat rear bench', pileSize, ['seat']),
     engine('engine_v8_petrol_core', 'V8 petrol engine block', [8, 6], voices.engines.petrolV8, {
@@ -1392,7 +1395,7 @@ local cabOverBeam(wheel, arch) = {
     part('taxi_front_door_band', 'Taxi front door band', pileSize, []),
     part('taxi_rear_door_band', 'Taxi rear door band', pileSize, []),
     // The beam joining the two trailing arms twists as they part, so it is the axle's anti-roll bar.
-    part('twist_beam', 'Twist beam axle', [12, 3], ['structure']) + { vehicle+: { antiRoll: carAntiRoll } } + wheelSites('rear') + braked(1300, 2800),
+    part('twist_beam', 'Twist beam axle', [12, 3], ['structure']) + { vehicle+: { antiRoll: carAntiRoll } } + wheelSites('rear') + braked(1300, 2800) + roadSprung,
     part('wheel_235_75r15', 'Wheel 235/75 R15', [6, 6], ['wheel'], tyreVoice=voices.tyres.road) + tyred(tyres.allTerrain) + { vehicle+: { mount: wideCarHub } },
     part('light_tactical_vehicle_frame', 'Tactical vehicle frame', pileSize, ['structure']),
     part('light_tactical_vehicle_hull', 'Tactical vehicle hull', pileSize, ['structure', 'protection', 'storage']) + holdsBonnet,

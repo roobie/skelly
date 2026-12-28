@@ -1364,6 +1364,12 @@ export const ItemSchema = strictObject({
       suspension: optional(VehicleSuspensionSchema),
       /** How the part resists the two wheels resting on it rolling against each other (`src/core/vehicleSuspension.ts`, `suspensionOf`). */
       antiRoll: optional(VehicleAntiRollSchema),
+      /**
+       * How often the body would bounce on the springs under the wheels resting on the part; lower is softer and lets
+       * a wheel hang further down (`src/core/vehicleSuspension.ts`, `springsOf`). A wheel with no such part on its
+       * support chain takes the contact model's own.
+       */
+      springCyclesPerSimSecond: optional(Positive),
       /** How the part brakes what turns on it (`src/core/vehicleBrakes.ts`, `brakesOf`); a wheel on no such part is unbraked. */
       brake: optional(VehicleBrakeSchema),
       /** How a wheel or a track grips the ground; a `wheel` or `track` part has one, and no other part. */
