@@ -11,7 +11,7 @@ import { batteryCapacityMicrojoules, batteryEnergy } from '@skelly/engine/intern
 import { coreMessage } from '@skelly/engine/internal/core/coreText.ts';
 import { parkedVehicleIssues } from '@skelly/engine/internal/core/parkedVehicles.ts';
 import { batteriesOf, chargeBatteries, startMicrojoules } from '@skelly/engine/internal/core/vehicleBattery.ts';
-import { engineOf, fuelHeld, tanksFor } from '@skelly/engine/internal/core/vehicleFuel.ts';
+import { engineOf, fuelHeld, fuelLevel, fuelTanksOf, tanksFor } from '@skelly/engine/internal/core/vehicleFuel.ts';
 import { VehicleMotion } from '@skelly/engine/internal/game/vehicleMotion.ts';
 import { decodeSave } from '@skelly/engine/save';
 import { PHYSICS_RATE } from '@skelly/engine/session';
@@ -185,6 +185,22 @@ const reload = async (game: DriveGame) => {
 
 /** What two games must agree on about a car's fuel and engine. */
 const carState = (game: DriveGame) => ({ tanks: inTanks(game), driven: driven(game) });
+
+describe('what a fuel gauge reads', () => {
+  it('reads the share of its tanks that is full, and nothing where there is no tank', () => {
+    const filled = fuelTanksOf(registry, vehicleOf(driveGame({ litres: 10 })));
+    const empty = fuelTanksOf(registry, vehicleOf(driveGame({ litres: 0 })));
+    const tanks = [...filled, ...empty];
+    const capacity = tanks.reduce(
+      (sum, { item }) => sum + registry.items.get(item.type)!.vessel!.capacityMicrolitres,
+      0,
+    );
+
+    expect(fuelLevel(registry, tanks)).toBeCloseTo(10_000_000 / capacity);
+    expect(fuelLevel(registry, empty)).toBe(0);
+    expect(fuelLevel(registry, [])).toBe(0);
+  });
+});
 
 describe('a running engine burns its car’s fuel', () => {
   it('keeps start plus poured minus burnt in the tank, to the microlitre, with a pour into the running engine', () => {

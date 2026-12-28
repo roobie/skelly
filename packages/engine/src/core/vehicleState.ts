@@ -224,12 +224,14 @@ export const drawVehicleState = (
   const named = new Set(namedToKeep(hand));
   const left = fittings.filter(({ id }) => !(gone.has(id) || named.has(id)));
 
+  // Whoever took what lay behind a cover left it open.
+  const bared = new Set(fittings.flatMap(({ id, behind }) => (behind !== undefined && gone.has(id) ? [behind] : [])));
   const open = left.flatMap((fitting) => {
     const rule = state.groups[group(fitting) ?? ''];
     if (!(rule && registry.items.get(fitting.part)?.vehicle?.opening)) {
       return [];
     }
-    const lifted = rule.openWhenGone?.some((other) => goneGroups.has(other));
+    const lifted = bared.has(fitting.id) || rule.openWhenGone?.some((other) => goneGroups.has(other));
     return lifted || draws.stream('open', fitting.id).next() < (rule.standsOpen ?? 0) ? [fitting.id] : [];
   });
 

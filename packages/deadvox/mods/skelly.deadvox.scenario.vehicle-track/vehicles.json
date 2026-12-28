@@ -1792,6 +1792,13 @@
         {
           "at": [0, 0, 0],
           "finish": "paint-sand",
+          "id": "fuel_needle",
+          "part": "classic_4x4_fuel_needle",
+          "supportedBy": ["instruments"]
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-sand",
           "id": "steering_wheel",
           "part": "classic_4x4_steering_wheel",
           "supportedBy": ["dashboard"]
@@ -3910,6 +3917,13 @@
         {
           "at": [0, 0, 0],
           "finish": "paint-sand",
+          "id": "fuel_needle",
+          "part": "classic_4x4_fuel_needle",
+          "supportedBy": ["instruments"]
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-sand",
           "id": "steering_wheel",
           "part": "classic_4x4_steering_wheel",
           "supportedBy": ["dashboard"]
@@ -4640,6 +4654,13 @@
         {
           "at": [0, 0, 0],
           "finish": "paint-sand",
+          "id": "fuel_needle",
+          "part": "classic_4x4_fuel_needle",
+          "supportedBy": ["instruments"]
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-sand",
           "id": "steering_wheel",
           "part": "classic_4x4_steering_wheel",
           "supportedBy": ["dashboard"]
@@ -5109,7 +5130,8 @@
             "front_door_far": ["front_door_far"],
             "front_door_near": ["front_door_near"],
             "rear_door_far": ["rear_door_far"],
-            "rear_door_near": ["rear_door_near"]
+            "rear_door_near": ["rear_door_near"],
+            "roof_hatch": ["roof_hatch"]
           },
           "part": "light_tactical_vehicle_hull",
           "supportedBy": ["frame"]
@@ -5135,9 +5157,16 @@
         {
           "at": [0, 0, 0],
           "finish": "paint-fde",
+          "id": "front_body",
+          "part": "light_tactical_vehicle_front_body",
+          "supportedBy": ["hull"]
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-fde",
           "id": "grille",
           "part": "light_tactical_vehicle_grille",
-          "supportedBy": ["hull"]
+          "supportedBy": ["front_body"]
         },
         {
           "at": [0, 0, 0],
@@ -5516,7 +5545,7 @@
           "finish": "paint-fde",
           "id": "headlamp_near",
           "part": "light_tactical_vehicle_headlamp",
-          "supportedBy": ["hull"]
+          "supportedBy": ["front_body"]
         },
         {
           "at": [0.71999999999999997, 0.85999999999999999, 2.2599999999999998],
@@ -5524,14 +5553,14 @@
           "id": "headlamp_far",
           "mirror": true,
           "part": "light_tactical_vehicle_headlamp",
-          "supportedBy": ["hull"]
+          "supportedBy": ["front_body"]
         },
         {
           "at": [-0.93999999999999995, 0.80000000000000004, 2.2799999999999998],
           "finish": "paint-fde",
           "id": "side_lamp_near",
           "part": "marker_lamp",
-          "supportedBy": ["hull"]
+          "supportedBy": ["front_body"]
         },
         {
           "at": [0.93999999999999995, 0.80000000000000004, 2.2799999999999998],
@@ -5539,7 +5568,7 @@
           "id": "side_lamp_far",
           "mirror": true,
           "part": "marker_lamp",
-          "supportedBy": ["hull"]
+          "supportedBy": ["front_body"]
         },
         {
           "at": [-0.88, 0.92000000000000004, -2.5187499999999998],
@@ -5852,10 +5881,13 @@
           "supportedBy": ["chassis"]
         },
         {
-          "at": [0, 1.8925000000000001, 0.14199999999999999],
+          "at": [0, 1.90625, 0.125],
           "finish": "paint-olive",
           "id": "spare_wheel",
-          "part": "military_truck_spare_wheel",
+          "part": "military_truck_spare_wheel_carrier",
+          "stowed": {
+            "wheel": "military_truck_wheel"
+          },
           "supportedBy": ["chassis"]
         },
         {
@@ -6594,10 +6626,13 @@
           "supportedBy": ["chassis"]
         },
         {
-          "at": [0, 1.8925000000000001, 0.14199999999999999],
+          "at": [0, 1.90625, 0.125],
           "finish": "paint-olive",
           "id": "spare_wheel",
-          "part": "military_truck_spare_wheel",
+          "part": "military_truck_spare_wheel_carrier",
+          "stowed": {
+            "wheel": "military_truck_wheel"
+          },
           "supportedBy": ["chassis"]
         },
         {

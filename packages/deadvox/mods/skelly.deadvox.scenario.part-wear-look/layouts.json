@@ -799,6 +799,7 @@
             "exhaust": 0.8,
             "frame": 0.8,
             "front_axle": 0.8,
+            "front_body": 0.8,
             "front_door_far": 0.8,
             "front_door_near": 0.8,
             "front_prop_shaft": 0.8,

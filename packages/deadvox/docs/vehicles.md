@@ -717,6 +717,9 @@ indicates, so a build gets moving pedals and needles from content alone and code
 shows what the drive does with it; a driver's own clutch input would be a scope change, since the drive would then
 answer to it. The speedometer reads what the driven wheels turn the gearbox at, as a mechanical one does, so a spinning
 wheel races it and a locked one stops it (`packages/engine/src/core/vehicleDriveline.ts`, `Powertrain`, `roadSpeed`).
+The fuel needle reads the share of all the tanks that is full, because one needle stands for however many a build fits
+(`packages/engine/src/core/vehicleFuel.ts`, `fuelLevel`). Needles are posed with the rest of the cab, only while the
+car is carried, so a parked and empty car shows them at rest whatever its tanks hold.
 
 The base game drives in first person only (`packages/deadvox/DESIGN.md`, "First person only"). Debugging aids stand
 the camera behind the car, and aim it at the wheel, pedals and gauges
@@ -789,6 +792,9 @@ The Gauntlet's wrecks are not yet these but furniture with a vehicle's look, unt
   to start it and seats a driver who can get in, before anything is taken off. A state that could take so much that no
   build is left is refused too, from the worst any draw can do rather than from drawing. See
   `packages/engine/src/core/parkedVehicles.ts`, `parkedVehicleIssues`.
+- **A cover stands open where what lay behind it is gone,** since whoever took it left the cover so, and one whose part
+  never lay under it stays as it was left. A state also opens a cover for the loss of a group it names, as a bonnet's
+  row does for the engine, which no content writes behind it.
 - **A wreck without wheels is built lying,** lower than it was placed, so it needs nothing saved and no part of the
   world loaded. It is taken to stand on a flat floor.
 - **World setup decides once which parts stand open,** and the sky, the session and the benchmarks read that answer, so

@@ -113,6 +113,27 @@ describe('every vehicle of every pack', () => {
     );
     expect(heavy).toEqual([]);
   });
+
+  it('carries as each spare a wheel of the type its own hubs carry', () => {
+    const spares = builds.flatMap(({ blueprint, content }) => {
+      const { fittings } = content.vehicleBlueprints.get(blueprint)!;
+      const onHubs = new Set(
+        fittings
+          .filter(({ part }) => content.items.get(part)!.vehicle!.capabilities.includes('wheel'))
+          .map(({ part }) => part),
+      );
+      return fittings
+        .filter(({ id }) => id === 'spare_wheel')
+        .map(({ stowed }) => ({ blueprint, carried: Object.values(stowed ?? {}), onHubs }));
+    });
+
+    expect(spares).not.toEqual([]);
+    expect(
+      spares
+        .filter(({ carried, onHubs }) => !(carried.length === 1 && onHubs.has(carried[0]!)))
+        .map((s) => s.blueprint),
+    ).toEqual([]);
+  });
 });
 
 describe('a wheel on another vehicle', () => {
