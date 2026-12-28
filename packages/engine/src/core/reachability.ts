@@ -276,11 +276,14 @@ const compiledSource = (
 const assemblySourceIds = (registry: Registry, id: string): string[] => {
   const assembly = registry.mapAssemblies.get(id);
   return assembly
-    ? assembly.slots.flatMap((slot) =>
-        kitSlotChoices(registry, slot)
-          .filter(({ weight }) => weight > 0)
-          .map(({ ref }) => ref.id),
-      )
+    ? [
+        ...assembly.slots.flatMap((slot) =>
+          kitSlotChoices(registry, slot)
+            .filter(({ weight }) => weight > 0)
+            .map(({ ref }) => ref.id),
+        ),
+        ...assembly.joins.map((join) => join.seam.piece),
+      ]
     : [];
 };
 

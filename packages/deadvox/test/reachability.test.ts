@@ -1,7 +1,7 @@
 import { checkStartReachability, type RecipeDef } from '@skelly/engine/content';
 import { checkReachability } from '@skelly/engine/internal/core/reachability.ts';
 import type { StartDef } from '@skelly/engine/internal/core/schema/starts.ts';
-import type { SiteLayoutDef } from '@skelly/engine/internal/core/schema.ts';
+import type { CityScenarioDef, SiteLayoutDef } from '@skelly/engine/internal/core/schema.ts';
 import { gameMinutes, simSeconds } from '@skelly/engine/internal/core/time.ts';
 import { parkedRoom } from '@skelly/engine/internal/core/vehicleProjection.ts';
 import { modelMassKg } from '@skelly/thing-core/mass';
@@ -99,7 +99,12 @@ describe('static reachability', () => {
    * from them and a spare the test's state must take, all of them worked. The one on top is then made unworkable, by no
    * work taking it off or by lifting gear, and the state may take it, alone or as one with what it rests on.
    */
-  const foundOnWreck = (over: { unworked: 'fixed' | 'lifted'; mayBeGone?: 'alone' | 'together' }) => {
+  const foundOnWreck = (over: {
+    unworked: 'fixed' | 'lifted';
+    mayBeGone?: 'alone' | 'together';
+    /** Has a site of `registry` place `fixture_parking`, and returns that site's id. A layout's building, unless given. */
+    stands?: (registry: ReturnType<typeof knowledgeFixture>) => string;
+  }) => {
     const registry = knowledgeFixture([]);
     const car = structuredClone(baseline.vehicleBlueprints.get('hatchback')!);
     // Each part is the test's own, of a kind no other is, and takes a place, a model and a service from a wheel.
@@ -147,6 +152,12 @@ describe('static reachability', () => {
       palette: { V: { vehicle: { blueprint: car.id, facing: 'n', state: state.id } } },
       layers: Array.from({ length: height }, () => Array.from({ length: depth }, () => 'V'.repeat(width))),
     });
+    const site = (over.stands ?? inALayout)(registry);
+    const { placed } = checkReachability(registry, new Set(), { sites: new Set([site]), starts: [] });
+    return { placed, apart: apart.part, under: under.part, top: top.part };
+  };
+
+  const inALayout = (registry: ReturnType<typeof knowledgeFixture>): string => {
     const home = structuredClone(baseline.layouts.values().next().value!);
     registry.layouts.clear();
     registry.layouts.set(home.id, {
@@ -155,9 +166,74 @@ describe('static reachability', () => {
       vehicles: [],
       buildings: [{ template: 'fixture_parking', position: [0, 0, 0], rotation: 0 }],
     });
-    const { placed } = checkReachability(registry, new Set(), { sites: new Set([home.id]) });
-    return { placed, apart: apart.part, under: under.part, top: top.part };
+    return home.id;
   };
+
+  type City = CityScenarioDef['city'];
+
+  /** A city that places no building of its own rows, with `dressed` naming what else it places. */
+  const inACity =
+    (dressed: (city: City, registry: ReturnType<typeof knowledgeFixture>) => Partial<City>) =>
+    (registry: ReturnType<typeof knowledgeFixture>): string => {
+      const scenario = [...baseline.scenarios.values()].find((candidate) => candidate.kind === 'assembledCity')!;
+      const { lots: _lots, ring: _ring, underground: _below, streetProps: _props, perimeter, ...city } = scenario.city;
+      const { lining: _lining, gate: _gate, ...wall } = perimeter!;
+      const bare: City = { ...city, fillRows: false, perimeter: wall };
+      registry.layouts.clear();
+      registry.scenarios.set(scenario.id, { ...scenario, city: { ...bare, ...dressed(bare, registry) } });
+      return scenario.id;
+    };
+
+  it.each([
+    ['a street prop', inACity(() => ({ streetProps: ['fixture_parking'] }))],
+    [
+      "a street prop's pool",
+      inACity((_city, registry) => {
+        registry.mapPools = new Map(registry.mapPools).set('fixture_cars', {
+          id: 'fixture_cars',
+          choices: [{ ref: { kind: 'template', id: 'fixture_parking' }, weight: 1 }],
+        });
+        return { streetProps: ['fixture_cars'] };
+      }),
+    ],
+    [
+      'a perimeter lining',
+      inACity(({ perimeter }) => ({ perimeter: { ...perimeter!, lining: { assembly: 'fixture_parking', pitch: 8 } } })),
+    ],
+    [
+      'a perimeter gate',
+      inACity(({ perimeter }) => ({ perimeter: { ...perimeter!, gate: { assembly: 'fixture_parking' } } })),
+    ],
+    [
+      'an underground assembly',
+      inACity(() => ({ underground: [{ id: 'fixture_below', assembly: 'fixture_parking' } as never] })),
+    ],
+    [
+      "an assembly's seam",
+      inACity((_city, registry) => {
+        const end = { slot: 'fixture_slot', port: 'fixture_port' };
+        registry.mapAssemblies = new Map(registry.mapAssemblies).set('fixture_run', {
+          id: 'fixture_run',
+          lootContext: fixtureLootContext(),
+          size: [1, 1, 1],
+          slots: [],
+          joins: [
+            {
+              id: 'fixture_join',
+              a: end,
+              b: end,
+              seam: { piece: 'fixture_parking', at: [0, 0, 0], turn: 0, a: 'a', b: 'b' },
+            },
+          ],
+          anchors: {},
+          ports: [],
+        });
+        return { streetProps: ['fixture_run'] };
+      }),
+    ],
+  ])('finds a part of a wreck that stands only in %s', (_name, stands) => {
+    expect(foundOnWreck({ unworked: 'fixed', stands }).placed.has('fixture_apart')).toBe(true);
+  });
 
   it('finds a part of a wreck a building parks, and not one no work takes off or what that rests on', () => {
     const { placed, apart, under, top } = foundOnWreck({ unworked: 'fixed' });
