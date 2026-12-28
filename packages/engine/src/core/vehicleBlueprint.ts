@@ -340,9 +340,8 @@ const standsIn = (registry: Registry, site: NonNullable<VehicleFittingDef['site'
 /**
  * The one site rule for content and saved builds alike. Each serviceable site resting on a part names the
  * part-provided site it is; the part it names as provider, or one that stands in for it, is one it rests on; and no
- * two sites read alike. The
- * blueprint only places parts, so the providing part owns the name. A root rests on nothing, so no part provides its
- * site and it carries none; how long a vacant root's site lasts while another root remains is the #322 builder's
+ * two sites read alike. The blueprint only places parts, so the providing part owns the name. A root rests on nothing,
+ * so no part provides its site and it carries none; how long a vacant root's site lasts while another root remains is the #322 builder's
  * question. `partOf` gives the part fitted at a support, or nothing while that support stands empty: a site is refused
  * only when every support is fitted and none is its provider, so an emptied support, such as a strut taken off after
  * its wheel, does not invalidate a reachable build. Returns each issue's site index, path within it and message.
@@ -367,11 +366,18 @@ export const vehicleSitesIssues = (
     if (fitted.every((part) => part !== undefined && !standsIn(registry, site, part))) {
       return [[i, '.site.provider', `no part this site rests on is "${site.provider}"`]];
     }
-    const identity = JSON.stringify([site.provider, site.key, site.position ?? null]);
-    if (seen.has(identity)) {
+    // Alike by the part it names, or by the fitted one that carries it: two providers that stand in for each other are
+    // one place on it.
+    const carriers = supportedBy.filter((_, at) => fitted[at] !== undefined && standsIn(registry, site, fitted[at]));
+    const identities = [{ provider: site.provider }, ...carriers.map((support) => ({ support }))].map((of) =>
+      JSON.stringify([of, site.key, site.position ?? null]),
+    );
+    if (identities.some((identity) => seen.has(identity))) {
       return [[i, '.site', 'another site reads alike; give each repeated site its own position']];
     }
-    seen.add(identity);
+    for (const identity of identities) {
+      seen.add(identity);
+    }
     return [];
   });
 };
