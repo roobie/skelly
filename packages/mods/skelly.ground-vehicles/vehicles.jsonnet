@@ -79,7 +79,7 @@ local portalAxle(id, name, finalDrive, capabilities=['structure']) = part(id, na
 local wheelSites(end) = wheelSite('wheel', '%s wheel' % end);
 // An ordinary road car rides softly, so that a small rut leaves its driven wheels on the ground: behind an open
 // differential one wheel in the air strands it.
-local roadSprung = { vehicle+: { springCyclesPerSimSecond: 1.5 } };
+local roadSprung = { vehicle+: { springCyclesPerSimSecond: 1.3 } };
 local frontStrut = part('front_strut', 'Front strut', [4, 6], ['steered', 'structure']) + { vehicle+: { finalDrive: 4.1 } } + wheelSites('front') + braked(900) + roadSprung;
 // A car axle's bar, as stiff at the wheels as a road car's.
 local carAntiRoll = { stiffnessNewtonsPerMetre: 20000, dampingNewtonSimSecondsPerMetre: 1000 };

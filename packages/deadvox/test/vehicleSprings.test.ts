@@ -13,14 +13,17 @@ beforeAll(async () => void (await loadSolver()));
 
 const saloon = () => parkedCars(sharedRegistry()).find(({ blueprint }) => blueprint === 'saloon')!;
 
-/** The saloon with every wheel on a spring of `rate` cycles a second, or on parts that state none. */
-const sprung = (rate?: number) => {
+/** The saloon with each wheel on a spring of as many cycles a second as `rateOf` says, or on parts that state none. */
+const sprungBy = (rateOf: (wheel: ReturnType<typeof saloon>['model']['wheels'][number]) => number | undefined) => {
   const car = saloon();
-  const wheels = car.model.wheels.map(({ springCyclesPerSimSecond: _, ...wheel }) =>
-    rate === undefined ? wheel : { ...wheel, springCyclesPerSimSecond: rate },
-  );
+  const wheels = car.model.wheels.map((stock) => {
+    const { springCyclesPerSimSecond: _, ...wheel } = stock;
+    const rate = rateOf(stock);
+    return rate === undefined ? wheel : { ...wheel, springCyclesPerSimSecond: rate };
+  });
   return { ...car, model: { ...car.model, wheels } };
 };
+const sprung = (rate?: number) => sprungBy(() => rate);
 
 /** Metres each of two diagonally opposite wheels stands above the other two: ground twisted under the car. */
 const TWIST_PAD = 0.12;
@@ -69,9 +72,23 @@ describe('the spring a car’s parts state', () => {
     }));
     const car = parkedCars(buildRegistry(sources).registry).find(({ blueprint }) => blueprint === 'saloon')!;
 
-    expect(car.model.wheels.map((wheel) => wheel.springCyclesPerSimSecond)).toStrictEqual(
-      car.model.wheels.map(() => stated),
-    );
+    expect(new Set(car.model.wheels.map((wheel) => wheel.springCyclesPerSimSecond))).toStrictEqual(new Set([stated]));
+  });
+
+  it.each(['front', 'rear'])('hangs the %s wheels alone lower when only theirs is soft', (softEnd) => {
+    const car = sprungBy(({ steered }) => (steered === (softEnd === 'front') ? 1.2 : 3));
+    const bench = new VehicleBench({ source: sourceOf(FLAT) });
+    bench.addCar(car, { lift: 3 });
+    bench.step();
+    const wheels = bench.wheelPoses().map((pose, index) => ({ ...pose, steered: car.model.wheels[index]!.steered }));
+    const hangOf = (steered: boolean) =>
+      wheels.filter((wheel) => wheel.steered === steered).map(({ suspensionMetres }) => suspensionMetres);
+    const [front, rear] = [hangOf(true), hangOf(false)];
+    const [soft, stiff] = softEnd === 'front' ? [front, rear] : [rear, front];
+    bench.dispose();
+
+    expect(wheels.some(({ inContact }) => inContact)).toBe(false);
+    expect(Math.max(...soft)).toBeLessThan(Math.min(...stiff));
   });
 
   it('keeps every wheel down and the car driving on twisted ground where a stiffer one lifts a wheel and strands it', () => {
@@ -94,6 +111,8 @@ describe('the spring a car’s parts state', () => {
       return found;
     };
 
-    expect(loads(sprung())).toStrictEqual(loads(sprung(RAYCAST_TUNING.suspensionHz)));
+    const shared = loads(sprung());
+    expect(shared.filter((load) => load! > 0).length, 'wheels holding the car up').toBeGreaterThan(2);
+    expect(shared).toStrictEqual(loads(sprung(RAYCAST_TUNING.suspensionHz)));
   });
 });

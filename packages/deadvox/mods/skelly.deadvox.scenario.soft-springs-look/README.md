@@ -21,10 +21,10 @@ and the stiffer car in `vehicles.content.ts`.
    with the engine at its limit and a front wheel off the ground, and reversing does not free it. Reload the start to get
    it back.
 2. Do the same in the silver car. It drives over the first patch.
-3. Try the red car again, creeping and then backing off for a run at the patch. Speed can carry it over.
-4. Try the silver car at walking pace, tapping the throttle. It can stop there too; holding the throttle gets it out.
-5. In the silver car, take the deeper patch. Soft springs do not clear everything: from many lines it strands too, so
-   drive round it if it does.
+3. Try each car over the patch in other ways: creeping, or with a run at it. How it goes depends on your line and
+   throttle, so either car may cross or stop.
+4. In the silver car, take the deeper patch. Soft springs do not clear everything, and it may strand there.
+5. If a car strands before the bend, reload the start and drive round the patches.
 6. Take both cars round the bend and along the straight: speed up, corner hard, then brake hard.
 
 Judge:
