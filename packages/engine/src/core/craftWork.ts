@@ -199,6 +199,9 @@ const repairTargetRefusal = (inventory: Inventory, item: Item, reach: ReachSnaps
   ) {
     return coreMessage(registry, 'repairTargetGone');
   }
+  if (target.condition >= repairCeiling(registry, recipe)) {
+    return coreMessage(registry, 'noRepairTarget');
+  }
   return reach.entries.some((entry) => entry.item === target) ? undefined : coreMessage(registry, 'outOfReach');
 };
 

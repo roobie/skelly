@@ -4850,8 +4850,11 @@ The reason is realism: ordinary repair brings a thing back to worn and no furthe
 to pristine. Only special items' recipes name a higher band. No game mechanism changes a ceiling at play time; a
 recipe's own band is the only way to depart from the default.
 
-Offering a repair that cannot change anything would only be refused, so a piece or terrain cell at its ceiling has no Repair entry. Unusable item repairs stay out of the default crafting list, but hiding an action must not hide knowledge: the all-known view still lists what the character knows. Recipes started from an item, piece or terrain cell are read-only there and say where they start. Other recipes show their own refusal. See `packages/presentation/src/ui/craftCatalogue.ts`,
+Offering a repair that cannot change anything would only be refused, so a piece or terrain cell at its ceiling has no Repair entry. Unusable item repairs stay out of the default crafting list, but hiding an action must not hide knowledge: the all-known view still lists what the character knows. Recipes started from an item, piece or terrain cell are read-only there and say where they start. Other recipes show their own refusal.
+
+Item, furniture and terrain cell repairs all recheck the ceiling at Start, on resume and at completion rather than reserving the target in save state: a paused duplicate repair on a target that another repair already brought to its ceiling cannot resume, spend inputs or tool fuel, or award practice for no change, while still resuming if the target is damaged again. See `packages/presentation/src/ui/craftCatalogue.ts`,
 `craftCatalogue`; `packages/presentation/src/ui/craftReadout.ts`, `craftRows`;
+`packages/engine/src/core/craftWork.ts`, `repairTargetRefusal`;
 `packages/engine/src/core/items.ts`, `repairCeiling` and `repairedCondition`;
 `packages/engine/src/core/schema/inventory.ts`, `InventoryTuningSchema`; and
 `packages/engine/src/core/schema/recipes.ts`, `RecipeSchema`.
