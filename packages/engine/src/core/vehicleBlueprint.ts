@@ -324,9 +324,23 @@ export const vehicleSiteIssue = (
 /** A site as both a blueprint fitting and a saved build's site carry it. */
 type SitePlacement = Pick<VehicleFittingDef, 'service' | 'site' | 'supportedBy'>;
 
+/** Whether `part` carries `site` as its provider does: it is the provider, or goes on its mount and provides it too. */
+const standsIn = (registry: Registry, site: NonNullable<VehicleFittingDef['site']>, part: string): boolean => {
+  if (part === site.provider) {
+    return true;
+  }
+  const mount = registry.items.get(site.provider)!.vehicle!.mount;
+  return (
+    mount !== undefined &&
+    registry.items.get(part)?.vehicle?.mount === mount &&
+    vehicleSiteIssue(registry, { ...site, provider: part }) === undefined
+  );
+};
+
 /**
  * The one site rule for content and saved builds alike. Each serviceable site resting on a part names the
- * part-provided site it is; the part it names as provider is one it rests on; and no two sites read alike. The
+ * part-provided site it is; the part it names as provider, or one that stands in for it, is one it rests on; and no
+ * two sites read alike. The
  * blueprint only places parts, so the providing part owns the name. A root rests on nothing, so no part provides its
  * site and it carries none; how long a vacant root's site lasts while another root remains is the #322 builder's
  * question. `partOf` gives the part fitted at a support, or nothing while that support stands empty: a site is refused
@@ -350,7 +364,7 @@ export const vehicleSitesIssues = (
       return [[i, '.site', issue]];
     }
     const fitted = supportedBy.map(partOf);
-    if (!fitted.includes(site.provider) && fitted.every((part) => part !== undefined)) {
+    if (fitted.every((part) => part !== undefined && !standsIn(registry, site, part))) {
       return [[i, '.site.provider', `no part this site rests on is "${site.provider}"`]];
     }
     const identity = JSON.stringify([site.provider, site.key, site.position ?? null]);

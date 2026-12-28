@@ -6,6 +6,7 @@
 import type { Registry } from '@skelly/engine/content';
 import { coreMessage, refusalText } from '@skelly/engine/internal/core/coreText.ts';
 import { needsLiftingGear, vehicleContentIssues } from '@skelly/engine/internal/core/vehicleBlueprint.ts';
+import { buildProblem } from '@skelly/engine/internal/core/vehicleInstances.ts';
 import { carModelOf, vehicleSiteName } from '@skelly/engine/vehicles';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { ownDoorway } from './seatDoorwaySupport.ts';
@@ -114,6 +115,43 @@ describe('every vehicle of every pack', () => {
         ),
     );
     expect(heavy).toEqual([]);
+  });
+
+  it('keeps every build sound with a drive part exchanged for any other that goes on its mount', () => {
+    const driveParts = new Set(['transmission', 'shaft', 'sprocket']);
+    const swapped: string[] = [];
+    const unsound = builds.flatMap(({ blueprint, content }) => {
+      const { inventory } = createRuntime(undefined, false, undefined, { registry: content });
+      const id = inventory.registerVehicle({
+        placementKey: 'swap',
+        blueprint,
+        origin: [0, GROUND_BLOCK + 1, 0],
+        facing: 'n',
+      });
+      const build = inventory.vehicles.get(id)!;
+      return build.fittings.flatMap((fitting) => {
+        const part = content.items.get(fitting.item.type)!.vehicle!;
+        if (part.mount === undefined || !part.capabilities.some((capability) => driveParts.has(capability))) {
+          return [];
+        }
+        const others = [...content.items.values()].filter(
+          (item) => item.id !== fitting.item.type && item.vehicle?.mount === part.mount,
+        );
+        return others.flatMap((other) => {
+          swapped.push(other.id);
+          const problem = buildProblem(content, {
+            ...build,
+            fittings: build.fittings.map((each) =>
+              each === fitting ? { ...each, item: { ...each.item, type: other.id } } : each,
+            ),
+          });
+          return problem === undefined ? [] : [`${blueprint} ${fitting.id} as ${other.id}: ${problem}`];
+        });
+      });
+    });
+
+    expect(swapped).not.toEqual([]);
+    expect(unsound).toEqual([]);
   });
 
   it('carries as each spare a wheel of the type its own hubs carry', () => {
