@@ -291,7 +291,10 @@ export class PlayerSeat {
     const { registry, vehicles, swingClocks, conscious } = this.options;
     const { seat } = this;
     const vehicle = seat && vehicles.get(seat.vehicleId);
-    if (!(conscious() && seat && vehicle && this.placeOf(seat))) {
+    // The hint asks every frame, and most builds have no instrument to look for.
+    if (
+      !(conscious() && seat && vehicle && this.fittedWithInstruments(vehicle, seat.vehicleId) && this.placeOf(seat))
+    ) {
       return [];
     }
     const clocks = swingClocks(seat.vehicleId);
@@ -302,6 +305,13 @@ export class PlayerSeat {
       ({ fittingId }) =>
         vehicle.fittings.some(({ id, item }) => id === fittingId && item.condition > 0) &&
         !underRemoval(vehicle, fittingId),
+    );
+  }
+
+  private fittedWithInstruments(vehicle: VehicleInstance, vehicleId: number): boolean {
+    const { items } = this.options.registry;
+    return this.keepBuilt(`hasInstruments:${vehicleId}`, () =>
+      vehicle.fittings.some(({ item }) => items.get(item.type)?.vehicle?.observation),
     );
   }
 
