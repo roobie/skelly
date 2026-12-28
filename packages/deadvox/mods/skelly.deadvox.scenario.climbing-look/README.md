@@ -20,4 +20,6 @@ What to judge:
 - The tracked vehicle's driver's hatch: climb the hull from the far side, because the gun closes the near deck to the hatch. Stand toward the nose, open the lid, crouch, look in and hold to get in; then get out, which sets you on the ground.
 - The light tactical vehicle: climb the bonnet, walk back to the windscreen, climb the roof and come down again.
 
+The survivor here has not practised Athletics. For the same scene with one who has, open `packages/deadvox/mods/skelly.deadvox.scenario.climbing-skilled-look/README.md`, "Climbing look, practised".
+
 No start begins tired or already laden, no chasing shambler waits, and the site has no narrow rail: a whole block is wide enough to stand on.
