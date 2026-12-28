@@ -234,6 +234,27 @@ describe('vehicle site validation', () => {
     expect(issuesFor([root, slot('left'), slot('right')])).toEqual([]);
   });
 
+  it('refuses one place on a part named twice, by the part and by one that stands in for it', () => {
+    const mounted = { ...frame(), vehicle: { ...frame().vehicle, mount: wheel.vehicle!.mount! } };
+    const standIn = { ...mounted, id: 'fixture_stand_in' };
+    const siteIssues = (position: string) => {
+      const second = slot(position);
+      const fittings = [
+        root,
+        slot('left'),
+        { ...second, id: 'second', site: { ...second.site!, provider: standIn.id } },
+      ];
+      const content = fixtureRegistry(frameNames, [blueprint('fixture_bad', fittings)]);
+      const items = new Map(content.items).set(mounted.id, mounted).set(standIn.id, standIn);
+      return vehicleContentIssues({ ...content, items })
+        .filter(({ id, path }) => id === 'fixture_bad' && path.includes('.site'))
+        .map(({ path }) => path);
+    };
+
+    expect(siteIssues('left')).toEqual(['.fittings[2].site']);
+    expect(siteIssues('right')).toEqual([]);
+  });
+
   it('refuses a blueprint that authors its own site text', () => {
     const { issues } = buildRegistry([
       {
