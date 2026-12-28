@@ -53,7 +53,7 @@ import { type ContactContext, type ContactModel, MAX_STEER_RADIANS, stateOfModel
 import { LEFT, UP } from './frameAxes.ts';
 
 /** The suspension's own choices; what a car weighs, where its weight sits and how hard it brakes come from the build. */
-const RAYCAST_TUNING = {
+export const RAYCAST_TUNING = {
   /** The spring of a wheel whose parts state none. */
   suspensionHz: 2,
   /** 1 is critically damped; every spring is damped to it, so a soft one has a soft damper. */
