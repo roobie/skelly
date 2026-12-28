@@ -20,7 +20,8 @@ const drawnParts = ({ model, placement }: ParkedCar, spinRadians: number) => {
     inContact: true,
   }));
   const carry = carryOf(placement, { ...model, steeringWheels: [], pedals: [], gauges: [] });
-  const cab = { steer: 0, pedals: { clutch: 0, brake: 0, throttle: 0 }, gauges: { speed: 0 } };
+  // biome-ignore lint/style/useNamingConvention: the released quantity's name.
+  const cab = { steer: 0, pedals: { clutch: 0, brake: 0, throttle: 0 }, gauges: { speed: 0, fuel_level: 0 } };
   return carry({ position: new Vector3(3, 4, 5), rotation: new Quaternion() }, poses, cab).parts;
 };
 

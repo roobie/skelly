@@ -102,14 +102,14 @@ const loaded = async (snapshot: SaveSnapshot): Promise<SaveSnapshot> =>
 
 /** The wheels and tracks still on the car, by what the fitted parts can do. */
 const wheelsOn = ({ inventory, id }: CarGame) =>
-  inventory.vehicles.get(id)!.fittings.filter(
-    // The spare on a rack is a wheel no car stands on.
-    (fitting) =>
-      fitting.id !== 'spare_wheel' &&
-      inventory.registry.items
-        .get(fitting.item.type)
-        ?.vehicle?.capabilities.some((capability) => capability === 'wheel' || capability === 'track') === true,
-  ).length;
+  inventory.vehicles
+    .get(id)!
+    .fittings.filter(
+      (fitting) =>
+        inventory.registry.items
+          .get(fitting.item.type)
+          ?.vehicle?.capabilities.some((capability) => capability === 'wheel' || capability === 'track') === true,
+    ).length;
 
 interface Stood {
   readonly game: CarGame;

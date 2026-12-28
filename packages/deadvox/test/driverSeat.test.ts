@@ -46,11 +46,14 @@ describe('the driver seat of a driven car', () => {
       for (const share of [0, 0.5, 1]) {
         const drawn = drawnAt({ from: stepStart, pose: stepEnd, share });
         const seat = seatedFigureAt(hips, drawn);
-        const carried = parkedHips
-          .clone()
-          .applyMatrix4(
-            carry(drawn, [], { steer: 0, pedals: { clutch: 0, brake: 0, throttle: 0 }, gauges: { speed: 0 } }).body,
-          );
+        const carried = parkedHips.clone().applyMatrix4(
+          carry(drawn, [], {
+            steer: 0,
+            pedals: { clutch: 0, brake: 0, throttle: 0 },
+            // biome-ignore lint/style/useNamingConvention: the released quantity's name.
+            gauges: { speed: 0, fuel_level: 0 },
+          }).body,
+        );
         const turn = new Quaternion(...seat.rotation);
         const label = `${blueprint} at share ${share}`;
 

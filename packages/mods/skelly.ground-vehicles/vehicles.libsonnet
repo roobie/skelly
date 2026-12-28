@@ -48,6 +48,8 @@ local siteName(id) =
       closeSound: 'vehicle_lid_close',
       verbs: { open: 'Lift', close: 'Drop' },
     },
+    // A tailgate that drops is a lid that swings down, so it is lowered and raised.
+    tailgate: self.lid { verbs: { open: 'Lower', close: 'Raise' } },
     // An armoured hatch or ramp is heavy plate, slower to swing than a road car's door.
     hatch: {
       handlingSimSeconds: 0.6,
@@ -317,6 +319,7 @@ local siteName(id) =
       cone: 'Cone bay',
       'wheel-205r16': 'Wheel mount',
       'wheel-cab-over-field-car': 'Wheel mount',
+      'wheel-military-truck': 'Wheel mount',
       'jerry-can': 'Can bracket',
     },
   },

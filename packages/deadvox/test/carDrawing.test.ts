@@ -68,7 +68,8 @@ describe('car drawing', () => {
   const cab = (steer: number, pedals: Partial<PedalReading> = {}, speed = 0): CabState => ({
     steer,
     pedals: { clutch: 0, brake: 0, throttle: 0, ...pedals },
-    gauges: { speed },
+    // biome-ignore lint/style/useNamingConvention: the released quantity's name.
+    gauges: { speed, fuel_level: 0 },
   });
   const parked = { position: [20, 4, 7] as const, yaw: 1.1 };
   const drawn: Placement = { position: new Vector3(25, 6, 3), rotation: turned(-0.4, 0.2, 0.1) };
