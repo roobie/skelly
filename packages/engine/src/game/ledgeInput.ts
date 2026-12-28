@@ -340,7 +340,8 @@ export class LedgeInput {
       return STILL;
     }
     this.state = { kind: 'ready' };
-    return gesture.pressed ? this.tick(dt, gesture, standing) : STILL;
+    // The release was the consumed press's own, not a tap of the new one.
+    return gesture.pressed ? this.tick(dt, { ...gesture, released: false }, standing) : STILL;
   }
 
   private fresh(gesture: JumpGesture, standing: LedgeStanding): LedgeTick {
@@ -352,8 +353,8 @@ export class LedgeInput {
       return STILL;
     }
     const found = this.find(standing);
-    // Nothing to wait for, or the tap is already over.
-    if (!(found && gesture.held)) {
+    // Nothing to wait for, or a tap is already over, whether or not the binding went down again since.
+    if (!(found && gesture.held) || gesture.released) {
       if (!gesture.held) {
         this.state = { kind: 'ready' };
       }

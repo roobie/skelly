@@ -687,6 +687,12 @@ describe('the grip on a ledge', () => {
     expect(spent()).toBe(0);
   });
 
+  it('jumps for a tap that came and went before the press now held, both between two ticks', () => {
+    const { ledge, tick } = makeGrip();
+    expect(tick({ pressed: true, released: true })).toBe(true);
+    expect(ledge.pending).toBe(false);
+  });
+
   it('gives no push off a grip that is gone', () => {
     const { ledge, tick, press, become, body } = makeGrip();
     press();
