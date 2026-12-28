@@ -1,5 +1,5 @@
 import { actionText } from '@skelly/engine/input';
-import { boxSource, type ConvexPiece, convexPiece } from '@skelly/engine/internal/core/convexQuery.ts';
+import { boxSource, type ConvexPiece, convexPiece, transformSource } from '@skelly/engine/internal/core/convexQuery.ts';
 import { landingHeight } from '@skelly/engine/internal/core/ledge.ts';
 import type { Body } from '@skelly/engine/internal/core/physics.ts';
 import { DEFAULT_REPLAY_START_STATE, InputReplayRecorder } from '@skelly/engine/internal/game/inputReplay.ts';
@@ -714,5 +714,19 @@ describe('looking down at a rise', () => {
       advance();
       expect(session.body.onGround).toBe(false);
     }
+  });
+
+  it('takes a face too steep to stand on for a drop, not for floor to walk down', () => {
+    const { ledge, become, body } = makeGrip();
+    // A deck whose front falls three blocks in one, as a windscreen does.
+    const sheared = transformSource(boxSource({ min: [-4, 1, -4], max: [4, 4, 4] }), ([x, y, z]) => [
+      x,
+      y,
+      z < 0 ? z + (y - 1) / 3 : z,
+    ]);
+    become([convexPiece(sheared)]);
+    body.pos = [0, 4, -2.2];
+    const found = ledge.look({ yaw: 0, pitch: -1.2, stance: 'standing', mayClimb: true });
+    expect(found?.route?.down ?? found?.down).toBe(true);
   });
 });

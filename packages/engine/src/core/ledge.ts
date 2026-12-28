@@ -297,8 +297,11 @@ const edgeBelow = (query: LedgeQuery): Edge | undefined => {
     const forward = (reach * sample) / APPROACH_SAMPLES;
     const point = ahead(query, forward);
     const floor = grip.lip[1];
-    const next = contactAt(query, point, floor + stepHeight + CONTACT_SKIN, floor - stepHeight - 4 * CONTACT_SKIN);
-    if (next) {
+    const top = floor + stepHeight + CONTACT_SKIN;
+    const bottom = floor - stepHeight - 4 * CONTACT_SKIN;
+    const next = contactAt(query, point, top, bottom);
+    // Something too steep to stand on is no floor to walk down.
+    if (next && supportAt(query, point, top, bottom) !== undefined) {
       grip = { lip: [point.x, next.height, point.z], build: next.build };
     } else if (bodyBlocked(probeAt(query, point, floor + CONTACT_SKIN), query.around)) {
       return undefined;
