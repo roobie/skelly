@@ -260,6 +260,7 @@ describe('climbing a ledge', () => {
         simCompression: 1,
       });
     }
+    stepper.step(realDuration(1 / PHYSICS_RATE), { menuPaused: false });
     expect(live.session.ledge.climbing).toBe(false);
     // An export starts at the earlier window when there is one, and its frames would climb on past this tick.
     expect(live.recording.previous).toBeUndefined();
