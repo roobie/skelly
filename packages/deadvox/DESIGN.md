@@ -2483,6 +2483,31 @@ velocity. Ground, a ladder or water gives the body purchase. Even a sinking play
 turn back before reaching the bed; see `DESIGN.md`, "Water". See
 `packages/engine/src/game/player.ts`, `steer`, and `packages/engine/src/game/session.ts`, `advancePlayerBody`.
 
+### Climbing
+
+A ledge is whatever walking's collision says it is: a wall, a counter, a car's bonnet or a fighting vehicle's hull
+are one question to one query, so no vehicle or furniture kind is named and a modded one needs no climbing data. The
+query looks only at the obstruction or drop right in front, so a climb never skips a fence to reach a roof behind it,
+and it sweeps the whole body along the way up, so nothing thin is passed through. A landing must hold the body, not a
+corner of it. See `packages/engine/src/core/ledge.ts`, `findLedge`; the figures are in
+`packages/mods/skelly.body/player.jsonnet`, `player`.
+
+Jump and climb share one press. Where nothing can be climbed, the jump starts at once, because waiting there would tax
+every jump for a feature it does not use. Where something can, the press waits long enough to tell a tap from a hold.
+A held press does not chain jumps: a player holding on through a climb must not be launched off the top. Letting go
+drops, and pressing again straight away pushes off the face, so leaving a climb is a choice rather than an accident.
+See `packages/engine/src/game/ledgeInput.ts`, `LedgeInput`.
+
+A climb costs a hand and, above a comfortable height, stamina that grows with the load. There is no separate weight
+limit: the load limit is where that cost passes what the survivor's stamina can ever hold, so it depends on the height
+and the survivor. It is paid once at the start and not refunded, stamina does not recover while climbing, and a
+descent is free. A skill that eases climbing has a place in the quote and is neutral until it exists. See
+`packages/engine/src/core/ledgeEffort.ts`, `ledgeQuote`.
+
+A climb is not saved, and a recording that starts drops one in the live game. A save taken part way holds the body
+where it is, so a load is an ordinary stand or fall; a saved half-climb would have to be checked against a world that
+may have changed under it. See `packages/presentation/src/presentation/play.ts`, `startInputRecorder`.
+
 ### Landing injuries
 
 A fall loads the body at terrain contact, not at its highest point: catching a
