@@ -52,6 +52,7 @@ import { claimed, claimedId } from '../core/capabilities.ts';
 import type { CastShotEnd } from '../core/castVolleys.ts';
 import { cellCutPlan, strikesToCut } from '../core/cellCutting.ts';
 import { Character, dominantSide, offSide } from '../core/character.ts';
+import { practiseClimb } from '../core/climbPractice.ts';
 import { type ClockSettings, continueClock, hourOfDay } from '../core/clock.ts';
 import { collapseBlockingCells, reachableCollapseExit, refreshBurial } from '../core/collapse.ts';
 import {
@@ -2039,6 +2040,8 @@ export const createSession = (options: SessionOptions) => {
       bodyMassKg: Player.bodyMassKg,
       loadPace: loadPace(inventory.carriedWeight(), Player.load),
       injuryPace: sim.body.consequences.movementSpeed,
+      timeFactor: modified('movement.climbTimeFactor', 1, character, Player.ledge.timeEffects),
+      effortFactor: modified('movement.climbEffortFactor', 1, character, Player.ledge.effortEffects),
     }),
     handFree: () => {
       const held = inventory.hands[dominantSide(character)];
@@ -2070,7 +2073,10 @@ export const createSession = (options: SessionOptions) => {
       controls.gripTaken?.();
       playLedgeNoise(Player.ledge.noise.grip);
     },
-    settle: () => playLedgeNoise(Player.ledge.noise.settle),
+    settle: (route) => {
+      playLedgeNoise(Player.ledge.noise.settle);
+      practiseClimb({ registry, tuning: Player.ledge, blockSize: s }, character, route);
+    },
     refused: (reason) => (options.refusal ?? options.notice)(text.climb.refused[reason]),
   });
   const playLedgeNoise = ({ sound, radiusMetres }: PlayerDef['ledge']['noise']['grip']): void => {

@@ -65,7 +65,8 @@ export const SkillSchema = pipe(
           activity('shot', 'practice') &&
           activity('hit', 'practice'))) &&
       (capability !== 'meleeCombat' || (activity('block', 'practice') && activity('hit', 'practice'))) &&
-      (capability !== 'inventoryManagement' || activity('handling', 'practice'))
+      (capability !== 'inventoryManagement' || activity('handling', 'practice')) &&
+      (capability !== 'athletics' || (activity('climb', 'practice') && activity('high_climb', 'practice')))
     );
   }, 'missing a training activity its mechanism practises'),
   check(

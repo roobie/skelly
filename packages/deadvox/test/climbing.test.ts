@@ -41,6 +41,7 @@ const makeRuntime = ({
   spawn = [0, 1, 0] as Vec3,
   yaw = 0,
   sample = undefined as SessionControls['sampleAtPlayerTick'],
+  content = registry,
 } = {}) => {
   let intent: MoveIntent = { ...IDLE };
   let pitch = 0;
@@ -51,8 +52,8 @@ const makeRuntime = ({
   let gripsTaken = 0;
   const world = new World();
   const session = createSession({
-    registry,
-    actorFigureFiles: stackActorFigureFiles(registry),
+    registry: content,
+    actorFigureFiles: stackActorFigureFiles(content),
     world,
     isSolid,
     isOpaque: isSolid,
@@ -513,6 +514,72 @@ describe('climbing a ledge', () => {
     world.setBlock(40, 1, 40, 1);
     expect(offered).toBeDefined();
     expect(session.climbHint()).not.toBe(offered);
+  });
+});
+
+describe('athletics', () => {
+  /** A runtime whose athletics provider goes by another id, at a level reached by practising it. */
+  const atLevel = (level: number) => {
+    const content = baseRegistry();
+    const { id: _, ...skill } = content.skills.get('athletics')!;
+    content.skills.delete('athletics');
+    content.skills.set('fixture_scrambling', { ...skill, id: 'fixture_scrambling' });
+    const runtime = makeRuntime({ content });
+    while (runtime.session.character.skills.fixture_scrambling! < level) {
+      runtime.session.character.awardPractice('fixture_scrambling', 1, level);
+    }
+    return runtime;
+  };
+  /** Climbs, and returns what it took from the stamina and how many ticks it moved for. */
+  const climbed = ({ session, grip, advance, stamina }: ReturnType<typeof makeRuntime>) => {
+    const before = stamina();
+    grip();
+    let ticks = 0;
+    for (; session.ledge.climbing && ticks < 6 * PHYSICS_RATE; ticks++) {
+      advance();
+    }
+    return { cost: before - stamina(), ticks, height: session.body.pos[1] };
+  };
+
+  it('makes the same climb quicker and cheaper for whoever has practised it', () => {
+    const novice = climbed(atLevel(0));
+    const trained = climbed(atLevel(5));
+    expect(novice.ticks).toBeGreaterThan(0);
+    expect(trained.cost).toBeLessThan(novice.cost);
+    expect(trained.ticks).toBeLessThan(novice.ticks);
+    expect(trained.height).toBe(novice.height);
+  });
+
+  it('gives practice for a climb that arrives, and none for one let go of or pushed off', () => {
+    const practised = ({ session }: ReturnType<typeof makeRuntime>) => session.character.snapshotState().practice;
+
+    const cut = makeRuntime();
+    const before = practised(cut);
+    cut.grip();
+    cut.advance(30);
+    cut.release();
+    cut.advance();
+    cut.press();
+    cut.advance(5);
+    expect(practised(cut)).toEqual(before);
+
+    const arrived = makeRuntime();
+    arrived.grip();
+    arrived.finish();
+    expect(practised(arrived)).not.toEqual(before);
+  });
+
+  it('replays a climb that taught to the same practice and places', () => {
+    const live = makeRecorded();
+    live.grip();
+    live.finish();
+    const replayed = replay(live.recording);
+    const state = ({ session }: ReturnType<typeof makeRuntime>) => {
+      const { practice, climbed: places } = session.character.snapshotState();
+      return { practice, places };
+    };
+    expect(state(live).places.places).toHaveLength(1);
+    expect(state(replayed)).toEqual(state(live));
   });
 });
 

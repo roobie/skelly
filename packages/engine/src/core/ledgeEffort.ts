@@ -9,8 +9,8 @@ export interface LedgeEffortActor {
   readonly loadPace: number;
   /** The body's movement consequence from injury; 1 when unimpaired. */
   readonly injuryPace: number;
-  /** Skill's place: factors of 1 leave the climb as content tunes it. */
-  readonly paceFactor?: number;
+  /** What this climber takes of the tuned time and price; 1 leaves them as content has them. */
+  readonly timeFactor?: number;
   readonly effortFactor?: number;
 }
 
@@ -21,7 +21,7 @@ export interface LedgeQuote {
 
 export const ledgeQuote = (
   { riseMetres, down }: { readonly riseMetres: number; readonly down: boolean },
-  { carriedKg, bodyMassKg, loadPace, injuryPace, paceFactor: timeFactor = 1, effortFactor = 1 }: LedgeEffortActor,
+  { carriedKg, bodyMassKg, loadPace, injuryPace, timeFactor = 1, effortFactor = 1 }: LedgeEffortActor,
   { movement: time, effort }: LedgeDef,
 ): LedgeQuote => {
   const up = ((time.baseSimSeconds + time.perMetreSimSeconds * riseMetres) * timeFactor) / (loadPace * injuryPace);

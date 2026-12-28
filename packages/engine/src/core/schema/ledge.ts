@@ -1,4 +1,5 @@
-import { check, type InferOutput, ltValue, pipe, strictObject } from 'valibot';
+import { check, type InferOutput, integer, ltValue, optional, pipe, strictObject } from 'valibot';
+import { effectFeeds } from './effectFeeds.ts';
 import { Fraction, Id, NonNegative, Positive, PositiveSimSeconds, SimSeconds } from './primitives.ts';
 
 /** Climbing onto and down from ledges (`packages/deadvox/DESIGN.md`, "Climbing"). Lengths are metres. */
@@ -32,6 +33,19 @@ export const LedgeSchema = pipe(
       loadKg: Positive,
       /** The body mass this movement was tuned with; a heavier body pays in proportion. */
       bodyMassKg: Positive,
+    }),
+    /** What shortens a climb and eases it, besides what the figures above already weigh. */
+    timeEffects: optional(strictObject(effectFeeds('movement.climbTimeFactor'))),
+    effortEffects: optional(strictObject(effectFeeds('movement.climbEffortFactor'))),
+    practice: strictObject({
+      /** A rise above this practises the higher activity. */
+      highRiseMetres: Positive,
+      /** How far apart two places must be to teach separately. */
+      spacingMetres: Positive,
+      /** How many places are remembered until sleep. */
+      places: pipe(Positive, integer('must be a whole number')),
+      /** The fatigue a sleep must clear before those places teach again. */
+      sleepFatigue: Positive,
     }),
     footprint: strictObject({
       /** How far out from the centre the corner supports are sampled, as a share of the half width. */

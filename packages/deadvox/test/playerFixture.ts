@@ -43,7 +43,8 @@ export const PLAYER: PlayerDef = {
   prone: { speedMetresPerSimSecond: simRate(0.5), bodyHeightMetres: 0.6 },
   load: { light: 20_000, heavy: 40_000, slowest: 0.6, handlingScale: 0.5 },
   swim: playerContent.player[0]!.swim,
-  ledge: playerContent.player[0]!.ledge as PlayerDef['ledge'],
+  // The file holds plain numbers where the validated definition holds branded seconds.
+  ledge: playerContent.player[0]!.ledge as unknown as PlayerDef['ledge'],
   aim: {
     lookSensitivityRadiansPerPixel: 0.0022,
     freeLook: { yawLimitRadians: 1, pitchLimitRadians: 0.5, returnRadiansPerRealSecond: 4 },

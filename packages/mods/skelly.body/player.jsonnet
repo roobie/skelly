@@ -36,6 +36,15 @@ local doll = import 'doll.libsonnet';
         shares: { brace: 0.15, rise: 0.45, cross: 0.3, settle: 0.1 },
       },
       effort: { freeRise: 1, staminaPerMetre: 40, loadKg: 25, bodyMassKg: body.bodyMassKg },
+      timeEffects: {
+        attributes: { agility: { exponent: -0.5 } },
+        skills: { athletics: { expert: 0.75, halfLifeLevels: 3 } },
+      },
+      effortEffects: {
+        attributes: { strength: { exponent: -1 } },
+        skills: { athletics: { expert: 0.7, halfLifeLevels: 3 } },
+      },
+      practice: { highRiseMetres: 1.4, spacingMetres: 10, places: 32, sleepFatigue: 10 },
       footprint: { inset: 0.7, seam: 0.05, corners: 3 },
       noise: {
         grip: { sound: 'player_strain', radiusMetres: 6 },

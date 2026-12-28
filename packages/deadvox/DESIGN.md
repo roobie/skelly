@@ -2504,8 +2504,13 @@ See `packages/engine/src/game/ledgeInput.ts`, `LedgeInput`.
 A climb costs a hand and, above a comfortable height, stamina that grows with the load. There is no separate weight
 limit: the load limit is where that cost passes what the survivor's stamina can ever hold, so it depends on the height
 and the survivor. It is paid once at the start and not refunded, stamina does not recover while climbing, and a
-descent is free. A skill that eases climbing has a place in the quote and is neutral until it exists. See
-`packages/engine/src/core/ledgeEffort.ts`, `ledgeQuote`.
+descent is free. See `packages/engine/src/core/ledgeEffort.ts`, `ledgeQuote`.
+
+Speed and price also depend on the climber, through the same modifiers and curves that other abilities use, and
+movement code names no skill; see `packages/mods/skelly.body/player.jsonnet`, `player`. Neither changes reach. Only
+a climb up that costs something and arrives gives practice, and each place gives it once until the survivor has
+slept, so one box cannot be climbed for experience. The lower climbs stop teaching early. See
+`packages/engine/src/core/climbPractice.ts`, `practiseClimb`.
 
 The hands finish what they are doing first, so a swing in the air refuses the climb. Taking the grip ends every gesture
 still held, since its release would otherwise act in the middle of the climb. A climb sets the player down as walking

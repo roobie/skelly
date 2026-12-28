@@ -60,7 +60,8 @@ export interface LedgePorts {
   /** Starts the change to crouching and returns how long it takes, in sim seconds. */
   readonly crouch: () => number;
   readonly grip: () => void;
-  readonly settle: () => void;
+  /** A climb arrived, at the end of `route`. */
+  readonly settle: (route: LedgeRoute) => void;
   readonly refused: (reason: LedgeRefusal) => void;
 }
 
@@ -281,7 +282,7 @@ export class LedgeInput {
     body.vel = [0, 0, 0];
     body.onGround = traversal.done || !traversal.underWay;
     if (traversal.done) {
-      this.ports.settle();
+      this.ports.settle(traversal.route);
       this.state = { kind: gesture.held ? 'consumed' : 'ready' };
     }
     return { jump: false, moved: true };

@@ -310,6 +310,19 @@
           "loadKg": 25,
           "staminaPerMetre": 40
         },
+        "effortEffects": {
+          "attributes": {
+            "strength": {
+              "exponent": -1
+            }
+          },
+          "skills": {
+            "athletics": {
+              "expert": 0.69999999999999996,
+              "halfLifeLevels": 3
+            }
+          }
+        },
         "footprint": {
           "corners": 3,
           "inset": 0.69999999999999996,
@@ -342,11 +355,30 @@
             "sound": "player_landing_hard"
           }
         },
+        "practice": {
+          "highRiseMetres": 1.3999999999999999,
+          "places": 32,
+          "sleepFatigue": 10,
+          "spacingMetres": 10
+        },
         "pushOff": {
           "jumpSpeedShare": 0.75,
           "outwardMetresPerSimSecond": 2.2000000000000002,
           "stamina": 8,
           "windowSimSeconds": 0.17999999999999999
+        },
+        "timeEffects": {
+          "attributes": {
+            "agility": {
+              "exponent": -0.5
+            }
+          },
+          "skills": {
+            "athletics": {
+              "expert": 0.75,
+              "halfLifeLevels": 3
+            }
+          }
         }
       },
       "load": {
