@@ -7,6 +7,7 @@ import { actionText } from '@skelly/engine/input';
 import type { ConvexPiece } from '@skelly/engine/internal/core/convexQuery.ts';
 import { coreMessage } from '@skelly/engine/internal/core/coreText.ts';
 import type { Body } from '@skelly/engine/internal/core/physics.ts';
+import { KeptGeometry } from '@skelly/engine/internal/core/vehicleKept.ts';
 import { groundOf } from '@skelly/engine/internal/core/vehicleLie.ts';
 import { applyPose } from '@skelly/engine/internal/core/vehiclePose.ts';
 import { buildFramePose, livePartBoxes } from '@skelly/engine/internal/core/vehicleProjection.ts';
@@ -203,23 +204,37 @@ describe('a car coming off its last wheel', () => {
     expect(taking(stage, PLACE, { over: { player: () => onTyre } }).refusal).toBe(inTheWay.player);
   });
 
-  it('is not let down on ground too uneven under its hubs to hold it', () => {
-    const stage = car(ON_ONE);
-    const { inventory, id } = stage;
+  /** Opposite hubs a metre up and on the floor, with ground halfway between everywhere else. */
+  const terracesUnder = ({ inventory, id }: Car): SettleSurroundings['ground'] => {
     const frame = buildFramePose(inventory.vehicles, s, id);
     const hubsAt = ['front_wheel_near', 'front_wheel_far', 'rear_wheel_near', 'rear_wheel_far'].map((place) =>
       applyPose(frame, inventory.vehicles.get(id)!.sites.find((site) => site.id === place)!.at),
     );
     const floor = ROW * s;
-    // Opposite hubs a metre up and on the floor, with ground halfway between everywhere else.
-    const terraces: SettleSurroundings['ground'] = (x, z) => {
+    return (x, z) => {
       const under = hubsAt.findIndex(([a, , c]) => Math.abs(x - a) < 0.2 && Math.abs(z - c) < 0.2);
       if (under < 0) {
         return floor + 0.5;
       }
       return under === 0 || under === 3 ? floor + 1 : floor;
     };
-    expect(taking(stage, PLACE, { over: { ground: terraces } }).refusal).toBe(unheld);
+  };
+
+  it('is not let down on ground too uneven under its hubs to hold it', () => {
+    const stage = car(ON_ONE);
+    expect(taking(stage, PLACE, { over: { ground: terracesUnder(stage) } }).refusal).toBe(unheld);
+  });
+
+  it('is judged on the ground and furniture as they are then, its shapes kept from before', () => {
+    const stage = car(ON_ONE);
+    const kept = new KeptGeometry();
+    const after = fittingsWithout(stage, PLACE);
+    const judged = (world: World = {}) =>
+      planSettling(stage.inventory, around(world), { vehicleId: stage.id, after, blockSize: s }, kept).refusal;
+    expect(judged()).toBeUndefined();
+    expect(judged({ over: { ground: terracesUnder(stage) } })).toBe(unheld);
+    expect(judged({ furniture: [belly(stage)] })).toBe(inTheWay.other);
+    expect(judged()).toBeUndefined();
   });
 
   it('does not come down through furniture it already reaches over', () => {

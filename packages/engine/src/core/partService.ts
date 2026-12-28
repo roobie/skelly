@@ -68,15 +68,8 @@ export interface PartJobContext {
   readonly judged?: PreviewVerdicts | undefined;
 }
 
-/** What previews have judged, by what the job would leave; see `craftCommands.ts`, `verdictsAt`. */
-export interface PreviewVerdicts {
-  /** Kept while reach stands. */
-  readonly kept: Map<string, string | undefined>;
-  /** Refusals for a body in the way, which can leave with reach unchanged, so shared by one question's rows alone. */
-  readonly passing: Map<string, string>;
-  /** Set by the judge where the refusal it gave is one of those. */
-  somebody?: true;
-}
+/** What one question's rows have judged, by what the job would leave; kept no longer than the question. */
+export type PreviewVerdicts = Map<string, string | undefined>;
 
 /**
  * The one way the job path asks whatever holds a part job. The path owns the job itself: its spare, progress, clock,

@@ -141,8 +141,6 @@ export interface PartServiceOption {
   qualities: { quality: string; required: number; best: number }[];
   skills: { skill: string; required: number; available: number }[];
   refusal: ActionRefusal | undefined;
-  /** The refusal is for somebody in the way, so it is worth asking again. */
-  somebody?: true;
 }
 
 /** The job a piece hosts, as its Continue would resume it: the same job and progress, read-only. */
@@ -158,8 +156,6 @@ export interface PieceWorkProjection {
   /** What finishing gives: a take apart's snapshotted yield. */
   outputs: { item: string; count: number }[];
   refusal: ActionRefusal | undefined;
-  /** As on `PartServiceOption`. */
-  somebody?: true;
 }
 
 export interface EntityRepairProjection {
@@ -185,7 +181,7 @@ interface PlannedService {
   plan: PartServicePlan;
   /** Why it is refused ahead of the job path's admission. */
   refused: ActionRefusal | undefined;
-  option: Omit<PartServiceOption, 'refusal' | 'somebody'>;
+  option: Omit<PartServiceOption, 'refusal'>;
 }
 
 export class CraftCommands {
@@ -194,16 +190,7 @@ export class CraftCommands {
   private readonly sim: Simulation;
   private readonly queue: HandlingQueue;
   private readonly reach: () => ReachSnapshot;
-  /** What the previews have judged since reach last changed, which is when what they show is read again. */
-  private judged: { of: ReachSnapshot; verdicts: Map<string, string | undefined> } | undefined;
   private readonly loose = new WeakMap<ReachSnapshot, readonly Item[]>();
-  /** For one question's rows. */
-  private verdictsAt(of: ReachSnapshot): PreviewVerdicts {
-    if (this.judged?.of !== of) {
-      this.judged = { of, verdicts: new Map() };
-    }
-    return { kept: this.judged.verdicts, passing: new Map() };
-  }
   constructor({
     inventory,
     character,
@@ -632,9 +619,8 @@ export class CraftCommands {
     fits: PartServiceOption[];
     nearMisses: PartServiceOption[];
   } {
-    const snapshot = this.reach();
-    const { fits, nearMisses } = this.vehicleSpares(target, snapshot);
-    const verdicts = this.verdictsAt(snapshot);
+    const { fits, nearMisses } = this.vehicleSpares(target, this.reach());
+    const verdicts: PreviewVerdicts = new Map();
     const options = (items: readonly Item[]) =>
       items.map(({ uid }) =>
         this.judgedOption(this.vehiclePlan(target, { target, operation: 'fit', itemUid: uid })!, verdicts),
@@ -682,9 +668,8 @@ export class CraftCommands {
   }
   /** The one service a request names, judged live; a fit's request names its spare. */
   previewPartService(request: PartServiceRequest): PartServiceOption | undefined {
-    const verdicts = this.verdictsAt(this.reach());
     const planned = this.servicePlan(request);
-    return planned && this.judgedOption(planned, verdicts);
+    return planned && this.judgedOption(planned);
   }
   servicePart(request: PartServiceRequest): ActionRefusal | undefined {
     const planned = this.servicePlan(request);
@@ -702,10 +687,8 @@ export class CraftCommands {
   /** The row as the screen shows it, with the refusal Start would give now. */
   private judgedOption({ plan, refused, option }: PlannedService, judged?: PreviewVerdicts): PartServiceOption {
     const { craft } = this.sim.actions;
-    // This row's own, so what is heard of it is said of no other.
-    const heard = judged && { ...judged };
-    const refusal = refused ?? (craft ? craft.admit(plan, undefined, heard) : 'Missing craft action owner');
-    return { ...option, refusal, ...(heard?.somebody ? { somebody: true } : {}) };
+    const refusal = refused ?? (craft ? craft.admit(plan, undefined, judged) : 'Missing craft action owner');
+    return { ...option, refusal };
   }
   private servicePlan(request: PartServiceRequest): PlannedService | undefined {
     const { target } = request;
@@ -802,9 +785,7 @@ export class CraftCommands {
     if (!(item && work)) {
       return undefined;
     }
-    // Nothing is kept: this only hears whether it is somebody in the way.
-    const heard: PreviewVerdicts = { kept: new Map(), passing: new Map() };
-    const options = this.existingWorkOptions(item.uid, item, heard);
+    const options = this.existingWorkOptions(item.uid, item);
     const resume = options.find(({ operation }) => operation === 'continue')!.plan;
     return {
       workUid: item.uid,
@@ -814,7 +795,6 @@ export class CraftCommands {
       held: work.components.map(({ type, count }) => ({ item: type, count })),
       outputs: 'outputs' in work ? work.outputs.map((output) => ({ ...output })) : [],
       refusal: resume.ok ? undefined : (resume.refusal ?? resume.reason),
-      ...(heard.somebody ? { somebody: true } : {}),
     };
   }
   private repairTarget(type: string, ceiling: number): Item | undefined {
@@ -871,7 +851,7 @@ export class CraftCommands {
       },
     ];
   }
-  private existingWorkOptions(uid: number, item: Item, judged?: PreviewVerdicts): WorkOption[] {
+  private existingWorkOptions(uid: number, item: Item): WorkOption[] {
     const { work } = item;
     if (!work) {
       return [];
@@ -884,7 +864,7 @@ export class CraftCommands {
       (this.queue.busy ? coreMessage(registry, 'handsBusy') : undefined) ??
       (crafting && job.workUid !== uid ? coreMessage(registry, 'otherCraft') : undefined) ??
       (crafting ? coreMessage(registry, 'alreadyWorking') : undefined) ??
-      this.sim.actions.craft?.validate(uid, false, judged);
+      this.sim.actions.craft?.validate(uid, false);
     const name = jobName(registry, work).toLowerCase();
     const apart = this.reachable(uid);
     return [

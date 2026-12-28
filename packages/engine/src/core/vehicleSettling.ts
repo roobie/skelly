@@ -71,8 +71,6 @@ export interface SettleSurroundings {
 export interface Settling {
   /** Why the job may not go on. */
   readonly refusal?: string;
-  /** The refusal is for a body standing there. */
-  readonly somebody?: true;
   /** Something had to be laid, or the spare was itself in the way, so which pile the spare leaves may decide the answer. */
   readonly laid?: true;
   /** Where the car is carried to as the job ends, when it moves. */
@@ -362,12 +360,11 @@ interface Look {
   readonly ramps: boolean;
 }
 
-/** A refusal for what is in the way, marked where that is a body, which can leave with nothing else changing. */
-type Stopped = Required<Pick<Settling, 'refusal'>> & Pick<Settling, 'somebody'>;
+/** A refusal for what is in the way. */
+type Stopped = Required<Pick<Settling, 'refusal'>>;
 
 const somebodyIn = (registry: Registry, who: 'player' | 'other'): Stopped => ({
   refusal: actionText(registry).vehicleParts.inTheWay[who],
-  somebody: true,
 });
 
 /** Who or what the pieces would be in, in the player's words. */

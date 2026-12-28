@@ -575,8 +575,6 @@ export const mountCraftPanel = (
       placement?.recipeId,
       placement?.destination,
       world && controls.sites.drawState(world.target),
-      // Somebody in the way of the shown row leaves unannounced, so it is asked again twice a second.
-      shownParts?.service?.somebody && Math.floor(session.sim.time * 2),
       surface(),
     ]);
   /** Everything the parts review's template reads of a view; a site without work is read for no mark. */
@@ -594,10 +592,8 @@ export const mountCraftPanel = (
       service,
     ]);
   };
-  const render = (reach: ReturnType<Session['reach']>): void => {
-    shownParts = world && servicesParts(world) ? partsView(world) : undefined;
+  const render = (reach: ReturnType<Session['reach']>, key: string): void => {
     const options = reviewOptions();
-    const key = shownParts ? partsKey(shownParts, reviewHeading()) : '';
     if (key !== '' && key === renderedParts) {
       return;
     }
@@ -622,14 +618,18 @@ export const mountCraftPanel = (
     }
     const reach = session.reach();
     const readings = readingsAt(reach);
-    if (reach === lastReach && drawKey(readings) === drawn) {
+    // A review of parts is judged on every update, ahead of asking whether anything changed: a body walks up to a car
+    // or off it with nothing else to tell of it, and no verdict shown may be older than the update that shows it.
+    shownParts = world && servicesParts(world) ? partsView(world) : undefined;
+    const partsShown = () => (shownParts ? partsKey(shownParts, reviewHeading()) : '');
+    if (reach === lastReach && drawKey(readings) === drawn && partsShown() === renderedParts) {
       return;
     }
     if (!(world || cellWorld)) {
       updateCatalogue(reach, readings);
     }
     panel.setAttribute('aria-label', targetName());
-    render(reach);
+    render(reach, partsShown());
     drawTarget();
     if (focusStart && (world || cellWorld || placement)) {
       focusStart = false;

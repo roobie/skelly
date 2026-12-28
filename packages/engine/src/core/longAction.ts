@@ -213,7 +213,7 @@ export interface CraftActionHooks {
   begin: (plan: WorkPlan, repair?: CraftRepair) => number | undefined;
   owns: (uid: number) => boolean;
   /** `running` asks about the job as it goes; without it, about starting or continuing it. */
-  validate: (uid: number, running?: boolean, judged?: PreviewVerdicts) => ActionRefusal | undefined;
+  validate: (uid: number, running?: boolean) => ActionRefusal | undefined;
   /** Brings whatever moves work besides the worker to now. */
   settle: () => void;
   /** Chooses what a continued job runs on. */

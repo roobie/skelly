@@ -321,7 +321,7 @@ const heldServices = ({ source, vehicleId }: Context): SiteService[] => {
   const { registry } = source;
   const text = claimed(registry.ui, 'interface')!.screenText.vehicle;
   const resume = heldWorkRow(registry, work);
-  const { length: _length, somebody: _somebody, ...shown } = resume;
+  const { length: _length, ...shown } = resume;
   return [
     { row: resume, start: { kind: 'inventory.work', itemUid: work.workUid, operation: 'continue' } },
     {

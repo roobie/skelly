@@ -183,19 +183,12 @@ const judgedOnce = (
   const key = `${vehicleId} ${after.map(({ id, item }) => `${id}:${item.type}`).join()}`;
   const ofSpare = `${key} ${spare?.join() ?? ''}`;
   for (const at of [key, ofSpare]) {
-    if (judged.kept.has(at)) {
-      return judged.kept.get(at);
+    if (judged.has(at)) {
+      return judged.get(at);
     }
   }
-  const passing = judged.passing.get(key);
-  const { refusal, somebody, laid }: Settling =
-    passing === undefined ? settle(vehicleId, after) : { refusal: passing, somebody: true };
-  if (somebody && refusal !== undefined) {
-    judged.passing.set(key, refusal);
-    judged.somebody = true;
-  } else {
-    judged.kept.set(laid ? ofSpare : key, refusal);
-  }
+  const { refusal, laid } = settle(vehicleId, after);
+  judged.set(laid ? ofSpare : key, refusal);
   return refusal;
 };
 

@@ -763,9 +763,9 @@ a slope, and what falls off the roof may land under it.
 - **Start asks what the end will ask.** Where everything the job moves would lie is planned on the car as the job
   leaves it, so no work is spent on a job that has nowhere to put things; see
   `packages/engine/src/core/vehicleLaying.ts`, `planLaying`.
-- **The Work on screen judges the shown site alone, and its rows share verdicts until reach changes,** because
-  judging where a car would go takes long enough to stall the screen. Start, and the job, judge for themselves. A
-  refusal for somebody in the way is asked again while it shows, since they can leave without reach changing.
+- **The Work on screen judges the shown site alone, and judges it again on every update,** because judging where a
+  car would go is costly, and a body walks up or off with nothing else to tell of it. So shapes are kept between
+  judgements and answers are not; see `packages/engine/src/core/vehicleKept.ts`, `KeptGeometry`.
 
 ### Wrecks
 
