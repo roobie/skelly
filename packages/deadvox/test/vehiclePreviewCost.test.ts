@@ -13,7 +13,7 @@ vi.mock(import('@skelly/engine/internal/core/vehicleSettling.ts'), { spy: true }
 
 beforeAll(async () => void (await loadSolver()));
 
-it('judges a place once for wheels of one kind, until reach changes, and afresh for a command', () => {
+it('judges a place once for wheels of one kind within a question, and keeps no answer for the next', () => {
   const game = carGame('hatchback');
   const { inventory, session, id } = game;
   const [site] = wheelSites(game);
@@ -43,10 +43,12 @@ it('judges a place once for wheels of one kind, until reach changes, and afresh 
   const first = listed();
   expect(first.rows).toBeGreaterThan(1);
   expect(first.verdicts).toBe(1);
-  expect(listed().verdicts).toBe(0);
-  expect(inventory.add(inventory.create('wrench'), { kind: 'pile', pos: [x, y, z + 2] })).toBeTruthy();
+  const reach = session.reach();
   // As if somebody stood in the way just as the rows were read, and has walked on without reach changing.
   judged.mockReturnValueOnce({ refusal: 'Stood there' });
   expect(listed()).toMatchObject({ verdicts: 1, refusal: 'Stood there' });
+  expect(listed()).toMatchObject({ verdicts: 1, refusal: first.refusal });
+  expect(session.reach()).toBe(reach);
+  expect(inventory.add(inventory.create('wrench'), { kind: 'pile', pos: [x, y, z + 2] })).toBeTruthy();
   expect(session.crafting.servicePart({ target, operation: 'fit', itemUid: first.itemUid })).toBeUndefined();
 });

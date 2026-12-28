@@ -207,6 +207,18 @@
           "finish": "paint-olive",
           "id": "transmission",
           "part": "cv9040_transmission",
+          "service": {
+            "mount": "transmission_tracked",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 20
+          },
+          "site": {
+            "key": "transmission",
+            "provider": "cv9040_hull_belly"
+          },
           "supportedBy": ["belly"]
         },
         {
@@ -328,6 +340,19 @@
           "finish": "paint-olive",
           "id": "sprocket_near",
           "part": "track_sprocket_armoured",
+          "service": {
+            "mount": "sprocket_armoured",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 12
+          },
+          "site": {
+            "key": "sprocket",
+            "position": "near",
+            "provider": "cv9040_transmission"
+          },
           "spin": true,
           "supportedBy": ["transmission"]
         },
@@ -340,6 +365,19 @@
           "id": "sprocket_far",
           "mirror": true,
           "part": "track_sprocket_armoured",
+          "service": {
+            "mount": "sprocket_armoured",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 12
+          },
+          "site": {
+            "key": "sprocket",
+            "position": "far",
+            "provider": "cv9040_transmission"
+          },
           "spin": true,
           "supportedBy": ["transmission"]
         },

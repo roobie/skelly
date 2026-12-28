@@ -771,6 +771,12 @@ export const createPlayView = (
     return damageFeedback.step(dt, pain.settle);
   };
 
+  // The pictures' programs come last, with nothing of the world's left queued: a link check waits behind whatever the
+  // GPU process still has.
+  const uploadedThenLinked = (): boolean =>
+    (gpuUploads?.step([scene, held.warmUpTarget.scene]) ?? true) &&
+    (pictures?.warmUpWorkView(graphics.siteMark.color) ?? true);
+
   const view = {
     models,
     pictures,
@@ -1082,7 +1088,8 @@ export const createPlayView = (
           programFailure = error;
         });
     },
-    loadingProgress: (): number => compiled + gpuPrograms.completed + (gpuUploads?.completed ?? 0),
+    loadingProgress: (): number =>
+      compiled + gpuPrograms.completed + (gpuUploads?.completed ?? 0) + (pictures?.warmUpCompleted ?? 0),
     prepareFirstFrame: (): boolean => {
       if (renderer?.getContext().isContextLost()) {
         throw new Error('Graphics context lost during world loading');
@@ -1116,7 +1123,7 @@ export const createPlayView = (
           phases.mark('shader warm-up end'),
         );
       }
-      return gpuUploads?.step([scene, held.warmUpTarget.scene]) ?? true;
+      return uploadedThenLinked();
     },
     warmUp: () => {
       if (!mood) {

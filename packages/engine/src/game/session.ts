@@ -251,6 +251,7 @@ import {
 import { gameSecondsOver, PHYSICS_RATE, simSeconds, simTimestamp } from '../core/time.ts';
 import { Turrets } from '../core/turret.ts';
 import { assertSavedVehicleState } from '../core/vehicleInstances.ts';
+import { KeptGeometry } from '../core/vehicleKept.ts';
 import { groundOf } from '../core/vehicleLie.ts';
 import type { VehicleMotionPort } from '../core/vehicleMotionPort.ts';
 import { VehicleObstacles } from '../core/vehicleObstacles.ts';
@@ -1859,6 +1860,8 @@ export const createSession = (options: SessionOptions) => {
   };
   const terrainAlone = (x: number, y: number, z: number): boolean =>
     isSolid(x, y, z) && !inventory.entities.isSolid(x, y, z);
+  /** The shapes of the jobs on the car being worked, judged again on every step taken beside it. */
+  const jobShapes = new KeptGeometry();
   /** A car loses its wheels down onto the ground, and takes one up off it. */
   const settleVehicleJob: SettleJob = (vehicleId, after, ending) =>
     planSettling(
@@ -1877,6 +1880,7 @@ export const createSession = (options: SessionOptions) => {
       },
       // As a job ends over terrain, the transfer lays things and answers for the room itself.
       { vehicleId, after, blockSize: s, laidByTransfer: ending && options.terrainDestruction !== undefined },
+      jobShapes,
     );
   const bindPersonalActions = () => {
     sim.actions.craft = craftActionHooks(inventory, character, reach, {

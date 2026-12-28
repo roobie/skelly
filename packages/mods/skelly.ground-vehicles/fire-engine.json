@@ -11951,6 +11951,18 @@
           "finish": "paint-red",
           "id": "gearbox",
           "part": "gearbox_heavy_automatic",
+          "service": {
+            "mount": "gearbox_heavy",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 20
+          },
+          "site": {
+            "key": "gearbox",
+            "provider": "engine_i6_heavy_diesel"
+          },
           "supportedBy": ["engine"]
         },
         {
@@ -12013,6 +12025,18 @@
           "finish": "paint-red",
           "id": "prop_shaft_0",
           "part": "prop_shaft_long",
+          "service": {
+            "mount": "prop_shaft_long",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 6
+          },
+          "site": {
+            "key": "front_prop_shaft",
+            "provider": "gearbox_heavy_automatic"
+          },
           "supportedBy": ["gearbox", "rear_axle_0"]
         },
         {
@@ -12023,6 +12047,18 @@
           "finish": "paint-red",
           "id": "prop_shaft_1",
           "part": "prop_shaft_long",
+          "service": {
+            "mount": "prop_shaft_long",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 6
+          },
+          "site": {
+            "key": "rear_prop_shaft",
+            "provider": "gearbox_heavy_automatic"
+          },
           "supportedBy": ["gearbox", "rear_axle_0"]
         },
         {

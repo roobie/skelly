@@ -96,6 +96,24 @@ const coverRefusal = (inventory: Inventory, { site }: PartJob<PlannedVehicleSite
   return shutBehind(vehicle, behind) ? coreMessage(inventory.registry, 'shutAway') : undefined;
 };
 
+/**
+ * Why nothing the player clears away would help: the engine turns the part, or hands cannot lift it. Said before what
+ * rests on the place or covers it.
+ */
+const handsOffRefusal = (
+  { registry, vehicles }: Inventory,
+  { vehicleId, target }: PlannedVehicleSite,
+  item: Item | undefined,
+): string | undefined => {
+  const turning =
+    vehicles.driven(vehicleId)?.powertrain?.running &&
+    vehicles.get(vehicleId)!.sites.some(({ id, drive }) => id === target.id && drive !== undefined);
+  if (turning) {
+    return coreMessage(registry, 'engineRunning');
+  }
+  return item && needsLiftingGear(registry, item.type) ? coreMessage(registry, 'partNeedsLifting') : undefined;
+};
+
 /** Why a part job on a vehicle can't run now, at Start, at each resume and at completion alike. */
 const partServiceRefusal = (
   inventory: Inventory,
@@ -105,8 +123,13 @@ const partServiceRefusal = (
 ): string | undefined => {
   const { registry } = inventory;
   const { vehicleId, target } = job.site;
+  const unworkable = vehicleRefusal(inventory, job, context.work);
+  if (unworkable) {
+    return unworkable;
+  }
+  const item = movedPart(inventory, job, context.work);
   const blocked =
-    vehicleRefusal(inventory, job, context.work) ?? siteRefusal(inventory, job) ?? coverRefusal(inventory, job);
+    handsOffRefusal(inventory, job.site, item) ?? siteRefusal(inventory, job) ?? coverRefusal(inventory, job);
   if (blocked) {
     return blocked;
   }
@@ -116,7 +139,6 @@ const partServiceRefusal = (
       return held;
     }
   }
-  const item = movedPart(inventory, job, context.work);
   if (!item) {
     return coreMessage(registry, 'gone');
   }
@@ -124,10 +146,7 @@ const partServiceRefusal = (
   if (placement) {
     return placement;
   }
-  if (needsLiftingGear(registry, item.type)) {
-    return coreMessage(registry, 'partNeedsLifting');
-  }
-  const { qualities } = inventory.vehiclePlacementService(vehicleId, target, item.uid)!;
+  const { qualities } = inventory.vehicleAskedService(vehicleId, target, item.uid)!;
   const status = toolSkillStatus({ skills: {}, qualities: { ...qualities } }, context.snapshot, context.character);
   // Whether the car may move is asked before the job, at each resume and, by `finish`, as it ends; a job under way is
   // not held up by somebody passing.
@@ -164,19 +183,12 @@ const judgedOnce = (
   const key = `${vehicleId} ${after.map(({ id, item }) => `${id}:${item.type}`).join()}`;
   const ofSpare = `${key} ${spare?.join() ?? ''}`;
   for (const at of [key, ofSpare]) {
-    if (judged.kept.has(at)) {
-      return judged.kept.get(at);
+    if (judged.has(at)) {
+      return judged.get(at);
     }
   }
-  const passing = judged.passing.get(key);
-  const { refusal, somebody, laid }: Settling =
-    passing === undefined ? settle(vehicleId, after) : { refusal: passing, somebody: true };
-  if (somebody && refusal !== undefined) {
-    judged.passing.set(key, refusal);
-    judged.somebody = true;
-  } else {
-    judged.kept.set(laid ? ofSpare : key, refusal);
-  }
+  const { refusal, laid } = settle(vehicleId, after);
+  judged.set(laid ? ofSpare : key, refusal);
   return refusal;
 };
 

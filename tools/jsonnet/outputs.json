@@ -1697,6 +1697,26 @@
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.siren-look/starts.json"
     },
     {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.soft-springs-look/layouts.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.soft-springs-look/layouts.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.soft-springs-look/pack/manifest.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.soft-springs-look/pack/manifest.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.soft-springs-look/starts.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.soft-springs-look/starts.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.soft-springs-look/templates.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.soft-springs-look/templates.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.soft-springs-look/vehicles.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.soft-springs-look/vehicles.json"
+    },
+    {
       "source": "packages/deadvox/mods/skelly.deadvox.scenario.stairs/layouts-stairs.jsonnet",
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.stairs/layouts-stairs.json"
     },

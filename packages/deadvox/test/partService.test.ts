@@ -13,6 +13,7 @@ import type { Item } from '@skelly/engine/inventory';
 import { selectBundledMods } from '@skelly/engine/packs';
 import { decodeSave } from '@skelly/engine/save';
 import { AuthoredSite, BlockEntities, type BlockEntity, makeScale, type Vec3 } from '@skelly/engine/world';
+import { siteMarkMaterials } from '@skelly/presentation/internal/render/slotSockets.ts';
 import { mountCraftPanel } from '@skelly/presentation/internal/ui/craftController.ts';
 import { pieceWorkRow } from '@skelly/presentation/internal/ui/craftReadout.ts';
 import { housingSites } from '@skelly/presentation/internal/ui/housingSites.ts';
@@ -507,6 +508,12 @@ const pieceTarget = (piece: BlockEntity): WorkTarget => ({
 
 type TargetView = NonNullable<Parameters<typeof mountCraftPanel>[2]['targetView']>;
 
+/** Item pictures that hand each model to `view` and draw nothing. */
+const pictures = (view: TargetView['pictures']['view']): TargetView['pictures'] => ({
+  view,
+  siteMarkMaterials: siteMarkMaterials(),
+});
+
 /**
  * Opens the piece's work-on review with a drawn model view, as play mounts it, recording what Start sends. The piece's
  * own frame is the depiction's unless `view` says otherwise.
@@ -516,7 +523,7 @@ const review = (runtime: Runtime, piece: BlockEntity, view: Partial<TargetView> 
   document.body.append(root);
   const dispatch = vi.fn((_payload: ReplayActionPayload): string | undefined => undefined);
   const targetView: TargetView = {
-    pictures: { view: vi.fn() },
+    pictures: pictures(vi.fn()),
     depiction: () => ({ model: new Group(), dispose: () => undefined }),
     frame: () => new Matrix4(),
     ...view,
@@ -610,7 +617,7 @@ it('marks each anchored slot the model draws no socket art for', () => {
     ...(id === keyed!.id ? { socketShape: [{ position: [0, 0, 0], size: [0.1, 0.1, 0.1] }] } : {}),
   }));
   const view = vi.fn();
-  const { close } = review(runtime, piece, { pictures: { view } });
+  const { close } = review(runtime, piece, { pictures: pictures(view) });
   try {
     const drawn: Group = view.mock.lastCall![0];
     expect(drawn.getObjectByName(`site-mark:${keyed!.id}`), 'keyed art marks its own slot').toBeUndefined();
@@ -628,7 +635,7 @@ it('opens the model view on the piece front, wherever its frame turns it', () =>
   const { runtime, piece } = stage();
   const frame = new Matrix4().makeRotationY(Math.PI / 2);
   const view = vi.fn();
-  const { close } = review(runtime, piece, { pictures: { view }, frame: () => frame });
+  const { close } = review(runtime, piece, { pictures: pictures(view), frame: () => frame });
   try {
     const { yaw } = view.mock.lastCall![1];
     const towardCamera = new Vector3(Math.sin(yaw), 0, Math.cos(yaw));
