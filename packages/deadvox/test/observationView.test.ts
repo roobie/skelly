@@ -1,11 +1,14 @@
 /** Looking out from a seat in a running session: the view changes and nothing else about the player does. */
 
 import { createSession, IDLE } from '@skelly/engine/session';
+import type { VehicleInstance } from '@skelly/engine/vehicles';
 import { CHUNK, Chunk, makeScale, type Vec3, World } from '@skelly/engine/world';
 import { DriveLook, seatedAim } from '@skelly/presentation/vehicles';
 import { describe, expect, it } from 'vitest';
 import { stackActorFigureFiles } from './baseContentFiles.ts';
 import { AHEAD, DRIVEN, registry } from './observationFixture.ts';
+
+type VehicleFitting = VehicleInstance['fittings'][number];
 
 const scale = { ...makeScale(0.5), minCy: 0, maxCy: 1 };
 const SOLID = registry.blocks.findIndex((block) => block.solid);
@@ -77,7 +80,16 @@ const fixture = () => {
       fittings: vehicle.fittings.filter((each) => each.id !== fittingId),
     });
   };
-  return { session, id, eye, at, run, remove };
+  const fittingsAsBuilt = session.inventory.vehicles.get(id)!.fittings;
+  const original = (fittingId: string): VehicleFitting => fittingsAsBuilt.find((each) => each.id === fittingId)!;
+  const change = (fittingId: string, as: (fitting: VehicleFitting) => VehicleFitting): void => {
+    const vehicle = session.inventory.vehicles.get(id)!;
+    session.inventory.vehicles.replace(registry, id, {
+      ...vehicle,
+      fittings: vehicle.fittings.map((each) => (each.id === fittingId ? as(each) : each)),
+    });
+  };
+  return { session, id, eye, at, run, remove, change, original };
 };
 
 const [near, off] = AHEAD;
@@ -111,6 +123,21 @@ describe('looking out through an instrument from a seat', () => {
     const f = fixture();
     f.session.seat.observe(f.at(near));
     f.remove(near);
+    expect(f.session.seat.observing).toBeUndefined();
+  });
+
+  const spoiled: readonly (readonly [string, (fitting: VehicleFitting) => VehicleFitting])[] = [
+    ['is carried out of the eye’s reach', (f) => ({ ...f, at: [f.at[0], f.at[1], f.at[2] + 8] })],
+    ['turns its glass away from the eye', (f) => ({ ...f, at: [f.at[0], f.at[1], f.at[2] - 1.5] })],
+    ['is ruined', (f) => ({ ...f, item: { ...f.item, condition: 0 } })],
+  ];
+  it.each(spoiled)('ends for good when the part looked through %s', (_how, spoil) => {
+    const f = fixture();
+    expect(f.session.seat.observe(f.at(near))).toBe(true);
+    expect(f.session.seat.observing?.fittingId).toBe(near);
+    f.change(near, spoil);
+    expect(f.session.seat.observing).toBeUndefined();
+    f.change(near, () => f.original(near));
     expect(f.session.seat.observing).toBeUndefined();
   });
 

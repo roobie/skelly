@@ -263,13 +263,16 @@ export class PlayerSeat {
     }
   }
 
-  /** The instrument looked through, as its build stands now. Losing the seat or the part ends the view. */
+  /**
+   * The instrument looked through, as its build stands now. Continued looking is judged as taking it up was, from the
+   * eye that did, so losing the seat or the part, or the part moving where that eye could not take it up, ends the view.
+   */
   get observed(): Instrument | undefined {
     const { watching } = this;
     if (!watching) {
       return undefined;
     }
-    const found = this.instruments().find((each) => sameInstrument(each, watching));
+    const found = usableFrom(this.instruments(), watching.eye).find((each) => sameInstrument(each, watching));
     if (!found) {
       this.watching = undefined;
     }
@@ -280,7 +283,10 @@ export class PlayerSeat {
     this.watching = undefined;
   }
 
-  /** The occupied build's instruments, but those of a part a job is taking out; none for a player not conscious. */
+  /**
+   * The occupied build's instruments, but those of a ruined part or of one a job is taking out; none for a player not
+   * conscious.
+   */
   private instruments(): readonly Instrument[] {
     const { registry, vehicles, swingClocks, conscious } = this.options;
     const { seat } = this;
@@ -291,7 +297,12 @@ export class PlayerSeat {
     const clocks = swingClocks(seat.vehicleId);
     return this.keptAtRest(clocks, `instruments:${seat.vehicleId}`, () =>
       instrumentsOf(registry, vehicle, clocks),
-    ).filter(({ fittingId }) => !underRemoval(vehicle, fittingId));
+    ).filter(
+      // Read outside what is kept: wear changes a part without changing the build.
+      ({ fittingId }) =>
+        vehicle.fittings.some(({ id, item }) => id === fittingId && item.condition > 0) &&
+        !underRemoval(vehicle, fittingId),
+    );
   }
 
   /**
