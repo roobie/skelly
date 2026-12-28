@@ -16,6 +16,7 @@ export {
 } from './core/inputActions.ts';
 export { isForwardButton, PressDedupe } from './core/sideButton.ts';
 export {
+  BINDINGS_STORAGE_KEY,
   type BindingMap,
   BindingRegistry,
   bindingsFromControls,

@@ -227,7 +227,9 @@ export const defaultKeySetIssues = (defaults: BindingMap): string[] => {
   const conflict = bindingConflict(withDefaults(defaults), new Map());
   return conflict ? [...issues, conflict] : issues;
 };
-const STORAGE_KEY = 'skelly.input-bindings';
+/** Where the player's rebindings are stored. */
+export const BINDINGS_STORAGE_KEY = 'skelly.input-bindings';
+const NOT_STORED = 'The browser could not store the change';
 export interface PreferenceStorage {
   getItem: (key: string) => string | null;
   setItem: (key: string, value: string) => void;
@@ -307,6 +309,35 @@ const codeLabel = (code: string, layout?: ReadonlyMap<string, string>): string =
 };
 const preferenceObject = (value: unknown): value is Record<string, unknown> =>
   Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+interface Accepted {
+  readonly accepted: Map<string, readonly Chord[]>;
+  readonly refused: readonly { readonly id: string; readonly chords: readonly Chord[]; readonly issue: string }[];
+}
+/**
+ * Which stored overrides can stand together. The whole set is tried first: two actions that traded keys conflict
+ * one at a time but not together. Only a set that conflicts is taken row by row, to keep what it can.
+ */
+const acceptOverrides = (bindings: readonly Binding[], wanted: BindingMap, debugRun: boolean): Accepted => {
+  if (!bindingConflict(bindings, wanted, debugRun)) {
+    return { accepted: new Map(wanted), refused: [] };
+  }
+  let accepted = new Map<string, readonly Chord[]>();
+  const refused: Accepted['refused'][number][] = [];
+  for (const { id } of bindings) {
+    const chords = wanted.get(id);
+    if (!chords) {
+      continue;
+    }
+    const candidate = new Map(accepted).set(id, chords);
+    const issue = bindingConflict(bindings, candidate, debugRun);
+    if (issue) {
+      refused.push({ id, chords, issue });
+    } else {
+      accepted = candidate;
+    }
+  }
+  return { accepted, refused };
+};
 export class BindingRegistry {
   private rows: readonly Binding[];
   readonly diagnostics: string[] = [];
@@ -327,30 +358,53 @@ export class BindingRegistry {
     this.rows = bindings;
     this.storage = storage;
     this.keyboardLayout = keyboardLayout;
+    this.load();
+  }
+  /** Takes in the stored preferences again, as after another tab changed or reset them. */
+  reload(): void {
+    const effective = () => JSON.stringify(this.bindings.map(({ id }) => this.chords(id)));
+    const before = effective();
+    this.load();
+    // Held input is cancelled only for a change of keys: a rewrite of the same ones must not drop it.
+    this.changed(effective() !== before);
+  }
+  private load(): void {
+    this.diagnostics.length = 0;
     let stored: unknown;
     try {
-      stored = JSON.parse(storage?.getItem(STORAGE_KEY) ?? 'null');
+      stored = JSON.parse(this.storage?.getItem(BINDINGS_STORAGE_KEY) ?? 'null');
     } catch {
       this.diagnostics.push('Keyboard preferences could not be read');
     }
+    const parsed = new Map<string, readonly Chord[]>();
     if (preferenceObject(stored)) {
-      for (const binding of bindings) {
+      for (const binding of this.bindings) {
         if (!Object.hasOwn(stored, binding.id)) {
           continue;
         }
         const chords = parseChords(stored[binding.id], binding.defaults.length);
-        if (!chords) {
-          this.diagnostics.push(`${binding.description}: invalid stored binding`);
-          continue;
-        }
-        const candidate = new Map(this.overrides).set(binding.id, chords);
-        const issue = bindingConflict(bindings, candidate, false);
-        if (issue) {
-          this.diagnostics.push(issue);
+        if (chords) {
+          parsed.set(binding.id, chords);
         } else {
-          this.overrides = candidate;
+          this.diagnostics.push(`${binding.description}: invalid stored binding`);
         }
       }
+    }
+    const { accepted, refused } = acceptOverrides(this.bindings, parsed, false);
+    this.overrides = accepted;
+    this.suspended.clear();
+    this.diagnostics.push(...refused.map(({ issue }) => issue));
+    if (this.debugRun) {
+      this.suspendDebugClashes();
+    }
+  }
+  /** Sets aside, but keeps stored, the overrides that conflict once the debug controls are live. */
+  private suspendDebugClashes(): void {
+    const { accepted, refused } = acceptOverrides(this.bindings, this.overrides, true);
+    this.overrides = accepted;
+    for (const { id, chords, issue } of refused) {
+      this.diagnostics.push(issue);
+      this.suspended.set(id, chords);
     }
   }
   get bindings(): readonly Binding[] {
@@ -375,22 +429,7 @@ export class BindingRegistry {
       return;
     }
     this.debugRun = true;
-    const accepted = new Map<string, readonly Chord[]>();
-    for (const binding of this.bindings) {
-      const chords = this.overrides.get(binding.id);
-      if (!chords) {
-        continue;
-      }
-      const candidate = new Map(accepted).set(binding.id, chords);
-      const issue = bindingConflict(this.bindings, candidate);
-      if (issue) {
-        this.diagnostics.push(issue);
-        this.suspended.set(binding.id, chords);
-      } else {
-        accepted.set(binding.id, chords);
-      }
-    }
-    this.overrides = accepted;
+    this.suspendDebugClashes();
     this.changed(true);
   }
   chords(id: string): readonly Chord[] {
@@ -408,6 +447,10 @@ export class BindingRegistry {
     return [...new Set(this.chords(binding.id).map((_, index) => this.alternativeLabel(binding.id, index)))].join(
       ' / ',
     );
+  }
+  /** What a physical key is called on this keyboard. */
+  keyLabel(code: string): string {
+    return codeLabel(code, this.layout);
   }
   alternativeLabel(id: string, index: number): string {
     const binding = this.binding(id);
@@ -438,17 +481,35 @@ export class BindingRegistry {
     if (conflict) {
       return conflict;
     }
-    this.overrides = candidate;
-    this.suspended.delete(binding.id);
-    this.persist();
+    const suspended = new Map(this.suspended);
+    suspended.delete(binding.id);
+    return this.commit(candidate, suspended);
+  }
+  reset(): string | undefined {
+    return this.commit(new Map(), new Map());
+  }
+  /** A change that cannot be stored is not made: no other page would see it, and it would be gone on reload. */
+  private commit(
+    overrides: Map<string, readonly Chord[]>,
+    suspended: ReadonlyMap<string, readonly Chord[]>,
+  ): string | undefined {
+    try {
+      const preferences = new Map([...suspended, ...overrides]);
+      if (preferences.size > 0) {
+        this.storage?.setItem(BINDINGS_STORAGE_KEY, JSON.stringify(Object.fromEntries(preferences)));
+      } else {
+        this.storage?.removeItem(BINDINGS_STORAGE_KEY);
+      }
+    } catch {
+      return NOT_STORED;
+    }
+    this.overrides = overrides;
+    this.suspended.clear();
+    for (const [id, chords] of suspended) {
+      this.suspended.set(id, chords);
+    }
     this.changed(true);
     return undefined;
-  }
-  reset(): void {
-    this.overrides.clear();
-    this.suspended.clear();
-    this.persist();
-    this.changed(true);
   }
   subscribe(listener: (bindingsChanged: boolean) => void): () => void {
     this.listeners.add(listener);
@@ -477,21 +538,6 @@ export class BindingRegistry {
     this.revision += 1;
     for (const listener of this.listeners) {
       listener(bindingsChanged);
-    }
-  }
-  private persist(): void {
-    try {
-      const preferences = new Map(this.suspended);
-      for (const [id, chords] of this.overrides) {
-        preferences.set(id, chords);
-      }
-      if (preferences.size > 0) {
-        this.storage?.setItem(STORAGE_KEY, JSON.stringify(Object.fromEntries(preferences)));
-      } else {
-        this.storage?.removeItem(STORAGE_KEY);
-      }
-    } catch {
-      this.diagnostics.push('Keyboard preferences could not be saved; this session still uses them');
     }
   }
 }
