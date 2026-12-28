@@ -625,13 +625,37 @@ The initial torch, candle, and repair-kit recipes consume whole solid items and 
 
 ## Static reachability
 
-Content validation proves that authored starts, recipes, workstations, tools, power setups, skills, vehicle sinks and recovery paths can close under the same rules runtime enforces, catching broken content without maintaining a second content list here. Recipe cycles cannot bootstrap without a world source, recovery qualities cannot be met solely by the item or workstation being dismantled, and competing exclusive choices (mutually exclusive loot rolls, placements, vehicle wreck states and finite copies) cannot duplicate stock across one witness.
+Content validation separates impossibility proofs from authoring policies under four explicit contracts (start
+capability, catalogue coverage, Holdout structural floor and zero-book progression, and source/sink lints); see
+`packages/deadvox/docs/decisions/0017-static-capability-contract.md`, "Decision", for each contract's universe, soundness direction,
+approved exclusions and reviewer rubric.
 
-Production starts (non-debug starts targeting non-demo, non-debug sites) validate strictly against their own site's sources so another site cannot mask a missing local dependency. Demo and debug starts keep stack-wide closure because showcase and look fixtures borrow ordinary world sources, while showcase and demo layouts never contribute to playable-world reachability; `tools/site-never-spawn-report.mjs`, `report`, still compares a site against the whole stack for gap inspection. Holdout additionally checks a zero-random-loot structural floor over guaranteed placements and a zero-book core progression from skill zero; source/sink lints require reachable non-passive items to have an operationally accessible consumer, and debug pack overrides suppress only orphans already present on the remaining non-debug production baseline.
+Production starts (non-debug starts targeting non-demo, non-debug sites) validate against their own site's sources so
+another site cannot mask a missing local dependency. Demo and debug starts use the sites selected by
+`src/cli/validate.ts`, `demoStartSites`, because showcase and look fixtures borrow ordinary world sources, while
+showcase and demo layouts never contribute to production reachability; `tools/site-never-spawn-report.mjs`, `report`,
+still compares a site against the whole stack for gap inspection. Holdout additionally checks a zero-random-loot
+structural floor over guaranteed placements and a zero-book progression from skill zero; source/sink lints require
+reachable non-passive items to participate in an admitted operation, and debug overrides suppress only catalogue
+diagnostics that the remaining baseline already avoids when the recipe and item definitions are unchanged.
 
-Static capability checks do not prove spatial walking routes to containers; fixed-loot tests reuse template standing traversal, see `packages/engine/src/core/templateSpatial.ts`, `templateReachableStandingPositions`, and `test/authoredFixedLoot.test.ts`. Bounded static searches never treat unresolved truncation as either a proof or a silent failure: encountering a search, subset, combination, copy-cap, solar-cycle, wreck-draw or mount-enumeration bound on an abandoned branch still allows another branch to prove feasibility, while exhaustion that leaves the requested proof unresolved emits an explicit unproven diagnostic instead of guessing. See `packages/engine/src/core/reachability.ts`, `checkReachability`, `checkStartReachability`, `checkCatalogueReachability`, `checkHoldoutStructuralFloor`, `checkHoldoutZeroBook` and `checkSourceSinkLints`; `packages/engine/src/core/reachabilityIndex.ts`, `buildStaticIndex`; `packages/engine/src/core/reachabilityWorld.ts`, `extractGuaranteedComposedSite`; `packages/engine/src/core/reachabilityConstructive.ts`, `solveConstructiveMaxTarget`, `solveConstructiveBundle` and `solveConstructiveRecipeWitness`; `packages/engine/src/core/reachabilityPower.ts`, `evaluatePowerState`; `packages/engine/src/core/reachabilitySkills.ts`, `SkillProgressionEngine`; `packages/engine/src/core/schema/recipes.ts`, `RecipeSchema`; `packages/engine/src/core/schema/layouts.ts`, `SiteLayoutSchema`; and `src/cli/validate.ts`, `validate`.
+Static capability checks do not prove spatial walking routes to containers; fixed-loot tests reuse template standing
+traversal, see `packages/engine/src/core/templateSpatial.ts`, `templateReachableStandingPositions`, and
+`test/authoredFixedLoot.test.ts`. Validator numerical limits or certificate verification failures never pass as green or
+as content faults: they surface as explicit internal validator errors. See `packages/engine/src/content.ts`,
+`checkReachability`, `checkStartReachability`, `checkCatalogueReachability`, `checkHoldoutStructuralFloor`,
+`checkHoldoutZeroBook` and `checkSourceSinkLints`; `packages/engine/src/core/schema/recipes.ts`, `RecipeSchema`;
+`packages/engine/src/core/schema/layouts.ts`, `SiteLayoutSchema`; and `src/cli/validate.ts`, `validate`.
 
-Acquired-content totals follow authored policy rather than identity so adding a debug fixture or creature part needs no checker edit: they count the items a scarcity row lists without `notLoot`, so an item with no row stays out of them. See `packages/engine/src/core/loot.ts`, `ItemScarcitySchema`, and `packages/engine/src/core/reachability.ts`, `checkReachability`. Escrow and severed-part policy also belong to content; see `packages/engine/src/core/schema/items.ts`, `ItemSchema.workInProgress`, and `packages/engine/src/core/schema/actors.ts`, `ActorSchema.severedItems`. World liveness must not follow creature identity; see `packages/engine/src/core/schema/siteGeneration.ts`, `SiteGenerationSchema.activeActorRadiusMetres`, and `packages/engine/src/core/actorSystem.ts`, `ActorSystem.tierAt`. Reachability remains separate from runtime progression, crafting and disassembly. Diagnostics need source-file provenance so a broken effective definition can be traced to its authoring source.
+Acquired-content totals follow authored policy rather than identity so adding a debug fixture or creature part needs no
+checker edit: they count the items a scarcity row lists without `notLoot`, so an item with no row stays out of them. See
+`packages/engine/src/core/loot.ts`, `ItemScarcitySchema`, and `packages/engine/src/content.ts`, `checkReachability`.
+Escrow and severed-part policy also belong to content; see `packages/engine/src/core/schema/items.ts`,
+`ItemSchema.workInProgress`, and `packages/engine/src/core/schema/actors.ts`, `ActorSchema.severedItems`. World liveness
+must not follow creature identity; see `packages/engine/src/core/schema/siteGeneration.ts`,
+`SiteGenerationSchema.activeActorRadiusMetres`, and `packages/engine/src/core/actorSystem.ts`, `ActorSystem.tierAt`.
+Reachability remains separate from runtime progression, crafting and disassembly. Diagnostics carry source-file
+provenance so a broken effective definition traces back to its authoring source.
 
 Severed parts come from the asset release, which cuts each actor type at its bones, so the parts, their masses and the cut points they belong to have one owner and a type's variants share one set of items. Every cut point leaves an item: a cut must never take a part the player cannot pick up. The one exception is a type the release cuts into no parts, such as the bestiary's leaper: its cuts still change how it moves, which is how the player answers it, so it is admitted before its parts exist. It declares no severed items explicitly rather than by omission, so an actor type the release forgot to cut still fails validation. A cut leaves the part less what earlier cuts below it already took, such as an arm without the hand dropped before it, so no mass is carried by two items; validation refuses a type whose cut points and severed items disagree. See `tools/jsonnet/lib/severed-parts.libsonnet`, `itemsOf`; `packages/engine/src/core/severedItem.ts`, `severedItem`; and `packages/engine/src/core/content.ts`, `figureTypeIssues`.
 
