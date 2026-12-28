@@ -2488,10 +2488,11 @@ turn back before reaching the bed; see `DESIGN.md`, "Water". See
 A ledge is whatever walking's collision says it is: a wall, a counter, a car's bonnet or a fighting vehicle's hull
 are one question to one query, so no vehicle or furniture kind is named and a modded one needs no climbing data. The
 query looks only at the obstruction or drop right in front, so a climb never skips a fence to reach a roof behind it,
-and it sweeps the whole body along the way up, so nothing thin is passed through. A landing must hold the body on one
-walkable plane, so neither a corner nor a narrow rail above a deck is one. What the hand grips is checked for as long
-as the climb or a push off it needs it, apart from the landing, and something standing in front is never read as a drop.
-See `packages/engine/src/core/ledge.ts`, `findLedge`; the figures are in
+and it checks the whole body's way there. Vehicles are swept, so nothing thin on a build is passed through; blocks and
+other bodies are sampled along the way, so a corner clipped by less than one sample's step can be passed. A landing must
+hold the body on one walkable plane, so neither a corner nor a narrow rail above a deck is one. What the hand grips is
+checked for as long as the climb or a push off it needs it, apart from the landing, and something standing in front is
+never read as a drop. See `packages/engine/src/core/ledge.ts`, `findLedge`; the figures are in
 `packages/mods/skelly.body/player.jsonnet`, `player`.
 
 Jump and climb share one press. Where nothing can be climbed, the jump starts at once, because waiting there would tax
