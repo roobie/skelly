@@ -292,16 +292,22 @@ describe('climbing a ledge', () => {
   });
 
   it('holds at a drop without walking over it, then lowers itself for free', () => {
-    const { session, advance, lookDown, grip, finish, stamina } = makeRuntime({
-      spawn: [0, 1 + HIGH, -1.8],
+    const { session, advance, lookDown, press, drive, intent, finish, stamina } = makeRuntime({
+      spawn: [0, 1 + HIGH, -2.6],
       // The same platform, mirrored: the drop is ahead.
       isSolid: (_x, y, z) => y === 0 || (y >= 1 && y <= HIGH && z >= -3),
     });
     lookDown();
     advance(PHYSICS_RATE);
     const before = stamina();
-    expect(grip()).toBe(true);
+    const at = session.body.pos[2]!;
+    drive({ ...intent(), forward: 1 });
+    press();
+    advance(holdTicks + 1);
+    expect(session.ledge.climbing).toBe(true);
+    expect(session.body.pos[2]).toBeCloseTo(at, 1);
     expect(finish()).toBe(true);
+    drive({ ...intent(), forward: 0 });
     advance(PHYSICS_RATE);
     expect(session.body.pos[1]).toBeCloseTo(1, 1);
     expect(stamina()).toBe(before);
