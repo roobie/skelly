@@ -82,7 +82,7 @@ const UiScreenTextSchema = strictObject({
     engineOff: ['starter'],
     /**
      * A doorway of the player's own seat aimed at from it: its door shut, its door open, and a side open by design,
-     * which has none.
+     * which has none. `doorwayShut` names the tap alone, so it also serves an open door of a car under way.
      */
     doorwayShut: ['key', 'action', 'part'],
     doorwayOpen: ['key', 'action', 'part'],
@@ -101,6 +101,8 @@ const UiScreenTextSchema = strictObject({
     missingForDrive: [],
     driveOption: [],
     noPart: [],
+    /** An empty place named as missing that offers no work. */
+    noWork: [],
     cancel: [],
   }),
   /**

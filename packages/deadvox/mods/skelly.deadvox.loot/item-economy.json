@@ -2347,6 +2347,12 @@
       "usage": []
     },
     {
+      "id": "light_tactical_vehicle_front_body",
+      "notLoot": false,
+      "tiers": [],
+      "usage": []
+    },
+    {
       "id": "light_tactical_vehicle_grille",
       "notLoot": false,
       "tiers": [],
@@ -2762,6 +2768,12 @@
     },
     {
       "id": "classic_4x4_instruments",
+      "notLoot": false,
+      "tiers": [],
+      "usage": []
+    },
+    {
+      "id": "classic_4x4_fuel_needle",
       "notLoot": false,
       "tiers": [],
       "usage": []
@@ -3829,7 +3841,7 @@
       "usage": []
     },
     {
-      "id": "military_truck_spare_wheel",
+      "id": "military_truck_spare_wheel_carrier",
       "notLoot": false,
       "tiers": [],
       "usage": []

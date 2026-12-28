@@ -1,6 +1,14 @@
 import type { ModelBox } from '@skelly/thing-core/schema';
 import type { Registry } from './content.ts';
-import { type ConvexPiece, type ConvexSource, convexPiece, transformSource } from './convexQuery.ts';
+import {
+  type ConvexPiece,
+  type ConvexSource,
+  convexPiece,
+  leastOverlapAxes,
+  neverPressesDeeper,
+  piecesOverlap,
+  transformSource,
+} from './convexQuery.ts';
 import type { Vec3 } from './coords.ts';
 import type { Item } from './items.ts';
 import type { Rect } from './site.ts';
@@ -668,19 +676,47 @@ export type Swing = (meets: PieceMeets) => boolean;
 /** Travel in metres between two looks at which a swing that still comes near something is taken to meet it. */
 const SWING_GRAIN = 0.04;
 
+/** A part's way between shut and open, the build where it is. */
+export interface PartSweep {
+  /** Whether anything it passes through meets what `meets` asks after, whichever way it goes. */
+  readonly meets: Swing;
+  /** A box in world metres holding all of it on the way. */
+  readonly bounds: ModelBox;
+  /**
+   * Whether it gets to its stop, or back to rest, past `fixed`: clear of each, or drawing out of one it starts against
+   * without ever pressing further in, and clear of them all where it ends.
+   */
+  readonly passes: (fixed: readonly ConvexPiece[], opening: boolean) => boolean;
+}
+
+/** The cosine of half the angle of the turn from one pose to another. */
+const halfTurnCos = ({ rotation: a }: RigidPose, { rotation: b }: RigidPose): number =>
+  Math.sqrt(Math.max(0, 1 + a.reduce((trace, value, at) => trace + value * b[at]!, 0))) / 2;
+
+const boundsMeet = (a: ModelBox, b: ModelBox): boolean =>
+  [0, 1, 2].every((axis) => a.min[axis]! <= b.max[axis]! && a.max[axis]! >= b.min[axis]!);
+
+const grownBounds = (boxes: readonly ModelBox[], by: number): ModelBox => {
+  const { min, max } = boundsOf(boxes.flatMap(boxCorners));
+  return { min: min.map((value) => value - by) as Vec3, max: max.map((value) => value + by) as Vec3 };
+};
+
 /**
- * The swing of a part's pieces from rest to its stop, the build where it is. A stretch of the swing is looked at in its
- * middle, where no point of a piece is further than half the stretch's travel from anywhere it goes, so pieces that
- * come no nearer than that pass nothing. A stretch that does come nearer is halved until it is short, so nothing is
- * missed. The margin counts along each axis by itself, so a part is refused a few centimetres before its drawn shape
- * would be, most beside a corner.
+ * The swing of a part's pieces from rest to its stop. A stretch of the swing is looked at in its middle, where no point
+ * of a piece is further than half the stretch's travel from anywhere it goes, so pieces that come no nearer than that
+ * pass nothing. A stretch that does come nearer is halved until it is short, so nothing is missed. The margin counts
+ * along each axis by itself, so a part is refused a few centimetres before its drawn shape would be, most beside a
+ * corner.
+ *
+ * A part already against something, as a door the solver left resting on a wall, comes that near from the start. It
+ * passes such a piece only where each stretch draws it off along one of the ways it was least pressed in.
  */
 export const vehiclePartSweep = (
   registry: Registry,
   vehicles: VehicleInstances,
   blockSize: number,
   { vehicleId, fittingId }: BuildPart,
-): Swing => {
+): PartSweep => {
   const rig = rigBuild(registry, vehicles, blockSize, vehicleId);
   const clocks = swingClocks(rig, fittingId, (index) => heldPiecesOf(rig, index).flatMap(({ vertices }) => vertices));
   const looks = new Map<number, readonly ConvexPiece[]>();
@@ -702,8 +738,63 @@ export const vehiclePartSweep = (
       travel <= SWING_GRAIN || meetsBetween(meets, from, middle, margin) || meetsBetween(meets, middle, to, margin)
     );
   };
-  // `swingClocks` cuts the swing so that no point travels further than a block between two clocks.
-  return (meets) => clocks.slice(1).some((to, at) => meetsBetween(meets, clocks[at]!, to, rig.blockSize));
+  const turnOf = (from: number, to: number): number => {
+    const [a, b] = [from, to].map((clock) => posesOf(rig, heldAt({ fittingId, clock })).get(fittingId)!);
+    return halfTurnCos(a!, b!);
+  };
+  /** Whether the piece `at` of the swing gets along `path` past `obstacle`. */
+  const pieceGetsPast = (at: number, obstacle: ConvexPiece, path: readonly number[]): boolean => {
+    const end = path.at(-1)!;
+    // The ways it is drawing off along, while it has not yet come clear.
+    let drawing: readonly Readonly<Vec3>[] | undefined = leastOverlapAxes(lookAt(path[0]!)[at]!, obstacle);
+    const between = (from: number, to: number, travel: number): boolean => {
+      const middle = (from + to) / 2;
+      const piece = lookAt(middle)[at]!;
+      if (!piecesOverlap(piece, obstacle, travel / 2)) {
+        drawing = undefined;
+        return true;
+      }
+      if (drawing) {
+        const stretch = [lookAt(from)[at]!, piece, lookAt(to)[at]!] as const;
+        const cos = turnOf(from, to);
+        const held = drawing.filter((axis) => neverPressesDeeper(stretch, axis, cos));
+        if (held.length > 0) {
+          drawing = held;
+          return true;
+        }
+      }
+      return travel > SWING_GRAIN && between(from, middle, travel / 2) && between(middle, to, travel / 2);
+    };
+    return (
+      path.slice(1).every((to, step) => between(path[step]!, to, rig.blockSize)) &&
+      !(drawing && piecesOverlap(lookAt(end)[at]!, obstacle))
+    );
+  };
+  // `swingClocks` cuts the swing so that no point travels further than a block between two clocks, and between each
+  // stage and the next, so one stretch turns or slides one way.
+  let reaches: readonly ModelBox[] | undefined;
+  /** Where each piece gets to on the way, in world metres. */
+  const reachOf = (): readonly ModelBox[] => {
+    reaches ??= lookAt(0).map((_, at) =>
+      grownBounds(
+        clocks.map((clock) => lookAt(clock)[at]!.bounds),
+        rig.blockSize,
+      ),
+    );
+    return reaches;
+  };
+  return {
+    meets: (meets) => clocks.slice(1).some((to, at) => meetsBetween(meets, clocks[at]!, to, rig.blockSize)),
+    get bounds() {
+      return grownBounds(reachOf(), 0);
+    },
+    passes: (fixed, opening) => {
+      const path = opening ? clocks : [...clocks].reverse();
+      return fixed.every((obstacle) =>
+        reachOf().every((reach, at) => !boundsMeet(reach, obstacle.bounds) || pieceGetsPast(at, obstacle, path)),
+      );
+    },
+  };
 };
 
 /**

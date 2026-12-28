@@ -6,6 +6,7 @@
 import { type BlockEntities, type BlockEntity, type BlockingBox, panelFor, poseKey } from './blockEntities.ts';
 import { compareCodeUnits } from './codeUnitOrder.ts';
 import type { Registry } from './content.ts';
+import { boxSource, type ConvexPiece, convexPiece, transformSource } from './convexQuery.ts';
 import type { Vec3 } from './coords.ts';
 import { sinCosOf } from './exactTrig.ts';
 import { carModelOf, parkedPlacementOf } from './vehicleCarModel.ts';
@@ -240,27 +241,45 @@ const sashShape = (entities: BlockEntities, entity: BlockEntity, blockSize: numb
   });
 };
 
+/** The door leaf or window sash a piece holds swung out of its cells, if it has one. */
+const swungShape = (entities: BlockEntities, entity: BlockEntity, blockSize: number): ObstacleShape | undefined => {
+  const def = entities.defOf(entity);
+  if (def.window) {
+    const open = entity.window?.open && !entities.boardedUp(entity);
+    return open ? sashShape(entities, entity, blockSize) : undefined;
+  }
+  return def.door && entity.open && !entity.broken ? panelShape(panelFor(entity, def, blockSize)) : undefined;
+};
+
 /**
  * A piece's solids: the cells that stop a body, and the leaf or sash swung out of them. A shut door is so as thick as
  * its cell, as it is to a body on foot, rather than the thin panel it is drawn as.
  */
 const pieceShapes = (entities: BlockEntities, entity: BlockEntity, blockSize: number): ObstacleShape[] => {
-  const def = entities.defOf(entity);
   const shapes: ObstacleShape[] = mergeBoxes(entities.blockingBoxes(entity)).map(({ pos, size }) => ({
     kind: 'box',
     centre: pos.map((value, axis) => (value + size[axis]! / 2) * blockSize) as Vec3,
     half: size.map((value) => (value * blockSize) / 2) as Vec3,
     yaw: 0,
   }));
-  if (def.window) {
-    const sash = entity.window?.open && !entities.boardedUp(entity) && sashShape(entities, entity, blockSize);
-    if (sash) {
-      shapes.push(sash);
-    }
-  } else if (def.door && entity.open && !entity.broken) {
-    shapes.push(panelShape(panelFor(entity, def, blockSize)));
+  const swung = swungShape(entities, entity, blockSize);
+  if (swung) {
+    shapes.push(swung);
   }
   return shapes;
+};
+
+/** A box turned about the up axis as a convex piece. */
+const turnedPiece = ({ centre, half, yaw }: Extract<ObstacleShape, { kind: 'box' }>): ConvexPiece => {
+  const { sin, cos } = sinCosOf(yaw);
+  const local = boxSource({ min: half.map((value) => -value) as Vec3, max: [...half] });
+  return convexPiece(
+    transformSource(local, ([x, y, z]) => [
+      centre[0] + cos * x + sin * z,
+      centre[1] + y,
+      centre[2] - sin * x + cos * z,
+    ]),
+  );
 };
 
 export interface VehicleObstaclesOptions {
@@ -327,6 +346,23 @@ export class VehicleObstacles implements ObstacleSource {
     }
     obstacles.sort((a, b) => compareCodeUnits(a.key, b.key));
     return { obstacles, examined: pieces.length + builds.length };
+  }
+
+  /**
+   * The door leaves and window sashes swung out of their cells that may reach into a box of world metres, as solids.
+   * They stand outside the cells a body or a swing meets otherwise.
+   */
+  swungNear({ min, max }: WorldBox): ConvexPiece[] {
+    const { entities, blockSize } = this.options;
+    return entities
+      .near(
+        min.map((value) => value / blockSize - this.swing) as Vec3,
+        max.map((value) => value / blockSize + this.swing) as Vec3,
+      )
+      .flatMap((entity) => {
+        const swung = swungShape(entities, entity, blockSize);
+        return swung?.kind === 'box' ? [turnedPiece(swung)] : [];
+      });
   }
 
   private pieceOf(entity: BlockEntity): Made {

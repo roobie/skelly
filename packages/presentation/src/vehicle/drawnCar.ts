@@ -4,6 +4,8 @@ import {
   type CarModel,
   carModelOf,
   type DriveInput,
+  fuelLevel,
+  fuelTanksOf,
   type ParkedPlacement,
   parkedPlacementOf,
   type VehicleInstance,
@@ -42,6 +44,8 @@ export const readDrawnCar = (registry: Registry, vehicle: VehicleInstance, block
   const parked = parkedPlacementOf(vehicle, blockSize);
   const cab = cabModelOf(registry, vehicle);
   const carry = carryOf(parked, { ...model, ...cab });
+  // A burn changes what a tank holds in place, so the tanks are read once and their contents on every frame.
+  const tanks = fuelTanksOf(registry, vehicle);
   return {
     vehicle,
     parked,
@@ -49,6 +53,11 @@ export const readDrawnCar = (registry: Registry, vehicle: VehicleInstance, block
     cab,
     voices: voicesOfCar(registry, vehicle, model),
     carryAt: (drawn, { wheels, steer, input, clutchEngagement, speed }) =>
-      carry(drawn, wheels, { steer, pedals: pedalReadingOf(input, clutchEngagement), gauges: { speed } }),
+      carry(drawn, wheels, {
+        steer,
+        pedals: pedalReadingOf(input, clutchEngagement),
+        // biome-ignore lint/style/useNamingConvention: the released quantity's name.
+        gauges: { speed, fuel_level: fuelLevel(registry, tanks) },
+      }),
   };
 };

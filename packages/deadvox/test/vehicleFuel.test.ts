@@ -11,7 +11,7 @@ import { batteryCapacityMicrojoules, batteryEnergy } from '@skelly/engine/intern
 import { coreMessage } from '@skelly/engine/internal/core/coreText.ts';
 import { parkedVehicleIssues } from '@skelly/engine/internal/core/parkedVehicles.ts';
 import { batteriesOf, chargeBatteries, startMicrojoules } from '@skelly/engine/internal/core/vehicleBattery.ts';
-import { engineOf, fuelHeld, tanksFor } from '@skelly/engine/internal/core/vehicleFuel.ts';
+import { engineOf, fuelHeld, fuelLevel, fuelTanksOf, tanksFor } from '@skelly/engine/internal/core/vehicleFuel.ts';
 import { VehicleMotion } from '@skelly/engine/internal/game/vehicleMotion.ts';
 import { decodeSave } from '@skelly/engine/save';
 import { PHYSICS_RATE } from '@skelly/engine/session';
@@ -186,6 +186,22 @@ const reload = async (game: DriveGame) => {
 /** What two games must agree on about a car's fuel and engine. */
 const carState = (game: DriveGame) => ({ tanks: inTanks(game), driven: driven(game) });
 
+describe('what a fuel gauge reads', () => {
+  it('reads the share of its tanks that is full, and nothing where there is no tank', () => {
+    const filled = fuelTanksOf(registry, vehicleOf(driveGame({ litres: 10 })));
+    const empty = fuelTanksOf(registry, vehicleOf(driveGame({ litres: 0 })));
+    const tanks = [...filled, ...empty];
+    const capacity = tanks.reduce(
+      (sum, { item }) => sum + registry.items.get(item.type)!.vessel!.capacityMicrolitres,
+      0,
+    );
+
+    expect(fuelLevel(registry, tanks)).toBeCloseTo(10_000_000 / capacity);
+    expect(fuelLevel(registry, empty)).toBe(0);
+    expect(fuelLevel(registry, [])).toBe(0);
+  });
+});
+
 describe('a running engine burns its car’s fuel', () => {
   it('keeps start plus poured minus burnt in the tank, to the microlitre, with a pour into the running engine', () => {
     const drive = (pour: boolean) => {
@@ -280,7 +296,7 @@ const either = (...places: string[]): string =>
 /** The places the fixture build drives by: the struts that carry its drive, and the wheels on them. */
 const driveStruts = registry.vehicleBlueprints
   .get(SMALLEST_DRIVABLE)!
-  .fittings.filter(({ drive, service }) => drive !== undefined && service !== undefined)
+  .fittings.filter(({ part, drive }) => drive !== undefined && registry.items.get(part)!.vehicle!.finalDrive)
   .map(({ id }) => id);
 const drivenWheels = registry.vehicleBlueprints
   .get(SMALLEST_DRIVABLE)!
@@ -654,7 +670,8 @@ describe('a starter the car refuses', () => {
   const flat = Object.fromEntries(batteries.map((id) => [id, 0]));
 
   const gearboxName = placeName(gearboxes[0]!);
-  const wheelsLine = either(...drivenWheels.map(placeName));
+  // The shafts rest on the box, so a build without it lacks them, and one of them is on the way to a wheel.
+  const boxAndShaft = [gearboxName, placeName('half_shaft_near')];
 
   it.each([
     { car: 'whole, with fuel', absent: [], litres: undefined, reason: undefined },
@@ -663,15 +680,15 @@ describe('a starter the car refuses', () => {
       absent: [...wheels, ...engines],
       litres: 0,
       reason: 'noEngine',
-      drive: noDrive(gearboxName, wheelsLine),
+      drive: noDrive(...boxAndShaft, placeName(drivenWheels[0]!)),
     },
-    { car: 'no engine or fuel', absent: engines, litres: 0, reason: 'noEngine', drive: noDrive(gearboxName) },
+    { car: 'no engine or fuel', absent: engines, litres: 0, reason: 'noEngine', drive: noDrive(...boxAndShaft) },
     {
       car: 'no gearbox or battery',
       absent: [...gearboxes, ...batteries],
       litres: 0,
       reason: 'noBattery',
-      drive: noDrive(gearboxName),
+      drive: noDrive(...boxAndShaft),
     },
     { car: 'no battery or tank', absent: [...batteries, ...tanks], litres: 0, reason: 'noBattery' },
     { car: 'a flat battery and no tank', absent: tanks, charge: flat, litres: 0, reason: 'flatBattery' },

@@ -386,7 +386,7 @@ local campWallRunCrouchHole = campWallRun + {
         },
         "T": {
           "furniture": "roof_hatch",
-          "facing": "w"
+          "facing": "n"
         }
       },
       "layers": [

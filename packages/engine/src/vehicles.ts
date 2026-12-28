@@ -3,6 +3,7 @@ export { seatedPose, stowedKit } from './core/stowage.ts';
 export { startMicrojoules } from './core/vehicleBattery.ts';
 export {
   type AssembledVehicle,
+  needsLiftingGear,
   PEDAL_CONTROLS,
   type PedalControl,
   type PlacedFitting,
@@ -32,7 +33,7 @@ export {
 export { envelopesOf, type VehicleEnvelope } from './core/vehicleEnvelopes.ts';
 export { fillerBounds, vehicleFillers } from './core/vehicleFillers.ts';
 export { axlesOf, wheelbaseOf } from './core/vehicleFrame.ts';
-export { engineOf } from './core/vehicleFuel.ts';
+export { engineOf, fuelLevel, fuelTanksOf } from './core/vehicleFuel.ts';
 export { type StarterRefusal, starterRefusal } from './core/vehicleIgnition.ts';
 export {
   buildDrive,

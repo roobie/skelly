@@ -36,7 +36,7 @@ import {
 import { CASE_PLACEHOLDER_GEOMETRY, CASE_PLACEHOLDER_MATERIAL } from './caseVisual.ts';
 import { withHeightFog } from './heightFog.ts';
 import { type ItemLook, itemLook } from './itemLook.ts';
-import { applyItemStateLook, disposeItemStateMaterials } from './itemStateLook.ts';
+import { applyItemStateLook, disposeItemState } from './itemStateLook.ts';
 import { ModelFlames } from './modelFlame.ts';
 import { type GroundModelPart, groundModelFrame, LENS, type ModelLibrary } from './models.ts';
 import { castsAndReceives } from './shadowFlags.ts';
@@ -253,7 +253,10 @@ export class PileMeshes {
     }
   }
 
-  /** Releases owned instanced buffers; model geometry and materials remain shared with ModelLibrary. */
+  /**
+   * Releases owned instanced buffers and each drawn item's private state copies, its marked geometry among them; model
+   * geometry and materials remain shared with ModelLibrary.
+   */
   dispose(): void {
     for (const visual of this.caseVisuals.values()) {
       this.releaseCaseVisual(visual);
@@ -420,7 +423,7 @@ export class PileMeshes {
   private releaseRecord(record: PileRecord): void {
     for (const object of record.objects) {
       this.group.remove(object);
-      disposeItemStateMaterials(object);
+      disposeItemState(object);
     }
   }
 
@@ -431,9 +434,15 @@ export class PileMeshes {
     signature: string,
   ): PileRecord {
     const record: PileRecord = { signature, objects: [], models: [], bundle: undefined };
-    this.drawModels(inventory, display.layout.models, looks, record);
-    if (display.bundlePosition && display.bundleHeight !== undefined) {
-      this.drawBundle(display.layout.bundle, display.bundlePosition, display.bundleHeight, record);
+    try {
+      this.drawModels(inventory, display.layout.models, looks, record);
+      if (display.bundlePosition && display.bundleHeight !== undefined) {
+        this.drawBundle(display.layout.bundle, display.bundlePosition, display.bundleHeight, record);
+      }
+    } catch (error) {
+      // Not yet in the records, so nothing else would release what it drew.
+      this.releaseRecord(record);
+      throw error;
     }
     return record;
   }

@@ -924,6 +924,7 @@
       "id": "fire_engine_chassis",
       "itemPresentation": {
         "materials": ["metal", "metal"],
+        "recipes": ["bare", "painted"],
         "supply": {
           "kind": "none"
         },
@@ -1759,6 +1760,7 @@
       "id": "fire_engine_cab",
       "itemPresentation": {
         "materials": ["metal", "metal", "polymer", "cloth"],
+        "recipes": ["painted", "painted", "plastic", "cloth"],
         "supply": {
           "kind": "none"
         },
@@ -4486,6 +4488,7 @@
       "id": "fire_engine_windscreen",
       "itemPresentation": {
         "materials": ["glass"],
+        "recipes": ["glass"],
         "supply": {
           "kind": "none"
         },
@@ -4589,6 +4592,7 @@
       "id": "fire_engine_dashboard",
       "itemPresentation": {
         "materials": ["polymer"],
+        "recipes": ["plastic"],
         "supply": {
           "kind": "none"
         },
@@ -4651,6 +4655,7 @@
       "id": "fire_engine_front_panel",
       "itemPresentation": {
         "materials": ["metal", "polymer"],
+        "recipes": ["painted", "plastic"],
         "supply": {
           "kind": "none"
         },
@@ -4736,6 +4741,7 @@
       "id": "fire_engine_front_bumper",
       "itemPresentation": {
         "materials": ["metal", "polymer"],
+        "recipes": ["painted", "plastic"],
         "supply": {
           "kind": "none"
         },
@@ -4785,6 +4791,7 @@
       "id": "fire_engine_rear_underrun",
       "itemPresentation": {
         "materials": ["metal"],
+        "recipes": ["painted"],
         "supply": {
           "kind": "none"
         },
@@ -4864,6 +4871,7 @@
       "id": "fire_engine_door",
       "itemPresentation": {
         "materials": ["metal", "polymer", "glass"],
+        "recipes": ["painted", "plastic", "glass"],
         "supply": {
           "kind": "none"
         },
@@ -5072,6 +5080,7 @@
       "id": "fire_engine_crew_door",
       "itemPresentation": {
         "materials": ["metal", "polymer", "glass"],
+        "recipes": ["painted", "plastic", "glass"],
         "supply": {
           "kind": "none"
         },
@@ -5247,6 +5256,7 @@
       "id": "fire_engine_door_stripe",
       "itemPresentation": {
         "materials": ["polymer"],
+        "recipes": ["graphic"],
         "supply": {
           "kind": "none"
         },
@@ -5292,6 +5302,7 @@
       "id": "fire_engine_crew_door_stripe",
       "itemPresentation": {
         "materials": ["polymer"],
+        "recipes": ["graphic"],
         "supply": {
           "kind": "none"
         },
@@ -5337,6 +5348,7 @@
       "id": "fire_engine_cab_stripe",
       "itemPresentation": {
         "materials": ["polymer"],
+        "recipes": ["graphic"],
         "supply": {
           "kind": "none"
         },
@@ -5481,6 +5493,7 @@
       "id": "fire_engine_body",
       "itemPresentation": {
         "materials": ["metal", "metal", "metal", "polymer", "metal", "polymer", "metal", "metal"],
+        "recipes": ["painted", "painted", "protected", "graphic", "painted", "plastic", "bare", "protected"],
         "supply": {
           "kind": "none"
         },
@@ -8495,6 +8508,7 @@
       "id": "fire_engine_rear_wall",
       "itemPresentation": {
         "materials": ["metal"],
+        "recipes": ["painted"],
         "supply": {
           "kind": "none"
         },
@@ -8541,6 +8555,7 @@
       "id": "fire_engine_water_tank",
       "itemPresentation": {
         "materials": ["polymer"],
+        "recipes": ["plastic"],
         "supply": {
           "kind": "none"
         },
@@ -8586,6 +8601,7 @@
       "id": "fire_engine_gantry",
       "itemPresentation": {
         "materials": ["metal"],
+        "recipes": ["painted"],
         "supply": {
           "kind": "none"
         },
@@ -8767,6 +8783,7 @@
       "id": "fire_engine_roof_ladder",
       "itemPresentation": {
         "materials": ["metal", "metal"],
+        "recipes": ["protected", "bare"],
         "supply": {
           "kind": "none"
         },
@@ -9271,6 +9288,7 @@
       "id": "fire_engine_pump_panel",
       "itemPresentation": {
         "materials": ["metal", "polymer", "polymer", "polymer", "metal", "polymer"],
+        "recipes": ["protected", "plastic", "plastic", "plastic", "protected", "graphic"],
         "supply": {
           "kind": "none"
         },
@@ -9442,6 +9460,7 @@
       "id": "fire_engine_hose_reel",
       "itemPresentation": {
         "materials": ["polymer", "metal", "metal"],
+        "recipes": ["plastic", "protected", "painted"],
         "supply": {
           "kind": "none"
         },
@@ -10539,6 +10558,7 @@
       "id": "fire_engine_rear_step",
       "itemPresentation": {
         "materials": ["metal", "polymer"],
+        "recipes": ["protected", "plastic"],
         "supply": {
           "kind": "none"
         },
@@ -10588,6 +10608,7 @@
       "id": "fire_engine_locker_shutter_fore",
       "itemPresentation": {
         "materials": ["polymer", "metal", "metal"],
+        "recipes": ["plastic", "protected", "bare"],
         "supply": {
           "kind": "none"
         },
@@ -10722,6 +10743,7 @@
       "id": "fire_engine_locker_shutter_mid",
       "itemPresentation": {
         "materials": ["polymer", "metal", "metal"],
+        "recipes": ["plastic", "protected", "bare"],
         "supply": {
           "kind": "none"
         },
@@ -10856,6 +10878,7 @@
       "id": "fire_engine_locker_shutter_wheel",
       "itemPresentation": {
         "materials": ["polymer", "metal", "metal"],
+        "recipes": ["plastic", "protected", "bare"],
         "supply": {
           "kind": "none"
         },
@@ -10990,6 +11013,7 @@
       "id": "fire_engine_locker_shutter_aft",
       "itemPresentation": {
         "materials": ["polymer", "metal", "metal"],
+        "recipes": ["plastic", "protected", "bare"],
         "supply": {
           "kind": "none"
         },
@@ -11124,6 +11148,7 @@
       "id": "fire_engine_locker_stowage_fore",
       "itemPresentation": {
         "materials": ["cloth", "metal"],
+        "recipes": ["cloth", "protected"],
         "supply": {
           "kind": "none"
         },
@@ -11402,6 +11427,7 @@
       "id": "fire_engine_locker_stowage_mid",
       "itemPresentation": {
         "materials": ["metal"],
+        "recipes": ["protected"],
         "supply": {
           "kind": "none"
         },
@@ -11529,6 +11555,7 @@
       "id": "fire_engine_locker_stowage_wheel",
       "itemPresentation": {
         "materials": ["metal"],
+        "recipes": ["protected"],
         "supply": {
           "kind": "none"
         },
@@ -11751,6 +11778,7 @@
       "id": "fire_engine_locker_stowage_aft",
       "itemPresentation": {
         "materials": ["metal"],
+        "recipes": ["protected"],
         "supply": {
           "kind": "none"
         },
@@ -11923,6 +11951,18 @@
           "finish": "paint-red",
           "id": "gearbox",
           "part": "gearbox_heavy_automatic",
+          "service": {
+            "mount": "gearbox_heavy",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 20
+          },
+          "site": {
+            "key": "gearbox",
+            "provider": "engine_i6_heavy_diesel"
+          },
           "supportedBy": ["engine"]
         },
         {
@@ -11985,6 +12025,18 @@
           "finish": "paint-red",
           "id": "prop_shaft_0",
           "part": "prop_shaft_long",
+          "service": {
+            "mount": "prop_shaft_long",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 6
+          },
+          "site": {
+            "key": "front_prop_shaft",
+            "provider": "gearbox_heavy_automatic"
+          },
           "supportedBy": ["gearbox", "rear_axle_0"]
         },
         {
@@ -11995,6 +12047,18 @@
           "finish": "paint-red",
           "id": "prop_shaft_1",
           "part": "prop_shaft_long",
+          "service": {
+            "mount": "prop_shaft_long",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 6
+          },
+          "site": {
+            "key": "rear_prop_shaft",
+            "provider": "gearbox_heavy_automatic"
+          },
           "supportedBy": ["gearbox", "rear_axle_0"]
         },
         {

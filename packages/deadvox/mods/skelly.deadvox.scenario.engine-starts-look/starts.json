@@ -76,6 +76,30 @@
           },
           "id": "jack",
           "item": "scissor_jack"
+        },
+        {
+          "destination": {
+            "kind": "pile",
+            "pos": [3, 42, -13]
+          },
+          "id": "beside_gearbox_transaxle",
+          "item": "gearbox_transaxle"
+        },
+        {
+          "destination": {
+            "kind": "pile",
+            "pos": [3, 42, -13]
+          },
+          "id": "beside_wrench",
+          "item": "wrench"
+        },
+        {
+          "destination": {
+            "kind": "pile",
+            "pos": [3, 42, -13]
+          },
+          "id": "beside_scissor_jack",
+          "item": "scissor_jack"
         }
       ],
       "recipes": [

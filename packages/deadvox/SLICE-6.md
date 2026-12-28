@@ -119,11 +119,12 @@ decide compatibility; unhanded does not mean universal fit.
 
 ### Condition, appearance and attachment
 
-Weathering and functional condition are independent so a rusty working part and a
-clean broken one remain possible. Appearance stays with the part, rather than
-being replaced by the host's paint on installation. Functional condition changes
-through damaging events, not elapsed time or distance: repair follows consequences
-of play instead of scheduled maintenance. Fuel and charge consumption are not wear.
+A part's marks follow its condition, so spares can be compared by eye. They suggest
+wear rather than diagnose a fault, so a marked part may still work. Appearance stays
+with the part, rather than being replaced by the host's paint on installation.
+Functional condition changes through damaging events, not elapsed time or distance:
+repair follows consequences of play instead of scheduled maintenance. Fuel and charge
+consumption are not wear.
 
 Fitted and loose parts use the shared item condition vocabulary so removing a part
 does not change what its condition means. This is not a new vehicle ladder or a

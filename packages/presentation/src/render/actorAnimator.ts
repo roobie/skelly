@@ -57,6 +57,7 @@ import { grabPose } from './grabPose.ts';
 import { handlingRotation, handlingShift } from './handlingTurn.ts';
 import type { HeldPresentation, HeldPresentationFrame } from './heldPresentation.ts';
 import { itemLook } from './itemLook.ts';
+import { disposeItemState } from './itemStateLook.ts';
 import {
   createMagazineLoadFrame,
   createMagazinePress,
@@ -1429,8 +1430,20 @@ export class ActorAnimator {
   }
 
   private shape(item: Item): Object3D {
-    const def = defOf(this.inventory.registry, item.type);
     const model = this.presentation.model(item);
+    try {
+      return this.dressHeld(item, model);
+    } catch (error) {
+      // Not yet in the held group, so `clear` would not find it.
+      if (model) {
+        disposeItemState(model.root);
+      }
+      throw error;
+    }
+  }
+
+  private dressHeld(item: Item, model: ReturnType<HeldPresentation['model']>): Object3D {
+    const def = defOf(this.inventory.registry, item.type);
     // Until its model loads, a held display shows the placeholder any item does.
     if (def.heldDisplay === HELD_DISPLAY_KIND.compass && model) {
       const definition = this.inventory.registry.models.get(def.model!);

@@ -86,8 +86,17 @@ function inspect(baseline, driving) {
 /**
  * Whether each replayed drive did what its scenario is there to trace.
  * @param {ReturnType<typeof ContactReplay.runContactReplay>} replays
+ * @param {Pick<typeof ContactReplay, 'DOOR_OPENED' | 'DOOR_KEPT_SHUT'>} scenarios
+ * @param {ContactModelName} contact
  */
-function inspectReplays(replays) {
+function inspectReplays(replays, { DOOR_OPENED, DOOR_KEPT_SHUT }, contact) {
+  const traceOf = (/** @type {string} */ scenario) => {
+    const trace = replays[`${scenario} ${contact}`]?.trace;
+    assert.ok(trace && trace.length > 0, `${scenario} is replayed and traced`);
+    return trace;
+  };
+  // Otherwise the engines would agree on a drive in which the shape taken on the way never told.
+  assert.notDeepEqual(traceOf(DOOR_OPENED), traceOf(DOOR_KEPT_SHUT), 'the door opened on the way shapes the trace');
   for (const [cell, { movedMetres, gears, rangesWhenAsked, stalledAt, launch }] of Object.entries(replays)) {
     assert(movedMetres > REPLAY_MOVED_METRES, `${cell}: the replayed car moves (${movedMetres} m)`);
     if (cell.startsWith('four-wheel gear change')) {
@@ -237,15 +246,16 @@ export async function runContactReplays(vite, engines, selected, contact) {
   const artifacts = new URL('../../test-results/vehicle-contact/', import.meta.url);
   await mkdir(artifacts, { recursive: true });
   const { api } = await nodeRapier(vite);
-  const { runContactReplay } = /** @type {typeof ContactReplay} */ (
+  const fixture = /** @type {typeof ContactReplay} */ (
     await vite.ssrLoadModule('/test/fixtures/vehicleContactReplay.ts')
   );
+  const { runContactReplay } = fixture;
   const { firstDivergence } = /** @type {typeof Trace} */ (await vite.ssrLoadModule('/src/feasibility/trace.ts'));
   // The gravity content states, as the bench's world takes it.
   const tuning = await readFile(new URL('../../../mods/skelly.body/player.json', import.meta.url), 'utf8');
   const gravity = /** @type {number} */ (JSON.parse(tuning).player[0].gravityMetresPerSimSecondSquared);
   const replays = runContactReplay(api, gravity, contact);
-  inspectReplays(replays);
+  inspectReplays(replays, fixture, contact);
   /** @param {ReturnType<typeof runContactReplay>} other */
   const replayDivergences = (other) =>
     Object.entries(replays).flatMap(([cell, expected]) => {

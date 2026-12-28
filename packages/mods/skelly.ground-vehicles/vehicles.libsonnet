@@ -48,6 +48,8 @@ local siteName(id) =
       closeSound: 'vehicle_lid_close',
       verbs: { open: 'Lift', close: 'Drop' },
     },
+    // A tailgate that drops is a lid that swings down, so it is lowered and raised.
+    tailgate: self.lid { verbs: { open: 'Lower', close: 'Raise' } },
     // An armoured hatch or ramp is heavy plate, slower to swing than a road car's door.
     hatch: {
       handlingSimSeconds: 0.6,
@@ -209,6 +211,10 @@ local siteName(id) =
     track: { timeGameMinutes: 30, qualities: { wrenching: 1, jacking: 1 }, handKilograms: 120 },
     battery: { timeGameMinutes: 4, qualities: { wrenching: 1 }, handKilograms: 120 },
     bonnet: { timeGameMinutes: 4, qualities: { wrenching: 1 }, handKilograms: 120 },
+    // The drive is worked from below. Its hand limit lets one person refit a car's box but no truck's.
+    transmission: { timeGameMinutes: 20, qualities: { wrenching: 1, jacking: 1 }, handKilograms: 60 },
+    shaft: { timeGameMinutes: 6, qualities: { wrenching: 1, jacking: 1 }, handKilograms: 60 },
+    sprocket: { timeGameMinutes: 12, qualities: { wrenching: 1, jacking: 1 }, handKilograms: 60 },
   },
   otherHandKilograms:: 120,
   // The rows content validation and part jobs read.
@@ -221,6 +227,8 @@ local siteName(id) =
     timeGameMinutes: $.partKinds[kind].timeGameMinutes,
     qualities: $.partKinds[kind].qualities,
   },
+  // Work for `worked` on a part of a kind, at the place `provider` names by `key`.
+  kindWork(kind, mount, provider, key):: { service: $.kindService(kind, mount), site: { provider: provider, key: key } },
   // A wheel fits wherever its hub does, so a mount is named for the hub's bolt pattern, never for a vehicle.
   // The hubs one of the pack's files names and another fits. Their tyres differ in width, and dual wheels spaced for
   // the narrower leave no room for the wider, so the two are not one hub.
@@ -301,6 +309,8 @@ local siteName(id) =
     + (if engineVoice == null then {} else { engineVoice: engineVoice })
     + (if tyreVoice == null then {} else { tyreVoice: tyreVoice }),
   } + (if description == null then {} else { description: description }),
+  // A part of the drive too bulky for one hand: a box, a drive sprocket or a long shaft.
+  bulky:: { twoHanded: true },
   // A stowage part's inside is the release's slots, one pocket each, so a pack bump that moves or adds a slot changes
   // the container with it. A pocket is named for what its slot seats, by the slot's first word; a word with no name
   // stops the compile, so a new kind of slot is named before it ships.
@@ -317,6 +327,7 @@ local siteName(id) =
       cone: 'Cone bay',
       'wheel-205r16': 'Wheel mount',
       'wheel-cab-over-field-car': 'Wheel mount',
+      'wheel-military-truck': 'Wheel mount',
       'jerry-can': 'Can bracket',
     },
   },

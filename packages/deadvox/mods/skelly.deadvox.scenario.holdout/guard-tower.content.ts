@@ -21,7 +21,7 @@ export default {
         J: 'steel_post',
         L: 'steel_leg',
         H: { furniture: 'ladder', facing: 'w' },
-        T: { furniture: 'roof_hatch', facing: 'w' },
+        T: { furniture: 'roof_hatch', facing: 'n' },
         F: { furniture: 'floodlight', facing: 'n', fixed: true },
         n: windowBay('n'),
         N: windowBay('n'),

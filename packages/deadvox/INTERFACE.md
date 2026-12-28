@@ -180,8 +180,9 @@ Pictures and the read-only viewer depict stable instance snapshots, not handling
 motion. They share the world's state presentation so inspection does not invent
 another likeness. Battery level remains text-only: charge hidden inside a battery
 is not visible knowledge. Fuel fill requires authored clear geometry; opaque
-vessels grant no x-ray view. Wear tints follow material class so metal, cloth and
-wood remain distinct substances. Existing lit glow and firestarter flames remain
+vessels grant no x-ray view. An ordinary item's wear tint follows material class so
+metal, cloth and wood remain distinct substances; a vehicle part shows marks instead,
+in its picture as in the world. Existing lit glow and firestarter flames remain
 visible in the reference view, independent of the world's ambient light. See
 `packages/presentation/src/render/itemLook.ts`, `itemLook`, `packages/presentation/src/render/itemStateLook.ts`,
 `applyItemStateLook`, and `packages/presentation/src/render/itemPictures.ts`, `ItemPictures`.

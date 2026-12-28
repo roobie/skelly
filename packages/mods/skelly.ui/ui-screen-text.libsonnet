@@ -46,6 +46,7 @@
     missingForDrive: 'Missing for drive',
     driveOption: 'Drive option',
     noPart: 'No part in reach fits',
+    noWork: 'No work available',
     cancel: 'Cancel',
   },
   attachmentSlot: {

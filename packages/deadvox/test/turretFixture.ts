@@ -23,9 +23,13 @@ export const turretSound = {
   variants: ['assets/audio/fixture_beam.ogg'],
 };
 
+/** How far ahead of the trunnion the lens is drawn and the beam leaves. */
+export const MUZZLE = 0.6;
+
 export const turretSpec = {
   pivot: [0.5, 2.5, 0.5],
-  lensBlocks: 0.6,
+  trunnionRightBlocks: 0,
+  lensBlocks: MUZZLE,
   rangeMetres: 12,
   wedge: { widthDegrees: 90, downDegrees: 45, upDegrees: 30 },
   turnDegreesPerSimSecond: 90,
@@ -40,7 +44,7 @@ export const turretLook = {
   kind: 'turret',
   yoke: [{ position: [0, -0.3, 0], size: [0.4, 0.1, 0.2], color: '#555555' }],
   head: [{ position: [0, 0, 0], size: [0.4, 0.3, 0.5], color: '#777777' }],
-  lens: { position: [0, 0, -0.3], size: [0.2, 0.2, 0.1], color: '#220000', glow: '#ff0000', guard: 0.5, locked: 2 },
+  lens: { position: [0, 0, -MUZZLE], size: [0.2, 0.2, 0.1], color: '#220000', glow: '#ff0000', guard: 0.5, locked: 2 },
   beam: {
     widthMetres: 0.05,
     lifeRealSeconds: 0.2,

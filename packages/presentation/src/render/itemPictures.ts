@@ -4,10 +4,12 @@ import type { Camera, Object3D } from 'three';
 import { AmbientLight, DirectionalLight, OrthographicCamera, Scene, Vector3, WebGLRenderer } from 'three';
 import { fabricGrain } from './fabricGrain.ts';
 import { itemLook } from './itemLook.ts';
-import { applyItemStateLook, disposeItemStateMaterials } from './itemStateLook.ts';
+import { applyItemStateLook, disposeItemState } from './itemStateLook.ts';
 import { MaterialPatches } from './materialPatches.ts';
 import { ModelFlames } from './modelFlame.ts';
 import { groundModelFrame, type ModelLibrary, visibleBounds } from './models.ts';
+import { partWear } from './partWear.ts';
+import { retainedSurfaces } from './retainedSurfaces.ts';
 
 /** Where the reference camera sits around a model: radians, and a framing extent per bounding radius for views or a margin over projected still bounds. */
 export interface ReferencePose {
@@ -131,6 +133,8 @@ export const referencePainter = (
   let disposed = false;
   const surfacePatches = new MaterialPatches();
   surfacePatches.add(fabricGrain);
+  surfacePatches.add(partWear);
+  const retained = retainedSurfaces();
   const draw = (model: Object3D, camera: OrthographicCamera, width: number, height: number): PictureRenderer => {
     if (disposed) {
       throw new Error('Picture painter is disposed');
@@ -143,9 +147,15 @@ export const referencePainter = (
     const key = new DirectionalLight(0xff_ff_ff, 3);
     key.position.set(2, 3, 4);
     scene.add(key, model);
-    surfacePatches.apply(scene);
-    renderer.render(scene, camera);
-    scene.remove(model);
+    const painter = renderer;
+    try {
+      retained.draw(model, () => {
+        surfacePatches.apply(scene);
+        painter.render(scene, camera);
+      });
+    } finally {
+      scene.remove(model);
+    }
     return renderer;
   };
   return {
@@ -165,6 +175,7 @@ export const referencePainter = (
         return;
       }
       disposed = true;
+      retained.dispose();
       renderer?.dispose();
       renderer?.forceContextLoss();
       renderer = undefined;
@@ -279,13 +290,18 @@ export class ItemPictures {
     const model = this.models.groundLook(look);
     if (model) {
       applyItemStateLook(model, look, this.registry);
-      this.flames.onModel(this.registry, item, model, groundModelFrame);
+      try {
+        this.flames.onModel(this.registry, item, model, groundModelFrame);
+      } catch (error) {
+        this.disposeModel(model);
+        throw error;
+      }
     }
     return model;
   }
 
   disposeModel(model: Object3D): void {
-    disposeItemStateMaterials(model);
+    disposeItemState(model);
   }
 
   /** Draws a model from `model` with the pictures' own renderer, so the viewer needs no second context. */

@@ -113,7 +113,7 @@ local reward = [
   mapPieces: [
     {
       id: 'gauntlet_city_secret_floor', size: [18, 1, 16], style: 'brick_townhouse',
-      lootContext: context, palette: palette + { T: { furniture: 'roof_hatch', facing: 'w' } },
+      lootContext: context, palette: palette + { T: { furniture: 'roof_hatch', facing: 'n' } },
       layers: [hatchFloor], ownership: { layers: [solid] }, anchors: {}, ports: [],
     },
     {

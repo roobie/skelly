@@ -1,0 +1,28 @@
+{
+  "templates": [
+    {
+      "id": "doors_moving_look_post",
+      "layers": [["d"], ["d"], ["d"], ["d"], ["d"]],
+      "lootContext": {
+        "tier": "Tier1",
+        "usage": []
+      },
+      "palette": {
+        "d": "dirt"
+      },
+      "size": [1, 5, 1]
+    },
+    {
+      "id": "doors_moving_look_wall",
+      "layers": [["dddddddddddddd"], ["dddddddddddddd"], ["dddddddddddddd"], ["dddddddddddddd"], ["dddddddddddddd"]],
+      "lootContext": {
+        "tier": "Tier1",
+        "usage": []
+      },
+      "palette": {
+        "d": "dirt"
+      },
+      "size": [14, 5, 1]
+    }
+  ]
+}

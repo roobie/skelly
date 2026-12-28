@@ -295,6 +295,12 @@ hand and goes back. Open it with
 `?start-mod=skelly.deadvox.scenario.test-house.classic-4x4-spare-look#{debug:true}`. See
 `mods/skelly.deadvox.scenario.test-house.classic-4x4-spare-look/layouts.jsonnet`, `layouts`.
 
+The vehicle covers, the military truck's spare and the fuel needle are judged together in one fixture, debug-only
+because a wheel already off and tools at the feet would be a head start in ordinary play. Two 4×4s differ only in what
+their tanks hold, so the needle is read at two levels without filling one. Its checks are in
+`mods/skelly.deadvox.scenario.test-house.vehicle-covers-look/README.md`, "Check"; see
+`mods/skelly.deadvox.scenario.test-house.vehicle-covers-look/layouts.jsonnet`, `layouts`.
+
 The building and its ordinary furnishings stay in normal mode. Shared house power makes
 its lighting part of the same home, and roof access must not cross a vehicle bay. See
 `mods/skelly.deadvox.scenario.test-house/templates-test-house.jsonnet`, `test_house_garage_ladder`.
