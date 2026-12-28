@@ -291,29 +291,50 @@ interface Edge {
   readonly grip: Grip;
 }
 
+/** The floor at a point within a step of `floor`, as a grip on it. Something too steep to stand on is none. */
+const floorAt = (query: LedgeQuery, point: Point, floor: number): Grip | undefined => {
+  const top = floor + query.stepHeight + CONTACT_SKIN;
+  const bottom = floor - query.stepHeight - 4 * CONTACT_SKIN;
+  const contact = contactAt(query, point, top, bottom);
+  return contact && supportAt(query, point, top, bottom) !== undefined
+    ? { lip: [point.x, contact.height, point.z], build: contact.build }
+    : undefined;
+};
+
+/** What holds up the back of the body, as near its middle as a probe finds it. */
+const rearFloor = (query: LedgeQuery): Grip | undefined => {
+  const { halfWidth, pos } = query.body;
+  for (const back of [halfWidth / 2, halfWidth - PROBE_METRES / query.blockSize]) {
+    for (const sideways of lanes(halfWidth)) {
+      const grip = floorAt(query, ahead(query, -back, sideways), pos[1]);
+      if (grip) {
+        return grip;
+      }
+    }
+  }
+  return undefined;
+};
+
 /**
  * Where the floor gives way within the approach, following it as a walking body would, a step up or down at a time.
  * Something standing higher than a step is a wall, not a missing floor.
  */
 const edgeBelow = (query: LedgeQuery): Edge | undefined => {
-  const { body, tuning, blockSize, stepHeight } = query;
+  const { body, tuning, blockSize } = query;
   const reach = body.halfWidth + tuning.gap / blockSize;
-  const behind = ahead(query, -body.halfWidth / 2);
-  let grip: Grip = { lip: [behind.x, body.pos[1], behind.z], build: undefined };
+  // The middle may be past the rim already, with the back of the body still on it.
+  let grip = rearFloor(query);
   for (let sample = 0; sample <= APPROACH_SAMPLES; sample += 1) {
     const forward = (reach * sample) / APPROACH_SAMPLES;
     const point = ahead(query, forward);
-    const [, floor] = grip.lip;
-    const top = floor + stepHeight + CONTACT_SKIN;
-    const bottom = floor - stepHeight - 4 * CONTACT_SKIN;
-    const next = contactAt(query, point, top, bottom);
-    // Something too steep to stand on is no floor to walk down.
-    if (next && supportAt(query, point, top, bottom) !== undefined) {
-      grip = { lip: [point.x, next.height, point.z], build: next.build };
+    const floor = grip?.lip[1] ?? body.pos[1];
+    const next = floorAt(query, point, floor);
+    if (next) {
+      grip = next;
     } else if (bodyBlocked(probeAt(query, point, floor + CONTACT_SKIN), query.around)) {
       return undefined;
     } else {
-      return { forward, grip };
+      return grip && { forward, grip };
     }
   }
   return undefined;

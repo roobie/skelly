@@ -578,6 +578,7 @@ const makeGrip = ({ affordable = true, stamina = 100, carried = (): number => 0 
   return {
     body,
     ledge,
+    standing,
     tick,
     press: () => tick({ pressed: true }),
     refused: (): string | undefined => {
@@ -656,6 +657,21 @@ describe('the grip on a ledge', () => {
     become([deck]);
     tick({}, holdTicks);
     expect(ledge.climbing).toBe(false);
+  });
+
+  it.each([
+    ['with the rear of the body on the deck', 0.2],
+    ['with only the back edge of the body on the deck', 0.45],
+  ])('climbs down what it offers %s and the middle past the rim', (_case, past) => {
+    const { body, ledge, tick, press, standing } = makeGrip();
+    body.pos = [0, 4, -1 + past];
+    Object.assign(standing, { yaw: Math.PI, pitch: -1 });
+    expect(ledge.hint(standing)).toEqual({ kind: 'down' });
+    press();
+    tick({}, holdTicks);
+    expect(ledge.climbing).toBe(true);
+    tick({}, 300);
+    expect(body.pos[1]).toBeLessThan(1.1);
   });
 
   it('gives no push off a grip that is gone', () => {
