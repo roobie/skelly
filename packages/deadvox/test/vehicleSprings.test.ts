@@ -87,6 +87,7 @@ describe('the spring a car’s parts state', () => {
     const [soft, stiff] = softEnd === 'front' ? [front, rear] : [rear, front];
     bench.dispose();
 
+    expect(Math.min(front.length, rear.length), 'wheels at each end').toBeGreaterThan(0);
     expect(wheels.some(({ inContact }) => inContact)).toBe(false);
     expect(Math.max(...soft)).toBeLessThan(Math.min(...stiff));
   });
