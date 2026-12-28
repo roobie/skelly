@@ -1,0 +1,1026 @@
+// Monotone least-fixpoint capability closure, worklist admission, mayHaveTwo, and sink evidence.
+
+import { claimed } from '../capabilities.ts';
+import { practiceForNextLevel } from '../character.ts';
+import { consumableFits } from '../consumable.ts';
+import type { RecipeDef, Registry } from '../content.ts';
+import { pieceRecoveryWork } from '../disassembly.ts';
+import { ONE_RAT, type Rational, ratCompare, ratDiv } from '../exactLinear.ts';
+import { isMachine } from '../machineWork.ts';
+import { SKILL_LEVEL_LEGENDARY } from '../skillLevels.ts';
+import { type BalanceContext, DEFAULT_BALANCE_LIMITS, solveBalance } from './balance.ts';
+import {
+  collectItemThresholds,
+  itemWornByEnvironmentalImpact,
+  itemWornByHostileAttack,
+  meleeWeaponWearsOnContact,
+} from './condition.ts';
+import {
+  type AtomicRequirement,
+  type BalanceDemand,
+  type BalanceGoal,
+  type BalanceLimits,
+  type BalanceResult,
+  type DamageSource,
+  type EmptyingCredit,
+  itemStock,
+  type Operation,
+  type OperationAlternative,
+  type OperationAward,
+  type OperationEvidence,
+  type OperationGroup,
+  type OperationMint,
+  type Requirement,
+  type Stock,
+  stockKey,
+  type Threshold,
+  ZERO_INCLUSIVE,
+  ZERO_STRICT,
+} from './contract.ts';
+import {
+  computeItemDisassemblyMints,
+  computeItemLiquidRecoveryMints,
+  computePieceTakeApartMints,
+} from './operations.ts';
+import { boundPracticeGain } from './practice.ts';
+
+export interface ClosureReadView {
+  readonly presentItems: ReadonlySet<string>;
+  readonly usableItems: ReadonlySet<string>;
+  readonly placedTypes: ReadonlySet<string>;
+  readonly achievableSkillLevels: ReadonlyMap<string, number>;
+  readonly operationalMachines: ReadonlySet<string>;
+  readonly litLights: ReadonlySet<string>;
+  readonly mayHaveTwo: (itemType: string) => boolean;
+}
+
+export interface ClosurePowerHook {
+  readonly evaluate: (view: ClosureReadView) => {
+    readonly operationalMachines: ReadonlySet<string>;
+    readonly cellCharge?: ReadonlyMap<string, number> | undefined;
+  };
+  readonly toolFuelCovered?: ((recipe: RecipeDef, view: ClosureReadView) => boolean) | undefined;
+}
+
+export interface ClosureInput {
+  readonly registry: Registry;
+  readonly operations: readonly Operation[];
+  readonly finiteStockBounds: ReadonlyMap<string, Rational>;
+  readonly finiteStocks: ReadonlyMap<string, Stock>;
+  readonly initialPresentItems: ReadonlySet<string>;
+  readonly initialUsableItems: ReadonlySet<string>;
+  readonly initialPlacedTypes: ReadonlySet<string>;
+  readonly initialMinVesselFill?: ReadonlyMap<string, Rational> | undefined;
+  readonly initialVesselsWithFilledSource?: ReadonlySet<string> | undefined;
+  readonly initialDrawableLiquids?: ReadonlySet<string> | undefined;
+  readonly initialLitLights?: ReadonlySet<string> | undefined;
+  readonly initialItemCharge?: ReadonlyMap<string, number> | undefined;
+  readonly initialBurnableLights?: ReadonlySet<string> | undefined;
+  readonly startingSkills?: Readonly<Record<string, number>> | undefined;
+  readonly startingKnownRecipes?: ReadonlySet<string> | undefined;
+  readonly startAttributes?: Readonly<Record<string, number>> | undefined;
+  readonly hostileDamageKinds?: ReadonlySet<string> | undefined;
+  readonly hasMeleeTarget?: boolean | undefined;
+  readonly hasStrikablePiece?: boolean | undefined;
+  readonly hasBashableTerrain?: boolean | undefined;
+  readonly retainedPolicy?: readonly BalanceDemand[] | undefined;
+  readonly powerHook?: ClosurePowerHook | undefined;
+  readonly limits?: BalanceLimits | undefined;
+}
+
+export interface ClosureResult {
+  readonly admittedOps: ReadonlyMap<string, Operation>;
+  readonly admittedRecipes: ReadonlySet<string>;
+  readonly presentItems: ReadonlySet<string>;
+  readonly usableItems: ReadonlySet<string>;
+  readonly placedTypes: ReadonlySet<string>;
+  readonly litLights: ReadonlySet<string>;
+  readonly drawableLiquids: ReadonlySet<string>;
+  readonly operationalMachines: ReadonlySet<string>;
+  readonly achievableSkillLevels: ReadonlyMap<string, number>;
+  readonly damageableBy: ReadonlyMap<string, ReadonlySet<DamageSource>>;
+  readonly itemThresholds: ReadonlyMap<string, readonly Threshold[]>;
+  readonly vesselsNeedingEmptyRow: ReadonlySet<string>;
+  readonly minVesselFill: ReadonlyMap<string, Rational>;
+  readonly mayHaveTwo: (itemType: string) => boolean;
+  readonly queryGoal: (goal: BalanceGoal) => BalanceResult;
+  readonly evidenceOf: (opId: string) => OperationEvidence;
+  readonly internalError?: { readonly goalId: string; readonly reason: string } | undefined;
+}
+
+const BOARDING_PREFIX = /^boarding:/;
+const ZERO_STOCK_DAMAGE: ReadonlySet<DamageSource> = new Set([
+  'meleeContact',
+  'hostileAttack',
+  'environmentalImpact',
+  'pieceStrike',
+  'terrainStrike',
+]);
+
+const vesselLiquidKey = (vessel: string, liquid: string): string => `${vessel}:${liquid}`;
+const sameRat = (a: Rational, b: Rational): boolean => a.num * b.den === b.num * a.den;
+const sameAwardGain = (a: Rational | 'unbounded', b: Rational | 'unbounded'): boolean =>
+  a === 'unbounded' || b === 'unbounded' ? a === b : sameRat(a, b);
+const sameMints = (a: readonly OperationMint[], b: readonly OperationMint[]): boolean =>
+  a.length === b.length &&
+  a.every((m, i) => stockKey(m.stock) === stockKey(b[i]!.stock) && sameRat(m.amount, b[i]!.amount));
+const sameGroupEmpties = (a: readonly OperationGroup[], b: readonly OperationGroup[]): boolean =>
+  a.length === b.length &&
+  a.every(
+    (g, gi) =>
+      g.alternatives.length === b[gi]!.alternatives.length &&
+      g.alternatives.every((alt, ai) => {
+        const other = b[gi]!.alternatives[ai]!;
+        const ae = alt.empties ?? [];
+        const be = other.empties ?? [];
+        return (
+          stockKey(alt.stock) === stockKey(other.stock) &&
+          sameRat(alt.amount, other.amount) &&
+          ae.length === be.length &&
+          ae.every((c, ci) => c.vessel === be[ci]!.vessel && sameRat(c.credit, be[ci]!.credit))
+        );
+      }),
+  );
+
+const defaultDrawableLiquids = (minFill?: ReadonlyMap<string, Rational>): Set<string> => {
+  const out = new Set<string>();
+  for (const key of minFill?.keys() ?? []) {
+    const idx = key.indexOf(':');
+    if (idx >= 0) {
+      out.add(key.slice(idx + 1));
+    }
+  }
+  return out;
+};
+
+const seedItemCharges = (
+  registry: Registry,
+  present: ReadonlySet<string>,
+  initial?: ReadonlyMap<string, number>,
+): Map<string, number> => {
+  const map = new Map(initial ?? []);
+  for (const id of present) {
+    if (!map.has(id)) {
+      const def = registry.items.get(id);
+      const cap = def?.igniter?.capacity ?? def?.consumable?.capacity;
+      if (cap !== undefined) {
+        map.set(id, cap);
+      }
+    }
+  }
+  return map;
+};
+
+interface ProviderEntry {
+  role: 'tool' | 'stationQuality' | 'station' | 'housing' | 'mount' | 'addonHost';
+  type: string;
+}
+
+class ClosureState {
+  readonly input: ClosureInput;
+  readonly itemThresholds: ReadonlyMap<string, readonly Threshold[]>;
+  readonly startingSkills: Readonly<Record<string, number>>;
+  readonly startingKnownRecipes: ReadonlySet<string>;
+  readonly limits: BalanceLimits;
+  readonly hostileDamageKinds: ReadonlySet<string>;
+  readonly initialLitLights: ReadonlySet<string>;
+
+  readonly admittedOps = new Map<string, Operation>();
+  private readonly rawOpsById = new Map<string, Operation>();
+  readonly admittedRecipes = new Set<string>();
+  readonly presentItems: Set<string>;
+  readonly usableItems: Set<string>;
+  readonly placedTypes: Set<string>;
+  readonly litLights: Set<string>;
+  readonly drawableLiquids: Set<string>;
+  readonly burnableLights: Set<string>;
+  readonly itemCharge: Map<string, number>;
+  readonly vesselsNeedingEmptyRow: Set<string>;
+  readonly minVesselFill: Map<string, Rational>;
+  readonly achievableSkillLevels = new Map<string, number>();
+  readonly damageableBy = new Map<string, Set<DamageSource>>();
+  readonly operationalMachines = new Set<string>();
+
+  private readonly mayHaveTwoCache = new Map<string, boolean>();
+  private readonly distinctLooseCache = new Map<string, boolean>();
+  private admittedVersion = 0;
+  private cacheVersion = -1;
+  internalError?: { readonly goalId: string; readonly reason: string } | undefined;
+
+  constructor(input: ClosureInput) {
+    this.input = input;
+    const retainedIds = new Set(
+      (input.retainedPolicy ?? []).flatMap((d) => (d.stock.dim === 'item' ? [d.stock.type] : [])),
+    );
+    this.itemThresholds = collectItemThresholds(input.registry, retainedIds);
+    this.startingSkills = input.startingSkills ?? {};
+    this.startingKnownRecipes = input.startingKnownRecipes ?? new Set();
+    this.limits = input.limits ?? DEFAULT_BALANCE_LIMITS;
+    this.hostileDamageKinds = input.hostileDamageKinds ?? new Set();
+    this.initialLitLights = input.initialLitLights ?? new Set();
+    this.presentItems = new Set(input.initialPresentItems);
+    this.usableItems = new Set(input.initialUsableItems);
+    this.placedTypes = new Set(input.initialPlacedTypes);
+    this.litLights = new Set(this.initialLitLights);
+    this.vesselsNeedingEmptyRow = new Set(input.initialVesselsWithFilledSource ?? []);
+    this.minVesselFill = new Map(input.initialMinVesselFill ?? []);
+    this.drawableLiquids = input.initialDrawableLiquids
+      ? new Set(input.initialDrawableLiquids)
+      : defaultDrawableLiquids(input.initialMinVesselFill);
+    this.burnableLights = new Set(input.initialBurnableLights ?? input.initialPresentItems);
+    this.itemCharge = seedItemCharges(input.registry, this.presentItems, input.initialItemCharge);
+    for (const op of input.operations) {
+      this.rawOpsById.set(op.id, op);
+    }
+    for (const skill of input.registry.skills.keys()) {
+      this.achievableSkillLevels.set(skill, this.startingSkills[skill] ?? 0);
+    }
+  }
+
+  get registry(): Registry {
+    return this.input.registry;
+  }
+
+  bumpVersion(): void {
+    this.admittedVersion += 1;
+  }
+
+  private ensureCacheCurrent(): void {
+    if (this.cacheVersion !== this.admittedVersion) {
+      this.mayHaveTwoCache.clear();
+      this.distinctLooseCache.clear();
+      this.cacheVersion = this.admittedVersion;
+    }
+  }
+
+  private effectiveFiniteStockBounds(): ReadonlyMap<string, Rational> {
+    let filtered: Map<string, Rational> | undefined;
+    for (const [key, stock] of this.input.finiteStocks) {
+      if (stock.dim !== 'repairOpportunity') {
+        continue;
+      }
+      const sources = this.damageableBy.get(stock.target);
+      if (sources && [...sources].some((s) => ZERO_STOCK_DAMAGE.has(s))) {
+        filtered ??= new Map(this.input.finiteStockBounds);
+        filtered.delete(key);
+      }
+    }
+    return filtered ?? this.input.finiteStockBounds;
+  }
+
+  balanceContext(excludeOpId?: string): BalanceContext {
+    const admittedOps: Operation[] = [];
+    for (const [id, op] of this.admittedOps) {
+      if (id !== excludeOpId) {
+        admittedOps.push(op);
+      }
+    }
+    return {
+      admittedOps,
+      finiteStockBounds: this.effectiveFiniteStockBounds(),
+      finiteStocks: this.input.finiteStocks,
+      itemThresholds: this.itemThresholds,
+      vesselsNeedingEmptyRow: this.vesselsNeedingEmptyRow,
+      startingSkills: this.startingSkills,
+      skillThreshold: (_skill, level) => practiceForNextLevel(this.registry, level),
+      retainedPolicy: this.input.retainedPolicy,
+      limits: this.limits,
+    };
+  }
+
+  readView(): ClosureReadView {
+    return {
+      presentItems: this.presentItems,
+      usableItems: this.usableItems,
+      placedTypes: this.placedTypes,
+      achievableSkillLevels: this.achievableSkillLevels,
+      operationalMachines: this.operationalMachines,
+      litLights: this.litLights,
+      mayHaveTwo: (type) => this.mayHaveTwo(type),
+    };
+  }
+
+  queryGoal(goal: BalanceGoal, excludeOpId?: string): BalanceResult {
+    const result = solveBalance(this.balanceContext(excludeOpId), goal);
+    if (result.kind === 'internal' && !this.internalError) {
+      this.internalError = { goalId: excludeOpId ?? 'goal', reason: result.reason };
+    }
+    return result;
+  }
+
+  mayHaveTwo(type: string): boolean {
+    if (!this.presentItems.has(type)) {
+      return false;
+    }
+    this.ensureCacheCurrent();
+    const cached = this.mayHaveTwoCache.get(type);
+    if (cached !== undefined) {
+      return cached;
+    }
+    const bound = this.input.finiteStockBounds.get(stockKey(itemStock(type, ZERO_INCLUSIVE)));
+    const hasPolicy = (this.input.retainedPolicy?.length ?? 0) > 0;
+    if (!hasPolicy && (bound === undefined || ratCompare(bound, { num: 2n, den: 1n }) >= 0n)) {
+      this.mayHaveTwoCache.set(type, true);
+      return true;
+    }
+    const ok =
+      this.queryGoal({
+        directDemands: [{ stock: itemStock(type, ZERO_INCLUSIVE), amount: { num: 2n, den: 1n } }],
+        groups: [],
+        requiredLevels: {},
+      }).kind === 'feasible';
+    this.mayHaveTwoCache.set(type, ok);
+    return ok;
+  }
+
+  distinctLooseCopy(type: string, excludeRemovalOp?: string): boolean {
+    if (!this.presentItems.has(type)) {
+      return false;
+    }
+    this.ensureCacheCurrent();
+    const key = `${type}|${excludeRemovalOp ?? ''}`;
+    const cached = this.distinctLooseCache.get(key);
+    if (cached !== undefined) {
+      return cached;
+    }
+    const ok =
+      this.queryGoal(
+        {
+          directDemands: [{ stock: itemStock(type, ZERO_INCLUSIVE), amount: ONE_RAT }],
+          groups: [],
+          requiredLevels: {},
+        },
+        excludeRemovalOp,
+      ).kind === 'feasible';
+    this.distinctLooseCache.set(key, ok);
+    return ok;
+  }
+
+  handheldToolLevel(quality: string, excludeItem?: string): number {
+    let best = 0;
+    for (const itemId of this.usableItems) {
+      if (itemId === excludeItem && !this.mayHaveTwo(itemId)) {
+        continue;
+      }
+      best = Math.max(best, this.registry.items.get(itemId)?.tool?.qualities[quality] ?? 0);
+    }
+    return best;
+  }
+
+  stationQualityLevel(quality: string, excludeStation?: string): number {
+    let best = 0;
+    for (const placedId of this.placedTypes) {
+      const def = placedId === excludeStation ? undefined : this.registry.furniture.get(placedId);
+      if (def?.workstation && !isMachine(def)) {
+        best = Math.max(best, def.workstation.qualities[quality] ?? 0);
+      }
+    }
+    return best;
+  }
+
+  private stationMatchesReq(
+    placedId: string,
+    stationId: string,
+    requireService: boolean,
+    sharpeningQualities?: Readonly<Record<string, number>>,
+  ): boolean {
+    const def = this.registry.furniture.get(placedId);
+    if (def?.workstation?.id !== stationId) {
+      return false;
+    }
+    if (sharpeningQualities) {
+      return Object.entries(sharpeningQualities).every(([q, lvl]) => (def.workstation!.qualities[q] ?? 0) >= lvl);
+    }
+    return !(requireService && isMachine(def)) || this.operationalMachines.has(placedId);
+  }
+
+  private atomicRequirementMet(req: AtomicRequirement): boolean {
+    switch (req.kind) {
+      case 'present':
+        return this.presentItems.has(req.type);
+      case 'usable':
+        return this.usableItems.has(req.type);
+      case 'condition':
+        return req.atLeast.value === 0 && !req.atLeast.strict
+          ? this.presentItems.has(req.type)
+          : this.usableItems.has(req.type);
+      case 'placed':
+        return this.placedTypes.has(req.type);
+      case 'litLight':
+        return this.litLights.has(req.item);
+      case 'mayHaveTwo':
+        return this.mayHaveTwo(req.type);
+      case 'distinctLooseCopy':
+        return this.distinctLooseCopy(req.type, req.excludeRemovalOp);
+      case 'damageable': {
+        const sources = this.damageableBy.get(req.target);
+        return Boolean(sources && (req.by ? sources.has(req.by) : sources.size > 0));
+      }
+      case 'quality': {
+        const hh = req.via === 'station' ? 0 : this.handheldToolLevel(req.quality, req.excludeItem);
+        const st = req.via === 'handheld' ? 0 : this.stationQualityLevel(req.quality, req.excludeStation);
+        return Math.max(hh, st) >= req.level;
+      }
+      case 'station':
+        return [...this.placedTypes].some((id) =>
+          this.stationMatchesReq(id, req.stationId, req.requireService, req.sharpeningQualities),
+        );
+      case 'service':
+        return this.operationalMachines.has(req.machine);
+      case 'level':
+        return (this.achievableSkillLevels.get(req.skill) ?? 0) >= req.level;
+      case 'knows':
+        return this.startingKnownRecipes.has(req.recipe) || this.admittedRecipes.has(req.recipe);
+      case 'liquid':
+        return this.drawableLiquids.has(req.liquid);
+      case 'charge':
+        return (this.itemCharge.get(req.carrier) ?? 0) >= req.microjoules;
+      default: {
+        const neverReq: never = req;
+        throw new Error(`Unknown requirement: ${String(neverReq)}`);
+      }
+    }
+  }
+
+  requirementsMet(requires: readonly Requirement[]): boolean {
+    return requires.every((req) =>
+      'anyOf' in req ? req.anyOf.some((atom) => this.atomicRequirementMet(atom)) : this.atomicRequirementMet(req),
+    );
+  }
+
+  private hasUsableFirestarter(): boolean {
+    for (const id of this.presentItems) {
+      const ig = this.registry.items.get(id)?.igniter;
+      if (ig && (this.itemCharge.get(id) ?? 0) >= ig.perIgnition) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  private canTurnOnLight(itemId: string, hasFirestarter: boolean): boolean {
+    if (this.initialLitLights.has(itemId)) {
+      return true;
+    }
+    if (!this.presentItems.has(itemId)) {
+      return false;
+    }
+    const def = this.registry.items.get(itemId);
+    const light = def?.light;
+    if (!light || (light.burning?.ignition === 'firestarter' && !hasFirestarter)) {
+      return false;
+    }
+    if (light.burnTimeGameHours !== undefined) {
+      return this.burnableLights.has(itemId);
+    }
+    if (light.liquidFuel) {
+      return light.liquidFuel.accepts.some(
+        (liq) => this.minVesselFill.has(vesselLiquidKey(itemId, liq)) || this.drawableLiquids.has(liq),
+      );
+    }
+    if (def.consumableSlot) {
+      return [...this.presentItems].some(
+        (cellId) => consumableFits(this.registry, itemId, cellId) && (this.itemCharge.get(cellId) ?? 0) > 0,
+      );
+    }
+    return def.consumable || def.igniter ? (this.itemCharge.get(itemId) ?? 0) > 0 : true;
+  }
+
+  private addDamageable(target: string, by: DamageSource): boolean {
+    let set = this.damageableBy.get(target);
+    if (!set) {
+      set = new Set();
+      this.damageableBy.set(target, set);
+    }
+    if (set.has(by)) {
+      return false;
+    }
+    set.add(by);
+    return true;
+  }
+
+  private refreshPowerFacts(): boolean {
+    const hook = this.input.powerHook;
+    if (!hook) {
+      return false;
+    }
+    let changed = false;
+    const evalRes = hook.evaluate(this.readView());
+    for (const machineId of evalRes.operationalMachines) {
+      if (!this.operationalMachines.has(machineId)) {
+        this.operationalMachines.add(machineId);
+        changed = true;
+      }
+    }
+    for (const [cellId, charge] of evalRes.cellCharge ?? []) {
+      if (charge > (this.itemCharge.get(cellId) ?? 0)) {
+        this.itemCharge.set(cellId, charge);
+        changed = true;
+      }
+    }
+    return changed;
+  }
+
+  private refreshItemDamageFacts(itemId: string): boolean {
+    let changed = false;
+    if (itemWornByEnvironmentalImpact(this.registry, itemId)) {
+      changed = this.addDamageable(itemId, 'environmentalImpact') || changed;
+    }
+    if (this.hostileDamageKinds.size > 0 && itemWornByHostileAttack(this.registry, itemId, this.hostileDamageKinds)) {
+      changed = this.addDamageable(itemId, 'hostileAttack') || changed;
+    }
+    if (this.input.hasMeleeTarget && this.usableItems.has(itemId) && meleeWeaponWearsOnContact(this.registry, itemId)) {
+      changed = this.addDamageable(itemId, 'meleeContact') || changed;
+    }
+    return changed;
+  }
+
+  private refreshPlacedDamageFacts(): boolean {
+    let changed = false;
+    for (const placed of this.placedTypes) {
+      if (placed.startsWith('block:')) {
+        if (this.input.hasBashableTerrain) {
+          changed = this.addDamageable(placed, 'terrainStrike') || changed;
+        }
+      } else if (this.input.hasStrikablePiece && this.registry.furniture.has(placed)) {
+        changed = this.addDamageable(`entity:${placed}`, 'pieceStrike') || changed;
+      }
+    }
+    return changed;
+  }
+
+  refreshDerivedFacts(): boolean {
+    let changed = this.refreshPowerFacts();
+    const hasFirestarter = this.hasUsableFirestarter();
+    for (const item of this.registry.items.values()) {
+      if (!this.litLights.has(item.id) && this.canTurnOnLight(item.id, hasFirestarter)) {
+        this.litLights.add(item.id);
+        changed = true;
+      }
+      if (this.presentItems.has(item.id)) {
+        changed = this.refreshItemDamageFacts(item.id) || changed;
+      }
+    }
+    return this.refreshPlacedDamageFacts() || changed;
+  }
+
+  private skillLevelForRole(role: string | undefined): number {
+    const provider = role ? claimed(this.registry.skills, role) : undefined;
+    return provider ? (this.achievableSkillLevels.get(provider.id) ?? 0) : 0;
+  }
+
+  private materializePieceMints(op: Operation): readonly OperationMint[] {
+    if (op.selfSource?.dim !== 'placed') {
+      return op.mints;
+    }
+    const isBoarding = op.kind === 'boardingRemove';
+    const furnId = isBoarding ? '' : op.selfSource.type;
+    const boarding = isBoarding ? op.selfSource.type.replace(BOARDING_PREFIX, '') : undefined;
+    const work = pieceRecoveryWork(this.registry, furnId, boarding);
+    if (!work) {
+      return op.mints;
+    }
+    const handheldToolLevels: Record<string, number> = {};
+    for (const row of work.yields) {
+      if (row.toolModifier) {
+        handheldToolLevels[row.toolModifier.quality] = this.handheldToolLevel(row.toolModifier.quality);
+      }
+    }
+    return computePieceTakeApartMints({
+      registry: this.registry,
+      furnitureId: furnId,
+      boarding,
+      skillLevel: this.skillLevelForRole(work.skill),
+      handheldToolLevels,
+    });
+  }
+
+  private materializeMints(op: Operation): readonly OperationMint[] {
+    if (op.kind === 'disassembly' && op.selfSource?.dim === 'item') {
+      const def = this.registry.items.get(op.selfSource.type)!;
+      return computeItemDisassemblyMints(this.registry, def, this.skillLevelForRole(def.disassembly?.skill), (q) =>
+        this.handheldToolLevel(q, def.id),
+      );
+    }
+    if (op.kind === 'liquidRecover' && op.embeddedLiquidSpec) {
+      const { item, op: recOp, liquid, volume } = op.embeddedLiquidSpec;
+      const def = this.registry.items.get(item)!;
+      const role = recOp === 'disassembly' ? def.disassembly?.skill : def.salvageLiquidRecovery?.skill;
+      return computeItemLiquidRecoveryMints({
+        registry: this.registry,
+        def,
+        operation: recOp,
+        liquid,
+        volumeMicrolitres: volume,
+        skillLevel: this.skillLevelForRole(role),
+        handheldToolLevel: (q) => this.handheldToolLevel(q, item),
+      });
+    }
+    if (op.kind === 'pieceTakeApart' || op.kind === 'boardingRemove') {
+      return this.materializePieceMints(op);
+    }
+    return op.mints;
+  }
+
+  private materializeConsumes(op: Operation): readonly OperationGroup[] {
+    if (op.wholeRunEmptySpec?.consumesLiquid) {
+      const vMin = this.minVesselFill.get(vesselLiquidKey(op.wholeRunEmptySpec.vessel, op.wholeRunEmptySpec.liquid));
+      return vMin && vMin.num > 0n
+        ? [{ alternatives: [{ stock: { dim: 'liquid', liquid: op.wholeRunEmptySpec.liquid }, amount: vMin }] }]
+        : op.consumes;
+    }
+    if (!op.consumes.some((g) => g.alternatives.some((a) => a.liquidDraw !== undefined))) {
+      return op.consumes;
+    }
+    return op.consumes.map((group) => ({
+      alternatives: group.alternatives
+        .filter((alt) => !alt.liquidDraw || this.drawableLiquids.has(alt.liquidDraw.liquid))
+        .map((alt): OperationAlternative => {
+          if (!alt.liquidDraw) {
+            return alt;
+          }
+          const credits: EmptyingCredit[] = [];
+          for (const vesselId of this.vesselsNeedingEmptyRow) {
+            const vMin = this.minVesselFill.get(vesselLiquidKey(vesselId, alt.liquidDraw.liquid));
+            if (vMin && vMin.num > 0n) {
+              credits.push({ vessel: vesselId, credit: ratDiv(alt.liquidDraw.volumeMicrolitres, vMin) });
+            }
+          }
+          return { ...alt, empties: credits.length > 0 ? credits : undefined };
+        }),
+    }));
+  }
+
+  private materializeAwards(op: Operation, includeOwnOutputsInGains: boolean): readonly OperationAward[] {
+    if (op.awards.length === 0) {
+      return op.awards;
+    }
+    const modState = {
+      registry: this.registry,
+      startAttributes: this.input.startAttributes,
+      presentItems: this.presentItems,
+      mayHaveTwo: (t: string) => this.mayHaveTwo(t),
+      extraHeldItems:
+        includeOwnOutputsInGains && op.outputItems ? op.outputItems.map((type) => ({ type, count: 1 })) : undefined,
+    };
+    const out: OperationAward[] = [];
+    for (const award of op.awards) {
+      if (op.kind === 'trigger' && op.consumes.length === 0 && award.rawAmount > 0) {
+        out.push(award);
+        continue;
+      }
+      const bounded = boundPracticeGain(modState, award);
+      if (bounded.kind === 'internal') {
+        this.internalError = { goalId: op.id, reason: 'invalid-certificate' };
+        out.push(award);
+      } else {
+        out.push({ ...award, gain: bounded.gain, via: bounded.via });
+      }
+    }
+    return out;
+  }
+
+  materializeOperation(op: Operation, includeOwnOutputsInGains: boolean): Operation {
+    return {
+      ...op,
+      consumes: this.materializeConsumes(op),
+      mints: this.materializeMints(op),
+      awards: this.materializeAwards(op, includeOwnOutputsInGains),
+    };
+  }
+
+  private retainedToolDemands(op: Operation): BalanceDemand[] {
+    const out: BalanceDemand[] = [...(op.retainedDemands ?? [])];
+    const consumedTypes = new Set(
+      op.consumes.flatMap((g) => g.alternatives.flatMap((a) => (a.stock.dim === 'item' ? [a.stock.type] : []))),
+    );
+    if (consumedTypes.size === 0) {
+      return out;
+    }
+    for (const req of op.requires) {
+      if ('anyOf' in req || req.kind !== 'quality') {
+        continue;
+      }
+      if (req.via !== 'handheld' && this.stationQualityLevel(req.quality, req.excludeStation) >= req.level) {
+        continue;
+      }
+      const providers = [...this.usableItems].filter(
+        (id) => (this.registry.items.get(id)?.tool?.qualities[req.quality] ?? 0) >= req.level,
+      );
+      if (providers.length === 1 && consumedTypes.has(providers[0]!)) {
+        out.push({ stock: itemStock(providers[0]!, ZERO_STRICT), amount: ONE_RAT });
+      }
+    }
+    return out;
+  }
+
+  private goalVariantsForOp(
+    op: Operation,
+    groupsOverride?: readonly { readonly alternatives: readonly BalanceDemand[] }[],
+  ): BalanceGoal[] {
+    const directDemands: BalanceDemand[] = [
+      ...this.retainedToolDemands(op),
+      ...op.transitions.map((tr) => ({ stock: tr.opportunity, amount: ONE_RAT })),
+    ];
+    const groups =
+      groupsOverride ??
+      op.consumes.map((g) => ({
+        alternatives: g.alternatives.map((a) => ({ stock: a.stock, amount: a.amount, requireEmpty: a.requireEmpty })),
+      }));
+    const baseSkills = op.requiredSkills ?? {};
+    if (!op.recipeId) {
+      return [{ directDemands, groups, requiredLevels: baseSkills }];
+    }
+    const variants: BalanceGoal[] = [];
+    if (this.startingKnownRecipes.has(op.recipeId)) {
+      variants.push({ directDemands, groups, requiredLevels: baseSkills });
+    }
+    if (op.skillUnlock) {
+      variants.push({
+        directDemands,
+        groups,
+        requiredLevels: {
+          ...baseSkills,
+          [op.skillUnlock.skill]: Math.max(baseSkills[op.skillUnlock.skill] ?? 0, op.skillUnlock.level),
+        },
+      });
+    }
+    for (const book of op.bookRoutes ?? []) {
+      variants.push({ directDemands, groups, requiredLevels: baseSkills, book });
+    }
+    return variants;
+  }
+
+  private precheckAdmission(rawOp: Operation): boolean {
+    if (this.admittedOps.has(rawOp.id)) {
+      return false;
+    }
+    if (
+      rawOp.wholeRunEmptySpec &&
+      !this.minVesselFill.has(vesselLiquidKey(rawOp.wholeRunEmptySpec.vessel, rawOp.wholeRunEmptySpec.liquid))
+    ) {
+      return false;
+    }
+    if (!this.requirementsMet(rawOp.requires)) {
+      return false;
+    }
+    if (rawOp.recipeId && this.input.powerHook?.toolFuelCovered) {
+      const recipe = this.registry.recipes.get(rawOp.recipeId);
+      if (recipe && !this.input.powerHook.toolFuelCovered(recipe, this.readView())) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  tryAdmit(rawOp: Operation): boolean {
+    if (!this.precheckAdmission(rawOp)) {
+      return false;
+    }
+    const op = this.materializeOperation(rawOp, false);
+    if (op.consumes.some((g) => g.alternatives.length === 0)) {
+      return false;
+    }
+    for (const goal of this.goalVariantsForOp(op)) {
+      const res = this.queryGoal(goal);
+      if (this.internalError) {
+        return false;
+      }
+      if (res.kind === 'feasible') {
+        const admitted = this.materializeOperation(rawOp, true);
+        this.admittedOps.set(admitted.id, admitted);
+        if (admitted.recipeId) {
+          this.admittedRecipes.add(admitted.recipeId);
+        }
+        this.applyAdmittedEffects(admitted);
+        this.bumpVersion();
+        return true;
+      }
+    }
+    return false;
+  }
+
+  private applyItemMintEffect(mint: OperationMint & { readonly stock: Extract<Stock, { dim: 'item' }> }): void {
+    const { type } = mint.stock;
+    this.presentItems.add(type);
+    if ((mint.maxCondition ?? 1) > 0) {
+      this.usableItems.add(type);
+    }
+    const def = this.registry.items.get(type);
+    if (def?.light?.burnTimeGameHours !== undefined) {
+      this.burnableLights.add(type);
+    }
+    const cap = def?.igniter?.capacity ?? def?.consumable?.capacity;
+    if (cap !== undefined && cap > (this.itemCharge.get(type) ?? 0)) {
+      this.itemCharge.set(type, cap);
+    }
+    const init = def?.vessel?.initialContents;
+    if (init?.kind === 'filled' && init.volumeMicrolitres > 0) {
+      this.vesselsNeedingEmptyRow.add(type);
+      const key = vesselLiquidKey(type, init.liquid);
+      const vol: Rational = { num: BigInt(Math.round(init.volumeMicrolitres)), den: 1n };
+      const prev = this.minVesselFill.get(key);
+      if (!prev || ratCompare(vol, prev) < 0n) {
+        this.minVesselFill.set(key, vol);
+      }
+    }
+  }
+
+  private applyAdmittedEffects(op: Operation): void {
+    for (const mint of op.mints) {
+      if (mint.amount.num <= 0n) {
+        continue;
+      }
+      if (mint.stock.dim === 'item') {
+        this.applyItemMintEffect(mint as OperationMint & { readonly stock: Extract<Stock, { dim: 'item' }> });
+      } else if (mint.stock.dim === 'placed') {
+        this.placedTypes.add(mint.stock.type);
+      } else if (mint.stock.dim === 'liquid') {
+        this.drawableLiquids.add(mint.stock.liquid);
+      }
+    }
+    for (const liq of op.unlocksDrawableLiquids ?? []) {
+      this.drawableLiquids.add(liq);
+    }
+    for (const tr of op.transitions) {
+      if (tr.ceiling > 0 && this.registry.items.has(tr.type)) {
+        this.usableItems.add(tr.type);
+      }
+    }
+  }
+
+  refreshAdmittedOpsAndSkills(): boolean {
+    let changed = false;
+    for (const [id, op] of this.admittedOps) {
+      const next = this.materializeOperation(this.rawOpsById.get(id) ?? op, true);
+      const sameAll =
+        sameMints(next.mints, op.mints) &&
+        sameGroupEmpties(next.consumes, op.consumes) &&
+        next.awards.every((a, i) => sameAwardGain(a.gain, op.awards[i]!.gain));
+      if (!sameAll) {
+        this.admittedOps.set(id, next);
+        this.applyAdmittedEffects(next);
+        this.bumpVersion();
+        changed = true;
+      }
+    }
+    for (const skill of this.registry.skills.keys()) {
+      let current = this.achievableSkillLevels.get(skill) ?? 0;
+      while (current < SKILL_LEVEL_LEGENDARY) {
+        const res = this.queryGoal({ directDemands: [], groups: [], requiredLevels: { [skill]: current + 1 } });
+        if (this.internalError || res.kind !== 'feasible') {
+          break;
+        }
+        current += 1;
+        this.achievableSkillLevels.set(skill, current);
+        changed = true;
+      }
+    }
+    return changed;
+  }
+
+  private collectStationEvidence(op: Operation, providers: ProviderEntry[]): Map<string, number> {
+    const mandatoryQuals = new Map<string, number>();
+    for (const req of op.requires) {
+      if ('anyOf' in req || req.kind !== 'station') {
+        continue;
+      }
+      const matching = [...this.placedTypes].filter((id) =>
+        this.stationMatchesReq(id, req.stationId, req.requireService, req.sharpeningQualities),
+      );
+      for (const id of matching) {
+        providers.push({ role: 'station', type: id });
+      }
+      if (matching.length > 0 && !req.sharpeningQualities) {
+        for (const [q, lvl] of Object.entries(this.registry.furniture.get(matching[0]!)!.workstation!.qualities)) {
+          const minAcross = Math.min(
+            lvl,
+            ...matching.slice(1).map((id) => this.registry.furniture.get(id)!.workstation!.qualities[q] ?? 0),
+          );
+          mandatoryQuals.set(q, Math.max(mandatoryQuals.get(q) ?? 0, minAcross));
+        }
+      }
+    }
+    return mandatoryQuals;
+  }
+
+  private collectStationQualityProviders(
+    req: Extract<AtomicRequirement, { kind: 'quality' }>,
+    providers: ProviderEntry[],
+  ): void {
+    for (const placedId of this.placedTypes) {
+      const def = placedId === req.excludeStation ? undefined : this.registry.furniture.get(placedId);
+      if (def?.workstation && !isMachine(def) && (def.workstation.qualities[req.quality] ?? 0) >= req.level) {
+        providers.push({ role: 'stationQuality', type: placedId });
+      }
+    }
+  }
+
+  private collectHandheldQualityProviders(
+    req: Extract<AtomicRequirement, { kind: 'quality' }>,
+    providers: ProviderEntry[],
+  ): void {
+    for (const itemId of this.usableItems) {
+      const usable = itemId !== req.excludeItem || this.mayHaveTwo(itemId);
+      if (usable && (this.registry.items.get(itemId)?.tool?.qualities[req.quality] ?? 0) >= req.level) {
+        providers.push({ role: 'tool', type: itemId });
+      }
+    }
+  }
+
+  private collectQualityEvidence(
+    req: Extract<AtomicRequirement, { kind: 'quality' }>,
+    mandatoryQuals: ReadonlyMap<string, number>,
+    providers: ProviderEntry[],
+  ): void {
+    if (req.via !== 'handheld') {
+      this.collectStationQualityProviders(req, providers);
+    }
+    if (req.via !== 'station' && (mandatoryQuals.get(req.quality) ?? 0) < req.level) {
+      this.collectHandheldQualityProviders(req, providers);
+    }
+  }
+
+  private collectAlternativeEvidence(
+    rawOp: Operation,
+    admittedOp: Operation,
+  ): { group: number; index: number; eligible: boolean }[] {
+    const alternatives: { group: number; index: number; eligible: boolean }[] = [];
+    for (let g = 0; g < rawOp.consumes.length; g += 1) {
+      const rawGroup = rawOp.consumes[g]!;
+      for (let a = 0; a < rawGroup.alternatives.length; a += 1) {
+        const rawAlt = rawGroup.alternatives[a]!;
+        if (rawAlt.liquidDraw && !this.drawableLiquids.has(rawAlt.liquidDraw.liquid)) {
+          alternatives.push({ group: g, index: a, eligible: false });
+          continue;
+        }
+        const pinned = admittedOp.consumes.map((og, idx) => ({
+          alternatives: (idx === g ? [rawAlt] : og.alternatives).map((alt) => ({
+            stock: alt.stock,
+            amount: alt.amount,
+            requireEmpty: alt.requireEmpty,
+          })),
+        }));
+        const eligible = this.goalVariantsForOp(admittedOp, pinned).some(
+          (goal) => this.queryGoal(goal, admittedOp.id).kind === 'feasible',
+        );
+        alternatives.push({ group: g, index: a, eligible });
+      }
+    }
+    return alternatives;
+  }
+
+  evidenceOf(opId: string): OperationEvidence {
+    const op = this.admittedOps.get(opId);
+    if (!op) {
+      return { operation: opId, alternatives: [], providers: [] };
+    }
+    const rawOp = this.rawOpsById.get(opId) ?? op;
+    const providers: ProviderEntry[] = [];
+    const mandatoryQuals = this.collectStationEvidence(op, providers);
+    for (const req of op.requires) {
+      if (!('anyOf' in req) && req.kind === 'quality') {
+        this.collectQualityEvidence(req, mandatoryQuals, providers);
+      }
+    }
+    return { operation: opId, alternatives: this.collectAlternativeEvidence(rawOp, op), providers };
+  }
+}
+
+export const computeClosure = (input: ClosureInput): ClosureResult => {
+  const state = new ClosureState(input);
+  let progress = true;
+  while (progress && !state.internalError) {
+    progress = state.refreshDerivedFacts();
+    for (const op of input.operations) {
+      if (state.tryAdmit(op)) {
+        progress = true;
+      }
+      if (state.internalError) {
+        break;
+      }
+    }
+    if (!state.internalError && state.refreshAdmittedOpsAndSkills()) {
+      progress = true;
+    }
+  }
+  return {
+    admittedOps: state.admittedOps,
+    admittedRecipes: state.admittedRecipes,
+    presentItems: state.presentItems,
+    usableItems: state.usableItems,
+    placedTypes: state.placedTypes,
+    litLights: state.litLights,
+    drawableLiquids: state.drawableLiquids,
+    operationalMachines: state.operationalMachines,
+    achievableSkillLevels: state.achievableSkillLevels,
+    damageableBy: state.damageableBy,
+    itemThresholds: state.itemThresholds,
+    vesselsNeedingEmptyRow: state.vesselsNeedingEmptyRow,
+    minVesselFill: state.minVesselFill,
+    mayHaveTwo: (type) => state.mayHaveTwo(type),
+    queryGoal: (goal) => state.queryGoal(goal),
+    evidenceOf: (opId) => state.evidenceOf(opId),
+    internalError: state.internalError,
+  };
+};

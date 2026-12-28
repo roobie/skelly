@@ -1,0 +1,809 @@
+// Exact cumulative stock-balance LP solver with fast path, scaled integer simplex, and independent verification.
+
+import { compareCodeUnits } from '../codeUnitOrder.ts';
+import {
+  bitLength,
+  lcm,
+  ONE_RAT,
+  type Rational,
+  rat,
+  ratAdd,
+  ratAddReducedBounded,
+  ratCompare,
+  ratFromNumber,
+  ratMul,
+  ratMulBounded,
+  type SparseTableau,
+  setTableauCell,
+  sparseEnteringColumn,
+  sparseLeavingRow,
+  sparsePivot,
+  ZERO_RAT,
+} from '../exactLinear.ts';
+import {
+  type BalanceDemand,
+  type BalanceGoal,
+  type BalanceLimits,
+  type BalanceResult,
+  compareThreshold,
+  emptyVesselStock,
+  itemStock,
+  meetsThreshold,
+  type Operation,
+  type Stock,
+  stockKey,
+  type Threshold,
+  ZERO_INCLUSIVE,
+} from './contract.ts';
+
+const NEG_ONE: Rational = Object.freeze({ num: -1n, den: 1n });
+
+export const DEFAULT_BALANCE_LIMITS: BalanceLimits = Object.freeze({
+  maxPivots: 10_000,
+  maxNonZeros: 1_000_000,
+  maxBigIntBits: 8192,
+});
+
+export interface BalanceContext {
+  readonly admittedOps: readonly Operation[];
+  readonly finiteStockBounds: ReadonlyMap<string, Rational>;
+  readonly finiteStocks: ReadonlyMap<string, Stock>;
+  readonly itemThresholds: ReadonlyMap<string, readonly Threshold[]>;
+  readonly vesselsNeedingEmptyRow: ReadonlySet<string>;
+  readonly startingSkills: Readonly<Record<string, number>>;
+  readonly skillThreshold: (skill: string, level: number) => number;
+  readonly retainedPolicy?: readonly BalanceDemand[] | undefined;
+  readonly limits?: BalanceLimits | undefined;
+}
+
+interface RationalRow {
+  readonly coeffs: Map<number, Rational>;
+  readonly rhs: Rational;
+  readonly stock?: Stock | undefined;
+  readonly stockKey?: string | undefined;
+}
+
+interface RationalModel {
+  readonly numVars: number;
+  readonly tCol: number;
+  readonly rows: readonly RationalRow[];
+}
+
+interface ColumnLayout {
+  readonly numVars: number;
+  readonly tCol: number;
+  readonly goalAltCols: readonly (readonly number[])[];
+  readonly opXCol: readonly number[];
+  readonly opAltCols: readonly (readonly (readonly number[])[])[];
+  readonly pColsBySkillLevel: ReadonlyMap<string, readonly number[]>;
+  readonly pColsByOpAward: ReadonlyMap<string, readonly number[]>;
+}
+
+interface ModelBuildState {
+  readonly ctx: BalanceContext;
+  readonly ops: readonly Operation[];
+  readonly goal: BalanceGoal;
+  readonly layout: ColumnLayout;
+  readonly rows: RationalRow[];
+}
+
+const negRat = (q: Rational): Rational => ({ num: -q.num, den: q.den });
+
+const addCoeff = (map: Map<number, Rational>, col: number, delta: Rational): void => {
+  if (delta.num === 0n) {
+    return;
+  }
+  const prev = map.get(col);
+  const next = prev ? ratAdd(prev, delta) : delta;
+  if (next.num === 0n) {
+    map.delete(col);
+  } else {
+    map.set(col, next);
+  }
+};
+
+const addStockDemand = (out: Map<string, Rational>, key: string, amount: Rational): void => {
+  if (amount.num === 0n) {
+    return;
+  }
+  const prev = out.get(key);
+  out.set(key, prev ? ratAdd(prev, amount) : amount);
+};
+
+const expandDemand = (
+  ctx: BalanceContext,
+  demand: BalanceDemand,
+  emit: (key: string, amount: Rational) => void,
+): void => {
+  if (demand.amount.num === 0n) {
+    return;
+  }
+  const { stock, amount } = demand;
+  if (stock.dim !== 'item') {
+    const key = stockKey(stock);
+    if (ctx.finiteStockBounds.has(key)) {
+      emit(key, amount);
+    }
+    return;
+  }
+  for (const threshold of ctx.itemThresholds.get(stock.type) ?? [ZERO_INCLUSIVE]) {
+    if (compareThreshold(threshold, stock.atLeast) <= 0) {
+      const key = stockKey(itemStock(stock.type, threshold));
+      if (ctx.finiteStockBounds.has(key)) {
+        emit(key, amount);
+      }
+    }
+  }
+  if (demand.requireEmpty && ctx.vesselsNeedingEmptyRow.has(stock.type)) {
+    const evKey = stockKey(emptyVesselStock(stock.type));
+    if (ctx.finiteStockBounds.has(evKey)) {
+      emit(evKey, amount);
+    }
+  }
+};
+
+const addFastDemand = (ctx: BalanceContext, total: Map<string, Rational>, demand: BalanceDemand): boolean => {
+  const trial = new Map<string, Rational>();
+  expandDemand(ctx, demand, (key, amount) => addStockDemand(trial, key, amount));
+  for (const [key, amount] of trial) {
+    const next = total.has(key) ? ratAdd(total.get(key)!, amount) : amount;
+    if (ratCompare(next, ctx.finiteStockBounds.get(key)!) > 0n) {
+      return false;
+    }
+  }
+  for (const [key, amount] of trial) {
+    addStockDemand(total, key, amount);
+  }
+  return true;
+};
+
+const tryFastPath = (ctx: BalanceContext, goal: BalanceGoal): boolean => {
+  for (const [skill, needed] of Object.entries(goal.requiredLevels)) {
+    if (needed > (ctx.startingSkills[skill] ?? 0)) {
+      return false;
+    }
+  }
+  if (goal.book !== undefined) {
+    const bookBound = ctx.finiteStockBounds.get(stockKey(itemStock(goal.book, ZERO_INCLUSIVE)));
+    if (bookBound !== undefined && ratCompare(ONE_RAT, bookBound) > 0n) {
+      return false;
+    }
+  }
+  const total = new Map<string, Rational>();
+  for (const demand of [...goal.directDemands, ...(ctx.retainedPolicy ?? [])]) {
+    if (!addFastDemand(ctx, total, demand)) {
+      return false;
+    }
+  }
+  return goal.groups.every((group) => group.alternatives.some((alt) => addFastDemand(ctx, total, alt)));
+};
+
+const addItemMintToRows = (
+  ctx: BalanceContext,
+  stockRowOf: ReadonlyMap<string, RationalRow>,
+  xCol: number,
+  mint: Operation['mints'][number] & { readonly stock: Extract<Stock, { dim: 'item' }> },
+): void => {
+  const neg = negRat(mint.amount);
+  const maxCond = mint.maxCondition ?? 1;
+  for (const threshold of ctx.itemThresholds.get(mint.stock.type) ?? [ZERO_INCLUSIVE]) {
+    const row = meetsThreshold(maxCond, threshold)
+      ? stockRowOf.get(stockKey(itemStock(mint.stock.type, threshold)))
+      : undefined;
+    if (row) {
+      addCoeff(row.coeffs, xCol, neg);
+    }
+  }
+  if (mint.mayBeEmpty !== false && ctx.vesselsNeedingEmptyRow.has(mint.stock.type)) {
+    const evRow = stockRowOf.get(stockKey(emptyVesselStock(mint.stock.type)));
+    if (evRow) {
+      addCoeff(evRow.coeffs, xCol, neg);
+    }
+  }
+};
+
+const addMintToStockRows = (
+  ctx: BalanceContext,
+  stockRowOf: ReadonlyMap<string, RationalRow>,
+  xCol: number,
+  mint: Operation['mints'][number],
+): void => {
+  if (mint.amount.num === 0n) {
+    return;
+  }
+  if (mint.stock.dim === 'item') {
+    addItemMintToRows(
+      ctx,
+      stockRowOf,
+      xCol,
+      mint as Operation['mints'][number] & { readonly stock: Extract<Stock, { dim: 'item' }> },
+    );
+    return;
+  }
+  const row = stockRowOf.get(stockKey(mint.stock));
+  if (row) {
+    addCoeff(row.coeffs, xCol, negRat(mint.amount));
+  }
+};
+
+interface SkillWindow {
+  readonly skill: string;
+  readonly levels: readonly number[];
+}
+
+const collectSkillWindows = (ctx: BalanceContext, goal: BalanceGoal): SkillWindow[] => {
+  const out: SkillWindow[] = [];
+  for (const [skill, target] of Object.entries(goal.requiredLevels).sort(([a], [b]) => compareCodeUnits(a, b))) {
+    const start = ctx.startingSkills[skill] ?? 0;
+    if (target <= start) {
+      continue;
+    }
+    const levels: number[] = [];
+    for (let level = start; level < target; level += 1) {
+      levels.push(level);
+    }
+    out.push({ skill, levels });
+  }
+  return out;
+};
+
+const markUnboundedAwardLevels = (
+  award: Operation['awards'][number],
+  levels: ReadonlySet<number>,
+  covered: Set<string>,
+): void => {
+  for (const level of levels) {
+    if (level >= award.from && level < award.tier) {
+      covered.add(`${award.skill}:${level}`);
+    }
+  }
+};
+
+const findUnboundedSkillLevels = (
+  ops: readonly Operation[],
+  needed: ReadonlyMap<string, ReadonlySet<number>>,
+): Set<string> => {
+  const covered = new Set<string>();
+  for (const op of ops) {
+    for (const award of op.awards) {
+      const levels = award.gain === 'unbounded' ? needed.get(award.skill) : undefined;
+      if (levels) {
+        markUnboundedAwardLevels(award, levels, covered);
+      }
+    }
+  }
+  return covered;
+};
+
+const assignPracticeColumnsForAward = (params: {
+  award: Operation['awards'][number];
+  levels: ReadonlySet<number>;
+  unboundedCovered: ReadonlySet<string>;
+  alloc: () => number;
+  pColsBySkillLevel: Map<string, number[]>;
+}): number[] => {
+  const cols: number[] = [];
+  for (const level of params.levels) {
+    const slKey = `${params.award.skill}:${level}`;
+    if (level < params.award.from || level >= params.award.tier || params.unboundedCovered.has(slKey)) {
+      continue;
+    }
+    const col = params.alloc();
+    cols.push(col);
+    const list = params.pColsBySkillLevel.get(slKey) ?? [];
+    list.push(col);
+    params.pColsBySkillLevel.set(slKey, list);
+  }
+  return cols;
+};
+
+const assignColumns = (
+  ops: readonly Operation[],
+  goal: BalanceGoal,
+  needed: ReadonlyMap<string, ReadonlySet<number>>,
+  unboundedCovered: ReadonlySet<string>,
+): ColumnLayout => {
+  let nextCol = 0;
+  const alloc = (): number => {
+    const col = nextCol;
+    nextCol += 1;
+    return col;
+  };
+  const tCol = alloc();
+  const goalAltCols = goal.groups.map((group) => group.alternatives.map(alloc));
+  const opXCol = ops.map(alloc);
+  const opAltCols = ops.map((op) => op.consumes.map((group) => group.alternatives.map(alloc)));
+  const pColsBySkillLevel = new Map<string, number[]>();
+  const pColsByOpAward = new Map<string, number[]>();
+
+  for (let opIdx = 0; opIdx < ops.length; opIdx += 1) {
+    for (let awardIdx = 0; awardIdx < ops[opIdx]!.awards.length; awardIdx += 1) {
+      const award = ops[opIdx]!.awards[awardIdx]!;
+      const levels = award.gain !== 'unbounded' && award.gain.num > 0n ? needed.get(award.skill) : undefined;
+      if (!levels) {
+        continue;
+      }
+      const cols = assignPracticeColumnsForAward({ award, levels, unboundedCovered, alloc, pColsBySkillLevel });
+      if (cols.length > 0) {
+        pColsByOpAward.set(`${opIdx}:${awardIdx}`, cols);
+      }
+    }
+  }
+  return { numVars: nextCol, tCol, goalAltCols, opXCol, opAltCols, pColsBySkillLevel, pColsByOpAward };
+};
+
+const makeSumRow = (
+  lhsCol: number,
+  lhsCoeff: Rational,
+  sumCols: readonly number[],
+  sumCoeff: Rational,
+): RationalRow => {
+  const coeffs = new Map<number, Rational>([[lhsCol, lhsCoeff]]);
+  for (const col of sumCols) {
+    addCoeff(coeffs, col, sumCoeff);
+  }
+  return { coeffs, rhs: ZERO_RAT };
+};
+
+const addAlternativeRows = ({ rows, ops, goal, layout }: ModelBuildState): void => {
+  for (let j = 0; j < goal.groups.length; j += 1) {
+    rows.push(makeSumRow(layout.tCol, ONE_RAT, layout.goalAltCols[j]!, NEG_ONE));
+  }
+  for (let opIdx = 0; opIdx < ops.length; opIdx += 1) {
+    const op = ops[opIdx]!;
+    const xCol = layout.opXCol[opIdx]!;
+    for (let j = 0; j < op.consumes.length; j += 1) {
+      const altCols = layout.opAltCols[opIdx]![j]!;
+      rows.push(makeSumRow(xCol, ONE_RAT, altCols, NEG_ONE));
+      if (op.consumes[j]!.alternatives.some((alt) => (alt.empties?.length ?? 0) > 0)) {
+        rows.push(makeSumRow(xCol, NEG_ONE, altCols, ONE_RAT));
+      }
+    }
+  }
+};
+
+const addOpConsumeAndEmptyTerms = (
+  ctx: BalanceContext,
+  stockRowOf: ReadonlyMap<string, RationalRow>,
+  op: Operation,
+  altColsByGroup: readonly (readonly number[])[],
+): void => {
+  for (let j = 0; j < op.consumes.length; j += 1) {
+    for (let a = 0; a < op.consumes[j]!.alternatives.length; a += 1) {
+      const alt = op.consumes[j]!.alternatives[a]!;
+      const zCol = altColsByGroup[j]![a]!;
+      expandDemand(ctx, alt, (key, amount) => {
+        const row = stockRowOf.get(key);
+        if (row) {
+          addCoeff(row.coeffs, zCol, amount);
+        }
+      });
+      for (const credit of alt.empties ?? []) {
+        const evRow = stockRowOf.get(stockKey(emptyVesselStock(credit.vessel)));
+        if (evRow) {
+          addCoeff(evRow.coeffs, zCol, negRat(credit.credit));
+        }
+      }
+    }
+  }
+};
+
+const addOpTransitionAndWholeEmptyTerms = (
+  ctx: BalanceContext,
+  stockRowOf: ReadonlyMap<string, RationalRow>,
+  op: Operation,
+  xCol: number,
+): void => {
+  for (const tr of op.transitions) {
+    const oppRow = stockRowOf.get(stockKey(tr.opportunity));
+    if (oppRow) {
+      addCoeff(oppRow.coeffs, xCol, ONE_RAT);
+    }
+    const thresholds = ctx.itemThresholds.get(tr.type) ?? [ZERO_INCLUSIVE];
+    for (let idx = 1; idx < thresholds.length; idx += 1) {
+      const row = meetsThreshold(tr.ceiling, thresholds[idx]!)
+        ? stockRowOf.get(stockKey(itemStock(tr.type, thresholds[idx]!)))
+        : undefined;
+      if (row) {
+        addCoeff(row.coeffs, xCol, NEG_ONE);
+      }
+    }
+  }
+  for (const credit of op.empties) {
+    const evRow = stockRowOf.get(stockKey(emptyVesselStock(credit.vessel)));
+    if (evRow) {
+      addCoeff(evRow.coeffs, xCol, negRat(credit.credit));
+    }
+  }
+};
+
+const addStockRows = ({ rows, ctx, ops, goal, layout }: ModelBuildState): void => {
+  const stockRowOf = new Map<string, RationalRow>();
+  for (const key of [...ctx.finiteStockBounds.keys()].sort(compareCodeUnits)) {
+    stockRowOf.set(key, {
+      coeffs: new Map(),
+      rhs: ctx.finiteStockBounds.get(key)!,
+      stock: ctx.finiteStocks.get(key),
+      stockKey: key,
+    });
+  }
+  const addDemandCol = (col: number, demand: BalanceDemand): void => {
+    expandDemand(ctx, demand, (key, amount) => {
+      const row = stockRowOf.get(key);
+      if (row) {
+        addCoeff(row.coeffs, col, amount);
+      }
+    });
+  };
+  for (const demand of [...goal.directDemands, ...(ctx.retainedPolicy ?? [])]) {
+    addDemandCol(layout.tCol, demand);
+  }
+  for (let j = 0; j < goal.groups.length; j += 1) {
+    for (let a = 0; a < goal.groups[j]!.alternatives.length; a += 1) {
+      addDemandCol(layout.goalAltCols[j]![a]!, goal.groups[j]!.alternatives[a]!);
+    }
+  }
+  for (let opIdx = 0; opIdx < ops.length; opIdx += 1) {
+    const op = ops[opIdx]!;
+    const xCol = layout.opXCol[opIdx]!;
+    addOpConsumeAndEmptyTerms(ctx, stockRowOf, op, layout.opAltCols[opIdx]!);
+    for (const mint of op.mints) {
+      addMintToStockRows(ctx, stockRowOf, xCol, mint);
+    }
+    addOpTransitionAndWholeEmptyTerms(ctx, stockRowOf, op, xCol);
+  }
+  for (const row of stockRowOf.values()) {
+    if (row.coeffs.size > 0) {
+      rows.push(row);
+    }
+  }
+};
+
+const addPracticeRows = (
+  state: ModelBuildState,
+  skillWindows: readonly SkillWindow[],
+  unboundedCovered: ReadonlySet<string>,
+): void => {
+  const { rows, ctx, ops, layout } = state;
+  for (const [key, cols] of layout.pColsByOpAward) {
+    const [opStr, awardStr] = key.split(':');
+    const opIdx = Number(opStr);
+    const award = ops[opIdx]!.awards[Number(awardStr)]!;
+    if (award.gain !== 'unbounded') {
+      rows.push(makeSumRow(layout.opXCol[opIdx]!, negRat(award.gain), cols, ONE_RAT));
+    }
+  }
+  for (const { skill, levels } of skillWindows) {
+    for (const level of levels) {
+      const slKey = `${skill}:${level}`;
+      if (unboundedCovered.has(slKey)) {
+        continue;
+      }
+      const threshold = ctx.skillThreshold(skill, level);
+      if (!Number.isFinite(threshold)) {
+        rows.push({ coeffs: new Map([[layout.tCol, ONE_RAT]]), rhs: ZERO_RAT });
+        continue;
+      }
+      rows.push(makeSumRow(layout.tCol, ratFromNumber(threshold)!, layout.pColsBySkillLevel.get(slKey) ?? [], NEG_ONE));
+    }
+  }
+};
+
+const addBookRow = ({ rows, ctx, ops, goal, layout }: ModelBuildState): void => {
+  if (goal.book === undefined) {
+    return;
+  }
+  const bookStock = itemStock(goal.book, ZERO_INCLUSIVE);
+  const bookKey = stockKey(bookStock);
+  const bookBound = ctx.finiteStockBounds.get(bookKey);
+  if (bookBound === undefined) {
+    return;
+  }
+  const coeffs = new Map<number, Rational>([[layout.tCol, ONE_RAT]]);
+  for (let opIdx = 0; opIdx < ops.length; opIdx += 1) {
+    for (const mint of ops[opIdx]!.mints) {
+      if (mint.stock.dim === 'item' && mint.stock.type === goal.book && mint.amount.num > 0n) {
+        addCoeff(coeffs, layout.opXCol[opIdx]!, negRat(mint.amount));
+      }
+    }
+  }
+  rows.push({ coeffs, rhs: bookBound, stock: bookStock, stockKey: bookKey });
+};
+
+const buildRationalModel = (ctx: BalanceContext, goal: BalanceGoal): RationalModel => {
+  const ops = [...ctx.admittedOps].sort((a, b) => compareCodeUnits(a.id, b.id));
+  const skillWindows = collectSkillWindows(ctx, goal);
+  const needed = new Map<string, Set<number>>(skillWindows.map(({ skill, levels }) => [skill, new Set(levels)]));
+  const unboundedCovered = findUnboundedSkillLevels(ops, needed);
+  const layout = assignColumns(ops, goal, needed, unboundedCovered);
+  const rows: RationalRow[] = [{ coeffs: new Map([[layout.tCol, ONE_RAT]]), rhs: ONE_RAT }];
+  const state: ModelBuildState = { ctx, ops, goal, layout, rows };
+  addAlternativeRows(state);
+  addStockRows(state);
+  addPracticeRows(state, skillWindows, unboundedCovered);
+  addBookRow(state);
+  return { numVars: layout.numVars, tCol: layout.tCol, rows };
+};
+
+const buildScaledTableau = (
+  model: RationalModel,
+  limits: BalanceLimits,
+):
+  | { readonly tableau: SparseTableau; readonly rowScales: readonly bigint[]; readonly scaleCol: number }
+  | undefined => {
+  const numRows = model.rows.length;
+  const scaleCol = model.numVars + numRows;
+  const columns = scaleCol + 1;
+  const tableau: SparseTableau = {
+    rows: Array.from({ length: numRows }, () => new Map<number, bigint>()),
+    rhs: new Array<bigint>(numRows).fill(0n),
+    colRows: Array.from({ length: columns }, () => new Set<number>()),
+    objective: new Map<number, bigint>([
+      [model.tCol, -1n],
+      [scaleCol, 1n],
+    ]),
+    objectiveRhs: 0n,
+    basis: Array.from({ length: numRows }, (_, r) => model.numVars + r),
+    columns,
+    nonZeros: 0,
+    objectiveScaleCol: scaleCol,
+  };
+  const rowScales: bigint[] = [];
+  for (let r = 0; r < numRows; r += 1) {
+    const row = model.rows[r]!;
+    let scale = row.rhs.den;
+    for (const coeff of row.coeffs.values()) {
+      scale = lcm(scale, coeff.den);
+      if (bitLength(scale) > limits.maxBigIntBits) {
+        return undefined;
+      }
+    }
+    rowScales.push(scale);
+    const scaledRhs = (scale / row.rhs.den) * row.rhs.num;
+    if (bitLength(scaledRhs) > limits.maxBigIntBits) {
+      return undefined;
+    }
+    tableau.rhs[r] = scaledRhs;
+    for (const [col, coeff] of row.coeffs) {
+      const scaled = (scale / coeff.den) * coeff.num;
+      if (bitLength(scaled) > limits.maxBigIntBits) {
+        return undefined;
+      }
+      setTableauCell(tableau, r, col, scaled);
+    }
+    setTableauCell(tableau, r, model.numVars + r, 1n);
+    if (tableau.nonZeros > limits.maxNonZeros) {
+      return undefined;
+    }
+  }
+  return { tableau, rowScales, scaleCol };
+};
+
+const checkRowPrimal = (
+  row: RationalRow,
+  primal: readonly Rational[],
+  maxBits: number,
+): 'ok' | 'invalid' | 'magnitude' => {
+  let lhs: Rational = ZERO_RAT;
+  for (const [col, coeff] of row.coeffs) {
+    const val = primal[col]!;
+    if (val.num === 0n) {
+      continue;
+    }
+    const term = ratMulBounded(coeff, val, maxBits);
+    const next = term && ratAddReducedBounded(lhs, term, maxBits);
+    if (!next) {
+      return 'magnitude';
+    }
+    lhs = next;
+  }
+  return ratCompare(lhs, row.rhs) <= 0n ? 'ok' : 'invalid';
+};
+
+const verifyPrimal = (
+  model: RationalModel,
+  primal: readonly Rational[],
+  maxBits: number,
+): 'ok' | 'invalid' | 'magnitude' => {
+  if (primal.length !== model.numVars || primal.some((v) => v.num < 0n)) {
+    return 'invalid';
+  }
+  const tVal = primal[model.tCol]!;
+  if (tVal.num !== tVal.den || tVal.num <= 0n) {
+    return 'invalid';
+  }
+  for (const row of model.rows) {
+    const status = checkRowPrimal(row, primal, maxBits);
+    if (status !== 'ok') {
+      return status;
+    }
+  }
+  return 'ok';
+};
+
+const accumulateDualRow = (row: RationalRow, y: Rational, colSums: Rational[], maxBits: number): boolean => {
+  for (const [col, coeff] of row.coeffs) {
+    const term = ratMulBounded(y, coeff, maxBits);
+    const next = term && ratAddReducedBounded(colSums[col]!, term, maxBits);
+    if (!next) {
+      return false;
+    }
+    colSums[col] = next;
+  }
+  return true;
+};
+
+const checkDualColumnBounds = (model: RationalModel, colSums: readonly Rational[]): boolean =>
+  colSums.every((sum, col) => ratCompare(sum, col === model.tCol ? ONE_RAT : ZERO_RAT) >= 0n);
+
+const verifyDual = (
+  model: RationalModel,
+  dual: readonly Rational[],
+  maxBits: number,
+): 'ok' | 'invalid' | 'magnitude' => {
+  if (dual.length !== model.rows.length || dual.some((y) => y.num < 0n)) {
+    return 'invalid';
+  }
+  const colSums = new Array<Rational>(model.numVars).fill(ZERO_RAT);
+  let objSum: Rational = ZERO_RAT;
+  for (let r = 0; r < model.rows.length; r += 1) {
+    const y = dual[r]!;
+    if (y.num === 0n) {
+      continue;
+    }
+    const row = model.rows[r]!;
+    const bTerm = row.rhs.num === 0n ? ZERO_RAT : ratMulBounded(y, row.rhs, maxBits);
+    const nextObj = bTerm && ratAddReducedBounded(objSum, bTerm, maxBits);
+    if (!(nextObj && accumulateDualRow(row, y, colSums, maxBits))) {
+      return 'magnitude';
+    }
+    objSum = nextObj;
+  }
+  return ratCompare(objSum, ONE_RAT) < 0n && checkDualColumnBounds(model, colSums) ? 'ok' : 'invalid';
+};
+
+const extractScarceStocks = (model: RationalModel, dual: readonly Rational[]): Stock[] => {
+  const weighted = new Map<string, { stock: Stock; weight: Rational }>();
+  for (let r = 0; r < model.rows.length; r += 1) {
+    const y = dual[r]!;
+    const row = model.rows[r]!;
+    if (y.num <= 0n || !row.stock || !row.stockKey) {
+      continue;
+    }
+    const term = ratMul(y, row.rhs);
+    const existing = weighted.get(row.stockKey);
+    if (existing) {
+      existing.weight = ratAdd(existing.weight, term);
+    } else {
+      weighted.set(row.stockKey, { stock: row.stock, weight: term });
+    }
+  }
+  return [...weighted.entries()]
+    .sort(([keyA, a], [keyB, b]) => {
+      const cmp = ratCompare(b.weight, a.weight);
+      if (cmp > 0n) {
+        return 1;
+      }
+      if (cmp < 0n) {
+        return -1;
+      }
+      return compareCodeUnits(keyA, keyB);
+    })
+    .map(([, entry]) => entry.stock);
+};
+
+type SimplexOutcome =
+  | { readonly kind: 'reachedOne' }
+  | { readonly kind: 'optimal'; readonly finalMult: bigint }
+  | {
+      readonly kind: 'internal';
+      readonly reason: 'pivot-limit' | 'magnitude-limit' | 'invalid-certificate' | 'unbounded';
+    };
+
+const runSimplex = (tableau: SparseTableau, scaleCol: number, limits: BalanceLimits): SimplexOutcome => {
+  for (let pivot = 0; pivot < limits.maxPivots; pivot += 1) {
+    const mult = tableau.objective.get(scaleCol) ?? 0n;
+    if (mult <= 0n) {
+      return { kind: 'internal', reason: 'invalid-certificate' };
+    }
+    if (tableau.objectiveRhs >= mult) {
+      return { kind: 'reachedOne' };
+    }
+    const entering = sparseEnteringColumn(tableau.objective, scaleCol);
+    if (entering < 0) {
+      return { kind: 'optimal', finalMult: mult };
+    }
+    const leaving = sparseLeavingRow(tableau, entering);
+    if (leaving < 0) {
+      return { kind: 'internal', reason: 'unbounded' };
+    }
+    if (!sparsePivot(tableau, entering, leaving, limits)) {
+      return { kind: 'internal', reason: 'magnitude-limit' };
+    }
+  }
+  const finalMult = tableau.objective.get(scaleCol) ?? 0n;
+  if (finalMult <= 0n) {
+    return { kind: 'internal', reason: 'invalid-certificate' };
+  }
+  return tableau.objectiveRhs >= finalMult ? { kind: 'reachedOne' } : { kind: 'internal', reason: 'pivot-limit' };
+};
+
+const verifyFeasibleResult = (
+  verifyModel: RationalModel,
+  tableau: SparseTableau,
+  limits: BalanceLimits,
+): BalanceResult => {
+  const primal = new Array<Rational>(verifyModel.numVars).fill(ZERO_RAT);
+  for (let r = 0; r < tableau.basis.length; r += 1) {
+    const col = tableau.basis[r]!;
+    if (col < verifyModel.numVars) {
+      const coeff = tableau.rows[r]!.get(col) ?? 0n;
+      if (coeff <= 0n) {
+        return { kind: 'internal', reason: 'invalid-certificate' };
+      }
+      primal[col] = rat(tableau.rhs[r]!, coeff);
+    }
+  }
+  if (limits.testTamper === 'primal') {
+    primal[verifyModel.tCol] = { num: 2n, den: 1n };
+  }
+  const verdict = verifyPrimal(verifyModel, primal, limits.maxBigIntBits);
+  if (verdict === 'ok') {
+    return { kind: 'feasible' };
+  }
+  return { kind: 'internal', reason: verdict === 'magnitude' ? 'magnitude-limit' : 'invalid-certificate' };
+};
+
+const verifyShortfallResult = (params: {
+  verifyModel: RationalModel;
+  tableau: SparseTableau;
+  rowScales: readonly bigint[];
+  finalMult: bigint;
+  limits: BalanceLimits;
+}): BalanceResult => {
+  const { verifyModel, tableau, rowScales, finalMult, limits } = params;
+  const dual: Rational[] = [];
+  for (let r = 0; r < verifyModel.rows.length; r += 1) {
+    const objSlack = tableau.objective.get(verifyModel.numVars + r) ?? 0n;
+    const scale = limits.testTamper === 'rowScale' && objSlack > 0n ? rowScales[r]! + 1n : rowScales[r]!;
+    dual.push(rat(scale * objSlack, finalMult));
+  }
+  if (limits.testTamper === 'dual' && dual.length > 0) {
+    const posIdx = dual.findIndex((y) => y.num > 0n);
+    if (posIdx >= 0) {
+      dual[posIdx] = ZERO_RAT;
+    } else {
+      dual[0] = ONE_RAT;
+    }
+  }
+  const verdict = verifyDual(verifyModel, dual, limits.maxBigIntBits);
+  if (verdict === 'ok') {
+    return { kind: 'shortfall', scarce: extractScarceStocks(verifyModel, dual) };
+  }
+  return { kind: 'internal', reason: verdict === 'magnitude' ? 'magnitude-limit' : 'invalid-certificate' };
+};
+
+export const solveBalance = (ctx: BalanceContext, goal: BalanceGoal): BalanceResult => {
+  const limits = ctx.limits ?? DEFAULT_BALANCE_LIMITS;
+  if (!(limits.testSkipFastPath || limits.testTamper) && tryFastPath(ctx, goal)) {
+    return { kind: 'feasible' };
+  }
+  const built = buildScaledTableau(buildRationalModel(ctx, goal), limits);
+  if (!built) {
+    return { kind: 'internal', reason: 'magnitude-limit' };
+  }
+  const outcome = runSimplex(built.tableau, built.scaleCol, limits);
+  if (outcome.kind === 'internal') {
+    return outcome;
+  }
+  const verifyModel = buildRationalModel(ctx, goal);
+  return outcome.kind === 'reachedOne'
+    ? verifyFeasibleResult(verifyModel, built.tableau, limits)
+    : verifyShortfallResult({
+        verifyModel,
+        tableau: built.tableau,
+        rowScales: built.rowScales,
+        finalMult: outcome.finalMult,
+        limits,
+      });
+};
