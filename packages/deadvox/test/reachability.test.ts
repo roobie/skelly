@@ -1,7 +1,9 @@
 import { checkStartReachability, type RecipeDef } from '@skelly/engine/content';
+import { mapKitFitIssues, mapKitIssues } from '@skelly/engine/internal/core/mapKit.ts';
 import { checkReachability } from '@skelly/engine/internal/core/reachability.ts';
 import type { StartDef } from '@skelly/engine/internal/core/schema/starts.ts';
-import type { CityScenarioDef, SiteLayoutDef } from '@skelly/engine/internal/core/schema.ts';
+import type { CityScenarioDef, MapPieceDef, SiteLayoutDef } from '@skelly/engine/internal/core/schema.ts';
+import { compileAssembly } from '@skelly/engine/internal/core/templates.ts';
 import { gameMinutes, simSeconds } from '@skelly/engine/internal/core/time.ts';
 import { parkedRoom } from '@skelly/engine/internal/core/vehicleProjection.ts';
 import { modelMassKg } from '@skelly/thing-core/mass';
@@ -184,6 +186,113 @@ describe('static reachability', () => {
       return scenario.id;
     };
 
+  /**
+   * An assembly of three pieces of `fixture_parking`'s room, two in slots and one in the seam that joins them, its ports
+   * sealed. One of the three parks the car and the others are bare walls.
+   */
+  const assemblyParking = (registry: ReturnType<typeof knowledgeFixture>, parksIn: 'slot' | 'seam'): string => {
+    const car = registry.templates.get('fixture_parking')!;
+    const [width, height, depth] = car.size;
+    const layer = (char: string) => Array.from({ length: depth }, () => char.repeat(width));
+    const port = (id: string, facing: 'e' | 'w') => {
+      const x = facing === 'e' ? width : 0;
+      return {
+        id,
+        type: 'fixture_door',
+        at: [x, 0, 0] as [number, number, number],
+        facing,
+        traversal: 'sealed' as const,
+        aperture: [1, 1] as [number, number],
+        clearance: {
+          min: [facing === 'e' ? width - 1 : 0, 0, 0] as [number, number, number],
+          size: [1, 1, 1] as [number, number, number],
+        },
+        standing: [0, 0, 0] as [number, number, number],
+      };
+    };
+    const piece = (id: string, parks: boolean, ports: ReturnType<typeof port>[]) => ({
+      id,
+      lootContext: fixtureLootContext(),
+      size: car.size,
+      style: 'fixture_style',
+      // The car's palette is one vehicle mark, which a piece takes as a template does.
+      palette: parks ? (car.palette as MapPieceDef['palette']) : { '#': { role: 'shell' as const, material: 'wall' } },
+      layers: parks ? car.layers : Array.from({ length: height }, () => layer('#')),
+      ownership: { layers: Array.from({ length: height }, () => layer('S')) },
+      anchors: {},
+      ports,
+    });
+    registry.mapStyles = new Map(registry.mapStyles).set('fixture_style', {
+      id: 'fixture_style',
+      bindings: { wall: { role: 'shell', block: 'planks' } },
+    });
+    registry.mapPieces = new Map(registry.mapPieces)
+      .set('fixture_west', piece('fixture_west', parksIn === 'slot', [port('door', 'e')]))
+      .set('fixture_east', piece('fixture_east', false, [port('door', 'w')]))
+      .set('fixture_seam', piece('fixture_seam', parksIn === 'seam', [port('a', 'w'), port('b', 'e')]));
+    const slot = (id: string, at: number) => ({
+      id,
+      at: [at, 0, 0] as [number, number, number],
+      size: car.size,
+      turn: 0 as const,
+      choices: [{ ref: { kind: 'piece' as const, id: `fixture_${id}` }, weight: 1 }],
+    });
+    const run = {
+      id: 'fixture_run',
+      lootContext: fixtureLootContext(),
+      size: [3 * width, height, depth] as [number, number, number],
+      slots: [slot('west', 0), slot('east', 2 * width)],
+      joins: [
+        {
+          id: 'fixture_join',
+          a: { slot: 'west', port: 'door' },
+          b: { slot: 'east', port: 'door' },
+          seam: {
+            piece: 'fixture_seam',
+            at: [width, 0, 0] as [number, number, number],
+            turn: 0 as const,
+            a: 'a',
+            b: 'b',
+          },
+        },
+      ],
+      anchors: {},
+      ports: [],
+    };
+    registry.mapAssemblies = new Map(registry.mapAssemblies).set(run.id, run);
+    // The fixture is a kit the world could build, not only one the reachability walk can read. Its car is stripped to
+    // the parts the test is about, so what the palette says of the car as a whole vehicle is left aside.
+    compileAssembly(registry, run, { seed: 1, siteId: 'fixture' });
+    const issues = [...mapKitIssues(registry), ...mapKitFitIssues(registry)].filter(
+      ({ id, path }) => id.startsWith('fixture_') && !path.startsWith('.palette['),
+    );
+    if (issues.length > 0) {
+      throw new Error(JSON.stringify(issues));
+    }
+    return run.id;
+  };
+
+  const lined = (parksIn: 'slot' | 'seam') =>
+    inACity(({ perimeter }, registry) => ({
+      perimeter: { ...perimeter!, lining: { assembly: assemblyParking(registry, parksIn), pitch: 8 } },
+    }));
+  const gated = inACity(({ perimeter }, registry) => ({
+    perimeter: { ...perimeter!, gate: { assembly: assemblyParking(registry, 'slot') } },
+  }));
+  const buried = (parksIn: 'slot' | 'seam') =>
+    inACity((_city, registry) => ({
+      underground: [
+        {
+          id: 'fixture_below',
+          assembly: assemblyParking(registry, parksIn),
+          position: [0, 0],
+          turn: 0,
+          mouths: [{ ladder: [0, 0, 0], upper: [0, 0, 0], lower: [0, 0, 0] }],
+          ports: [{ id: 'fixture_port', outside: [0, 0, 0], threshold: [0, 0, 0], inside: [0, 0, 0] }],
+        },
+      ],
+    }));
+
   it.each([
     ['a street prop', inACity(() => ({ streetProps: ['fixture_parking'] }))],
     [
@@ -196,41 +305,11 @@ describe('static reachability', () => {
         return { streetProps: ['fixture_cars'] };
       }),
     ],
-    [
-      'a perimeter lining',
-      inACity(({ perimeter }) => ({ perimeter: { ...perimeter!, lining: { assembly: 'fixture_parking', pitch: 8 } } })),
-    ],
-    [
-      'a perimeter gate',
-      inACity(({ perimeter }) => ({ perimeter: { ...perimeter!, gate: { assembly: 'fixture_parking' } } })),
-    ],
-    [
-      'an underground assembly',
-      inACity(() => ({ underground: [{ id: 'fixture_below', assembly: 'fixture_parking' } as never] })),
-    ],
-    [
-      "an assembly's seam",
-      inACity((_city, registry) => {
-        const end = { slot: 'fixture_slot', port: 'fixture_port' };
-        registry.mapAssemblies = new Map(registry.mapAssemblies).set('fixture_run', {
-          id: 'fixture_run',
-          lootContext: fixtureLootContext(),
-          size: [1, 1, 1],
-          slots: [],
-          joins: [
-            {
-              id: 'fixture_join',
-              a: end,
-              b: end,
-              seam: { piece: 'fixture_parking', at: [0, 0, 0], turn: 0, a: 'a', b: 'b' },
-            },
-          ],
-          anchors: {},
-          ports: [],
-        });
-        return { streetProps: ['fixture_run'] };
-      }),
-    ],
+    ['a perimeter lining', lined('slot')],
+    ["a perimeter lining's seam", lined('seam')],
+    ['a perimeter gate', gated],
+    ['an underground assembly', buried('slot')],
+    ["an underground assembly's seam", buried('seam')],
   ])('finds a part of a wreck that stands only in %s', (_name, stands) => {
     expect(foundOnWreck({ unworked: 'fixed', stands }).placed.has('fixture_apart')).toBe(true);
   });
