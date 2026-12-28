@@ -201,6 +201,9 @@ interface BoundServiceWitnessQuery {
   readonly requiredUnlockedKeyedDoors?: readonly string[] | undefined;
   readonly requiredEmptyVessels?: readonly string[] | undefined;
   readonly requiredCutTool?: RequiredCutToolTarget | undefined;
+  readonly requiredIgniterCycles?:
+    | { readonly cycles: number; readonly excludeOneOfItem?: string | undefined; readonly itemId?: string | undefined }
+    | undefined;
 }
 
 interface BoundRecipeWitnessOptions {
@@ -686,7 +689,9 @@ const setLiquidContribution = (params: {
     const nextTotal = sumSourceContributions(bySource);
     state.liquidVolumeMicrolitres.set(liquid, nextTotal);
     if (nextTotal > prevTotal) {
+      enqueueScopedRecipes(worklist, index.recipesByInputLiquid.get(liquid));
       worklist.powerDirty = true;
+      worklist.skillsDirty = true;
       changed = true;
     }
   }
@@ -1661,15 +1666,10 @@ const hasDirectServiceablePourableVessel = (params: {
       return true;
     }
   }
-  for (const [other, vol] of world.directPourableLiquidVolumeMicrolitres) {
-    if (other !== liquid && vol === Number.POSITIVE_INFINITY) {
-      return false;
-    }
-  }
   return hasUnoccupiedPourableVesselForLiquid({
     index,
     liquid,
-    currentPourableLiquids: world.directPourableLiquidVolumeMicrolitres,
+    currentPourableLiquids: world.directFinitePourableLiquidVolumeMicrolitres,
     pourableVesselCount: (vId) =>
       index.registry.items.get(vId)?.vessel?.pour === undefined
         ? 0
@@ -2233,21 +2233,22 @@ const directPourableRemainsCovered = (params: {
         vessel.initialContents.volumeMicrolitres > EPSILON,
     );
   };
-  const directPourableNeeds = new Map<string, number>();
   for (const [liq, vol] of world.directPourableLiquidVolumeMicrolitres) {
-    if (vol <= EPSILON) {
+    if (vol !== Number.POSITIVE_INFINITY) {
       continue;
     }
-    if (vol === Number.POSITIVE_INFINITY) {
-      const covered =
-        (index.fillableVesselsByLiquid.get(liq) ?? []).some((vId) => hasInfPourableForLiquid(vId, liq)) ||
-        index.anyFillableVessels.some((vId) => hasInfPourableForLiquid(vId, liq));
-      if (!covered) {
-        return false;
-      }
-      continue;
+    const covered =
+      (index.fillableVesselsByLiquid.get(liq) ?? []).some((vId) => hasInfPourableForLiquid(vId, liq)) ||
+      index.anyFillableVessels.some((vId) => hasInfPourableForLiquid(vId, liq));
+    if (!covered) {
+      return false;
     }
-    directPourableNeeds.set(liq, vol);
+  }
+  const directPourableNeeds = new Map<string, number>();
+  for (const [liq, vol] of world.directFinitePourableLiquidVolumeMicrolitres) {
+    if (vol > EPSILON) {
+      directPourableNeeds.set(liq, vol);
+    }
   }
   if (directPourableNeeds.size === 0) {
     return true;
@@ -2336,10 +2337,7 @@ const buildDirectJointLiquidDemand = (
 ): Map<string, number> | undefined => {
   const jointDemand = new Map<string, number>();
   if (anyTankDraw) {
-    for (const [other, vol] of world.directPourableLiquidVolumeMicrolitres) {
-      if (!Number.isFinite(vol)) {
-        return undefined;
-      }
+    for (const [other, vol] of world.directFinitePourableLiquidVolumeMicrolitres) {
       if (vol > EPSILON) {
         jointDemand.set(other, vol);
       }
@@ -2888,7 +2886,7 @@ const hasDirectEmbeddedDonorLiquidWitness = (params: {
 }): boolean => {
   const { ctx, itemId, def, donor, ops, liquid } = params;
   const { index, world, state, preserveSoleItems } = ctx;
-  if ((donor.exclusiveChoices?.length ?? 0) > 0) {
+  if ((donor.exclusiveChoices?.length ?? 0) > 0 || donor.vesselFill !== undefined) {
     return false;
   }
   const needCopies = preserveSoleItems?.has(itemId) ? 2 : 1;
@@ -2947,6 +2945,7 @@ const verifyOrDeferEmbeddedLiquid = (params: {
     return true;
   }
   ctx.worklist.deferredWitnessEmbeddedLiquids.add(verifyKey);
+  ctx.worklist.deferredWitnessDirty = true;
   return false;
 };
 
@@ -4688,14 +4687,63 @@ const collectProducedVesselLiquids = (
   return liquids;
 };
 
+const worldHasGeneratorAcceptingLiquid = (
+  index: StaticReachabilityIndex,
+  world: WorldSources,
+  state: ClosureState,
+  liquid: string,
+): boolean => {
+  const accepts = (furnId: string): boolean => {
+    const devId = index.registry.furniture.get(furnId)?.power?.device;
+    const dev = devId === undefined ? undefined : index.registry.powerDevices.get(devId);
+    return dev?.kind === 'generator' && dev.tank?.liquid === liquid;
+  };
+  for (const fId of world.placedFurniture) {
+    if (accepts(fId)) {
+      return true;
+    }
+  }
+  for (const fId of state.craftableEntities) {
+    if (accepts(fId)) {
+      return true;
+    }
+  }
+  return false;
+};
+
 const refreshSingleProducedLiquid = (params: {
   readonly refs: ClosureRefs;
   readonly view: ConstructiveClosureView;
   readonly liquid: string;
+  readonly tools: boolean;
 }): boolean => {
-  const { refs, view, liquid } = params;
+  const { refs, view, liquid, tools } = params;
   const { index, world, state, worklist } = refs;
+  const needPowerVolume = tools && worldHasGeneratorAcceptingLiquid(index, world, state, liquid);
+  if (!needPowerVolume && state.filledLiquids.has(liquid)) {
+    return false;
+  }
   let changed = false;
+  if (!needPowerVolume) {
+    const reachRes = solveConstructiveMaxTarget({
+      index,
+      world,
+      state: view,
+      directOnly: false,
+      liquidWeights: new Map([[liquid, 1]]),
+      goal: 1,
+      transferableLiquidsOnly: true,
+    });
+    noteConstructiveUnproven(state, `liquid:${liquid}`, reachRes.unproven);
+    if (reachRes.value > EPSILON && !state.filledLiquids.has(liquid)) {
+      state.filledLiquids.add(liquid);
+      enqueueScopedRecipes(worklist, index.recipesByInputLiquid.get(liquid));
+      worklist.skillsDirty = true;
+      worklist.powerDirty = true;
+      return true;
+    }
+    return false;
+  }
   const directRes = solveConstructiveMaxTarget({
     index,
     world,
@@ -4745,13 +4793,19 @@ const refreshSingleProducedLiquid = (params: {
     volumeMicrolitres: margExtra,
   });
   if (directChanged || margChanged) {
+    enqueueScopedRecipes(worklist, index.recipesByInputLiquid.get(liquid));
     worklist.powerDirty = true;
+    worklist.skillsDirty = true;
     changed = true;
   }
   return changed;
 };
 
-const refreshProducedVesselLiquids = (refs: ClosureRefs, preserveSoleItems?: ReadonlySet<string>): boolean => {
+const refreshProducedVesselLiquids = (
+  refs: ClosureRefs,
+  tools: boolean,
+  preserveSoleItems?: ReadonlySet<string>,
+): boolean => {
   const { index, world, state } = refs;
   const producedLiquids = collectProducedVesselLiquids(index, world, state);
   if (producedLiquids.size === 0) {
@@ -4760,7 +4814,7 @@ const refreshProducedVesselLiquids = (refs: ClosureRefs, preserveSoleItems?: Rea
   const view = toConstructiveView(state, preserveSoleItems);
   let changed = false;
   for (const liquid of producedLiquids) {
-    if (refreshSingleProducedLiquid({ refs, view, liquid })) {
+    if (refreshSingleProducedLiquid({ refs, view, liquid, tools })) {
       changed = true;
     }
   }
@@ -4829,8 +4883,11 @@ const refreshWorkstationMultiplicity = (refs: ClosureRefs, preserveSoleItems?: R
   return changed;
 };
 
-const refreshCraftedCaps = (refs: ClosureRefs, preserveSoleItems?: ReadonlySet<string>): boolean => {
+const refreshCraftedCaps = (refs: ClosureRefs, tools: boolean, preserveSoleItems?: ReadonlySet<string>): boolean => {
   const { index, world, state, worklist } = refs;
+  if (!tools) {
+    return refreshProducedVesselLiquids(refs, false, preserveSoleItems);
+  }
   if (
     state.capSensitiveItems.size === 0 &&
     state.craftableEntities.size === 0 &&
@@ -4839,7 +4896,7 @@ const refreshCraftedCaps = (refs: ClosureRefs, preserveSoleItems?: ReadonlySet<s
     return false;
   }
   state.replenishing = computeReplenishingPool(index, world, state, worklist.scopeRecipeMap);
-  let changed = refreshProducedVesselLiquids(refs, preserveSoleItems);
+  let changed = refreshProducedVesselLiquids(refs, true, preserveSoleItems);
   let hasCapSensitiveCable = false;
   for (const itemId of state.capSensitiveItems) {
     const def = index.registry.items.get(itemId);
@@ -5289,6 +5346,7 @@ const applyExecutedRecipeOutput = (refs: ClosureRefs, recipe: RecipeDef, allowBo
     const def = index.registry.furniture.get(entityId);
     if (def?.power) {
       worklist.powerDirty = true;
+      worklist.craftedCapsDirty = true;
     }
     if (def?.workstation) {
       worklist.workstationsDirty = true;
@@ -5553,6 +5611,7 @@ const solveServiceBundleAtView = (params: {
     requiredUnlockedKeyedDoors: params.query.requiredUnlockedKeyedDoors,
     requiredEmptyVessels: params.query.requiredEmptyVessels,
     requiredCutTool: params.query.requiredCutTool,
+    requiredIgniterCycles: params.query.requiredIgniterCycles,
     initialPoolOverride: params.initialPoolOverride,
   });
 
@@ -5595,7 +5654,8 @@ const queryAllowsDirectHousingShortcut = (query: BoundServiceWitnessQuery): bool
   (query.requiredLockedDoorFurniture?.length ?? 0) === 0 &&
   (query.requiredUnlockedKeyedDoors?.length ?? 0) === 0 &&
   (query.requiredEmptyVessels?.length ?? 0) === 0 &&
-  query.requiredCutTool === undefined;
+  query.requiredCutTool === undefined &&
+  query.requiredIgniterCycles === undefined;
 
 const toSkillServiceTarget = (query: BoundServiceWitnessQuery): SkillServiceTarget => ({
   requiredFurniture: query.requiredFurniture,
@@ -5607,6 +5667,7 @@ const toSkillServiceTarget = (query: BoundServiceWitnessQuery): SkillServiceTarg
   preliminaryServiceStages: query.preliminaryServiceStages,
   requiredVehicleOutcomes: query.requiredVehicleOutcomes,
   requiredVehiclePeels: query.requiredVehiclePeels,
+  requiredSurvivingVehicleFittings: query.requiredSurvivingVehicleFittings,
   neededLiquids: query.neededLiquids,
   neededTransferableLiquids: query.neededTransferableLiquids,
   requiredRepairedBrokenVessel: query.requiredRepairedBrokenVessel,
@@ -5618,6 +5679,7 @@ const toSkillServiceTarget = (query: BoundServiceWitnessQuery): SkillServiceTarg
   requiredUnlockedKeyedDoors: query.requiredUnlockedKeyedDoors,
   requiredEmptyVessels: query.requiredEmptyVessels,
   requiredCutTool: query.requiredCutTool,
+  requiredIgniterCycles: query.requiredIgniterCycles,
 });
 
 const tryServiceFloorWitness = (params: {
@@ -7028,7 +7090,7 @@ const stepClosureIteration = (params: {
 
   if (!changed && worklist.craftedCapsDirty) {
     worklist.craftedCapsDirty = false;
-    changed = refreshCraftedCaps(refs, derivCtx.preserveSoleItems) || changed;
+    changed = refreshCraftedCaps(refs, tools, derivCtx.preserveSoleItems) || changed;
   }
   if (!changed && skillEngine && worklist.skillsDirty) {
     changed = stepClosureSkills({ refs, skillEngine, skillView }) || changed;
@@ -7795,7 +7857,11 @@ const collectCoreStageRecipes = (
   return { coreRecipes: [...coreByStage.values()].flat(), issues };
 };
 
-const checkZeroBookItemAndBlockMilestones = (registry: Registry, toolState: ClosureState): CapabilityDiagnostic[] => {
+const checkZeroBookItemAndBlockMilestones = (
+  index: StaticReachabilityIndex,
+  toolState: ClosureState,
+): CapabilityDiagnostic[] => {
+  const { registry } = index;
   const issues: CapabilityDiagnostic[] = [];
   if (registry.items.has('rope') && !toolState.craftableItems.has('rope')) {
     issues.push({
@@ -7807,7 +7873,7 @@ const checkZeroBookItemAndBlockMilestones = (registry: Registry, toolState: Clos
   const anyLightCraftable = [...toolState.craftableItems].some(
     (itemId) => registry.items.get(itemId)?.light !== undefined,
   );
-  if (!anyLightCraftable && [...registry.items.values()].some((item) => item.light !== undefined)) {
+  if (!anyLightCraftable && index.hasAnyLightItem) {
     issues.push({
       code: 'zero-book-witness-light',
       path: '.recipes',
@@ -7832,11 +7898,12 @@ const checkZeroBookItemAndBlockMilestones = (registry: Registry, toolState: Clos
 };
 
 const checkZeroBookMandatoryMilestones = (
-  registry: Registry,
+  index: StaticReachabilityIndex,
   toolState: ClosureState,
   benchState: ClosureState,
 ): CapabilityDiagnostic[] => {
-  const issues = checkZeroBookItemAndBlockMilestones(registry, toolState);
+  const { registry } = index;
+  const issues = checkZeroBookItemAndBlockMilestones(index, toolState);
   if (!hasIndependentlyCraftableClampingWorkbench(registry, benchState)) {
     issues.push({
       code: 'zero-book-witness-workbench',
@@ -8068,7 +8135,7 @@ export const checkHoldoutZeroBook = (
     });
   }
   issues.push(
-    ...checkZeroBookMandatoryMilestones(registry, toolState, benchState),
+    ...checkZeroBookMandatoryMilestones(index, toolState, benchState),
     ...checkZeroBookPowerParts(index, world, toolState),
     ...checkZeroBookPoweredMachines(index, recipes, toolState, options.poweredMachineIds),
   );
@@ -12839,7 +12906,7 @@ const collectVehicleAddonOutcomeSinks = (params: {
     survivingOpenIds: openIds,
   };
   const relevantDefs = blueprint.fittings.filter((f) => presentIds.has(f.id) || f.service !== undefined);
-  const addonObstructorsByHost = addonHostObstructorIds(index.registry, relevantDefs);
+  const addonObstructorsByHost = addonHostObstructorIds(index.registry, relevantDefs, index.addonHostPartsByMount);
   const { byCap, truncatedCaps } = collectAddonHostCandidatesByCap({
     registry: index.registry,
     world,
@@ -13948,15 +14015,10 @@ const directSinkHasTransferableLiquid = (sink: SinkContext, liquid: string): boo
   if (hasDirectSinkEmptyPourableVessel(sink, replServEmpty, liquid)) {
     return true;
   }
-  for (const [other, vol] of sink.world.directPourableLiquidVolumeMicrolitres) {
-    if (other !== liquid && vol === Number.POSITIVE_INFINITY) {
-      return false;
-    }
-  }
   return hasUnoccupiedPourableVesselForLiquid({
     index: sink.index,
     liquid,
-    currentPourableLiquids: sink.world.directPourableLiquidVolumeMicrolitres,
+    currentPourableLiquids: sink.world.directFinitePourableLiquidVolumeMicrolitres,
     pourableVesselCount: (vId) => directSinkPourableVesselCount(sink, replServEmpty, vId),
   }).ok;
 };
@@ -13999,11 +14061,9 @@ const hasVesselGeneratorCraftConsumer = (params: {
     requiredTransferableLiquid: liquid,
   };
   let anyUnproven = false;
-  for (const recipe of sink.index.registry.recipes.values()) {
-    if (!('entity' in recipe.result && recipe.result.entity === furnId)) {
-      continue;
-    }
-    if (!sink.executableRecipeIds.has(recipe.id)) {
+  for (const recipeId of sink.executableRecipeIds) {
+    const recipe = sink.index.registry.recipes.get(recipeId);
+    if (!(recipe && 'entity' in recipe.result && recipe.result.entity === furnId)) {
       continue;
     }
     const res = verifySinkRecipeWitness(sink, recipe, opts);
@@ -14137,6 +14197,9 @@ const vesselLightConsumerQuery = (params: {
     requiredParts,
     requiredPartRequirements,
     ...(requireTransferable ? { neededTransferableLiquids: new Set([liquid]) } : { neededLiquids: new Set([liquid]) }),
+    ...(igniterId === undefined
+      ? {}
+      : { requiredIgniterCycles: { cycles: 1, excludeOneOfItem: lightId, itemId: igniterId } }),
   };
 };
 
@@ -14252,7 +14315,7 @@ const appendFittingLiquidFillPaths = (params: {
     }
     const survivingIds = new Set<string>([fit.id, owner.ownerId]);
     paths.push({
-      immediate: false,
+      immediate: peelIds.size === 0,
       requiredPeels: [...peelIds].map((fitId) => ({ vIdx, fitId })),
       survivingFittings: [...survivingIds].map((fitId) => ({ vIdx, fitId })),
     });
@@ -14279,11 +14342,9 @@ const collectVehicleLiquidFillPaths = (
     if (!accepts) {
       continue;
     }
-    if (tankHasImmediateMountedFiller(fit)) {
-      return [{ immediate: true, requiredPeels: [], survivingFittings: [] }];
-    }
     appendFittingLiquidFillPaths({ planById, vIdx, fit, paths });
   }
+  paths.sort((a, b) => Number(b.immediate) - Number(a.immediate));
   return paths;
 };
 

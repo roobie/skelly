@@ -3095,7 +3095,7 @@ export const serializeConditionalRemovalsTopology = (
       return `missing:${bIdx}`;
     }
     const sub = node.aboveBlockers.map(dagHash).sort(compareCodeUnits).join(',');
-    const h = `${node.furniture}(${sub})`;
+    const h = `${node.furniture}${node.lockId === undefined ? '' : `#${node.lockId}`}(${sub})`;
     hashMemo.set(bIdx, h);
     return h;
   };
@@ -3120,7 +3120,8 @@ export const serializeConditionalRemovalsTopology = (
       .slice()
       .sort((a, b) => compareCodeUnits(dagHash(a), dagHash(b)) || a - b)
       .map(assignLocal);
-    localNodes.push(`${id}=${node?.furniture ?? ''}(${above.join(',')})`);
+    const lockTag = node?.lockId === undefined ? '' : `#${node.lockId}`;
+    localNodes.push(`${id}=${node?.furniture ?? ''}${lockTag}(${above.join(',')})`);
     return id;
   };
   const remSig = sortedRemovals.map((c) => `${c.furniture}[${c.sortedIds.map(assignLocal).join('+')}]`).join(',');

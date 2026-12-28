@@ -81,8 +81,9 @@ import {
   computeVesselClampedLiquidBranches,
   directUsableToolCount,
   type EmbeddedCraftedDonor,
+  type EmbeddedDonorVesselFill,
   type ExtraLiquidHolder,
-  findConcreteLiquidOverflowAssignment,
+  findConcreteLiquidOverflowAssignments,
   hasUnoccupiedPourableVesselForLiquid,
   itemCanBeBrokenInWorld,
   type LootRollBudget,
@@ -1577,6 +1578,7 @@ export interface ResidualWorldPoolSnapshot {
   readonly pristineItems: ReadonlyMap<string, number>;
   readonly liquids: ReadonlyMap<string, number>;
   readonly pourableLiquids?: ReadonlyMap<string, number> | undefined;
+  readonly infinitePourableLiquids?: ReadonlySet<string> | undefined;
   readonly vehicleTankLiquids?: ReadonlyMap<string, number> | undefined;
   readonly vehicleTankOverflow?:
     | readonly {
@@ -1632,6 +1634,7 @@ export interface ResidualWorldPoolSnapshot {
     readonly remainingCount: number;
     readonly liquids: readonly { readonly liquid: string; readonly volumeMicrolitres: number }[];
     readonly burnShare: number;
+    readonly vesselFill?: EmbeddedDonorVesselFill | undefined;
   }[];
   readonly brokenFilledVessels?:
     | readonly {
@@ -1718,6 +1721,7 @@ interface EmbeddedDonorPoolEntry {
   remainingCount: number;
   readonly liquids: readonly { readonly liquid: string; readonly volumeMicrolitres: number }[];
   readonly burnShare: number;
+  readonly vesselFill?: EmbeddedDonorVesselFill | undefined;
 }
 
 interface BrokenFilledVesselPoolEntry {
@@ -1738,6 +1742,7 @@ interface MutableFinitePool {
   readonly stock: Map<string, number>;
   readonly liquids: Map<string, number>;
   readonly pourableLiquids: Map<string, number>;
+  readonly infinitePourableLiquids: Set<string>;
   readonly vehicleTankLiquids: Map<string, number>;
   readonly vehicleTankOverflow: VehicleTankOverflowPoolEntry[];
   readonly sealedFilledVessels: BrokenFilledVesselPoolEntry[];
@@ -1806,6 +1811,7 @@ const cloneFinitePool = (pool: MutableFinitePool): MutableFinitePool => ({
   stock: new Map(pool.stock),
   liquids: new Map(pool.liquids),
   pourableLiquids: new Map(pool.pourableLiquids),
+  infinitePourableLiquids: new Set(pool.infinitePourableLiquids),
   vehicleTankLiquids: new Map(pool.vehicleTankLiquids),
   vehicleTankOverflow: pool.vehicleTankOverflow.map((e) => ({ ...e })),
   sealedFilledVessels: pool.sealedFilledVessels.map((b) => ({ ...b })),
@@ -1833,7 +1839,11 @@ const cloneFinitePool = (pool: MutableFinitePool): MutableFinitePool => ({
   pristineItems: new Map(pool.pristineItems),
   damagedFurniture: new Map([...pool.damagedFurniture].map(([k, list]) => [k, list.map((s) => ({ ...s }))])),
   damagedBlocks: new Map([...pool.damagedBlocks].map(([k, list]) => [k, list.map((s) => ({ ...s }))])),
-  embeddedDonors: pool.embeddedDonors.map((d) => ({ ...d, liquids: d.liquids })),
+  embeddedDonors: pool.embeddedDonors.map((d) => ({
+    ...d,
+    liquids: d.liquids,
+    ...(d.vesselFill ? { vesselFill: { ...d.vesselFill } } : {}),
+  })),
   brokenFilledVessels: pool.brokenFilledVessels.map((b) => ({ ...b })),
   learnedRecipes: new Set(pool.learnedRecipes),
   ...(pool.dropDamagedOnSpend ? { dropDamagedOnSpend: pool.dropDamagedOnSpend } : {}),
@@ -2826,7 +2836,9 @@ const sealedPoolLiquidTotal = (pool: MutableFinitePool, liquid: string): number 
 };
 
 const syncPoolLiquidKey = (pool: MutableFinitePool, liquid: string): void => {
-  const pour = pool.pourableLiquids.get(liquid) ?? 0;
+  const pour = pool.infinitePourableLiquids.has(liquid)
+    ? Number.POSITIVE_INFINITY
+    : (pool.pourableLiquids.get(liquid) ?? 0);
   const veh = pool.vehicleTankLiquids.get(liquid) ?? 0;
   const sealed = sealedPoolLiquidTotal(pool, liquid);
   const total = addBoundedLiquid(addBoundedLiquid(pour, veh), sealed);
@@ -2841,7 +2853,11 @@ const addPoolPourableLiquid = (pool: MutableFinitePool, liquid: string, delta: n
   if (delta <= EPSILON) {
     return;
   }
-  pool.pourableLiquids.set(liquid, addBoundedLiquid(pool.pourableLiquids.get(liquid) ?? 0, delta));
+  if (delta === Number.POSITIVE_INFINITY) {
+    pool.infinitePourableLiquids.add(liquid);
+  } else {
+    pool.pourableLiquids.set(liquid, addBoundedLiquid(pool.pourableLiquids.get(liquid) ?? 0, delta));
+  }
   syncPoolLiquidKey(pool, liquid);
 };
 
@@ -3047,6 +3063,7 @@ const hasUnoccupiedPourableVesselInPool = (
     liquid,
     currentPourableLiquids: pool.pourableLiquids,
     pourableVesselCount: (vId) => serviceablePoolPourableVesselCount(index.registry, pool, vId),
+    othersKnownCovered: true,
   });
   if (res.unproven) {
     pool.onTruncated?.();
@@ -3215,9 +3232,8 @@ const vehicleAccessibleTankCapForLiquid = (params: {
     if (!(partVessel && partVessel.capacityMicrolitres > 0)) {
       continue;
     }
-    const acceptsLiq = fit.liquid
-      ? fit.liquid.liquid === liquid
-      : partVessel.accepts === 'any' || partVessel.accepts.includes(liquid);
+    const acceptsLiq =
+      fit.liquid?.liquid === liquid || partVessel.accepts === 'any' || partVessel.accepts.includes(liquid);
     if (!acceptsLiq) {
       continue;
     }
@@ -3258,6 +3274,9 @@ const accessiblePoolVehicleTankCapForLiquid = (
 };
 
 const transferablePoolLiquid = (index: StaticReachabilityIndex, pool: MutableFinitePool, liquid: string): number => {
+  if (pool.infinitePourableLiquids.has(liquid)) {
+    return Number.POSITIVE_INFINITY;
+  }
   const pour = pool.pourableLiquids.get(liquid) ?? 0;
   const veh = pool.vehicleTankLiquids.get(liquid) ?? 0;
   if (veh > EPSILON && hasUnoccupiedPourableVesselInPool(index, pool, liquid)) {
@@ -3274,7 +3293,11 @@ const extractTransferablePoolLiquidMap = (
   pool: MutableFinitePool,
 ): Map<string, number> => {
   const out = new Map<string, number>();
-  const touched = new Set<string>([...pool.pourableLiquids.keys(), ...pool.vehicleTankLiquids.keys()]);
+  const touched = new Set<string>([
+    ...pool.pourableLiquids.keys(),
+    ...pool.infinitePourableLiquids,
+    ...pool.vehicleTankLiquids.keys(),
+  ]);
   for (const liq of touched) {
     const v = transferablePoolLiquid(index, pool, liq);
     if (v > EPSILON) {
@@ -3335,7 +3358,7 @@ const creditPoolInfiniteReplenishingDrains = (
   liquids: ReadonlyMap<string, number>,
 ): void => {
   for (const [liq, vol] of liquids) {
-    if (vol > EPSILON && (pool.pourableLiquids.get(liq) ?? 0) === Number.POSITIVE_INFINITY) {
+    if (vol > EPSILON && pool.infinitePourableLiquids.has(liq)) {
       recordPoolReplenishingLiquidDrain(registry, pool, liq, Number.POSITIVE_INFINITY);
     }
   }
@@ -3351,19 +3374,23 @@ const recordPoolReplenishingLiquidDrain = (
     return;
   }
   const cands = collectConePoolReplenishingFilledPourableCandidatesForLiquid(registry, pool, liquid);
-  if (cands.length === 0) {
-    return;
-  }
   if (amount === Number.POSITIVE_INFINITY) {
+    pool.pourableLiquids.delete(liquid);
     for (const c of cands) {
       pool.extraEmptyVessels.set(c.itemId, Number.POSITIVE_INFINITY);
       pool.extraServiceableEmptyVessels.set(c.itemId, Number.POSITIVE_INFINITY);
     }
     pool.drainedReplenishingLiquid.delete(liquid);
+    syncPoolLiquidKey(pool, liquid);
+    return;
+  }
+  if (cands.length === 0) {
+    debitFiniteLiquidMap(pool.pourableLiquids, liquid, amount);
+    syncPoolLiquidKey(pool, liquid);
     return;
   }
   const nextDrained = addBoundedLiquid(pool.drainedReplenishingLiquid.get(liquid) ?? 0, amount);
-  if (cands.length === 1) {
+  if (cands.length === 1 && (pool.pourableLiquids.get(liquid) ?? 0) <= EPSILON) {
     const sole = cands[0]!;
     const freed = Math.floor((nextDrained + EPSILON) / sole.volumeMicrolitres);
     if (freed > 0) {
@@ -3390,7 +3417,7 @@ const debitTransferablePoolLiquid = (
   if (amount <= EPSILON) {
     return;
   }
-  if ((pool.pourableLiquids.get(liquid) ?? 0) === Number.POSITIVE_INFINITY) {
+  if (pool.infinitePourableLiquids.has(liquid)) {
     recordPoolReplenishingLiquidDrain(registry, pool, liquid, amount);
     return;
   }
@@ -3828,10 +3855,10 @@ const collectRemainingPoolLiquidSpendAfterSealed = (
     if (rem <= EPSILON) {
       continue;
     }
-    const pourCur = pool.pourableLiquids.get(liq) ?? 0;
-    if (pourCur === Number.POSITIVE_INFINITY) {
+    if (pool.infinitePourableLiquids.has(liq)) {
       continue;
     }
+    const pourCur = pool.pourableLiquids.get(liq) ?? 0;
     if (rem > pourCur + EPSILON) {
       anyTankDraw = true;
     }
@@ -3893,6 +3920,54 @@ const compactPoolSealedFilledVessels = (pool: MutableFinitePool): void => {
   pool.sealedFilledVessels.length = writeIdx;
 };
 
+const drainPoolEmbeddedDonorSealedFill = (params: {
+  readonly donors: EmbeddedDonorPoolEntry[];
+  readonly item: string;
+  readonly liquid: string;
+  readonly prevVol: number;
+  readonly copies: number;
+  readonly nextVol: number;
+}): void => {
+  const { donors, item, liquid, prevVol, copies, nextVol } = params;
+  if (copies <= 0 || donors.length === 0) {
+    return;
+  }
+  let left = copies;
+  const added: EmbeddedDonorPoolEntry[] = [];
+  for (const d of donors) {
+    if (left <= 0) {
+      break;
+    }
+    const vf = d.vesselFill;
+    if (
+      d.item !== item ||
+      d.remainingCount <= 0 ||
+      !vf ||
+      vf.pourable ||
+      vf.broken ||
+      vf.liquid !== liquid ||
+      Math.abs(vf.volumeMicrolitres - prevVol) > EPSILON
+    ) {
+      continue;
+    }
+    const take = d.remainingCount === Number.POSITIVE_INFINITY ? left : Math.min(d.remainingCount, left);
+    if (d.remainingCount !== Number.POSITIVE_INFINITY) {
+      d.remainingCount -= take;
+    }
+    left -= take;
+    added.push({
+      item: d.item,
+      remainingCount: take,
+      liquids: d.liquids,
+      burnShare: d.burnShare,
+      ...(nextVol > EPSILON ? { vesselFill: { liquid, volumeMicrolitres: nextVol, pourable: false } } : {}),
+    });
+  }
+  for (const a of added) {
+    donors.push(a);
+  }
+};
+
 const debitInfiniteSealedFilledVessel = (
   pool: MutableFinitePool,
   sfv: BrokenFilledVesselPoolEntry,
@@ -3903,14 +3978,38 @@ const debitInfiniteSealedFilledVessel = (
   const fullCopies = Math.floor((rem + EPSILON) / sfv.volumeMicrolitres);
   if (fullCopies > 0) {
     pool.freedSealedEmpty.set(sfv.item, addBoundedBinCount(pool.freedSealedEmpty.get(sfv.item) ?? 0, fullCopies));
+    drainPoolEmbeddedDonorSealedFill({
+      donors: pool.embeddedDonors,
+      item: sfv.item,
+      liquid: sfv.liquid,
+      prevVol: sfv.volumeMicrolitres,
+      copies: fullCopies,
+      nextVol: 0,
+    });
     rem = Math.max(0, rem - fullCopies * sfv.volumeMicrolitres);
   }
   if (rem > EPSILON) {
     const leftover = sfv.volumeMicrolitres - rem;
     if (leftover > EPSILON) {
       splitAdds.push({ item: sfv.item, liquid: sfv.liquid, volumeMicrolitres: leftover, remainingCount: 1 });
+      drainPoolEmbeddedDonorSealedFill({
+        donors: pool.embeddedDonors,
+        item: sfv.item,
+        liquid: sfv.liquid,
+        prevVol: sfv.volumeMicrolitres,
+        copies: 1,
+        nextVol: leftover,
+      });
     } else {
       pool.freedSealedEmpty.set(sfv.item, addBoundedBinCount(pool.freedSealedEmpty.get(sfv.item) ?? 0, 1));
+      drainPoolEmbeddedDonorSealedFill({
+        donors: pool.embeddedDonors,
+        item: sfv.item,
+        liquid: sfv.liquid,
+        prevVol: sfv.volumeMicrolitres,
+        copies: 1,
+        nextVol: 0,
+      });
     }
     rem = 0;
   }
@@ -3918,6 +4017,7 @@ const debitInfiniteSealedFilledVessel = (
 };
 
 const debitFiniteSealedFilledVessel = (
+  pool: MutableFinitePool,
   sfv: BrokenFilledVesselPoolEntry,
   initialRem: number,
   splitAdds: BrokenFilledVesselPoolEntry[],
@@ -3926,6 +4026,14 @@ const debitFiniteSealedFilledVessel = (
   const fullCopies = Math.min(sfv.remainingCount, Math.floor((rem + EPSILON) / sfv.volumeMicrolitres));
   if (fullCopies > 0) {
     sfv.remainingCount -= fullCopies;
+    drainPoolEmbeddedDonorSealedFill({
+      donors: pool.embeddedDonors,
+      item: sfv.item,
+      liquid: sfv.liquid,
+      prevVol: sfv.volumeMicrolitres,
+      copies: fullCopies,
+      nextVol: 0,
+    });
     rem = Math.max(0, rem - fullCopies * sfv.volumeMicrolitres);
   }
   if (rem > EPSILON && sfv.remainingCount > 0) {
@@ -3933,6 +4041,23 @@ const debitFiniteSealedFilledVessel = (
     const leftover = sfv.volumeMicrolitres - rem;
     if (leftover > EPSILON) {
       splitAdds.push({ item: sfv.item, liquid: sfv.liquid, volumeMicrolitres: leftover, remainingCount: 1 });
+      drainPoolEmbeddedDonorSealedFill({
+        donors: pool.embeddedDonors,
+        item: sfv.item,
+        liquid: sfv.liquid,
+        prevVol: sfv.volumeMicrolitres,
+        copies: 1,
+        nextVol: leftover,
+      });
+    } else {
+      drainPoolEmbeddedDonorSealedFill({
+        donors: pool.embeddedDonors,
+        item: sfv.item,
+        liquid: sfv.liquid,
+        prevVol: sfv.volumeMicrolitres,
+        copies: 1,
+        nextVol: 0,
+      });
     }
     rem = 0;
   }
@@ -3964,7 +4089,7 @@ const debitSingleCraftingLiquid = (params: {
       rem = debitInfiniteSealedFilledVessel(pool, sfv, rem, splitAdds);
       break;
     }
-    rem = debitFiniteSealedFilledVessel(sfv, rem, splitAdds);
+    rem = debitFiniteSealedFilledVessel(pool, sfv, rem, splitAdds);
   }
   compactPoolSealedFilledVessels(pool);
   for (const add of splitAdds) {
@@ -5898,6 +6023,7 @@ const addEmbeddedDonorToPool = (
     remainingCount: donor.count,
     liquids: donor.liquids,
     burnShare: donor.burnShare,
+    ...(donor.vesselFill ? { vesselFill: { ...donor.vesselFill } } : {}),
   });
 };
 
@@ -6749,17 +6875,38 @@ const scanConeRecipeGroupAlts = (params: {
   return hasVessel;
 };
 
+const addWorldVesselFilledLiquids = (world: WorldSources, vesselId: string, out: Set<string>): void => {
+  for (const e of world.sealedFilledVessels.get(vesselId) ?? []) {
+    if (e.count > 0 && e.volumeMicrolitres > EPSILON) {
+      out.add(e.liquid);
+    }
+  }
+  for (const e of world.brokenFilledVessels.get(vesselId) ?? []) {
+    if (e.count > 0 && e.volumeMicrolitres > EPSILON) {
+      out.add(e.liquid);
+    }
+  }
+  for (const d of world.embeddedCraftedDonors.get(vesselId) ?? []) {
+    if (d.vesselFill && d.vesselFill.volumeMicrolitres > EPSILON) {
+      out.add(d.vesselFill.liquid);
+    }
+  }
+};
+
 const collectVesselDrainableLiquids = (
+  ctx: ConeBuildCtx,
+  vesselId: string,
   vessel: NonNullable<ItemDef['vessel']>,
-  filledLiquids: ReadonlySet<string>,
 ): Set<string> => {
   const liqs = new Set<string>();
   if (vessel.initialContents.kind === 'filled') {
     liqs.add(vessel.initialContents.liquid);
   }
+  addWorldVesselFilledLiquids(ctx.world, vesselId, liqs);
   if (vessel.pour === undefined) {
     return liqs;
   }
+  const { filledLiquids } = ctx.state;
   if (vessel.accepts === 'any') {
     for (const liq of filledLiquids) {
       liqs.add(liq);
@@ -6807,7 +6954,7 @@ const enqueueDrainOpsForSpentVessel = (
   if (isPoolLiquidFuelLight(def) && poolLightNeedsFirestarter(def)) {
     enqueueConeIgnitersIfReachable(ctx, handles);
   }
-  for (const liq of collectVesselDrainableLiquids(vessel, ctx.state.filledLiquids)) {
+  for (const liq of collectVesselDrainableLiquids(ctx, vesselId, vessel)) {
     handles.addLiquid(liq, true);
     for (const r of ctx.recipesByInputLiquid.get(liq) ?? []) {
       cone.drainRecipes.add(r);
@@ -7839,6 +7986,18 @@ const expandConeConditionalBlocker = (
   }
   cone.conditionalBlockerIds.add(blockerIdx);
   handles.addFurn(node.furniture);
+  if (node.lockId !== undefined) {
+    const keyed = `${node.furniture}\0${node.lockId}`;
+    if (
+      cone.doorLocks.has(node.lockId) ||
+      cone.lockedDoorFurniture.has(node.furniture) ||
+      cone.lockedKeyedDoors.has(keyed) ||
+      cone.unlockedKeyedDoors.has(keyed)
+    ) {
+      cone.lockedKeyedDoors.add(keyed);
+      cone.unlockedKeyedDoors.add(keyed);
+    }
+  }
   const work = ctx.index.registry.furniture.get(node.furniture)?.takeApart?.yield;
   addQualityToolsToCone({
     ctx,
@@ -7920,11 +8079,19 @@ export interface SkillServiceTarget {
   readonly requiredToolItem?: string | undefined;
   readonly requiredVehicleOutcomes?: readonly number[] | undefined;
   readonly requiredVehiclePeels?: readonly { readonly vIdx: number; readonly fitId: string }[] | undefined;
+  readonly requiredSurvivingVehicleFittings?: readonly { readonly vIdx: number; readonly fitId: string }[] | undefined;
   readonly preliminaryServiceStages?: readonly SkillServicePreliminaryStage[] | undefined;
   readonly neededLiquids?: ReadonlySet<string> | undefined;
   readonly neededTransferableLiquids?: ReadonlySet<string> | undefined;
   readonly requiredRepairedBrokenVessel?: { readonly itemId: string; readonly liquid: string } | undefined;
   readonly requiredEmbeddedLiquidRecovery?: { readonly itemId: string; readonly liquid: string } | undefined;
+  readonly requiredIgniterCycles?:
+    | {
+        readonly cycles: number;
+        readonly excludeOneOfItem?: string | undefined;
+        readonly itemId?: string | undefined;
+      }
+    | undefined;
   readonly requiredActorTypes?: readonly string[] | undefined;
   readonly requiredBoardings?: readonly string[] | undefined;
   readonly requiredDoorLocks?: readonly string[] | undefined;
@@ -7999,6 +8166,13 @@ const seedExtraServiceTargetVehicles = (
   ];
   for (const { vIdx, fitId } of allPeels) {
     seedExtraVehiclePeelChain({ ctx, cone, vIdx, fitId, handles });
+  }
+  for (const { vIdx, fitId } of serviceTarget.requiredSurvivingVehicleFittings ?? []) {
+    const veh = ctx.world.vehicles[vIdx];
+    if (veh) {
+      cone.vehicleSpecs.add(veh.specKey);
+      cone.vehicleKeys.add(`${VEHICLE_PREFIX}${vIdx}:${fitId}`);
+    }
   }
 };
 
@@ -8100,18 +8274,31 @@ const seedExtraServiceDoorRequirements = (
   }
 };
 
-const seedExtraServiceWorldRequirements = (
+const seedExtraServiceIgniterRequirement = (
+  ctx: ConeBuildCtx,
+  req: SkillServiceTarget['requiredIgniterCycles'],
+  handles: ConeEnqueueHandles,
+): void => {
+  if (req === undefined) {
+    return;
+  }
+  if (req.itemId !== undefined) {
+    handles.addItem(req.itemId);
+    return;
+  }
+  for (const igId of ctx.index.igniterItems) {
+    if (ctx.state.items.has(igId)) {
+      handles.addItem(igId);
+    }
+  }
+};
+
+const seedExtraServiceVesselRecoveryRequirements = (
   ctx: ConeBuildCtx,
   cone: RelevanceCone,
   serviceTarget: SkillServiceTarget,
   handles: ConeEnqueueHandles,
 ): void => {
-  for (const liq of serviceTarget.neededLiquids ?? []) {
-    handles.addLiquid(liq);
-  }
-  for (const liq of serviceTarget.neededTransferableLiquids ?? []) {
-    handles.addLiquid(liq);
-  }
   if (serviceTarget.requiredRepairedBrokenVessel !== undefined) {
     const { itemId, liquid } = serviceTarget.requiredRepairedBrokenVessel;
     handles.addItem(itemId);
@@ -8128,6 +8315,21 @@ const seedExtraServiceWorldRequirements = (
       enqueueDrainOpsForSpentVessel(ctx, cone, itemId, handles);
     }
   }
+};
+
+const seedExtraServiceWorldRequirements = (
+  ctx: ConeBuildCtx,
+  cone: RelevanceCone,
+  serviceTarget: SkillServiceTarget,
+  handles: ConeEnqueueHandles,
+): void => {
+  for (const liq of serviceTarget.neededLiquids ?? []) {
+    handles.addLiquid(liq);
+  }
+  for (const liq of serviceTarget.neededTransferableLiquids ?? []) {
+    handles.addLiquid(liq);
+  }
+  seedExtraServiceVesselRecoveryRequirements(ctx, cone, serviceTarget, handles);
   for (const actorId of serviceTarget.requiredActorTypes ?? []) {
     cone.actorDamageIds.add(actorId);
   }
@@ -8141,6 +8343,7 @@ const seedExtraServiceWorldRequirements = (
     seedConeToolItemRequirement({ ctx, cone, toolId: itemId, handles, includeConsumables: strikeFuel > 0 });
     seedConeBlocks(ctx, cone, cuttableBlocks, handles);
   }
+  seedExtraServiceIgniterRequirement(ctx, serviceTarget.requiredIgniterCycles, handles);
 };
 
 const seedExtraServiceTarget = (
@@ -8596,12 +8799,25 @@ interface PrunedChoiceVariant {
   readonly variant: PlacementVariantDelta;
 }
 
+const formatPoolDonorVesselFill = (vf: EmbeddedDonorVesselFill | undefined): string => {
+  if (!vf) {
+    return '';
+  }
+  let tag = '!s';
+  if (vf.broken) {
+    tag = '!b';
+  } else if (vf.pourable) {
+    tag = '~p';
+  }
+  return `${tag}:${vf.liquid}@${formatCondNum(vf.volumeMicrolitres)}`;
+};
+
 const embeddedDonorSignature = (item: string, donor: EmbeddedCraftedDonor): string => {
   const liqs = donor.liquids
     .map((l) => `${l.liquid}=${formatCondNum(l.volumeMicrolitres)}`)
     .sort(compareCodeUnits)
     .join(',');
-  return `e:${item}x${donor.count}@${formatCondNum(donor.burnShare)}[${liqs}]`;
+  return `e:${item}x${donor.count}@${formatCondNum(donor.burnShare)}${formatPoolDonorVesselFill(donor.vesselFill)}[${liqs}]`;
 };
 
 const formatProjectedDamagedItemKey = (prefix: string, d: PlacementVariantDelta['damagedItems'][number]): string => {
@@ -8838,7 +9054,8 @@ const isFreeReplenishingLiquidAlt = (
   liquid: string,
 ): boolean =>
   replPourable.has(liquid) &&
-  !(pool.trackedExtraEmptyVessels && (pool.pourableLiquids.get(liquid) ?? 0) === Number.POSITIVE_INFINITY);
+  (pool.pourableLiquids.get(liquid) ?? 0) <= EPSILON &&
+  !(pool.trackedExtraEmptyVessels && pool.infinitePourableLiquids.has(liquid));
 
 const collectSingleGroupChoices = (
   registry: Registry,
@@ -10208,6 +10425,35 @@ const findMatchingPoolCellKeyForSlot = (
   return matching ? poolCellBinIdentityKey(matching) : undefined;
 };
 
+const clearBrokenFlagOnMatchingPoolDonor = (
+  donors: EmbeddedDonorPoolEntry[],
+  bfv: BrokenFilledVesselPoolEntry,
+  canPour: boolean,
+): void => {
+  for (const d of donors) {
+    const vf = d.vesselFill;
+    if (
+      d.item === bfv.item &&
+      d.remainingCount > 0 &&
+      vf?.broken &&
+      vf.liquid === bfv.liquid &&
+      Math.abs(vf.volumeMicrolitres - bfv.volumeMicrolitres) <= EPSILON
+    ) {
+      if (d.remainingCount !== Number.POSITIVE_INFINITY) {
+        d.remainingCount -= 1;
+      }
+      donors.push({
+        item: d.item,
+        remainingCount: 1,
+        liquids: d.liquids,
+        burnShare: d.burnShare,
+        vesselFill: { liquid: vf.liquid, volumeMicrolitres: vf.volumeMicrolitres, pourable: canPour },
+      });
+      return;
+    }
+  }
+};
+
 const unlockRepairedBrokenPoolVessel = (
   index: StaticReachabilityIndex,
   pool: MutableFinitePool,
@@ -10237,6 +10483,7 @@ const unlockRepairedBrokenPoolVessel = (
       remainingCount: 1,
     });
   }
+  clearBrokenFlagOnMatchingPoolDonor(pool.embeddedDonors, bfv, canPour);
   pool.repairedBrokenFilled.add(`${bfv.item}\0${bfv.liquid}`);
 };
 
@@ -10509,7 +10756,11 @@ const projectConeEmbeddedDonors = (
       donor.remainingCount > 0 &&
       (cone.items.has(donor.item) || donor.liquids.some((l) => cone.liquids.has(l.liquid)))
     ) {
-      projected.push({ ...donor, liquids: donor.liquids });
+      projected.push({
+        ...donor,
+        liquids: donor.liquids,
+        ...(donor.vesselFill ? { vesselFill: { ...donor.vesselFill } } : {}),
+      });
     }
   }
   return projected;
@@ -10672,9 +10923,10 @@ const projectPoolForCone = (params: {
   const stock = projectConeStockMap(basePool, cone, index, replenishing.items);
   const replPourable = replenishing.pourableLiquids ?? replenishing.liquids;
   const pourableLiquids = projectPositiveEntries(basePool.pourableLiquids, cone.liquids);
-  for (const liq of replPourable) {
-    if (cone.liquids.has(liq)) {
-      pourableLiquids.set(liq, Number.POSITIVE_INFINITY);
+  const infinitePourableLiquids = new Set<string>();
+  for (const liq of cone.liquids) {
+    if (basePool.infinitePourableLiquids.has(liq) || replPourable.has(liq)) {
+      infinitePourableLiquids.add(liq);
     }
   }
   const vehicleTankLiquids = projectPositiveEntries(basePool.vehicleTankLiquids, cone.liquids);
@@ -10720,6 +10972,7 @@ const projectPoolForCone = (params: {
     stock,
     liquids,
     pourableLiquids,
+    infinitePourableLiquids,
     vehicleTankLiquids,
     vehicleTankOverflow,
     sealedFilledVessels,
@@ -11066,6 +11319,10 @@ const appendLiquidAndVesselKeys = (pool: MutableFinitePool, liquidKeys: readonly
   if (pourLiqs.length > 0) {
     parts.push(`pl:${pourLiqs.join(',')}`);
   }
+  const infPourLiqs = liquidKeys.filter((k) => pool.infinitePourableLiquids.has(k));
+  if (infPourLiqs.length > 0) {
+    parts.push(`ipl:${infPourLiqs.join(',')}`);
+  }
   const tankLiqs = liquidKeys
     .map((k) => [k, pool.vehicleTankLiquids.get(k) ?? 0] as const)
     .filter(([, v]) => v > EPSILON)
@@ -11143,7 +11400,14 @@ const appendDiscreteDamageAndDonorKeys = (pool: MutableFinitePool, keys: Project
   }
   const donors = pool.embeddedDonors
     .filter((d) => d.remainingCount > 0)
-    .map((d) => embeddedDonorSignature(d.item, { count: d.remainingCount, liquids: d.liquids, burnShare: d.burnShare }))
+    .map((d) =>
+      embeddedDonorSignature(d.item, {
+        count: d.remainingCount,
+        liquids: d.liquids,
+        burnShare: d.burnShare,
+        ...(d.vesselFill ? { vesselFill: d.vesselFill } : {}),
+      }),
+    )
     .sort(compareCodeUnits);
   if (donors.length > 0) {
     parts.push(`em:${donors.join(';')}`);
@@ -11369,9 +11633,44 @@ const positiveActivityTier = (
 const isZeroRecurringUnpoweredPlan = (op: OperatingCostPlan): boolean =>
   op.machineWitnessResult === undefined && (op.repairedServiceNodes?.length ?? 0) === 0 && op.cellDrains.length === 0;
 
-const allRecipeInputsInfinite = (pool: MutableFinitePool, inputs: AggregatedInputs): boolean =>
-  [...inputs.items.keys()].every((id) => (pool.stock.get(id) ?? 0) === Number.POSITIVE_INFINITY) &&
-  [...inputs.liquids.keys()].every((liq) => (pool.liquids.get(liq) ?? 0) === Number.POSITIVE_INFINITY);
+const inputItemHasInfiniteEligibleSupply = (
+  index: StaticReachabilityIndex,
+  pool: MutableFinitePool,
+  id: string,
+): boolean => {
+  if ((pool.stock.get(id) ?? 0) !== Number.POSITIVE_INFINITY) {
+    return false;
+  }
+  const def = index.registry.items.get(id);
+  return (
+    def?.vessel === undefined ||
+    solidPoolVesselEligibleCount({ index, pool, def, itemId: id }) === Number.POSITIVE_INFINITY
+  );
+};
+
+const inputLiquidHasInfiniteEligibleSupply = (
+  index: StaticReachabilityIndex,
+  pool: MutableFinitePool,
+  liq: string,
+): boolean => {
+  if ((pool.liquids.get(liq) ?? 0) !== Number.POSITIVE_INFINITY) {
+    return false;
+  }
+  if (transferablePoolLiquid(index, pool, liq) === Number.POSITIVE_INFINITY) {
+    return true;
+  }
+  return pool.sealedFilledVessels.some(
+    (sfv) => sfv.liquid === liq && sfv.volumeMicrolitres > EPSILON && sfv.remainingCount === Number.POSITIVE_INFINITY,
+  );
+};
+
+const allRecipeInputsInfinite = (
+  index: StaticReachabilityIndex,
+  pool: MutableFinitePool,
+  inputs: AggregatedInputs,
+): boolean =>
+  [...inputs.items.keys()].every((id) => inputItemHasInfiniteEligibleSupply(index, pool, id)) &&
+  [...inputs.liquids.keys()].every((liq) => inputLiquidHasInfiniteEligibleSupply(index, pool, liq));
 
 const materializeFirstWitnessDeficit = (
   deficits: readonly { readonly targets: readonly string[]; readonly need: number }[],
@@ -11430,7 +11729,11 @@ const overlayEmbeddedDonorsIntoPool = (
   target.embeddedDonors.push(...kept);
   for (const d of src.embeddedDonors) {
     if (d.remainingCount > 0) {
-      target.embeddedDonors.push({ ...d, liquids: d.liquids });
+      target.embeddedDonors.push({
+        ...d,
+        liquids: d.liquids,
+        ...(d.vesselFill ? { vesselFill: { ...d.vesselFill } } : {}),
+      });
     }
   }
 };
@@ -11481,7 +11784,7 @@ const overlayVehicleTankOverflowIntoPool = (
 };
 
 const embeddedDonorProfileKey = (d: EmbeddedDonorPoolEntry): string =>
-  `${d.item}@${canonNum(d.burnShare)}[${d.liquids
+  `${d.item}@${canonNum(d.burnShare)}${formatPoolDonorVesselFill(d.vesselFill)}[${d.liquids
     .map((l) => `${l.liquid}=${canonNum(l.volumeMicrolitres)}`)
     .sort(compareCodeUnits)
     .join(',')}]`;
@@ -11811,13 +12114,28 @@ const copyPositiveCountMap = (src: ReadonlyMap<string, number>): Map<string, num
   return out;
 };
 
+const poolVehicleTankOverflowForLiquid = (pool: MutableFinitePool, liq: string): number => {
+  let total = 0;
+  for (const e of pool.vehicleTankOverflow) {
+    if (e.liquid === liq && e.remainingCount > 0 && e.volumeMicrolitres > EPSILON) {
+      total = addBoundedLiquid(total, scalePoolLiquid(e.volumeMicrolitres, e.remainingCount));
+    }
+  }
+  return total;
+};
+
 const debitVehicleTankForPeeledFitting = (
   nextPool: MutableFinitePool,
   liq: string,
   volumeMicrolitres: number,
 ): number => {
   const curTank = nextPool.vehicleTankLiquids.get(liq) ?? 0;
-  const moveVol = curTank === Number.POSITIVE_INFINITY ? volumeMicrolitres : Math.min(curTank, volumeMicrolitres);
+  const ovCur = poolVehicleTankOverflowForLiquid(nextPool, liq);
+  const initCur =
+    curTank === Number.POSITIVE_INFINITY
+      ? Number.POSITIVE_INFINITY
+      : Math.max(0, curTank - (ovCur === Number.POSITIVE_INFINITY ? 0 : ovCur));
+  const moveVol = initCur === Number.POSITIVE_INFINITY ? volumeMicrolitres : Math.min(initCur, volumeMicrolitres);
   if (moveVol <= EPSILON) {
     return 0;
   }
@@ -12169,6 +12487,7 @@ export class SkillProgressionEngine {
             remainingCount: donor.count,
             liquids: donor.liquids,
             burnShare: donor.burnShare,
+            ...(donor.vesselFill ? { vesselFill: { ...donor.vesselFill } } : {}),
           });
         }
       }
@@ -12247,8 +12566,14 @@ export class SkillProgressionEngine {
   private initBasePool(): MutableFinitePool {
     const { world } = this;
     const pourableLiquids = new Map<string, number>();
-    for (const [liquid, vol] of world.directPourableLiquidVolumeMicrolitres) {
+    for (const [liquid, vol] of world.directFinitePourableLiquidVolumeMicrolitres) {
       addStock(pourableLiquids, liquid, vol, MAX_LIQUID_STOCK);
+    }
+    const infinitePourableLiquids = new Set<string>(world.replenishingPourableLiquids);
+    for (const [liquid, vol] of world.directPourableLiquidVolumeMicrolitres) {
+      if (vol === Number.POSITIVE_INFINITY) {
+        infinitePourableLiquids.add(liquid);
+      }
     }
     const vehicleTankLiquids = new Map<string, number>();
     for (const [liquid, vol] of world.directVehicleTankLiquidVolumeMicrolitres) {
@@ -12273,6 +12598,7 @@ export class SkillProgressionEngine {
       stock: this.initWorldStock(),
       liquids,
       pourableLiquids,
+      infinitePourableLiquids,
       vehicleTankLiquids,
       vehicleTankOverflow: [],
       sealedFilledVessels,
@@ -12306,7 +12632,11 @@ export class SkillProgressionEngine {
       world,
       onTruncated: this.markPowerBindingTruncated,
     };
-    const allLiqs = new Set<string>([...pourableLiquids.keys(), ...vehicleTankLiquids.keys()]);
+    const allLiqs = new Set<string>([
+      ...pourableLiquids.keys(),
+      ...infinitePourableLiquids,
+      ...vehicleTankLiquids.keys(),
+    ]);
     for (const sfv of sealedFilledVessels) {
       allLiqs.add(sfv.liquid);
     }
@@ -15312,6 +15642,37 @@ export class SkillProgressionEngine {
     return anyChanged;
   }
 
+  private decrementPoolBlockerKeyedLockBranches(
+    postRem: MutableFinitePool,
+    furnId: string,
+    lockId: string | undefined,
+  ): MutableFinitePool[] {
+    if (lockId === undefined) {
+      return [postRem];
+    }
+    const keyed = `${furnId}\0${lockId}`;
+    const lkd = postRem.lockedKeyedDoors.get(keyed) ?? 0;
+    const ukd = postRem.unlockedKeyedDoors.get(keyed) ?? 0;
+    if (lkd <= 0 && ukd <= 0) {
+      return [postRem];
+    }
+    const branches: MutableFinitePool[] = [];
+    if (ukd > 0) {
+      const branch = lkd > 0 ? cloneFinitePool(postRem) : postRem;
+      decrementPoolCountMapByOne(branch.unlockedKeyedDoors, keyed);
+      branches.push(branch);
+    }
+    if (lkd > 0) {
+      const branch = postRem;
+      decrementPoolCountMapByOne(branch.lockedKeyedDoors, keyed);
+      if ((branch.lockedDoorFurniture.get(furnId) ?? 0) > 0) {
+        decrementPoolCountMapByOne(branch.lockedDoorFurniture, furnId);
+      }
+      branches.push(branch);
+    }
+    return branches;
+  }
+
   private emitClampedConditionalBlockerRemoval(params: {
     readonly postRem: MutableFinitePool;
     readonly prog: ProgSnapshot;
@@ -15331,26 +15692,28 @@ export class SkillProgressionEngine {
     }) => void;
   }): void {
     const { postRem, prog, cone, state, bIdx, blocker, work, skillLevel, removed, pushChild } = params;
-    for (const clamped of clampPoolDoorLocksToStandingFurniture(postRem, blocker.furniture)) {
-      if (
-        !poolMeetsQualities({
-          index: this.index,
-          state,
-          pool: clamped,
-          segments: this.segments,
-          qualities: work.qualities,
-          onPowerBindingTruncated: this.markPowerBindingTruncated,
-        })
-      ) {
-        continue;
+    for (const preClamp of this.decrementPoolBlockerKeyedLockBranches(postRem, blocker.furniture, blocker.lockId)) {
+      for (const clamped of clampPoolDoorLocksToStandingFurniture(preClamp, blocker.furniture)) {
+        if (
+          !poolMeetsQualities({
+            index: this.index,
+            state,
+            pool: clamped,
+            segments: this.segments,
+            qualities: work.qualities,
+            onPowerBindingTruncated: this.markPowerBindingTruncated,
+          })
+        ) {
+          continue;
+        }
+        const outputs = pieceDisassemblyOutputs(work, skillLevel, this.poolWorkToolLevels(clamped, work.yields));
+        for (const o of outputs) {
+          creditItemToPool({ index: this.index, pool: clamped, itemId: o.item, count: o.count, cone });
+        }
+        clamped.removedBlockers.set(bIdx, removed + 1);
+        this.syncPoolUnlockedConditionals(clamped, cone);
+        pushChild({ nextProg: prog, nextPool: clamped, costDelta: 0.5 });
       }
-      const outputs = pieceDisassemblyOutputs(work, skillLevel, this.poolWorkToolLevels(clamped, work.yields));
-      for (const o of outputs) {
-        creditItemToPool({ index: this.index, pool: clamped, itemId: o.item, count: o.count, cone });
-      }
-      clamped.removedBlockers.set(bIdx, removed + 1);
-      this.syncPoolUnlockedConditionals(clamped, cone);
-      pushChild({ nextProg: prog, nextPool: clamped, costDelta: 0.5 });
     }
   }
 
@@ -15741,6 +16104,49 @@ export class SkillProgressionEngine {
     }
   }
 
+  private creditPeeledPoolOverflowFill(params: {
+    readonly nextPool: MutableFinitePool;
+    readonly fit: VehicleFittingPlan;
+    readonly fill: { readonly liquid: string; readonly volumeMicrolitres: number };
+    readonly cone: RelevanceCone;
+  }): void {
+    const { nextPool, fit, fill, cone } = params;
+    if (fit.conditionMax <= 0) {
+      if (cone.liquids.has(fill.liquid) || cone.items.has(fit.part)) {
+        const existing = nextPool.brokenFilledVessels.find(
+          (b) =>
+            b.item === fit.part &&
+            b.liquid === fill.liquid &&
+            Math.abs(b.volumeMicrolitres - fill.volumeMicrolitres) <= EPSILON,
+        );
+        if (existing) {
+          existing.remainingCount = addBoundedBinCount(existing.remainingCount, 1);
+        } else {
+          nextPool.brokenFilledVessels.push({
+            item: fit.part,
+            liquid: fill.liquid,
+            volumeMicrolitres: fill.volumeMicrolitres,
+            remainingCount: 1,
+          });
+        }
+      }
+      return;
+    }
+    const partVessel = this.index.registry.items.get(fit.part)?.vessel;
+    if (partVessel?.pour !== undefined) {
+      addPoolPourableLiquid(nextPool, fill.liquid, fill.volumeMicrolitres);
+      return;
+    }
+    if (cone.items.has(fit.part) || cone.liquids.has(fill.liquid)) {
+      addPoolSealedFilledVessel(nextPool, {
+        item: fit.part,
+        liquid: fill.liquid,
+        volumeMicrolitres: fill.volumeMicrolitres,
+        remainingCount: 1,
+      });
+    }
+  }
+
   private creditVehiclePeelOutputs(params: {
     readonly nextPool: MutableFinitePool;
     readonly vIdx: number;
@@ -15748,8 +16154,9 @@ export class SkillProgressionEngine {
     readonly plan: readonly VehicleFittingPlan[];
     readonly fit: VehicleFittingPlan;
     readonly cone: RelevanceCone;
+    readonly overflowPeelFill?: { readonly liquid: string; readonly volumeMicrolitres: number } | undefined;
   }): void {
-    const { nextPool, vIdx, vCount, plan, fit, cone } = params;
+    const { nextPool, vIdx, vCount, plan, fit, cone, overflowPeelFill } = params;
     creditItemToPool({
       index: this.index,
       pool: nextPool,
@@ -15762,7 +16169,7 @@ export class SkillProgressionEngine {
       maxInclusive: fit.conditionMaxInclusive,
       conditionSupport: fit.conditionSupport,
       skipVesselLiquid: true,
-      isFilledVesselOutput: fit.liquid !== undefined,
+      isFilledVesselOutput: fit.liquid !== undefined || overflowPeelFill !== undefined,
       cone,
     });
     if ((fit.conditionMin < 1 || !fit.conditionMaxInclusive) && cone.damagedItems.has(fit.part)) {
@@ -15774,8 +16181,131 @@ export class SkillProgressionEngine {
         conditionSupport: fit.conditionSupport,
       });
     }
-    this.transferPeeledFittingLiquid({ nextPool, vIdx, vCount, plan, fit, cone });
+    if (overflowPeelFill === undefined) {
+      this.transferPeeledFittingLiquid({ nextPool, vIdx, vCount, plan, fit, cone });
+    } else {
+      this.creditPeeledPoolOverflowFill({ nextPool, fit, fill: overflowPeelFill, cone });
+      syncPoolLiquidKey(nextPool, overflowPeelFill.liquid);
+    }
     this.creditVehicleCoverGatedUnlocks({ nextPool, vIdx, vCount, plan, fitId: fit.id, cone });
+  }
+
+  private emitPoolVehiclePeelOverflowBranches(params: {
+    readonly pool: MutableFinitePool;
+    readonly prog: ProgSnapshot;
+    readonly vIdx: number;
+    readonly vCount: number;
+    readonly curCount: number;
+    readonly vKey: string;
+    readonly plan: readonly VehicleFittingPlan[];
+    readonly fit: VehicleFittingPlan;
+    readonly cone: RelevanceCone;
+    readonly pushChild: (child: {
+      readonly nextProg: ProgSnapshot;
+      readonly nextPool: MutableFinitePool;
+      readonly costDelta: number;
+    }) => void;
+  }): boolean {
+    const { pool, prog, vIdx, vCount, curCount, vKey, plan, fit, cone, pushChild } = params;
+    const tankKey = `${vIdx}:${fit.id}`;
+    let totalOvCopies = 0;
+    const distinctOvIndices: number[] = [];
+    const seenOv = new Set<string>();
+    for (let i = 0; i < pool.vehicleTankOverflow.length; i += 1) {
+      const e = pool.vehicleTankOverflow[i]!;
+      if (e.tankKey !== tankKey || e.remainingCount <= 0 || e.volumeMicrolitres <= EPSILON) {
+        continue;
+      }
+      totalOvCopies = addBoundedBinCount(totalOvCopies, e.remainingCount);
+      const sig = `${e.liquid}@${canonNum(e.volumeMicrolitres)}`;
+      if (!seenOv.has(sig)) {
+        seenOv.add(sig);
+        distinctOvIndices.push(i);
+      }
+    }
+    if (distinctOvIndices.length === 0) {
+      return false;
+    }
+    for (const ovIdx of distinctOvIndices) {
+      const nextPool = cloneFinitePool(pool);
+      spendStock(nextPool.stock, vKey, 1);
+      const ovEntry = nextPool.vehicleTankOverflow[ovIdx]!;
+      const fill = { liquid: ovEntry.liquid, volumeMicrolitres: ovEntry.volumeMicrolitres };
+      if (ovEntry.remainingCount !== Number.POSITIVE_INFINITY) {
+        ovEntry.remainingCount -= 1;
+      }
+      compactPoolVehicleTankOverflow(nextPool);
+      debitFiniteLiquidMap(nextPool.vehicleTankLiquids, fill.liquid, fill.volumeMicrolitres);
+      this.creditVehiclePeelOutputs({ nextPool, vIdx, vCount, plan, fit, cone, overflowPeelFill: fill });
+      pushChild({ nextProg: prog, nextPool, costDelta: 0.5 });
+    }
+    if (curCount === Number.POSITIVE_INFINITY || curCount > totalOvCopies) {
+      const nextPool = cloneFinitePool(pool);
+      spendStock(nextPool.stock, vKey, 1);
+      this.creditVehiclePeelOutputs({ nextPool, vIdx, vCount, plan, fit, cone });
+      pushChild({ nextProg: prog, nextPool, costDelta: 0.5 });
+    }
+    return true;
+  }
+
+  private tryExpandSingleVehicleFittingPeel(params: {
+    readonly pool: MutableFinitePool;
+    readonly prog: ProgSnapshot;
+    readonly cone: RelevanceCone;
+    readonly state: SkillClosureView;
+    readonly vIdx: number;
+    readonly vCount: number;
+    readonly plan: readonly VehicleFittingPlan[];
+    readonly fit: VehicleFittingPlan;
+    readonly pushChild: (child: {
+      readonly nextProg: ProgSnapshot;
+      readonly nextPool: MutableFinitePool;
+      readonly costDelta: number;
+    }) => void;
+  }): void {
+    const { pool, prog, cone, state, vIdx, vCount, plan, fit, pushChild } = params;
+    const vKey = `${VEHICLE_PREFIX}${vIdx}:${fit.id}`;
+    const curCount = pool.stock.get(vKey) ?? 0;
+    if (!(cone.vehicleKeys.has(vKey) && fit.removable && curCount >= 1)) {
+      return;
+    }
+    const blocked = fit.blockedBy.some(
+      (blockerId) => (pool.stock.get(`${VEHICLE_PREFIX}${vIdx}:${blockerId}`) ?? 0) >= curCount,
+    );
+    if (
+      blocked ||
+      (fit.qualities.length > 0 &&
+        !poolMeetsQualities({
+          index: this.index,
+          state,
+          pool,
+          segments: this.segments,
+          qualities: Object.fromEntries(fit.qualities),
+          onPowerBindingTruncated: this.markPowerBindingTruncated,
+        }))
+    ) {
+      return;
+    }
+    if (
+      this.emitPoolVehiclePeelOverflowBranches({
+        pool,
+        prog,
+        vIdx,
+        vCount,
+        curCount,
+        vKey,
+        plan,
+        fit,
+        cone,
+        pushChild,
+      })
+    ) {
+      return;
+    }
+    const nextPool = cloneFinitePool(pool);
+    spendStock(nextPool.stock, vKey, 1);
+    this.creditVehiclePeelOutputs({ nextPool, vIdx, vCount, plan, fit, cone });
+    pushChild({ nextProg: prog, nextPool, costDelta: 0.5 });
   }
 
   private expandBoardingAndVehicleProducers(params: {
@@ -15796,32 +16326,7 @@ export class SkillProgressionEngine {
       const plan = cachedVehicleFittingPlan(this.index, veh);
       const vCount = this.countPoolVehiclesBySpecKey(pool, veh.specKey, veh.count);
       for (const fit of plan) {
-        const vKey = `${VEHICLE_PREFIX}${vIdx}:${fit.id}`;
-        const curCount = pool.stock.get(vKey) ?? 0;
-        if (!(cone.vehicleKeys.has(vKey) && fit.removable && curCount >= 1)) {
-          continue;
-        }
-        const blocked = fit.blockedBy.some(
-          (blockerId) => (pool.stock.get(`${VEHICLE_PREFIX}${vIdx}:${blockerId}`) ?? 0) >= curCount,
-        );
-        if (
-          blocked ||
-          (fit.qualities.length > 0 &&
-            !poolMeetsQualities({
-              index: this.index,
-              state,
-              pool,
-              segments: this.segments,
-              qualities: Object.fromEntries(fit.qualities),
-              onPowerBindingTruncated: this.markPowerBindingTruncated,
-            }))
-        ) {
-          continue;
-        }
-        const nextPool = cloneFinitePool(pool);
-        spendStock(nextPool.stock, vKey, 1);
-        this.creditVehiclePeelOutputs({ nextPool, vIdx, vCount, plan, fit, cone });
-        pushChild({ nextProg: prog, nextPool, costDelta: 0.5 });
+        this.tryExpandSingleVehicleFittingPeel({ pool, prog, cone, state, vIdx, vCount, plan, fit, pushChild });
       }
     }
   }
@@ -15922,11 +16427,19 @@ export class SkillProgressionEngine {
     readonly vCount: number;
     readonly veh: WorldSources['vehicles'][number];
     readonly targetLiquids: ReadonlyMap<string, number>;
-    readonly initFilledCapByLiq: Map<string, number>;
+    readonly initFilledByLiq: Map<
+      string,
+      {
+        readonly tankKey: string;
+        readonly mounted: number;
+        readonly partVessel: NonNullable<ItemDef['vessel']>;
+        readonly multiLiquid: boolean;
+      }[]
+    >;
     readonly holders: ConcreteOverflowHolder[];
     readonly extraHoldersForTotalCheck: ExtraLiquidHolder[];
   }): void {
-    const { pool, cone, vIdx, vCount, veh, targetLiquids, initFilledCapByLiq, holders, extraHoldersForTotalCheck } =
+    const { pool, cone, vIdx, vCount, veh, targetLiquids, initFilledByLiq, holders, extraHoldersForTotalCheck } =
       params;
     const plan = cachedVehicleFittingPlan(this.index, veh);
     for (const fit of plan) {
@@ -15945,19 +16458,21 @@ export class SkillProgressionEngine {
       if (mounted <= 0) {
         continue;
       }
+      const tankKey = `${vIdx}:${fit.id}`;
       if (fit.liquid) {
-        if (targetLiquids.has(fit.liquid.liquid)) {
-          const cap = scalePoolLiquid(partVessel.capacityMicrolitres, mounted);
-          initFilledCapByLiq.set(
-            fit.liquid.liquid,
-            addBoundedLiquid(initFilledCapByLiq.get(fit.liquid.liquid) ?? 0, cap),
-          );
+        const initLiq = fit.liquid.liquid;
+        const multiLiquid = partVessel.accepts === 'any' || partVessel.accepts.some((other) => other !== initLiq);
+        let list = initFilledByLiq.get(initLiq);
+        if (!list) {
+          list = [];
+          initFilledByLiq.set(initLiq, list);
         }
+        list.push({ tankKey, mounted, partVessel, multiLiquid });
         continue;
       }
       this.appendSingleEmptyPoolTankFittingHolders({
         pool,
-        tankKey: `${vIdx}:${fit.id}`,
+        tankKey,
         mounted,
         partVessel,
         targetLiquids,
@@ -15967,26 +16482,143 @@ export class SkillProgressionEngine {
     }
   }
 
-  private appendInitFilledPoolTankOverflowHolders(params: {
+  private allocateInitLiquidAcrossPoolMultiTanks(params: {
     readonly pool: MutableFinitePool;
-    readonly initFilledCapByLiq: ReadonlyMap<string, number>;
+    readonly multiTanks: readonly {
+      readonly tankKey: string;
+      readonly mounted: number;
+      readonly partVessel: NonNullable<ItemDef['vessel']>;
+    }[];
+    readonly initialRemForMulti: number;
+    readonly targetLiquids: ReadonlyMap<string, number>;
+    readonly holders: ConcreteOverflowHolder[];
+    readonly extraHoldersForTotalCheck: ExtraLiquidHolder[];
+  }): number {
+    const { pool, multiTanks, initialRemForMulti, targetLiquids, holders, extraHoldersForTotalCheck } = params;
+    let remForMulti = initialRemForMulti;
+    let partialFreeTotal = 0;
+    for (const t of multiTanks) {
+      const cap = t.partVessel.capacityMicrolitres;
+      let occInitCopies = 0;
+      if (remForMulti === Number.POSITIVE_INFINITY) {
+        occInitCopies = t.mounted;
+      } else if (remForMulti > EPSILON) {
+        const capTotal = scalePoolLiquid(cap, t.mounted);
+        const usedVol = Math.min(remForMulti, capTotal);
+        remForMulti = Math.max(0, remForMulti - usedVol);
+        const neededCopies = Math.ceil((usedVol - EPSILON) / cap);
+        occInitCopies = t.mounted === Number.POSITIVE_INFINITY ? neededCopies : Math.min(t.mounted, neededCopies);
+        const partialFree = Math.max(0, scalePoolLiquid(cap, occInitCopies) - usedVol);
+        partialFreeTotal = addBoundedLiquid(partialFreeTotal, partialFree);
+      }
+      const nonInitMounted = subtractInfiniteBounded(t.mounted, occInitCopies);
+      if (nonInitMounted > 0) {
+        this.appendSingleEmptyPoolTankFittingHolders({
+          pool,
+          tankKey: t.tankKey,
+          mounted: nonInitMounted,
+          partVessel: t.partVessel,
+          targetLiquids,
+          holders,
+          extraHoldersForTotalCheck,
+        });
+      }
+    }
+    return partialFreeTotal;
+  }
+
+  private splitPoolInitLiquidCapacity(
+    initRem: number,
+    dedicatedCap: number,
+  ): { readonly dedicatedFree: number; readonly remForMulti: number } {
+    if (dedicatedCap === Number.POSITIVE_INFINITY) {
+      return { dedicatedFree: Number.POSITIVE_INFINITY, remForMulti: 0 };
+    }
+    if (initRem === Number.POSITIVE_INFINITY) {
+      return { dedicatedFree: 0, remForMulti: Number.POSITIVE_INFINITY };
+    }
+    return {
+      dedicatedFree: Math.max(0, dedicatedCap - initRem),
+      remForMulti: Math.max(0, initRem - dedicatedCap),
+    };
+  }
+
+  private appendSingleInitFilledPoolLiqHolders(params: {
+    readonly pool: MutableFinitePool;
+    readonly liq: string;
+    readonly entries: readonly {
+      readonly tankKey: string;
+      readonly mounted: number;
+      readonly partVessel: NonNullable<ItemDef['vessel']>;
+      readonly multiLiquid: boolean;
+    }[];
+    readonly ovCur: number;
+    readonly targetLiquids: ReadonlyMap<string, number>;
     readonly holders: ConcreteOverflowHolder[];
     readonly extraHoldersForTotalCheck: ExtraLiquidHolder[];
   }): void {
-    const { pool, initFilledCapByLiq, holders, extraHoldersForTotalCheck } = params;
-    const overflowByLiq = this.poolVehicleTankOverflowVolumeByLiquid(pool);
-    for (const [liq, cap] of initFilledCapByLiq) {
-      const totalCur = pool.vehicleTankLiquids.get(liq) ?? 0;
-      const ovCur = overflowByLiq.get(liq) ?? 0;
-      const initCur =
-        totalCur === Number.POSITIVE_INFINITY
-          ? Number.POSITIVE_INFINITY
-          : Math.max(0, totalCur - (ovCur === Number.POSITIVE_INFINITY ? 0 : ovCur));
-      const free = cap === Number.POSITIVE_INFINITY ? Number.POSITIVE_INFINITY : Math.max(0, cap - initCur);
-      if (free > EPSILON) {
-        holders.push({ id: `vehTankInit:${liq}`, capacity: free, count: 1, accepts: [liq], priority: 32 });
-        extraHoldersForTotalCheck.push({ capacity: free, count: 1, accepts: [liq] });
+    const { pool, liq, entries, ovCur, targetLiquids, holders, extraHoldersForTotalCheck } = params;
+    const totalCur = pool.vehicleTankLiquids.get(liq) ?? 0;
+    const initRem =
+      totalCur === Number.POSITIVE_INFINITY
+        ? Number.POSITIVE_INFINITY
+        : Math.max(0, totalCur - (ovCur === Number.POSITIVE_INFINITY ? 0 : ovCur));
+    let dedicatedCap = 0;
+    const multiTanks: {
+      readonly tankKey: string;
+      readonly mounted: number;
+      readonly partVessel: NonNullable<ItemDef['vessel']>;
+    }[] = [];
+    for (const e of entries) {
+      if (e.multiLiquid) {
+        multiTanks.push(e);
+      } else {
+        dedicatedCap = addBoundedLiquid(dedicatedCap, scalePoolLiquid(e.partVessel.capacityMicrolitres, e.mounted));
       }
+    }
+    const { dedicatedFree, remForMulti } = this.splitPoolInitLiquidCapacity(initRem, dedicatedCap);
+    const partialFree = this.allocateInitLiquidAcrossPoolMultiTanks({
+      pool,
+      multiTanks,
+      initialRemForMulti: remForMulti,
+      targetLiquids,
+      holders,
+      extraHoldersForTotalCheck,
+    });
+    const initTopUpFree = addBoundedLiquid(dedicatedFree, partialFree);
+    if (targetLiquids.has(liq) && initTopUpFree > EPSILON) {
+      holders.push({ id: `vehTankInit:${liq}`, capacity: initTopUpFree, count: 1, accepts: [liq], priority: 32 });
+      extraHoldersForTotalCheck.push({ capacity: initTopUpFree, count: 1, accepts: [liq] });
+    }
+  }
+
+  private appendInitFilledPoolTankOverflowHolders(params: {
+    readonly pool: MutableFinitePool;
+    readonly initFilledByLiq: ReadonlyMap<
+      string,
+      readonly {
+        readonly tankKey: string;
+        readonly mounted: number;
+        readonly partVessel: NonNullable<ItemDef['vessel']>;
+        readonly multiLiquid: boolean;
+      }[]
+    >;
+    readonly targetLiquids: ReadonlyMap<string, number>;
+    readonly holders: ConcreteOverflowHolder[];
+    readonly extraHoldersForTotalCheck: ExtraLiquidHolder[];
+  }): void {
+    const { pool, initFilledByLiq, targetLiquids, holders, extraHoldersForTotalCheck } = params;
+    const overflowByLiq = this.poolVehicleTankOverflowVolumeByLiquid(pool);
+    for (const [liq, entries] of initFilledByLiq) {
+      this.appendSingleInitFilledPoolLiqHolders({
+        pool,
+        liq,
+        entries,
+        ovCur: overflowByLiq.get(liq) ?? 0,
+        targetLiquids,
+        holders,
+        extraHoldersForTotalCheck,
+      });
     }
   }
 
@@ -15998,7 +16630,15 @@ export class SkillProgressionEngine {
     readonly extraHoldersForTotalCheck: ExtraLiquidHolder[];
   }): void {
     const { pool, cone, targetLiquids, holders, extraHoldersForTotalCheck } = params;
-    const initFilledCapByLiq = new Map<string, number>();
+    const initFilledByLiq = new Map<
+      string,
+      {
+        readonly tankKey: string;
+        readonly mounted: number;
+        readonly partVessel: NonNullable<ItemDef['vessel']>;
+        readonly multiLiquid: boolean;
+      }[]
+    >();
     for (let vIdx = 0; vIdx < this.world.vehicles.length; vIdx += 1) {
       const veh = this.world.vehicles[vIdx]!;
       const vCount = this.countPoolVehiclesBySpecKey(pool, veh.specKey, veh.count);
@@ -16012,12 +16652,18 @@ export class SkillProgressionEngine {
         vCount,
         veh,
         targetLiquids,
-        initFilledCapByLiq,
+        initFilledByLiq,
         holders,
         extraHoldersForTotalCheck,
       });
     }
-    this.appendInitFilledPoolTankOverflowHolders({ pool, initFilledCapByLiq, holders, extraHoldersForTotalCheck });
+    this.appendInitFilledPoolTankOverflowHolders({
+      pool,
+      initFilledByLiq,
+      targetLiquids,
+      holders,
+      extraHoldersForTotalCheck,
+    });
   }
 
   private collectStandingPoolGeneratorSinkEntries(
@@ -16308,6 +16954,13 @@ export class SkillProgressionEngine {
     const { pool, cone, state, targetLiquids, spentBurnerIds, extraPreSpendIgniterCycles = 0 } = params;
     const holders: ConcreteOverflowHolder[] = [];
     const extraHoldersForTotalCheck: ExtraLiquidHolder[] = [];
+    for (const liq of targetLiquids.keys()) {
+      const drained = pool.drainedReplenishingLiquid.get(liq) ?? 0;
+      if (drained > EPSILON) {
+        holders.push({ id: `drainedRepl:${liq}`, capacity: drained, count: 1, accepts: [liq], priority: 45 });
+        extraHoldersForTotalCheck.push({ capacity: drained, count: 1, accepts: [liq] });
+      }
+    }
     for (const gen of this.collectStandingPoolGeneratorSinkEntries(pool, cone, targetLiquids, state)) {
       if (gen.canBurnUnlimited) {
         holders.push({
@@ -16439,7 +17092,20 @@ export class SkillProgressionEngine {
     readonly pendingVtoAdds: VehicleTankOverflowPoolEntry[];
   }): void {
     const { target, cone, state, alloc, pendingSfvAdds, pendingVtoAdds } = params;
-    if (alloc.holderId.startsWith('genTank:')) {
+    if (alloc.holderId.startsWith('drainedRepl:')) {
+      const liq = alloc.holderId.slice(12);
+      const cur = target.drainedReplenishingLiquid.get(liq) ?? 0;
+      if (cur !== Number.POSITIVE_INFINITY) {
+        const rem = Math.max(0, cur - alloc.volumeMicrolitres);
+        if (rem <= EPSILON) {
+          target.drainedReplenishingLiquid.delete(liq);
+        } else {
+          target.drainedReplenishingLiquid.set(liq, rem);
+        }
+      }
+    } else if (alloc.holderId.startsWith('pourPool:')) {
+      addPoolPourableLiquid(target, alloc.liquid, alloc.volumeMicrolitres);
+    } else if (alloc.holderId.startsWith('genTank:')) {
       this.creditStandingPoolGeneratorOverflow({
         pool: target,
         cone,
@@ -16491,7 +17157,11 @@ export class SkillProgressionEngine {
         continue;
       }
       touchedLiquids.add(alloc.liquid);
-      if (alloc.holderId.startsWith('genBurn:') || alloc.holderId.startsWith('lightBurn:')) {
+      if (
+        alloc.holderId.startsWith('genBurn:') ||
+        alloc.holderId.startsWith('lightBurn:') ||
+        alloc.holderId.startsWith('pourPoolInf:')
+      ) {
         continue;
       }
       if (alloc.holderId.startsWith('lightBurnFire:')) {
@@ -16526,33 +17196,17 @@ export class SkillProgressionEngine {
     }
   }
 
-  private applyPourableBranchOverflow(params: {
-    readonly target: MutableFinitePool;
+  private buildPourableOverflowBranchPool(params: {
+    readonly basePool: MutableFinitePool;
     readonly cone: RelevanceCone;
     readonly state?: SkillClosureView | undefined;
     readonly currentPour: ReadonlyMap<string, number>;
     readonly branchPour: ReadonlyMap<string, number>;
-    readonly holders: readonly ConcreteOverflowHolder[];
-    readonly maxFirestarterCycles: number;
+    readonly allocations: readonly ConcreteOverflowAllocation[];
     readonly extraPreSpendIgniterCycles: number;
-  }): boolean {
-    const { target, cone, state, currentPour, branchPour, holders, maxFirestarterCycles, extraPreSpendIgniterCycles } =
-      params;
-    const overflowDemands = new Map<string, number>();
-    for (const [liq, prevVol] of currentPour) {
-      const nextVol = branchPour.get(liq) ?? 0;
-      const ov = Math.max(0, prevVol - nextVol);
-      if (ov > EPSILON) {
-        overflowDemands.set(liq, ov);
-      }
-    }
-    const assignment = findConcreteLiquidOverflowAssignment({ demands: overflowDemands, holders });
-    if (assignment.unproven) {
-      this.markPowerBindingTruncated();
-    }
-    if (!assignment.ok || countLightBurnFireCycles(assignment.allocations) > maxFirestarterCycles) {
-      return false;
-    }
+  }): MutableFinitePool {
+    const { basePool, cone, state, currentPour, branchPour, allocations, extraPreSpendIgniterCycles } = params;
+    const target = cloneFinitePool(basePool);
     for (const liq of currentPour.keys()) {
       const nextVol = branchPour.get(liq) ?? 0;
       if (nextVol > EPSILON) {
@@ -16565,13 +17219,66 @@ export class SkillProgressionEngine {
       target,
       cone,
       state,
-      allocations: assignment.allocations,
+      allocations,
       extraPreSpendIgniterCycles,
     });
     for (const liq of currentPour.keys()) {
       syncPoolLiquidKey(target, liq);
     }
-    return true;
+    return target;
+  }
+
+  private emitPourableBranchOverflowPools(params: {
+    readonly basePool: MutableFinitePool;
+    readonly cone: RelevanceCone;
+    readonly state?: SkillClosureView | undefined;
+    readonly currentPour: ReadonlyMap<string, number>;
+    readonly branchPour: ReadonlyMap<string, number>;
+    readonly holders: readonly ConcreteOverflowHolder[];
+    readonly maxFirestarterCycles: number;
+    readonly extraPreSpendIgniterCycles: number;
+    readonly out: MutableFinitePool[];
+  }): void {
+    const {
+      basePool,
+      cone,
+      state,
+      currentPour,
+      branchPour,
+      holders,
+      maxFirestarterCycles,
+      extraPreSpendIgniterCycles,
+      out,
+    } = params;
+    const overflowDemands = new Map<string, number>();
+    for (const [liq, prevVol] of currentPour) {
+      const ov = Math.max(0, prevVol - (branchPour.get(liq) ?? 0));
+      if (ov > EPSILON) {
+        overflowDemands.set(liq, ov);
+      }
+    }
+    const result = findConcreteLiquidOverflowAssignments({ demands: overflowDemands, holders });
+    if (result.unproven) {
+      this.markPowerBindingTruncated();
+    }
+    if (!result.ok) {
+      return;
+    }
+    for (const allocs of result.assignments) {
+      if (countLightBurnFireCycles(allocs) <= maxFirestarterCycles) {
+        out.push(
+          this.buildPourableOverflowBranchPool({
+            basePool,
+            cone,
+            state,
+            currentPour,
+            branchPour,
+            allocations: allocs,
+            extraPreSpendIgniterCycles,
+          }),
+        );
+      }
+    }
   }
 
   private computePoolSpentBurnerIds(
@@ -16647,22 +17354,18 @@ export class SkillProgressionEngine {
       onTruncated: this.markPowerBindingTruncated,
     });
     const out: MutableFinitePool[] = [];
-    for (let i = 0; i < pourBranches.length; i += 1) {
-      const target = i === pourBranches.length - 1 ? pool : cloneFinitePool(pool);
-      if (
-        this.applyPourableBranchOverflow({
-          target,
-          cone,
-          state,
-          currentPour,
-          branchPour: pourBranches[i]!,
-          holders,
-          maxFirestarterCycles,
-          extraPreSpendIgniterCycles,
-        })
-      ) {
-        out.push(target);
-      }
+    for (const branchPour of pourBranches) {
+      this.emitPourableBranchOverflowPools({
+        basePool: pool,
+        cone,
+        state,
+        currentPour,
+        branchPour,
+        holders,
+        maxFirestarterCycles,
+        extraPreSpendIgniterCycles,
+        out,
+      });
     }
     return out;
   }
@@ -16837,12 +17540,52 @@ export class SkillProgressionEngine {
     return { distinctDonors, totalDonorCount };
   }
 
+  private trySelfBurnPoolFilledSealedDonor(params: {
+    readonly basePool: MutableFinitePool;
+    readonly donorItem: string;
+    readonly def: ItemDef | undefined;
+    readonly vf: EmbeddedDonorVesselFill;
+  }): boolean {
+    const { basePool, donorItem, def, vf } = params;
+    if (!canPoolItemSelfBurnLiquid(def, vf.liquid)) {
+      return false;
+    }
+    const needsFire = poolLightNeedsFirestarter(def);
+    if (needsFire && availablePoolIgniterCycles(this.index, basePool, donorItem) < 1) {
+      return false;
+    }
+    const match =
+      basePool.sealedFilledVessels.find(
+        (sfv) =>
+          sfv.item === donorItem &&
+          sfv.liquid === vf.liquid &&
+          sfv.remainingCount > 0 &&
+          Math.abs(sfv.volumeMicrolitres - vf.volumeMicrolitres) <= EPSILON,
+      ) ??
+      basePool.sealedFilledVessels.find(
+        (sfv) => sfv.item === donorItem && sfv.liquid === vf.liquid && sfv.remainingCount > 0,
+      );
+    if (!match) {
+      return false;
+    }
+    if (match.remainingCount !== Number.POSITIVE_INFINITY) {
+      match.remainingCount -= 1;
+    }
+    compactPoolSealedFilledVessels(basePool);
+    syncPoolLiquidKey(basePool, vf.liquid);
+    if (needsFire) {
+      debitPoolIgniterCycles(this.index, basePool, 1, donorItem);
+    }
+    return true;
+  }
+
   private emitDonorLiquidRecoveryChildren(params: {
     readonly nextPool: MutableFinitePool;
     readonly prog: ProgSnapshot;
     readonly cone: RelevanceCone;
     readonly skills: ReadonlyMap<string, number>;
     readonly itemId: string;
+    readonly outputs: readonly { readonly item: string; readonly count: number }[];
     readonly itemRelevant: boolean;
     readonly operation: 'disassembly' | 'salvage';
     readonly costDelta: number;
@@ -16853,7 +17596,8 @@ export class SkillProgressionEngine {
       readonly costDelta: number;
     }) => void;
   }): void {
-    const { nextPool, prog, cone, skills, itemId, itemRelevant, operation, costDelta, idx, pushChild } = params;
+    const { nextPool, prog, cone, skills, itemId, outputs, itemRelevant, operation, costDelta, idx, pushChild } =
+      params;
     const donorSlot = nextPool.embeddedDonors[idx]!;
     // Restore 1 temporarily for helper lookup, then decrement back on each emitted branch.
     if (donorSlot.remainingCount !== Number.POSITIVE_INFINITY) {
@@ -16873,8 +17617,34 @@ export class SkillProgressionEngine {
       if (slot.remainingCount !== Number.POSITIVE_INFINITY) {
         slot.remainingCount -= 1;
       }
+      for (const o of outputs) {
+        creditItemToPool({ index: this.index, pool: recvPool, itemId: o.item, count: o.count, cone });
+      }
       pushChild({ nextProg: prog, nextPool: recvPool, costDelta });
     }
+  }
+
+  private spendSinglePoolDonorItem(params: {
+    readonly basePool: MutableFinitePool;
+    readonly cone: RelevanceCone;
+    readonly itemId: string;
+    readonly donor: EmbeddedDonorPoolEntry;
+  }): MutableFinitePool[] {
+    const { basePool, cone, itemId, donor } = params;
+    if (donor.vesselFill && !donor.vesselFill.pourable) {
+      const def = this.index.registry.items.get(itemId);
+      if (!this.trySelfBurnPoolFilledSealedDonor({ basePool, donorItem: itemId, def, vf: donor.vesselFill })) {
+        return [];
+      }
+      return spendPoolItemBranches({
+        registry: this.index.registry,
+        pool: basePool,
+        itemId,
+        amount: 1,
+        onTruncated: this.markPowerBindingTruncated,
+      });
+    }
+    return this.spendOnePoolItemClampingVessels(basePool, cone, itemId);
   }
 
   private emitSingleDonorRecoveryBranch(params: {
@@ -16911,6 +17681,9 @@ export class SkillProgressionEngine {
       donor,
       pushChild,
     } = params;
+    if (donor.vesselFill?.broken) {
+      return;
+    }
     const liqRelevant = hasLiquidRecovery && donor.liquids.some((l) => cone.liquids.has(l.liquid));
     if (!(itemRelevant || liqRelevant)) {
       return;
@@ -16920,11 +17693,11 @@ export class SkillProgressionEngine {
     if (nextDonor.remainingCount !== Number.POSITIVE_INFINITY) {
       nextDonor.remainingCount -= 1;
     }
-    for (const nextPool of this.spendOnePoolItemClampingVessels(basePool, cone, itemId)) {
-      for (const o of outputs) {
-        creditItemToPool({ index: this.index, pool: nextPool, itemId: o.item, count: o.count, cone });
-      }
+    for (const nextPool of this.spendSinglePoolDonorItem({ basePool, cone, itemId, donor })) {
       if (!hasLiquidRecovery) {
+        for (const o of outputs) {
+          creditItemToPool({ index: this.index, pool: nextPool, itemId: o.item, count: o.count, cone });
+        }
         pushChild({ nextProg: prog, nextPool, costDelta });
         continue;
       }
@@ -16934,6 +17707,7 @@ export class SkillProgressionEngine {
         cone,
         skills,
         itemId,
+        outputs,
         itemRelevant,
         operation,
         costDelta,
@@ -17255,23 +18029,28 @@ export class SkillProgressionEngine {
     if (take <= EPSILON) {
       return;
     }
-    const assignment = findConcreteLiquidOverflowAssignment({ demands: new Map([[otherLiq, take]]), holders });
-    if (assignment.unproven) {
+    const result = findConcreteLiquidOverflowAssignments({ demands: new Map([[otherLiq, take]]), holders });
+    if (result.unproven) {
       this.markPowerBindingTruncated();
     }
-    if (!assignment.ok || countLightBurnFireCycles(assignment.allocations) > maxFirestarterCycles) {
+    if (!result.ok) {
       return;
     }
-    const next = cloneFinitePool(pool);
-    const rem = vol - take;
-    if (rem <= EPSILON) {
-      next.pourableLiquids.delete(otherLiq);
-    } else {
-      next.pourableLiquids.set(otherLiq, rem);
+    for (const allocs of result.assignments) {
+      if (countLightBurnFireCycles(allocs) > maxFirestarterCycles) {
+        continue;
+      }
+      const next = cloneFinitePool(pool);
+      const rem = vol - take;
+      if (rem <= EPSILON) {
+        next.pourableLiquids.delete(otherLiq);
+      } else {
+        next.pourableLiquids.set(otherLiq, rem);
+      }
+      this.applyPoolConcreteOverflowAllocations({ target: next, cone, state, allocations: allocs });
+      syncPoolLiquidKey(next, otherLiq);
+      pushChild({ nextProg: prog, nextPool: next, costDelta: 0.25 });
     }
-    this.applyPoolConcreteOverflowAllocations({ target: next, cone, state, allocations: assignment.allocations });
-    syncPoolLiquidKey(next, otherLiq);
-    pushChild({ nextProg: prog, nextPool: next, costDelta: 0.25 });
   }
 
   private expandBlockedFinitePourableOffloads(params: {
@@ -17286,14 +18065,119 @@ export class SkillProgressionEngine {
     }) => void;
   }): void {
     const { pool, prog, cone, state, pushChild } = params;
-    if (!this.poolHasBlockedPourableDemand(pool, cone)) {
-      return;
-    }
+    const hasBlocked = this.poolHasBlockedPourableDemand(pool, cone);
     for (const [otherLiq, vol] of pool.pourableLiquids) {
-      if (vol > EPSILON && Number.isFinite(vol)) {
+      if (
+        vol > EPSILON &&
+        Number.isFinite(vol) &&
+        (hasBlocked || (pool.drainedReplenishingLiquid.get(otherLiq) ?? 0) > EPSILON)
+      ) {
         this.tryOffloadSingleFinitePourableLiquid({ pool, prog, cone, state, otherLiq, vol, pushChild });
       }
     }
+  }
+
+  private minNeededPoolPourableCopiesOfSelf(pool: MutableFinitePool, selfId: string, selfCount: number): number {
+    if (selfCount <= 0 || pool.pourableLiquids.size === 0) {
+      return 0;
+    }
+    const coversWith = (capSelf: number): boolean => {
+      const res = unconsumedVesselCapacityCoversLiquids({
+        index: this.index,
+        liquidSpend: pool.pourableLiquids,
+        vesselCountAfterSpend: (vId) =>
+          vId === selfId ? capSelf : serviceablePoolPourableVesselCount(this.index.registry, pool, vId),
+      });
+      if (res.unproven) {
+        this.markPowerBindingTruncated();
+      }
+      return res.ok;
+    };
+    if (coversWith(0)) {
+      return 0;
+    }
+    let lo = 1;
+    let hi = selfCount;
+    while (lo < hi) {
+      const mid = Math.floor((lo + hi) / 2);
+      if (coversWith(mid)) {
+        hi = mid;
+      } else {
+        lo = mid + 1;
+      }
+    }
+    return lo;
+  }
+
+  private computeOrdinaryPoolPourableRoomForReplenishingDrain(params: {
+    readonly pool: MutableFinitePool;
+    readonly selfId: string;
+    readonly liquid: string;
+    readonly volumeMicrolitres: number;
+  }): { readonly infinite: boolean; readonly finiteRoom: number } {
+    const { pool, selfId, liquid, volumeMicrolitres } = params;
+    const compatible = [...(this.index.fillableVesselsByLiquid.get(liquid) ?? []), ...this.index.anyFillableVessels];
+    for (const candId of compatible) {
+      if (
+        candId !== selfId &&
+        serviceablePoolPourableVesselCount(this.index.registry, pool, candId) === Number.POSITIVE_INFINITY
+      ) {
+        return { infinite: true, finiteRoom: 0 };
+      }
+    }
+    const selfCount = serviceablePoolPourableVesselCount(this.index.registry, pool, selfId);
+    const selfCap = Number.isFinite(selfCount) ? this.minNeededPoolPourableCopiesOfSelf(pool, selfId, selfCount) : 0;
+    const testAdd = (delta: number): boolean => {
+      const demand = new Map<string, number>(pool.pourableLiquids);
+      demand.set(liquid, addBoundedLiquid(demand.get(liquid) ?? 0, delta));
+      const res = unconsumedVesselCapacityCoversLiquids({
+        index: this.index,
+        liquidSpend: demand,
+        vesselCountAfterSpend: (vId) =>
+          vId === selfId ? selfCap : serviceablePoolPourableVesselCount(this.index.registry, pool, vId),
+      });
+      if (res.unproven) {
+        this.markPowerBindingTruncated();
+      }
+      return res.ok;
+    };
+    if (testAdd(volumeMicrolitres)) {
+      return { infinite: false, finiteRoom: volumeMicrolitres };
+    }
+    if (volumeMicrolitres < 1 || !testAdd(1)) {
+      return { infinite: false, finiteRoom: 0 };
+    }
+    let lo = 1;
+    let hi = Math.floor(volumeMicrolitres) - 1;
+    while (lo < hi) {
+      const mid = Math.ceil((lo + hi) / 2);
+      if (testAdd(mid)) {
+        lo = mid;
+      } else {
+        hi = mid - 1;
+      }
+    }
+    return { infinite: false, finiteRoom: lo };
+  }
+
+  private poolAllocationsUseOnlyUnboundedHolders(
+    allocs: readonly ConcreteOverflowAllocation[],
+    holders: readonly ConcreteOverflowHolder[],
+  ): boolean {
+    if (allocs.length === 0) {
+      return false;
+    }
+    const byId = new Map<string, ConcreteOverflowHolder>();
+    for (const h of holders) {
+      byId.set(h.id, h);
+    }
+    return allocs.every(
+      (a) =>
+        a.holderId.startsWith('genBurn:') ||
+        a.holderId.startsWith('lightBurn:') ||
+        a.holderId.startsWith('pourPoolInf:') ||
+        byId.get(a.holderId)?.count === Number.POSITIVE_INFINITY,
+    );
   }
 
   private tryOffloadReplenishingPourableEntry(params: {
@@ -17312,7 +18196,13 @@ export class SkillProgressionEngine {
   }): void {
     const { pool, prog, cone, state, vId, entry, seenReplDrain, pushChild } = params;
     const key = `${vId}\0${entry.liquid}\0${entry.volumeMicrolitres}`;
-    if (seenReplDrain.has(key) || (pool.pourableLiquids.get(entry.liquid) ?? 0) !== Number.POSITIVE_INFINITY) {
+    if (
+      seenReplDrain.has(key) ||
+      entry.volumeMicrolitres <= EPSILON ||
+      !pool.infinitePourableLiquids.has(entry.liquid) ||
+      ((pool.extraEmptyVessels.get(vId) ?? 0) === Number.POSITIVE_INFINITY &&
+        (pool.extraServiceableEmptyVessels.get(vId) ?? 0) === Number.POSITIVE_INFINITY)
+    ) {
       return;
     }
     seenReplDrain.add(key);
@@ -17323,18 +18213,55 @@ export class SkillProgressionEngine {
       state,
       targetLiquids: demands,
     });
-    const assignment = findConcreteLiquidOverflowAssignment({ demands, holders });
-    if (assignment.unproven) {
+    const pourRoom = this.computeOrdinaryPoolPourableRoomForReplenishingDrain({
+      pool,
+      selfId: vId,
+      liquid: entry.liquid,
+      volumeMicrolitres: entry.volumeMicrolitres,
+    });
+    if (pourRoom.infinite) {
+      holders.push({
+        id: `pourPoolInf:${entry.liquid}`,
+        capacity: Number.POSITIVE_INFINITY,
+        count: 1,
+        accepts: [entry.liquid],
+        priority: 15,
+      });
+    } else if (pourRoom.finiteRoom > EPSILON) {
+      holders.push({
+        id: `pourPool:${entry.liquid}`,
+        capacity: pourRoom.finiteRoom,
+        count: 1,
+        accepts: [entry.liquid],
+        priority: 15,
+      });
+    }
+    const result = findConcreteLiquidOverflowAssignments({
+      demands,
+      holders,
+      allowFiniteAlternativesToUnbounded: false,
+    });
+    if (result.unproven) {
       this.markPowerBindingTruncated();
     }
-    if (!assignment.ok || countLightBurnFireCycles(assignment.allocations) > maxFirestarterCycles) {
+    if (!result.ok) {
       return;
     }
-    const next = cloneFinitePool(pool);
-    this.applyPoolConcreteOverflowAllocations({ target: next, cone, state, allocations: assignment.allocations });
-    addStock(next.extraEmptyVessels, vId, 1);
-    addStock(next.extraServiceableEmptyVessels, vId, 1);
-    pushChild({ nextProg: prog, nextPool: next, costDelta: 0.25 });
+    for (const allocs of result.assignments) {
+      if (countLightBurnFireCycles(allocs) > maxFirestarterCycles) {
+        continue;
+      }
+      const next = cloneFinitePool(pool);
+      if (this.poolAllocationsUseOnlyUnboundedHolders(allocs, holders)) {
+        next.extraEmptyVessels.set(vId, Number.POSITIVE_INFINITY);
+        next.extraServiceableEmptyVessels.set(vId, Number.POSITIVE_INFINITY);
+      } else {
+        addStock(next.extraEmptyVessels, vId, 1);
+        addStock(next.extraServiceableEmptyVessels, vId, 1);
+      }
+      this.applyPoolConcreteOverflowAllocations({ target: next, cone, state, allocations: allocs });
+      pushChild({ nextProg: prog, nextPool: next, costDelta: 0.25 });
+    }
   }
 
   private tryClaimDrainedPoolReplenishingEntry(params: {
@@ -17629,6 +18556,44 @@ export class SkillProgressionEngine {
     return this.debitRecipeLiquidsOnPools({ pools, cone, liquids: inputs.liquids, multiplier });
   }
 
+  private copyPoolContents(dst: MutableFinitePool, src: MutableFinitePool): void {
+    const replaceMap = <V>(target: Map<string, V>, from: ReadonlyMap<string, V>): void => {
+      target.clear();
+      for (const [k, v] of from) {
+        target.set(k, v);
+      }
+    };
+    replaceMap(dst.stock, src.stock);
+    replaceMap(dst.liquids, src.liquids);
+    replaceMap(dst.pourableLiquids, src.pourableLiquids);
+    dst.infinitePourableLiquids.clear();
+    for (const liq of src.infinitePourableLiquids) {
+      dst.infinitePourableLiquids.add(liq);
+    }
+    replaceMap(dst.vehicleTankLiquids, src.vehicleTankLiquids);
+    dst.vehicleTankOverflow.length = 0;
+    dst.vehicleTankOverflow.push(...src.vehicleTankOverflow.map((e) => ({ ...e })));
+    dst.sealedFilledVessels.length = 0;
+    dst.sealedFilledVessels.push(...src.sealedFilledVessels);
+    replaceMap(dst.freedSealedEmpty, src.freedSealedEmpty);
+    replaceMap(dst.extraEmptyVessels, src.extraEmptyVessels);
+    replaceMap(dst.extraServiceableEmptyVessels, src.extraServiceableEmptyVessels);
+    replaceMap(dst.drainedReplenishingLiquid, src.drainedReplenishingLiquid);
+    dst.usedIgniterCycles.clear();
+    for (const [k, v] of src.usedIgniterCycles) {
+      dst.usedIgniterCycles.set(k, { ...v });
+    }
+    replaceMap(dst.genOverflowUsed, src.genOverflowUsed);
+    replaceMap(dst.damagedItems, src.damagedItems);
+    replaceMap(dst.pristineItems, src.pristineItems);
+    replaceMap(dst.consumableCells, src.consumableCells);
+    dst.embeddedDonors.length = 0;
+    dst.embeddedDonors.push(...src.embeddedDonors);
+    dst.brokenFilledVessels.length = 0;
+    dst.brokenFilledVessels.push(...src.brokenFilledVessels);
+    replaceMap(dst.powerGenFuel, src.powerGenFuel);
+  }
+
   private spendRecipeInputsFromPool(params: {
     readonly pool: MutableFinitePool;
     readonly cone: RelevanceCone;
@@ -17642,70 +18607,7 @@ export class SkillProgressionEngine {
     if (!chosen) {
       return false;
     }
-    pool.stock.clear();
-    for (const [k, v] of chosen.stock) {
-      pool.stock.set(k, v);
-    }
-    pool.liquids.clear();
-    for (const [k, v] of chosen.liquids) {
-      pool.liquids.set(k, v);
-    }
-    pool.pourableLiquids.clear();
-    for (const [k, v] of chosen.pourableLiquids) {
-      pool.pourableLiquids.set(k, v);
-    }
-    pool.vehicleTankLiquids.clear();
-    for (const [k, v] of chosen.vehicleTankLiquids) {
-      pool.vehicleTankLiquids.set(k, v);
-    }
-    pool.vehicleTankOverflow.length = 0;
-    pool.vehicleTankOverflow.push(...chosen.vehicleTankOverflow.map((e) => ({ ...e })));
-    pool.sealedFilledVessels.length = 0;
-    pool.sealedFilledVessels.push(...chosen.sealedFilledVessels);
-    pool.freedSealedEmpty.clear();
-    for (const [k, v] of chosen.freedSealedEmpty) {
-      pool.freedSealedEmpty.set(k, v);
-    }
-    pool.extraEmptyVessels.clear();
-    for (const [k, v] of chosen.extraEmptyVessels) {
-      pool.extraEmptyVessels.set(k, v);
-    }
-    pool.extraServiceableEmptyVessels.clear();
-    for (const [k, v] of chosen.extraServiceableEmptyVessels) {
-      pool.extraServiceableEmptyVessels.set(k, v);
-    }
-    pool.drainedReplenishingLiquid.clear();
-    for (const [k, v] of chosen.drainedReplenishingLiquid) {
-      pool.drainedReplenishingLiquid.set(k, v);
-    }
-    pool.usedIgniterCycles.clear();
-    for (const [k, v] of chosen.usedIgniterCycles) {
-      pool.usedIgniterCycles.set(k, { ...v });
-    }
-    pool.genOverflowUsed.clear();
-    for (const [k, v] of chosen.genOverflowUsed) {
-      pool.genOverflowUsed.set(k, v);
-    }
-    pool.damagedItems.clear();
-    for (const [k, v] of chosen.damagedItems) {
-      pool.damagedItems.set(k, v);
-    }
-    pool.pristineItems.clear();
-    for (const [k, v] of chosen.pristineItems) {
-      pool.pristineItems.set(k, v);
-    }
-    pool.consumableCells.clear();
-    for (const [k, v] of chosen.consumableCells) {
-      pool.consumableCells.set(k, v);
-    }
-    pool.embeddedDonors.length = 0;
-    pool.embeddedDonors.push(...chosen.embeddedDonors);
-    pool.brokenFilledVessels.length = 0;
-    pool.brokenFilledVessels.push(...chosen.brokenFilledVessels);
-    pool.powerGenFuel.clear();
-    for (const [k, v] of chosen.powerGenFuel) {
-      pool.powerGenFuel.set(k, v);
-    }
+    this.copyPoolContents(pool, chosen);
     return true;
   }
 
@@ -18033,7 +18935,7 @@ export class SkillProgressionEngine {
     }
     const zeroRecurringOpCost = op.machineWitnessResult === undefined && op.cellDrains.length === 0;
     const creditRuns =
-      !isRepairRecipe(recipe) && allRecipeInputsInfinite(pool, inputs) && zeroRecurringOpCost
+      !isRepairRecipe(recipe) && allRecipeInputsInfinite(this.index, pool, inputs) && zeroRecurringOpCost
         ? Number.POSITIVE_INFINITY
         : 1;
     if (creditRuns === Number.POSITIVE_INFINITY) {
@@ -21492,6 +22394,13 @@ export class SkillProgressionEngine {
 
   private overlayConeExtrasIntoPool(target: MutableFinitePool, cone: RelevanceCone, src: MutableFinitePool): void {
     syncPositiveMapKeys(target.pourableLiquids, src.pourableLiquids, cone.liquids);
+    for (const liq of cone.liquids) {
+      if (src.infinitePourableLiquids.has(liq)) {
+        target.infinitePourableLiquids.add(liq);
+      } else {
+        target.infinitePourableLiquids.delete(liq);
+      }
+    }
     syncPositiveMapKeys(target.vehicleTankLiquids, src.vehicleTankLiquids, cone.liquids);
     overlayVehicleTankOverflowIntoPool(target, cone, src);
     overlaySealedFilledVesselsIntoPool(target, cone, src);
@@ -21591,6 +22500,7 @@ export class SkillProgressionEngine {
       pristineItems: new Map(pool.pristineItems),
       liquids: new Map(pool.liquids),
       pourableLiquids: new Map(pool.pourableLiquids),
+      infinitePourableLiquids: new Set(pool.infinitePourableLiquids),
       vehicleTankLiquids: new Map(pool.vehicleTankLiquids),
       vehicleTankOverflow: pool.vehicleTankOverflow.map((e) => ({ ...e })),
       sealedFilledVessels: pool.sealedFilledVessels.map((b) => ({ ...b })),
@@ -21629,7 +22539,10 @@ export class SkillProgressionEngine {
       committedChoiceCounts: new Map(pool.committedChoiceCounts),
       removedBlockers: new Map(pool.removedBlockers),
       unlockedConditionals: new Map(pool.unlockedConditionals),
-      embeddedDonors: pool.embeddedDonors.map((d) => ({ ...d })),
+      embeddedDonors: pool.embeddedDonors.map((d) => ({
+        ...d,
+        ...(d.vesselFill ? { vesselFill: { ...d.vesselFill } } : {}),
+      })),
       brokenFilledVessels: pool.brokenFilledVessels.map((b) => ({ ...b })),
       damagedItems: new Map([...pool.damagedItems].map(([k, list]) => [k, list.map((s) => ({ ...s }))])),
       damagedFurniture: new Map([...pool.damagedFurniture].map(([k, list]) => [k, list.map((s) => ({ ...s }))])),

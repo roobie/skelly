@@ -962,23 +962,44 @@ const collectAddonHostObstructors = (params: {
 
 const EMPTY_ADDON_OBSTRUCTORS: ReadonlyMap<string, ReadonlySet<string>> = new Map();
 
-const candidateAddonHostPartsForFitting = (registry: Registry, f: VehicleFittingDef): readonly string[] => {
+const isEligibleAddonHostPart = (registry: Registry, partId: string): boolean =>
+  hasAddonHostCapability(registry, partId) && canPlaceVehicleFitting(registry, partId);
+
+const appendMountAddonHostParts = (params: {
+  readonly registry: Registry;
+  readonly mount: string;
+  readonly excludePart: string;
+  readonly addonHostPartsByMount?: ReadonlyMap<string, readonly string[]> | undefined;
+  readonly parts: string[];
+}): void => {
+  const { registry, mount, excludePart, addonHostPartsByMount, parts } = params;
+  if (addonHostPartsByMount === undefined) {
+    for (const item of registry.items.values()) {
+      if (item.id !== excludePart && item.vehicle?.mount === mount && isEligibleAddonHostPart(registry, item.id)) {
+        parts.push(item.id);
+      }
+    }
+    return;
+  }
+  for (const partId of addonHostPartsByMount.get(mount) ?? []) {
+    if (partId !== excludePart && isEligibleAddonHostPart(registry, partId)) {
+      parts.push(partId);
+    }
+  }
+};
+
+const candidateAddonHostPartsForFitting = (
+  registry: Registry,
+  f: VehicleFittingDef,
+  addonHostPartsByMount?: ReadonlyMap<string, readonly string[]>,
+): readonly string[] => {
   const parts: string[] = [];
-  if (hasAddonHostCapability(registry, f.part) && canPlaceVehicleFitting(registry, f.part)) {
+  if (isEligibleAddonHostPart(registry, f.part)) {
     parts.push(f.part);
   }
   const mount = f.service?.mount;
   if (mount !== undefined) {
-    for (const item of registry.items.values()) {
-      if (
-        item.id !== f.part &&
-        item.vehicle?.mount === mount &&
-        hasAddonHostCapability(registry, item.id) &&
-        canPlaceVehicleFitting(registry, item.id)
-      ) {
-        parts.push(item.id);
-      }
-    }
+    appendMountAddonHostParts({ registry, mount, excludePart: f.part, addonHostPartsByMount, parts });
   }
   return parts;
 };
@@ -1017,9 +1038,10 @@ const collectFittingCandidateObstructors = (params: {
 export const addonHostObstructorIds = (
   registry: Registry,
   fittings: readonly VehicleFittingDef[],
+  addonHostPartsByMount?: ReadonlyMap<string, readonly string[]>,
 ): ReadonlyMap<string, ReadonlySet<string>> => {
   const hostCandidates = fittings
-    .map((f) => ({ fitting: f, parts: candidateAddonHostPartsForFitting(registry, f) }))
+    .map((f) => ({ fitting: f, parts: candidateAddonHostPartsForFitting(registry, f, addonHostPartsByMount) }))
     .filter(({ parts }) => parts.length > 0);
   if (hostCandidates.length === 0) {
     return EMPTY_ADDON_OBSTRUCTORS;
@@ -1696,7 +1718,11 @@ const selectMustTakeChoices = (params: {
  * compatibility across `mustTake` groups, optional blockers, non-opening `behind` covers, kit, fuel,
  * and battery charge. Reports `truncated: true` if candidate enumeration hits `MAX_WRECK_DRAW_CANDIDATES`.
  */
-export const vehicleDrawOutcomes = (registry: Registry, spec: VehicleFittingSpec): VehicleDrawOutcomesResult => {
+export const vehicleDrawOutcomes = (
+  registry: Registry,
+  spec: VehicleFittingSpec,
+  addonHostPartsByMount?: ReadonlyMap<string, readonly string[]>,
+): VehicleDrawOutcomesResult => {
   const blueprint = registry.vehicleBlueprints.get(spec.blueprint);
   if (!blueprint) {
     return { outcomes: [], truncated: false, drawVisits: 0 };
@@ -1724,7 +1750,7 @@ export const vehicleDrawOutcomes = (registry: Registry, spec: VehicleFittingSpec
   }
   const openIds = new Set(spec.open ?? []);
   const remainingUnits = units.filter((u) => !u.fittings.every((id) => alwaysGone.has(id)));
-  const addonObstructorsByHost = addonHostObstructorIds(registry, blueprint.fittings);
+  const addonObstructorsByHost = addonHostObstructorIds(registry, blueprint.fittings, addonHostPartsByMount);
   const serviceableHostIds = new Set(
     blueprint.fittings.filter((f) => f.service !== undefined && addonObstructorsByHost.has(f.id)).map((f) => f.id),
   );
@@ -1802,7 +1828,7 @@ export const cachedVehicleDrawOutcomes = (
   if (cached !== undefined) {
     return cached;
   }
-  const outcomes = vehicleDrawOutcomes(index.registry, spec);
+  const outcomes = vehicleDrawOutcomes(index.registry, spec, index.addonHostPartsByMount);
   index.vehicleDrawOutcomesCache.set(key, outcomes);
   return outcomes;
 };
@@ -2127,6 +2153,8 @@ export interface ActorReachabilitySummary {
 export interface StaticReachabilityIndex {
   readonly registry: Registry;
   readonly attachmentByModelAttachmentId: ReadonlyMap<string, string>;
+  readonly addonHostPartsByMount: ReadonlyMap<string, readonly string[]>;
+  readonly hasAnyLightItem: boolean;
   readonly settlementHordeClaimants: readonly string[];
   readonly ordinarySpawnWeights: ReadonlyMap<string, number>;
   readonly actorsById: ReadonlyMap<string, ActorReachabilitySummary>;
@@ -2355,6 +2383,8 @@ const indexAttachments = (
 
 interface ItemCapabilityMaps {
   readonly attachmentByModelAttachmentId: Map<string, string>;
+  readonly addonHostPartsByMount: Map<string, string[]>;
+  hasAnyLightItem: boolean;
   readonly firearmCalibre: Map<string, string>;
   readonly firearmsByCalibre: Map<string, string[]>;
   readonly wellCalibre: Map<string, string>;
@@ -2513,7 +2543,17 @@ export const igniterCyclesPerCopy = (def: ItemDef | undefined): number => {
   return Math.floor(ig.capacity / ig.perIgnition);
 };
 
-const indexUtilityItem = (item: ItemDef, maps: ItemCapabilityMaps): void => {
+const indexUtilityItem = (registry: Registry, item: ItemDef, maps: ItemCapabilityMaps): void => {
+  if (item.light !== undefined) {
+    maps.hasAnyLightItem = true;
+  }
+  if (
+    item.vehicle?.mount !== undefined &&
+    hasAddonHostCapability(registry, item.id) &&
+    canPlaceVehicleFitting(registry, item.id)
+  ) {
+    pushUniqueMapList(maps.addonHostPartsByMount, item.vehicle.mount, item.id);
+  }
   if (item.cable !== undefined) {
     maps.cableItems.add(item.id);
   }
@@ -2911,6 +2951,8 @@ const indexActorAndPlayerSummaries = (registry: Registry) => {
 export const buildStaticIndex = (registry: Registry): StaticReachabilityIndex => {
   const maps: ItemCapabilityMaps = {
     attachmentByModelAttachmentId: new Map(),
+    addonHostPartsByMount: new Map(),
+    hasAnyLightItem: false,
     firearmCalibre: new Map(),
     firearmsByCalibre: new Map(),
     wellCalibre: new Map(),
@@ -2939,7 +2981,10 @@ export const buildStaticIndex = (registry: Registry): StaticReachabilityIndex =>
 
   for (const item of registry.items.values()) {
     indexFirearmItem(registry, item, maps);
-    indexUtilityItem(item, maps);
+    indexUtilityItem(registry, item, maps);
+  }
+  for (const parts of maps.addonHostPartsByMount.values()) {
+    parts.sort(compareCodeUnits);
   }
 
   const { defaultFittedByItem, firearmsAcceptingAttachment } = indexAttachments(
@@ -2965,6 +3010,8 @@ export const buildStaticIndex = (registry: Registry): StaticReachabilityIndex =>
   return {
     registry,
     attachmentByModelAttachmentId: maps.attachmentByModelAttachmentId,
+    addonHostPartsByMount: maps.addonHostPartsByMount,
+    hasAnyLightItem: maps.hasAnyLightItem,
     settlementHordeClaimants: actorAndPlayer.settlementHordeClaimants,
     ordinarySpawnWeights: actorAndPlayer.ordinarySpawnWeights,
     actorsById: actorAndPlayer.actorsById,
@@ -3197,8 +3244,9 @@ const serializeOuterWearMultiplier = (index: StaticReachabilityIndex): string =>
 
 /**
  * Compact canonical key for cross-section static lookups built into `StaticReachabilityIndex` (`items`+`models`
- * gun-attachment bindings, `actors` `settlementHorde` capability claimants, non-`authoredOnly` actor
- * reachability summaries, player repair tuning from `inventory`, and player `outerWearMultiplier` from `body`).
+ * gun-attachment bindings and vehicle add-on host parts by mount, light-item presence, `actors`
+ * `settlementHorde` capability claimants, non-`authoredOnly` actor reachability summaries, player repair tuning
+ * from `inventory`, and player `outerWearMultiplier` from `body`).
  * Including this key in a `RegistryReadMemo` cache ID invalidates cached reachability results whenever any
  * reachability-relevant binding changes without recording whole-map reads on `items`, `models`, `actors`,
  * `inventory`, or `body`.
@@ -3208,11 +3256,17 @@ export const reachabilityStaticKey = (index: StaticReachabilityIndex): string =>
     .sort(([a], [b]) => compareCodeUnits(a, b))
     .map(([attId, itemId]) => `${attId}=${itemId}`)
     .join(',');
+  const addonHosts = [...index.addonHostPartsByMount.entries()]
+    .sort(([a], [b]) => compareCodeUnits(a, b))
+    .map(([mount, parts]) => `${mount}=${parts.join(',')}`)
+    .join(';');
   const actors = [...index.ordinarySpawnWeights.keys()]
     .map((actorId) => serializeActorReachabilitySummary(index.actorsById.get(actorId)!))
     .join(';');
   return [
     `att:${att}`,
+    `ah:${addonHosts}`,
+    `lt:${index.hasAnyLightItem ? 1 : 0}`,
     `horde:${index.settlementHordeClaimants.join(',')}`,
     `actors:${actors}`,
     `inv:${serializeRepairTuning(index)}`,
@@ -3295,6 +3349,7 @@ export const recordReachabilityStaticReads = (
     readonly world: ReachabilityReadSummary;
     readonly items: Iterable<string>;
     readonly craftableEntities: Iterable<string>;
+    readonly index?: StaticReachabilityIndex | undefined;
   },
 ): void => {
   void reading.furnitureMaterials.size;
@@ -3319,7 +3374,14 @@ export const recordReachabilityStaticReads = (
   };
 
   touchReadItems(
-    [summary.world.found, summary.world.placed, summary.world.rolled, summary.world.startCaseItems, summary.items],
+    [
+      summary.world.found,
+      summary.world.placed,
+      summary.world.rolled,
+      summary.world.startCaseItems,
+      summary.items,
+      ...(summary.index ? [...summary.index.addonHostPartsByMount.values()] : []),
+    ],
     touchItem,
   );
   touchReadFurniture(reading, [summary.world.placedFurniture, summary.craftableEntities]);

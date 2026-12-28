@@ -401,6 +401,7 @@ const checkSingleStartCapability = (ctx: ReachabilityRunContext, start: StartDef
       world: reachable.world,
       items: [...reachable.toolReachable, ...reachable.components],
       craftableEntities: reachable.craftableEntities,
+      index,
     });
     return {
       issues: reachable.issues,
@@ -503,6 +504,7 @@ const expectedOverriddenBaselineOrphans = (
         world: reachable.world,
         items: [...reachable.toolReachable, ...reachable.components],
         craftableEntities: reachable.craftableEntities,
+        index,
       });
       return lints
         .filter((lint) => lint.code === 'orphan-source' && lint.path.startsWith('items:'))
@@ -553,6 +555,7 @@ const checkCatalogueLints = (ctx: ReachabilityRunContext, productionStarts: read
       world: reachable.world,
       items: [...reachable.toolReachable, ...reachable.components],
       craftableEntities: reachable.craftableEntities,
+      index,
     });
     const repairIssues = reachable.issues.filter(
       (issue) => issue.code === 'repair-target-missing' || issue.code === 'repair-no-damage-path',
@@ -653,6 +656,7 @@ const checkHoldoutInvariants = (ctx: ReachabilityRunContext): ContentIssue[] => 
         world: res.world,
         items: res.toolReachable,
         craftableEntities: res.craftableEntities,
+        index,
       });
       return res.issues;
     },
@@ -678,6 +682,7 @@ const checkHoldoutInvariants = (ctx: ReachabilityRunContext): ContentIssue[] => 
         world: res.world,
         items: res.toolReachable,
         craftableEntities: res.craftableEntities,
+        index,
       });
       return res.issues;
     },

@@ -154,10 +154,18 @@ export interface ConsumableCellBin {
   readonly conditionSupport?: ConditionSupport | undefined;
 }
 
+export interface EmbeddedDonorVesselFill {
+  readonly liquid: string;
+  readonly volumeMicrolitres: number;
+  readonly pourable: boolean;
+  readonly broken?: true | undefined;
+}
+
 export interface EmbeddedCraftedDonor {
   readonly count: number;
   readonly liquids: readonly { readonly liquid: string; readonly volumeMicrolitres: number }[];
   readonly burnShare: number;
+  readonly vesselFill?: EmbeddedDonorVesselFill | undefined;
   readonly exclusiveChoices?: readonly ExclusiveTag[] | undefined;
 }
 
@@ -166,6 +174,8 @@ export interface ConditionalBlockerNode {
   readonly furniture: string;
   /** Indices into `WorldSources.conditionalBlockers` that must be cleared before this blocker can be taken apart. */
   readonly aboveBlockers: readonly number[];
+  /** Placed door lock ID carried by this standing blocker piece, when locked/keyed. */
+  readonly lockId?: string | undefined;
   readonly exclusiveChoices?: readonly ExclusiveTag[] | undefined;
 }
 
@@ -344,6 +354,8 @@ export interface WorldSources {
   readonly pourableLiquidVolumeMicrolitres: Map<string, number>;
   /** Direct non-exclusive serviceable loose pourable liquid volume in microlitres. */
   readonly directPourableLiquidVolumeMicrolitres: Map<string, number>;
+  /** Direct non-exclusive finite (non-replenishing) serviceable loose pourable liquid volume in microlitres. */
+  readonly directFinitePourableLiquidVolumeMicrolitres: Map<string, number>;
   /** Marginal mounted vehicle tank liquid volume in microlitres (requires a pourable loose vessel to draw). */
   readonly vehicleTankLiquidVolumeMicrolitres: Map<string, number>;
   /** Direct non-exclusive mounted vehicle tank liquid volume in microlitres. */
@@ -1700,6 +1712,7 @@ interface StandingPieceBox {
   readonly size: readonly [number, number, number];
   readonly fixed?: true | undefined;
   readonly essential?: true | undefined;
+  readonly lockId?: string | undefined;
   readonly exclusiveChoices?: readonly ExclusiveTag[] | undefined;
 }
 
@@ -1840,6 +1853,7 @@ const evaluatePieceRemovability = (
     return {
       furniture: piece.furniture,
       aboveBlockers,
+      ...(piece.lockId === undefined ? {} : { lockId: piece.lockId }),
       ...(piece.exclusiveChoices && piece.exclusiveChoices.length > 0
         ? { exclusiveChoices: piece.exclusiveChoices }
         : {}),
@@ -1891,6 +1905,7 @@ const createWorldAccumulator = (): WorldSources => {
     directLiquidVolumeMicrolitres: new Map(),
     pourableLiquidVolumeMicrolitres: new Map(),
     directPourableLiquidVolumeMicrolitres: new Map(),
+    directFinitePourableLiquidVolumeMicrolitres: new Map(),
     vehicleTankLiquidVolumeMicrolitres: new Map(),
     directVehicleTankLiquidVolumeMicrolitres: new Map(),
     sealedFilledVessels: new Map(),
@@ -2179,6 +2194,9 @@ const recordLiquidStock = (params: {
       target?.marginal.pourableLiquids,
       target?.variant?.pourableLiquids,
     );
+    if (!replenishing && Number.isFinite(microlitres) && !target?.variant) {
+      addLiquidVolume(world.directFinitePourableLiquidVolumeMicrolitres, liquid, microlitres);
+    }
   } else if (source === 'vehicleTank') {
     recordBucket(
       world.vehicleTankLiquidVolumeMicrolitres,
@@ -3340,6 +3358,9 @@ const creditDirectOptionLiquidsAndVessels = (
   }
   for (const row of scaled.pourableLiquids ?? []) {
     addLiquidVolume(world.directPourableLiquidVolumeMicrolitres, row.liquid, row.volumeMicrolitres);
+    if (Number.isFinite(row.volumeMicrolitres)) {
+      addLiquidVolume(world.directFinitePourableLiquidVolumeMicrolitres, row.liquid, row.volumeMicrolitres);
+    }
   }
   for (const row of scaled.sealedFilledVessels ?? []) {
     addBrokenFilledVesselEntry(world.directSealedFilledVessels, row);
@@ -3669,14 +3690,48 @@ const collectRowEmbeddedLiquids = (
     .map(([liquid, volumeMicrolitres]) => ({ liquid, volumeMicrolitres }));
 };
 
+export const resolveCraftedDonorVesselFill = (def: ItemDef | undefined): EmbeddedDonorVesselFill | undefined => {
+  const vessel = def?.vessel;
+  if (vessel?.initialContents.kind !== 'filled' || vessel.initialContents.volumeMicrolitres <= 0) {
+    return undefined;
+  }
+  return {
+    liquid: vessel.initialContents.liquid,
+    volumeMicrolitres: vessel.initialContents.volumeMicrolitres,
+    pourable: vessel.pour !== undefined,
+  };
+};
+
+const resolveFixedDonorVesselFill = (
+  registry: Registry,
+  row: FixedLootItemDef,
+): EmbeddedDonorVesselFill | undefined => {
+  const vessel = registry.items.get(row.item)?.vessel;
+  if (!vessel) {
+    return undefined;
+  }
+  const contents = row.liquidContents === undefined ? vessel.initialContents : row.liquidContents;
+  if (contents.kind !== 'filled' || contents.volumeMicrolitres <= 0) {
+    return undefined;
+  }
+  const broken = row.condition !== undefined && row.condition <= 0;
+  return {
+    liquid: contents.liquid,
+    volumeMicrolitres: contents.volumeMicrolitres,
+    pourable: vessel.pour !== undefined,
+    ...(broken ? { broken: true as const } : {}),
+  };
+};
+
 const recordEmbeddedCraftedDonors = (params: {
+  readonly index: StaticReachabilityIndex;
   readonly world: WorldSources;
   readonly row: FixedLootItemDef;
   readonly count: number;
   readonly replenishing?: boolean | undefined;
   readonly target?: ResourceTarget | undefined;
 }): void => {
-  const { world, row, count, replenishing, target } = params;
+  const { index, world, row, count, replenishing, target } = params;
   const { craftedLiquids } = row;
   if (!craftedLiquids || craftedLiquids.length === 0 || count <= 0) {
     return;
@@ -3687,11 +3742,13 @@ const recordEmbeddedCraftedDonors = (params: {
   }
   const effectiveCount = replenishing ? Number.POSITIVE_INFINITY : count;
   const choices = target && target.choices.length > 0 && !replenishing ? target.choices : undefined;
+  const vesselFill = resolveFixedDonorVesselFill(index.registry, row);
   const donor: EmbeddedCraftedDonor = {
     count: effectiveCount,
     liquids,
     // Authored fixed loot cannot set `burnRemainingGameSeconds`, so placed donors always spawn unburned.
     burnShare: 1,
+    ...(vesselFill ? { vesselFill } : {}),
     ...(choices ? { exclusiveChoices: choices } : {}),
   };
   const list = world.embeddedCraftedDonors.get(row.item) ?? [];
@@ -3787,7 +3844,7 @@ const addFixedLiquids = (params: {
   } else if (index.registry.items.get(row.item)?.vessel !== undefined) {
     recordEmptyVessel({ world, itemId: row.item, count, serviceable: !broken, replenishing, target });
   }
-  recordEmbeddedCraftedDonors({ world, row, count, replenishing, target });
+  recordEmbeddedCraftedDonors({ index, world, row, count, replenishing, target });
 };
 
 const resolveFixedMagazineType = (registry: Registry, row: FixedLootItemDef): string | undefined => {
@@ -4878,6 +4935,7 @@ const collectTaggedPieces = (
         pos: piece.pos,
         size: piece.size,
         ...(piece.summary.fixed ? { fixed: true as const } : {}),
+        ...(piece.summary.lockId === undefined ? {} : { lockId: piece.summary.lockId }),
         ...(choices.length > 0 ? { exclusiveChoices: choices } : {}),
       },
     });
@@ -6472,6 +6530,10 @@ const mergeWorldMaps = (target: WorldSources, src: WorldSources, blockerOffset: 
   mergeLiquidVolumeMap(target.directLiquidVolumeMicrolitres, src.directLiquidVolumeMicrolitres);
   mergeLiquidVolumeMap(target.pourableLiquidVolumeMicrolitres, src.pourableLiquidVolumeMicrolitres);
   mergeLiquidVolumeMap(target.directPourableLiquidVolumeMicrolitres, src.directPourableLiquidVolumeMicrolitres);
+  mergeLiquidVolumeMap(
+    target.directFinitePourableLiquidVolumeMicrolitres,
+    src.directFinitePourableLiquidVolumeMicrolitres,
+  );
   mergeLiquidVolumeMap(target.vehicleTankLiquidVolumeMicrolitres, src.vehicleTankLiquidVolumeMicrolitres);
   mergeLiquidVolumeMap(target.directVehicleTankLiquidVolumeMicrolitres, src.directVehicleTankLiquidVolumeMicrolitres);
   mergeEmbeddedDonorMap(target.embeddedCraftedDonors, src.embeddedCraftedDonors);
@@ -7445,6 +7507,7 @@ const collectGuaranteedTaggedPieces = (
         size: piece.size,
         ...(piece.summary.fixed ? { fixed: true as const } : {}),
         ...(essential ? { essential: true as const } : {}),
+        ...(piece.summary.lockId === undefined ? {} : { lockId: piece.summary.lockId }),
         ...(choices.length > 0 ? { exclusiveChoices: choices } : {}),
       },
     });
@@ -7569,6 +7632,29 @@ const guaranteedPoolOrTemplateBundle = (
   );
 };
 
+const mergeGuaranteedLiquidsIntoWorld = (world: WorldSources, guaranteed: GuaranteedBundle): void => {
+  for (const liquid of guaranteed.filledLiquids) {
+    world.filledLiquids.add(liquid);
+  }
+  for (const [liquid, vol] of guaranteed.liquidVolumeMicrolitres) {
+    addLiquidVolume(world.liquidVolumeMicrolitres, liquid, vol);
+    addLiquidVolume(world.directLiquidVolumeMicrolitres, liquid, vol);
+  }
+  for (const [liquid, vol] of guaranteed.pourableLiquidVolumeMicrolitres) {
+    addLiquidVolume(world.pourableLiquidVolumeMicrolitres, liquid, vol);
+    addLiquidVolume(world.directPourableLiquidVolumeMicrolitres, liquid, vol);
+    if (Number.isFinite(vol)) {
+      addLiquidVolume(world.directFinitePourableLiquidVolumeMicrolitres, liquid, vol);
+    }
+  }
+  for (const entries of guaranteed.sealedFilledVessels.values()) {
+    for (const entry of entries) {
+      addBrokenFilledVesselEntry(world.sealedFilledVessels, entry);
+      addBrokenFilledVesselEntry(world.directSealedFilledVessels, entry);
+    }
+  }
+};
+
 const mergeGuaranteedBundleIntoWorld = (world: WorldSources, guaranteed: GuaranteedBundle): void => {
   for (const [item, count] of guaranteed.items) {
     world.placed.add(item);
@@ -7585,23 +7671,7 @@ const mergeGuaranteedBundleIntoWorld = (world: WorldSources, guaranteed: Guarant
     world.directConsumableCharge.set(item, (world.directConsumableCharge.get(item) ?? 0) + charge);
   }
   mergeConsumableCellBins(world.directConsumableCellBins, guaranteed.consumableCellBins);
-  for (const liquid of guaranteed.filledLiquids) {
-    world.filledLiquids.add(liquid);
-  }
-  for (const [liquid, vol] of guaranteed.liquidVolumeMicrolitres) {
-    addLiquidVolume(world.liquidVolumeMicrolitres, liquid, vol);
-    addLiquidVolume(world.directLiquidVolumeMicrolitres, liquid, vol);
-  }
-  for (const [liquid, vol] of guaranteed.pourableLiquidVolumeMicrolitres) {
-    addLiquidVolume(world.pourableLiquidVolumeMicrolitres, liquid, vol);
-    addLiquidVolume(world.directPourableLiquidVolumeMicrolitres, liquid, vol);
-  }
-  for (const entries of guaranteed.sealedFilledVessels.values()) {
-    for (const entry of entries) {
-      addBrokenFilledVesselEntry(world.sealedFilledVessels, entry);
-      addBrokenFilledVesselEntry(world.directSealedFilledVessels, entry);
-    }
-  }
+  mergeGuaranteedLiquidsIntoWorld(world, guaranteed);
   mergeMaxMap(world.maxConsumableFill, guaranteed.maxConsumableFill);
   // Standing guaranteed furniture registers for workstations, while ONLY non-essential furniture counts enter
   // `destructibleFurnitureCounts` (ruin/shards/parts) and non-essential removable counts enter `removableFurnitureCounts`.
@@ -8532,8 +8602,18 @@ const collectServiceablePourableVesselsForLiquid = (
   index: StaticReachabilityIndex,
   liquid: string,
   pourableVesselCount: (vesselId: string) => number,
-): readonly { readonly id: string; readonly capacity: number; readonly count: number }[] => {
-  const out: { readonly id: string; readonly capacity: number; readonly count: number }[] = [];
+): readonly {
+  readonly id: string;
+  readonly capacity: number;
+  readonly count: number;
+  readonly accepts: 'any' | readonly string[];
+}[] => {
+  const out: {
+    readonly id: string;
+    readonly capacity: number;
+    readonly count: number;
+    readonly accepts: 'any' | readonly string[];
+  }[] = [];
   for (const vId of collectVesselsHoldingLiquid(index, liquid)) {
     const vessel = index.registry.items.get(vId)?.vessel;
     if (!vessel?.pour || vessel.capacityMicrolitres <= 0) {
@@ -8541,10 +8621,42 @@ const collectServiceablePourableVesselsForLiquid = (
     }
     const count = pourableVesselCount(vId);
     if (count > 0) {
-      out.push({ id: vId, capacity: vessel.capacityMicrolitres, count });
+      out.push({ id: vId, capacity: vessel.capacityMicrolitres, count, accepts: vessel.accepts });
     }
   }
   return out;
+};
+
+const candidateHasTrivialFreeCopy = (params: {
+  readonly candidate: {
+    readonly capacity: number;
+    readonly count: number;
+    readonly accepts: 'any' | readonly string[];
+  };
+  readonly liquid: string;
+  readonly minVolumeMicrolitres: number;
+  readonly currentPourableLiquids: ReadonlyMap<string, number>;
+}): boolean => {
+  const { candidate, liquid, minVolumeMicrolitres, currentPourableLiquids } = params;
+  if (candidate.capacity + EPSILON < minVolumeMicrolitres) {
+    return false;
+  }
+  if (candidate.count === Number.POSITIVE_INFINITY) {
+    return true;
+  }
+  let maxOtherCopies = 0;
+  for (const [other, vol] of currentPourableLiquids) {
+    if (other === liquid || !Number.isFinite(vol) || vol <= EPSILON) {
+      continue;
+    }
+    if (candidate.accepts === 'any' || candidate.accepts.includes(other)) {
+      maxOtherCopies += Math.ceil((vol - EPSILON) / candidate.capacity);
+      if (maxOtherCopies >= candidate.count) {
+        return false;
+      }
+    }
+  }
+  return maxOtherCopies < candidate.count;
 };
 
 /**
@@ -8558,8 +8670,17 @@ export const hasUnoccupiedPourableVesselForLiquid = (params: {
   readonly currentPourableLiquids: ReadonlyMap<string, number>;
   readonly pourableVesselCount: (vesselId: string) => number;
   readonly minVolumeMicrolitres?: number | undefined;
+  /** True when `currentPourableLiquids` is already guaranteed feasible under `pourableVesselCount`. */
+  readonly othersKnownCovered?: boolean | undefined;
 }): { readonly ok: boolean; readonly unproven: boolean } => {
-  const { index, liquid, currentPourableLiquids, pourableVesselCount, minVolumeMicrolitres = 1 } = params;
+  const {
+    index,
+    liquid,
+    currentPourableLiquids,
+    pourableVesselCount,
+    minVolumeMicrolitres = 1,
+    othersKnownCovered = false,
+  } = params;
   const candidates = collectServiceablePourableVesselsForLiquid(index, liquid, pourableVesselCount);
   if (candidates.length === 0) {
     return { ok: false, unproven: false };
@@ -8571,6 +8692,14 @@ export const hasUnoccupiedPourableVesselForLiquid = (params: {
     return { ok: true, unproven: false };
   }
   if (candidates.some((c) => c.count === Number.POSITIVE_INFINITY)) {
+    return { ok: true, unproven: false };
+  }
+  if (
+    othersKnownCovered &&
+    candidates.some((candidate) =>
+      candidateHasTrivialFreeCopy({ candidate, liquid, minVolumeMicrolitres, currentPourableLiquids }),
+    )
+  ) {
     return { ok: true, unproven: false };
   }
   const demand = new Map<string, number>();
@@ -8608,13 +8737,18 @@ interface ActiveOverflowHolder {
   readonly capacity: number;
   readonly count: number;
   readonly priority: number;
+  readonly specificity: number;
   readonly compat: readonly number[];
 }
 
 interface SharedOverflowGroup extends SharedVesselGroup {
   readonly priority: number;
+  readonly specificity: number;
   readonly members: readonly ActiveOverflowHolder[];
 }
+
+const holderSpecificity = (accepts: 'any' | readonly string[]): number =>
+  accepts === 'any' ? 1_000_000 : accepts.length;
 
 const isUnboundedOverflowHolder = (h: ActiveOverflowHolder): boolean =>
   h.count === Number.POSITIVE_INFINITY || (!Number.isFinite(h.capacity) && h.count >= h.compat.length);
@@ -8720,6 +8854,7 @@ const buildSharedOverflowGroups = (params: {
     {
       readonly capacity: number;
       readonly priority: number;
+      readonly specificity: number;
       readonly compat: number[];
       count: number;
       readonly members: ActiveOverflowHolder[];
@@ -8734,16 +8869,25 @@ const buildSharedOverflowGroups = (params: {
     if (mapped.length === 0) {
       continue;
     }
-    const key = `${h.priority}:${h.capacity}:${mapped.join(',')}`;
+    const key = `${h.priority}:${h.specificity}:${h.capacity}:${mapped.join(',')}`;
     const prev = byKey.get(key);
     if (prev) {
       prev.count = Math.min(MAX_FINITE_CAP, prev.count + h.count);
       prev.members.push(h);
     } else {
-      byKey.set(key, { capacity: h.capacity, priority: h.priority, compat: mapped, count: h.count, members: [h] });
+      byKey.set(key, {
+        capacity: h.capacity,
+        priority: h.priority,
+        specificity: h.specificity,
+        compat: mapped,
+        count: h.count,
+        members: [h],
+      });
     }
   }
-  const groups = [...byKey.values()].sort((a, b) => b.priority - a.priority || b.capacity - a.capacity);
+  const groups = [...byKey.values()].sort(
+    (a, b) => b.priority - a.priority || a.specificity - b.specificity || b.capacity - a.capacity,
+  );
   return { activeDemands, groups };
 };
 
@@ -8961,10 +9105,23 @@ export const findConcreteLiquidOverflowAssignment = (params: {
     }
     const compat = matchExtraHolderDemands(h.accepts, demandLiquids);
     if (compat.length > 0) {
-      activeHolders.push({ id: h.id, capacity: h.capacity, count: h.count, priority: h.priority ?? 0, compat });
+      activeHolders.push({
+        id: h.id,
+        capacity: h.capacity,
+        count: h.count,
+        priority: h.priority ?? 0,
+        specificity: holderSpecificity(h.accepts),
+        compat,
+      });
     }
   }
-  activeHolders.sort((a, b) => b.priority - a.priority || b.capacity - a.capacity || compareCodeUnits(a.id, b.id));
+  activeHolders.sort(
+    (a, b) =>
+      b.priority - a.priority ||
+      a.specificity - b.specificity ||
+      b.capacity - a.capacity ||
+      compareCodeUnits(a.id, b.id),
+  );
   const allocations: ConcreteOverflowAllocation[] = [];
   applyInfiniteOverflowHolders({ holders: activeHolders, demandLiquids, remNeeds, allocations });
   const finiteHolders = activeHolders.filter((h) => !isUnboundedOverflowHolder(h));
@@ -8992,6 +9149,153 @@ export const findConcreteLiquidOverflowAssignment = (params: {
   }
   unpackOverflowGroupPicks({ groups, picks, activeDemands, demandLiquids, remNeeds, allocations });
   return { ok: true, unproven: false, allocations };
+};
+
+const serializeOverflowAllocations = (allocations: readonly ConcreteOverflowAllocation[]): string =>
+  allocations
+    .map((a) => `${a.holderId}:${a.liquid}:${a.count}:${Math.round(a.volumeMicrolitres)}`)
+    .sort(compareCodeUnits)
+    .join('|');
+
+const collectMatchingFiniteHolders = (
+  demands: ReadonlyMap<string, number>,
+  holders: readonly ConcreteOverflowHolder[],
+): ConcreteOverflowHolder[] => {
+  const demandLiquids: string[] = [];
+  for (const [liquid, vol] of demands) {
+    if (vol > EPSILON) {
+      demandLiquids.push(liquid);
+    }
+  }
+  const finite: ConcreteOverflowHolder[] = [];
+  for (const h of holders) {
+    if (h.capacity <= 0 || h.count <= 0) {
+      continue;
+    }
+    const compat = matchExtraHolderDemands(h.accepts, demandLiquids);
+    if (compat.length === 0) {
+      continue;
+    }
+    if (h.count === Number.POSITIVE_INFINITY || (!Number.isFinite(h.capacity) && h.count >= compat.length)) {
+      continue;
+    }
+    finite.push(h);
+  }
+  return finite;
+};
+
+const collectAlternativeOverflowAssignments = (params: {
+  readonly demands: ReadonlyMap<string, number>;
+  readonly holders: readonly ConcreteOverflowHolder[];
+  readonly baseAllocations: readonly ConcreteOverflowAllocation[];
+  readonly matchingFinite: readonly ConcreteOverflowHolder[];
+  readonly maxAssignments: number;
+  readonly assignments: (readonly ConcreteOverflowAllocation[])[];
+  readonly seenSigs: Set<string>;
+}): boolean => {
+  const { demands, holders, baseAllocations, matchingFinite, maxAssignments, assignments, seenSigs } = params;
+  const finiteIdSet = new Set(matchingFinite.map((h) => h.id));
+  const usedFiniteIds = new Set<string>();
+  for (const alloc of baseAllocations) {
+    if (finiteIdSet.has(alloc.holderId)) {
+      usedFiniteIds.add(alloc.holderId);
+    }
+  }
+  const unusedFinite = matchingFinite.filter((h) => !usedFiniteIds.has(h.id));
+  if (usedFiniteIds.size === 0) {
+    return false;
+  }
+  let unproven = false;
+  const tryPush = (candidateHolders: readonly ConcreteOverflowHolder[]): void => {
+    if (assignments.length >= maxAssignments) {
+      return;
+    }
+    const res = findConcreteLiquidOverflowAssignment({ demands, holders: candidateHolders });
+    if (!res.ok) {
+      unproven = unproven || res.unproven;
+      return;
+    }
+    const sig = serializeOverflowAllocations(res.allocations);
+    if (!seenSigs.has(sig)) {
+      seenSigs.add(sig);
+      assignments.push(res.allocations);
+    }
+  };
+  for (const usedId of usedFiniteIds) {
+    tryPush(holders.filter((h) => h.id !== usedId));
+  }
+  let maxPriority = 0;
+  for (const h of holders) {
+    if ((h.priority ?? 0) > maxPriority) {
+      maxPriority = h.priority ?? 0;
+    }
+  }
+  for (const unused of unusedFinite) {
+    tryPush(holders.map((h) => (h.id === unused.id ? { ...h, priority: maxPriority + 1 } : h)));
+  }
+  return unproven;
+};
+
+/**
+ * Enumerates up to `maxAssignments` distinct concrete overflow assignments so sequential steps
+ * can preserve a general-purpose holder (e.g., universal vehicle tank) for a later liquid instead
+ * of committing to a single greedy choice.
+ */
+export const findConcreteLiquidOverflowAssignments = (params: {
+  readonly demands: ReadonlyMap<string, number>;
+  readonly holders: readonly ConcreteOverflowHolder[];
+  readonly maxAssignments?: number | undefined;
+  readonly allowFiniteAlternativesToUnbounded?: boolean | undefined;
+}): {
+  readonly ok: boolean;
+  readonly unproven: boolean;
+  readonly assignments: readonly (readonly ConcreteOverflowAllocation[])[];
+} => {
+  const { demands, holders, maxAssignments = 8, allowFiniteAlternativesToUnbounded = true } = params;
+  const pass0 = findConcreteLiquidOverflowAssignment({ demands, holders });
+  if (!pass0.ok) {
+    return { ok: false, unproven: pass0.unproven, assignments: [] };
+  }
+  if (pass0.allocations.length === 0 || maxAssignments <= 1) {
+    return { ok: true, unproven: false, assignments: [pass0.allocations] };
+  }
+  const matchingFinite = collectMatchingFiniteHolders(demands, holders);
+  const assignments: (readonly ConcreteOverflowAllocation[])[] = [pass0.allocations];
+  const seenSigs = new Set<string>([serializeOverflowAllocations(pass0.allocations)]);
+  let unproven = collectAlternativeOverflowAssignments({
+    demands,
+    holders,
+    baseAllocations: pass0.allocations,
+    matchingFinite,
+    maxAssignments,
+    assignments,
+    seenSigs,
+  });
+  const usedOnlyUnbounded = pass0.allocations.every((a) => !matchingFinite.some((h) => h.id === a.holderId));
+  if (usedOnlyUnbounded && allowFiniteAlternativesToUnbounded && matchingFinite.length > 0) {
+    const finitePass = findConcreteLiquidOverflowAssignment({ demands, holders: matchingFinite });
+    if (finitePass.ok) {
+      const sig = serializeOverflowAllocations(finitePass.allocations);
+      if (!seenSigs.has(sig) && assignments.length < maxAssignments) {
+        seenSigs.add(sig);
+        assignments.push(finitePass.allocations);
+      }
+      unproven =
+        unproven ||
+        collectAlternativeOverflowAssignments({
+          demands,
+          holders: matchingFinite,
+          baseAllocations: finitePass.allocations,
+          matchingFinite,
+          maxAssignments,
+          assignments,
+          seenSigs,
+        });
+    } else {
+      unproven = unproven || finitePass.unproven;
+    }
+  }
+  return { ok: true, unproven, assignments };
 };
 
 const testSinglePourableCandidate = (params: {
