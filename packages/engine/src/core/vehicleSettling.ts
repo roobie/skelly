@@ -41,6 +41,7 @@ import {
   invertPose,
   type ParkedPlacement,
   type RigidPose,
+  samePose,
 } from './vehiclePose.ts';
 import { buildFramePose, livePartBoxes, placedPose } from './vehicleProjection.ts';
 
@@ -687,7 +688,8 @@ const movedTo = (inventory: Inventory, around: SettleSurroundings, tried: Tried)
     return unheld;
   }
   const keepClear: SolidAt = (x, y, z) => cells.has(`${x},${y},${z}`);
-  if (next === frame) {
+  // By value: a kept rest may hold the frame as it was built before the store dropped it.
+  if (samePose(next, frame)) {
     const closing = closingRefusal(registry, around, tried, { passes: NOTHING_PASSES, ramps: true });
     return closing.refusal ? closing : { keepClear };
   }

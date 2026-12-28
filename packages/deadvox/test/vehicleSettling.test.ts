@@ -167,6 +167,72 @@ describe('a wheel going on a car that stays where it is', () => {
     expect(put({ over: { loaded: (x, z) => !(x === along && z === column) } }).refusal).toBe(unheld);
   });
 
+  /** Kept shapes that are all dropped before the `cut`th thing asked for, as a full store drops them. */
+  class Dropping extends KeptGeometry {
+    asked = 0;
+    readonly cut: number;
+    constructor(cut: number) {
+      super();
+      this.cut = cut;
+    }
+    override get<T>(...[vehicles, vehicleId, key, make]: Parameters<KeptGeometry['get']>): T {
+      if (this.asked === this.cut) {
+        super.get(vehicles, -1, key, () => undefined);
+      }
+      this.asked += 1;
+      return super.get(vehicles, vehicleId, key, make) as T;
+    }
+  }
+
+  it('is judged the same as afresh whenever its kept shapes were dropped part of the way', () => {
+    const stage = car([PLACE]);
+    const { inventory, id } = stage;
+    const frame = buildFramePose(inventory.vehicles, s, id);
+    const [roof] = [...livePartBoxes(registry, inventory.vehicles.get(id)!, new Map()).values()]
+      .flatMap(({ pieces }) => pieces)
+      .map(({ vertices }) => vertices.map((vertex) => applyPose(frame, vertex)))
+      .toSorted((a, b) => Math.max(...b.map(([, y]) => y)) - Math.max(...a.map(([, y]) => y)));
+    const mean = (axis: 0 | 2) => roof!.reduce((sum, vertex) => sum + vertex[axis], 0) / roof!.length;
+    const onRoof: Body = {
+      ...bodyAt([0, 0, 0]),
+      pos: [mean(0) / s, Math.max(...roof!.map(([, y]) => y)) / s, mean(2) / s],
+    };
+    // A thing lying on or under the far end of the car, which only a car that moves has to be cleared of.
+    const { keepClear } = putting(stage, PLACE);
+    const [farX, , farZ] = placeOf(stage, 'front_wheel_far');
+    const thing = inventory.create(fittingsWith(stage, PLACE).at(-1)!.item.type);
+    const near = [-2, -1, 0, 1, 2];
+    const lain = near.some((dx) =>
+      near.some((dz) =>
+        [0, 1, 2, 3, 4].some((up) => {
+          const pos: Vec3 = [farX + dx, ROW + up, farZ + dz];
+          return keepClear!(...pos) && inventory.add(thing, { kind: 'pile', pos });
+        }),
+      ),
+    );
+    expect(lain).toBe(true);
+    // Somebody on the roof shows what the car is taken to move under; nobody there, what it is cleared of.
+    for (const player of [onRoof, undefined]) {
+      const judged = (kept: KeptGeometry) => {
+        const { refusal, carried, laid } = planSettling(
+          inventory,
+          around({ over: { player: () => player } }),
+          { vehicleId: id, after: fittingsWith(stage, PLACE), blockSize: s },
+          kept,
+        );
+        return { refusal, carried, laid };
+      };
+      const whole = new Dropping(-1);
+      const fresh = judged(whole);
+      expect(fresh).toEqual({ refusal: undefined, carried: undefined, laid: undefined });
+      for (let cut = 0; cut < whole.asked; cut++) {
+        const kept = new Dropping(cut);
+        expect(judged(kept), `dropped at ${cut}`).toEqual(fresh);
+        expect(judged(kept), `judged again after a drop at ${cut}`).toEqual(fresh);
+      }
+    }
+  });
+
   it('is refused while the ground is not there to read, or too steep to hold it', () => {
     const stage = car([PLACE]);
     const [hole] = [placeOf(stage, HOLE)];
