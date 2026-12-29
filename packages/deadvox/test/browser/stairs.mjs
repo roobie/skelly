@@ -1984,7 +1984,6 @@ try {
     await timePhase('plant-instrument-fixtures', async () => {
       for (const fixture of ['plant-instruments-look', 'plant-instruments-dark-look']) {
         // biome-ignore lint/performance/noAwaitInLoops: the two starts share one page and must navigate sequentially.
-        await samplerAudit?.collect();
         await page.goto(
           gameUrl(page.url(), {
             startMod: `skelly.deadvox.scenario.test-house.${fixture}`,
@@ -2042,14 +2041,13 @@ try {
     ({ residentProof } = await timePhase('lighting-resident-proofs', lightingResidentProofs));
   } else if (mode === 'lighting-outdoor') {
     ({ outdoorProof } = await lightingOutdoorProofs());
-    await samplerAudit?.collect();
     await page.close();
     await vite.close();
   } else if (mode === 'lighting-atlas') {
     ({ secondSlotProof } = await lightingAtlasProofs());
   }
   if (mode === 'lighting-cellar') {
-    // Shows the audit saw the fullest lit program: a mapped, sky-lit, shadowed receiver with every lamp's cube.
+    // Shows the audit saw the fullest lit program: a mapped, sky-lit receiver with every lamp's and beam's shadow.
     const lamp = senses.senses.find((sense) => sense.id === 'player')?.light;
     assert.ok(lamp, 'the player sense owns the lamp slots');
     await samplerAudit?.witness({
@@ -2059,8 +2057,10 @@ try {
       uReachGrid: 1,
       uCapsules: 1,
       uSkyVolume: 1,
+      uSkyTable: 1,
+      uSkyHeights: 1,
       directionalShadowMap: 1,
-      spotShadowMap: 1,
+      spotShadowMap: lamp.renderedBeamLimit,
       pointShadowMap: lamp.heldLamps + lamp.droppedLamps,
     });
   }

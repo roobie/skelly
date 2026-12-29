@@ -141,8 +141,8 @@ const observePrograms = () => {
 };
 
 /**
- * Observes every program the page links. Call before the page's first navigation, `collect` before each further
- * navigation or close, and `verify` for the verdict.
+ * Observes every program the page links. Call before the page's first navigation, and `verify` for the verdict, which
+ * may follow the page's close.
  * @param {Page} page
  */
 export const auditSamplers = async (page) => {
@@ -151,13 +151,34 @@ export const auditSamplers = async (page) => {
   const programs = [];
   let unaudited = 0;
   const collect = async () => {
+    if (page.isClosed()) {
+      return;
+    }
     const drained = await page.evaluate(() =>
-      /** @type {() => { programs: ProgramSamplers[], unaudited: number }} */ (
+      /** @type {(() => { programs: ProgramSamplers[], unaudited: number }) | undefined} */ (
         Reflect.get(globalThis, 'drainSamplerAudit')
-      )(),
+      )?.(),
     );
-    programs.push(...drained.programs);
-    unaudited += drained.unaudited;
+    // A page not yet navigated has no observer and no programs.
+    programs.push(...(drained?.programs ?? []));
+    unaudited += drained?.unaudited ?? 0;
+  };
+  // The document takes its record with it, so the page's own ways of leaving one collect first; a flow that had to
+  // remember to would lose programs silently.
+  const goto = page.goto.bind(page);
+  const reload = page.reload.bind(page);
+  const close = page.close.bind(page);
+  page.goto = async (...args) => {
+    await collect();
+    return goto(...args);
+  };
+  page.reload = async (...args) => {
+    await collect();
+    return reload(...args);
+  };
+  page.close = async (...args) => {
+    await collect();
+    return close(...args);
   };
   /** @param {ProgramSamplers} program */
   const describe = ({ type, name, linked, fragment, combined, limit, samplers, log }) =>
@@ -168,12 +189,9 @@ export const auditSamplers = async (page) => {
       )
       .join(', ')}${log ? `\n${log}` : ''}`;
   return {
-    collect,
-    /** Collects what the page holds and fails on any program a guaranteed-minimum device could not link. */
+    /** Fails on any program a guaranteed-minimum device could not link. */
     async verify() {
-      if (!page.isClosed()) {
-        await collect();
-      }
+      await collect();
       assert.ok(programs.length > 0, 'the sampler audit saw no program');
       assert.equal(unaudited, 0, 'programs were lost with their context before the sampler audit read them');
       const worst = Math.max(...programs.map(({ fragment }) => fragment));
