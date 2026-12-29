@@ -74,6 +74,9 @@ local cargoTruck = { id: 'military_cargo_truck', name: 'Military cargo truck', f
   driver_seat: vehicles.through('cab', 'door_far'),
   bench: vehicles.through('cab', 'door_near'),
 }, work={
+  front_axle: vehicles.kindWork('axle', 'military_front_axle', 'military_truck_chassis', 'front_axle'),
+  rear_axle_0: vehicles.kindWork('axle', 'military_drive_axle', 'military_truck_chassis', 'rear_axle_0'),
+  rear_axle_1: vehicles.kindWork('axle', 'military_drive_axle', 'military_truck_chassis', 'rear_axle_1'),
   front_wheel: wheelWork('military_truck_front_axle', 'front_wheel'),
   middle_wheel: wheelWork('military_truck_axle', 'middle_wheel'),
   rear_wheel: wheelWork('military_truck_axle', 'rear_wheel'),
@@ -94,7 +97,8 @@ local bogieTruck = cargoTruck + {
   id: 'military_cargo_truck_bogie',
   name: 'Military cargo truck, tandem bogie',
   fittings: [
-    if std.member(tandem, fitting.id) then fitting + { supportedBy: ['bogie'] } else fitting
+    // An axle's place is named by what it hangs from.
+    if std.member(tandem, fitting.id) then fitting + { supportedBy: ['bogie'], site+: { provider: 'tandem_bogie' } } else fitting
     for fitting in cargoTruck.fittings
   ] + [{
     id: 'bogie',
@@ -102,7 +106,7 @@ local bogieTruck = cargoTruck + {
     // The trunnion stands at the wheels' hub height, midway between the two axles.
     at: [0, truckFittingOf('middle_wheel_near').at[1], (truckFittingOf(tandem[0]).at[2] + truckFittingOf(tandem[1]).at[2]) / 2],
     supportedBy: ['chassis'],
-  }],
+  } + vehicles.kindWork('suspension', 'tandem_bogie', 'military_truck_chassis', 'bogie')],
 };
 (import 'tools/jsonnet/lib/item-presentation.libsonnet')(
   import 'presentation/item-materials.json',
@@ -144,7 +148,12 @@ local bogieTruck = cargoTruck + {
     import 'packages/skelly-assets/built/skelly.ground-vehicles/things/military_cargo_truck_tailgate.model.json',
     import 'packages/skelly-assets/built/skelly.ground-vehicles/things/military_cargo_truck_tilt.model.json',
   ],
-  vehicleMounts: [{ id: truckHub, name: 'truck hub', capability: 'wheel' }],
+  vehicleMounts: [
+    { id: truckHub, name: 'truck hub', capability: 'wheel' },
+    { id: 'military_front_axle', name: 'military truck front axle mount', capability: 'axle' },
+    { id: 'military_drive_axle', name: 'military truck drive axle mount', capability: 'axle' },
+    { id: 'tandem_bogie', name: 'tandem bogie mount', capability: 'suspension' },
+  ],
   items: [
     part('engine_v8_diesel', 'V8 diesel engine', pileSize, ['power'], engineVoice=vehicles.voices.engines.dieselV8) + {
       vehicle+: {
@@ -162,7 +171,13 @@ local bogieTruck = cargoTruck + {
       },
     },
     part('exhaust_side_high', 'High side exhaust', [8, 3], []),
-    part('military_truck_chassis', 'Military truck chassis', pileSize, ['structure']) + { vehicle+: { sites+: { transfer_case: 'Transfer case' } } },
+    part('military_truck_chassis', 'Military truck chassis', pileSize, ['structure']) + { vehicle+: { sites+: {
+      transfer_case: 'Transfer case',
+      front_axle: 'Front axle',
+      rear_axle_0: 'Middle axle',
+      rear_axle_1: 'Rear axle',
+      bogie: 'Tandem bogie',
+    } } },
     part('military_truck_cab', 'Military truck cab', pileSize, ['structure', 'protection']) + { vehicle+: { sites+: { bonnet: 'Bonnet' } } },
     part('military_truck_windscreen', 'Military truck windscreen', pileSize, ['glazing']),
     part('military_truck_dashboard', 'Military truck dashboard', pileSize, ['structure']),
@@ -176,8 +191,8 @@ local bogieTruck = cargoTruck + {
     // speeds, after the classic Ural-4320 it is drawn from; the later generation's high gear is not this truck's. The low
     // range is the real low gear over the real high one, since the high range is direct here and the final drives carry
     // the rest.
-    part('military_truck_front_axle', 'Military truck front axle', [12, 4], ['steered', 'structure']) + { vehicle+: { finalDrive: 5.8 } } + vehicles.braked(9000) + wheelSite('front_wheel', 'front'),
-    part('military_truck_axle', 'Military truck rear axle', [12, 4], ['structure']) + { vehicle+: { finalDrive: 5.8, split: { wheels: 0.5, through: 0.5 }, coupled: true } } + vehicles.braked(8500, 6000) + wheelSite('middle_wheel', 'middle') + wheelSite('rear_wheel', 'rear')
+    part('military_truck_front_axle', 'Military truck front axle', [12, 4], ['steered', 'structure', 'axle']) + { vehicle+: { mount: 'military_front_axle', finalDrive: 5.8 } } + vehicles.bulky + vehicles.braked(9000) + wheelSite('front_wheel', 'front'),
+    part('military_truck_axle', 'Military truck rear axle', [12, 4], ['structure', 'axle']) + vehicles.bulky + { vehicle+: { mount: 'military_drive_axle', finalDrive: 5.8, split: { wheels: 0.5, through: 0.5 }, coupled: true } } + vehicles.braked(8500, 6000) + wheelSite('middle_wheel', 'middle') + wheelSite('rear_wheel', 'rear')
     + { vehicle+: { sites+: { inter_axle_shaft: 'Inter-axle shaft' } } },
     part('military_truck_transfer_case', 'Military truck transfer case', [4, 3], ['transmission', 'structure']) + {
       vehicle+: {
@@ -213,9 +228,13 @@ local bogieTruck = cargoTruck + {
     part('military_cargo_truck_tailgate', 'Military cargo truck tailgate', pileSize, ['protection'], opening=opens.tailgate),
     part('military_cargo_truck_tilt', 'Military cargo truck tilt', pileSize, ['protection']),
     // The bogie draws as a prop shaft laid along the truck between its rear axles.
-    part('tandem_bogie', 'Tandem bogie', [8, 1], ['structure']) + {
+    part('tandem_bogie', 'Tandem bogie', [8, 1], ['structure', 'suspension']) + vehicles.bulky + {
       model: 'prop_shaft_short',
-      vehicle+: { suspension: { kind: 'bogie', articulationMetres: 0.5, pivot: [0, 0, 0] } },
+      vehicle+: {
+        mount: 'tandem_bogie',
+        suspension: { kind: 'bogie', articulationMetres: 0.5, pivot: [0, 0, 0] },
+        sites: { rear_axle_0: 'Middle axle', rear_axle_1: 'Rear axle' },
+      },
     },
   ],
   vehicleBlueprints: [cargoTruck, bogieTruck],

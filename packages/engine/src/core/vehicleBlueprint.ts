@@ -244,6 +244,25 @@ const partMetadataIssues = (
 };
 
 /** A part's mount is a known one, and the part does what the mount promises. */
+/** Needs that name no place a part provides, and steering needs on a part that steers nothing. */
+const needIssues = ({ items }: Registry, id: string, part: NonNullable<ItemDef['vehicle']>): PathIssue[] => [
+  ...(part.steeringNeeds && !part.capabilities.includes('steered')
+    ? [['.vehicle.steeringNeeds', 'only a steered part steers'] as const]
+    : []),
+  ...(
+    [
+      ['.vehicle.brake.needs', part.brake?.needs],
+      ['.vehicle.steeringNeeds', part.steeringNeeds],
+    ] as const
+  ).flatMap(([path, needs = []]) =>
+    needs.flatMap(({ key, provider = id }): PathIssue[] =>
+      Object.hasOwn(items.get(provider)?.vehicle?.sites ?? {}, key)
+        ? []
+        : [[path, `part "${provider}" provides no place "${key}"`]],
+    ),
+  ),
+];
+
 const mountIssues = (part: NonNullable<ItemDef['vehicle']>, { vehicleMounts }: Registry): PathIssue[] => {
   if (part.mount === undefined) {
     return [];
@@ -909,8 +928,24 @@ const partWorkIssues = (registry: Registry, fittings: readonly VehicleFittingDef
     }
     return holder;
   };
+  const capabilitiesOf = ({ part }: VehicleFittingDef) => registry.items.get(part)?.vehicle?.capabilities ?? [];
+  // The part that provides a wheel's site is its strut or axle whether or not its item says so, so one that names no
+  // kind is refused too. The one part that rests on nothing is the body itself, which may carry its own wheels.
+  const onlyRoot = fittings.filter(({ supportedBy }) => supportedBy.length === 0).length === 1;
+  const carriesWheel = ({ id, part, supportedBy }: VehicleFittingDef): boolean =>
+    !(onlyRoot && supportedBy.length === 0) &&
+    fittings.some(
+      (other) =>
+        other.supportedBy.includes(id) &&
+        capabilitiesOf(other).includes('wheel') &&
+        other.site !== undefined &&
+        registry.items.get(other.site.provider)?.vehicle !== undefined &&
+        standsIn(registry, other.site, part),
+    );
   return fittings.flatMap((fitting, i): PathIssue[] => {
-    const kind = registry.items.get(fitting.part)?.vehicle?.capabilities.find((capability) => kinds.has(capability));
+    const kind =
+      capabilitiesOf(fitting).find((capability) => kinds.has(capability)) ??
+      (carriesWheel(fitting) ? 'part that provides a wheel’s place' : undefined);
     if (kind === undefined) {
       return [];
     }
@@ -945,6 +980,7 @@ export const vehicleContentIssues = (registry: Registry): VehicleIssue[] => {
           ...chargeIssues(registry, item.id),
           ...partMetadataIssues(item.vehicle, registry),
           ...mountIssues(item.vehicle, registry),
+          ...needIssues(registry, item.id, item.vehicle),
         ].map(([path, problem]) => ({ section: 'items' as const, id: item.id, path, message: problem })),
       );
     }
