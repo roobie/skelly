@@ -4,11 +4,15 @@ import {
   type Binding,
   bindingIsDebugOnly,
   type Chord,
+  contextsForRun,
   debugSpawnActorRow,
   debugSpawnActorType,
+  FIXED_BUTTONS,
   INPUT_ACTIONS,
+  LOCKED_POINTER_CONTEXTS,
   type Modifier,
 } from '../core/inputActions.ts';
+import { MODIFIER_NAMES, type Refusal, refusalText } from './bindingRefusal.ts';
 
 // The keyboard exists before content loads, so a keyed spawn row holds its bare id until `setSpawnActorNames`.
 const keyedSpawnRows = (defaults: ReadonlyMap<string, readonly Chord[]>): readonly Binding[] =>
@@ -34,12 +38,7 @@ export const NATIVE_INPUTS = [
   { code: 'F11', description: 'Browser fullscreen' },
   { code: 'F12', description: 'Browser developer tools' },
 ] as const;
-export const NATIVE_EDITING =
-  'Text entry, composition, selection, clipboard, focus traversal and ordinary form activation use native browser controls. Ctrl/Cmd/Meta and Alt shortcuts are fixed, not game bindings; during play the game cancels them where the browser allows.';
 export const REFUSED_MODIFIERS: readonly Modifier[] = ['ctrl', 'meta', 'alt'];
-const modifierName: Readonly<Record<Modifier, string>> = { ctrl: 'Ctrl', meta: 'Cmd/Meta', alt: 'Alt', shift: 'Shift' };
-const modifierRefusal = (modifier: Modifier): string =>
-  `${modifierName[modifier]} is browser-owned, not a game binding`;
 export const modifierCodes: Readonly<Record<string, Modifier>> = {
   ShiftLeft: 'shift',
   ShiftRight: 'shift',
@@ -51,11 +50,11 @@ export const modifierCodes: Readonly<Record<string, Modifier>> = {
   MetaRight: 'meta',
 };
 export const modifiers: readonly Modifier[] = ['shift', 'alt', 'ctrl', 'meta'];
-export const chordModifierIssue = (code: string, active: readonly Modifier[]): string | undefined => {
+export const chordModifierIssue = (code: string, active: readonly Modifier[]): Refusal | undefined => {
   const refused = REFUSED_MODIFIERS.find(
     (modifier) => active.includes(modifier) || (modifier !== 'alt' && modifierCodes[code] === modifier),
   );
-  return refused === undefined ? undefined : modifierRefusal(refused);
+  return refused === undefined ? undefined : { why: 'browserModifier', modifier: refused };
 };
 const otherCodes = new Set([
   'Space',
@@ -101,23 +100,23 @@ const physicalPattern = /^(?:Key[A-Z]|Digit[0-9]|Numpad[0-9]|F(?:[1-9]|1[0-9]|2[
 const pointerPattern = /^Mouse[0-4]$/;
 const physicalCode = (code: string): boolean =>
   physicalPattern.test(code) || otherCodes.has(code) || pointerPattern.test(code);
-export const chordIssue = (chord: Chord): string | undefined => {
+export const chordIssue = (chord: Chord): Refusal | undefined => {
   if (!physicalCode(chord.code)) {
-    return 'Unknown physical key';
+    return { why: 'unknownKey' };
   }
   const native = NATIVE_INPUTS.find(({ code }) => code === chord.code);
   if (native) {
-    return native.description;
+    return { why: 'browserKey', code: chord.code, use: native.description };
   }
   const modifierIssue = chordModifierIssue(chord.code, chord.modifier ? [chord.modifier] : []);
   if (modifierIssue) {
     return modifierIssue;
   }
   if (chord.modifier && !modifiers.includes(chord.modifier)) {
-    return 'Unknown modifier';
+    return { why: 'unknownModifier' };
   }
   if (chord.modifier && modifierCodes[chord.code]) {
-    return 'A modifier cannot modify itself';
+    return { why: 'modifierItself' };
   }
   return undefined;
 };
@@ -129,28 +128,56 @@ export const isHeld = (binding: Binding): boolean => binding.commands.some(({ ki
 /** Whether how long the key stays down picks what the action does, so a tap and a hold of it differ. */
 export const isTimed = ({ commands }: Pick<Binding, 'commands'>): boolean =>
   commands.some(({ kind }) => kind !== 'press' && kind !== 'held-state');
-const ownBindingIssue = (a: Binding, bindings: readonly Binding[], overrides: BindingMap): string | undefined => {
+/** Why a mouse button cannot be `a`'s: it would fire beside a fixed use, or not fire everywhere the action works. */
+const mouseIssue = (a: Binding, { code }: Chord, debugRun: boolean): Refusal | undefined => {
+  if (!pointerPattern.test(code)) {
+    return undefined;
+  }
+  const fixed = FIXED_BUTTONS.find(
+    (button) =>
+      button.code === code &&
+      !button.sharedWith?.includes(a.id) &&
+      a.contexts.some((context) => button.contexts.includes(context)),
+  );
+  if (fixed) {
+    return { why: 'fixedButton', action: a.id, code: fixed.code, key: codeLabel(code) };
+  }
+  if (!(a.readsMouse || contextsForRun(a, debugRun).every((context) => LOCKED_POINTER_CONTEXTS.includes(context)))) {
+    return { why: 'screenOnly', action: a.id };
+  }
+  return undefined;
+};
+const ownBindingIssue = (
+  a: Binding,
+  bindings: readonly Binding[],
+  overrides: BindingMap,
+  debugRun: boolean,
+): Refusal | undefined => {
   const ac = chordsFor(a, overrides);
+  const unusable = ac.map((chord) => mouseIssue(a, chord, debugRun)).find(Boolean);
+  if (unusable) {
+    return unusable;
+  }
   if (a.plainKey && ac.some((chord) => chord.modifier || modifierCodes[chord.code])) {
-    return `${a.description}: requires an unmodified, non-modifier key`;
+    return { why: 'plainKey', action: a.id };
   }
   if (ac.some((c, n) => ac.slice(n + 1).some((other) => sameChord(c, other)))) {
-    return `${a.description}: duplicate alternative`;
+    return { why: 'duplicate', action: a.id };
   }
   if (a.gate) {
     const gate = bindings.find(({ id }) => id === a.gate);
     if (!gate) {
-      return `${a.description}: missing gate`;
+      return { why: 'missingGate', action: a.id };
     }
     if (ac.some((c) => chordsFor(gate, overrides).some((g) => g.code === c.code))) {
-      return `${a.description}: cannot share its gate key`;
+      return { why: 'gateKey', action: a.id };
     }
   }
   return undefined;
 };
 const gateKeyOverlap = (a: Binding, b: Binding): boolean =>
   a.id === b.gate || b.id === a.gate || a.id === 'debug.gate' || b.id === 'debug.gate';
-const pairBindingIssue = (a: Binding, b: Binding, overrides: BindingMap): string | undefined => {
+const pairBindingIssue = (a: Binding, b: Binding, overrides: BindingMap): Refusal | undefined => {
   const contexts = a.contexts.filter((context) => b.contexts.includes(context));
   if (contexts.length === 0) {
     return;
@@ -169,38 +196,43 @@ const pairBindingIssue = (a: Binding, b: Binding, overrides: BindingMap): string
         (isHeld(b) && modifierCodes[y.code] === x.modifier && x.modifier !== undefined),
     ),
   );
-  return overlap ? `${a.description} conflicts with ${b.description}` : undefined;
+  return overlap ? { why: 'conflict', action: a.id, other: b.id } : undefined;
+};
+interface Clash {
+  readonly issue: Refusal;
+  /** The actions whose keys make it, in catalogue order. */
+  readonly ids: readonly string[];
+}
+const findClash = (bindings: readonly Binding[], overrides: BindingMap, debugRun: boolean): Clash | undefined => {
+  const live = debugRun ? bindings : bindings.filter((binding) => !bindingIsDebugOnly(binding));
+  for (const [i, a] of live.entries()) {
+    const issue = ownBindingIssue(a, bindings, overrides, debugRun);
+    if (issue) {
+      return { issue, ids: a.gate ? [a.gate, a.id] : [a.id] };
+    }
+    for (const b of live.slice(i + 1)) {
+      const conflict = pairBindingIssue(a, b, overrides);
+      if (conflict) {
+        return { issue: conflict, ids: [a.id, b.id] };
+      }
+    }
+  }
+  return undefined;
 };
 export const bindingConflict = (
   bindings: readonly Binding[],
   overrides: BindingMap,
   debugRun = true,
 ): string | undefined => {
-  for (let i = 0; i < bindings.length; i++) {
-    const a = bindings[i]!;
-    if (!debugRun && bindingIsDebugOnly(a)) {
-      continue;
-    }
-    const issue = ownBindingIssue(a, bindings, overrides);
-    if (issue) {
-      return issue;
-    }
-    for (const b of bindings.slice(i + 1)) {
-      if (!debugRun && bindingIsDebugOnly(b)) {
-        continue;
-      }
-      const conflict = pairBindingIssue(a, b, overrides);
-      if (conflict) {
-        return conflict;
-      }
-    }
-  }
-  return undefined;
+  const clash = findClash(bindings, overrides, debugRun);
+  return clash && refusalText(clash.issue, bindings);
 };
 const ACTION_IDS: ReadonlySet<string> = new Set(INPUT_ACTIONS.map(({ id }) => id));
-const defaultChordIssue = (chord: Chord): string | undefined =>
+const defaultChordIssue = (chord: Chord): Refusal | undefined =>
   chordIssue(chord) ??
-  (chord.modifier === 'ctrl' || modifierCodes[chord.code] === 'ctrl' ? modifierRefusal('ctrl') : undefined);
+  (chord.modifier === 'ctrl' || modifierCodes[chord.code] === 'ctrl'
+    ? { why: 'browserModifier', modifier: 'ctrl' }
+    : undefined);
 /** `actors` are the loaded actor types, which a debug spawn row must name. */
 export const controlRowIssue = (
   id: string,
@@ -214,7 +246,7 @@ export const controlRowIssue = (
   for (const chord of keys) {
     const issue = defaultChordIssue(chord);
     if (issue) {
-      return `${chord.modifier ? `${chord.modifier}+` : ''}${chord.code}: ${issue}`;
+      return `${chord.modifier ? `${chord.modifier}+` : ''}${chord.code}: ${refusalText(issue, [])}`;
     }
   }
   return undefined;
@@ -227,7 +259,9 @@ export const defaultKeySetIssues = (defaults: BindingMap): string[] => {
   const conflict = bindingConflict(withDefaults(defaults), new Map());
   return conflict ? [...issues, conflict] : issues;
 };
-const STORAGE_KEY = 'skelly.input-bindings';
+/** Where the player's rebindings are stored. */
+export const BINDINGS_STORAGE_KEY = 'skelly.input-bindings';
+type StoredRead = { readonly value: unknown } | { readonly failed: 'blocked' | 'corrupt' };
 export interface PreferenceStorage {
   getItem: (key: string) => string | null;
   setItem: (key: string, value: string) => void;
@@ -307,9 +341,31 @@ const codeLabel = (code: string, layout?: ReadonlyMap<string, string>): string =
 };
 const preferenceObject = (value: unknown): value is Record<string, unknown> =>
   Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+interface Accepted {
+  readonly accepted: Map<string, readonly Chord[]>;
+  readonly refused: readonly { readonly id: string; readonly chords: readonly Chord[]; readonly issue: Refusal }[];
+}
+/**
+ * Which stored overrides can stand together. They are taken whole, since two actions that traded keys conflict one
+ * at a time but not together, and only a row that is part of a clash is dropped from the set.
+ */
+const acceptOverrides = (bindings: readonly Binding[], wanted: BindingMap, debugRun: boolean): Accepted => {
+  const accepted = new Map(wanted);
+  const refused: Accepted['refused'][number][] = [];
+  for (let clash = findClash(bindings, accepted, debugRun); clash; clash = findClash(bindings, accepted, debugRun)) {
+    // The later of the clash's rows that the player changed; defaults alone clashing is not theirs to repair.
+    const id = clash.ids.findLast((candidate) => accepted.has(candidate));
+    if (id === undefined) {
+      break;
+    }
+    refused.push({ id, chords: accepted.get(id)!, issue: clash.issue });
+    accepted.delete(id);
+  }
+  return { accepted, refused };
+};
 export class BindingRegistry {
   private rows: readonly Binding[];
-  readonly diagnostics: string[] = [];
+  readonly diagnostics: Refusal[] = [];
   revision = 0;
   private overrides = new Map<string, readonly Chord[]>();
   private readonly suspended = new Map<string, readonly Chord[]>();
@@ -327,30 +383,67 @@ export class BindingRegistry {
     this.rows = bindings;
     this.storage = storage;
     this.keyboardLayout = keyboardLayout;
-    let stored: unknown;
+    this.load(this.readStored());
+  }
+  /** Takes in the stored preferences again, as after another tab changed or reset them. */
+  reload(): void {
+    this.takeIn(this.readStored());
+  }
+  private takeIn(read: StoredRead): void {
+    const effective = () => JSON.stringify(this.bindings.map(({ id }) => this.chords(id)));
+    const before = effective();
+    this.load(read);
+    // Held input is cancelled only for a change of keys: a rewrite of the same ones must not drop it.
+    this.changed(effective() !== before);
+  }
+  private readStored(): StoredRead {
+    let text: string | null;
     try {
-      stored = JSON.parse(storage?.getItem(STORAGE_KEY) ?? 'null');
+      text = this.storage?.getItem(BINDINGS_STORAGE_KEY) ?? null;
     } catch {
-      this.diagnostics.push('Keyboard preferences could not be read');
+      return { failed: 'blocked' };
     }
+    try {
+      return { value: JSON.parse(text ?? 'null') };
+    } catch {
+      return { failed: 'corrupt' };
+    }
+  }
+  private load(read: StoredRead): void {
+    this.diagnostics.length = 0;
+    if ('failed' in read) {
+      this.diagnostics.push({ why: 'unreadable' });
+    }
+    const stored = 'value' in read ? read.value : undefined;
+    const parsed = new Map<string, readonly Chord[]>();
     if (preferenceObject(stored)) {
-      for (const binding of bindings) {
+      for (const binding of this.bindings) {
         if (!Object.hasOwn(stored, binding.id)) {
           continue;
         }
         const chords = parseChords(stored[binding.id], binding.defaults.length);
-        if (!chords) {
-          this.diagnostics.push(`${binding.description}: invalid stored binding`);
-          continue;
-        }
-        const candidate = new Map(this.overrides).set(binding.id, chords);
-        const issue = bindingConflict(bindings, candidate, false);
-        if (issue) {
-          this.diagnostics.push(issue);
+        if (chords) {
+          parsed.set(binding.id, chords);
         } else {
-          this.overrides = candidate;
+          this.diagnostics.push({ why: 'storedInvalid', action: binding.id });
         }
       }
+    }
+    const { accepted, refused } = acceptOverrides(this.bindings, parsed, false);
+    this.overrides = accepted;
+    this.suspended.clear();
+    this.diagnostics.push(...refused.map(({ issue }) => issue));
+    if (this.debugRun) {
+      this.suspendDebugClashes();
+    }
+  }
+  /** Sets aside, but keeps stored, the overrides that conflict once the debug controls are live. */
+  private suspendDebugClashes(): void {
+    const { accepted, refused } = acceptOverrides(this.bindings, this.overrides, true);
+    this.overrides = accepted;
+    for (const { id, chords, issue } of refused) {
+      this.diagnostics.push(issue);
+      this.suspended.set(id, chords);
     }
   }
   get bindings(): readonly Binding[] {
@@ -375,22 +468,7 @@ export class BindingRegistry {
       return;
     }
     this.debugRun = true;
-    const accepted = new Map<string, readonly Chord[]>();
-    for (const binding of this.bindings) {
-      const chords = this.overrides.get(binding.id);
-      if (!chords) {
-        continue;
-      }
-      const candidate = new Map(accepted).set(binding.id, chords);
-      const issue = bindingConflict(this.bindings, candidate);
-      if (issue) {
-        this.diagnostics.push(issue);
-        this.suspended.set(binding.id, chords);
-      } else {
-        accepted.set(binding.id, chords);
-      }
-    }
-    this.overrides = accepted;
+    this.suspendDebugClashes();
     this.changed(true);
   }
   chords(id: string): readonly Chord[] {
@@ -409,6 +487,10 @@ export class BindingRegistry {
       ' / ',
     );
   }
+  /** What a physical key is called on this keyboard. */
+  keyLabel(code: string): string {
+    return codeLabel(code, this.layout);
+  }
   alternativeLabel(id: string, index: number): string {
     const binding = this.binding(id);
     const chord = this.chords(id)[index];
@@ -416,39 +498,92 @@ export class BindingRegistry {
       return id;
     }
     const prefix = binding.gate ? `${this.label(binding.gate)} + ` : '';
-    return `${prefix}${chord.modifier ? `${modifierName[chord.modifier]} + ` : ''}${codeLabel(chord.code, this.layout)}`;
+    return `${prefix}${chord.modifier ? `${MODIFIER_NAMES[chord.modifier]} + ` : ''}${codeLabel(chord.code, this.layout)}`;
   }
-  rebind(id: string, chords: readonly Chord[], debugRun = true): string | undefined {
+  /**
+   * Sets one alternative and leaves the others as stored. Another page may have written since this one last heard
+   * of it, so a change goes onto what is stored now, never onto the caller's copy.
+   */
+  rebindAlternative(id: string, index: number, chord: Chord, debugRun = true): Refusal | undefined {
+    const stale = this.takeInStored();
+    if (stale) {
+      return stale;
+    }
+    return this.put(id, this.chords(id).with(index, chord), debugRun);
+  }
+  rebind(id: string, chords: readonly Chord[], debugRun = true): Refusal | undefined {
+    return this.takeInStored() ?? this.put(id, chords, debugRun);
+  }
+  /** Returns why the store cannot be built on; without a store, memory is all there is. */
+  private takeInStored(): Refusal | undefined {
+    if (!this.storage) {
+      return undefined;
+    }
+    const read = this.readStored();
+    if ('failed' in read) {
+      return { why: 'notRead' };
+    }
+    this.takeIn(read);
+    return undefined;
+  }
+  private put(id: string, chords: readonly Chord[], debugRun: boolean): Refusal | undefined {
     const binding = this.binding(id);
     if (!binding) {
-      return 'Unknown action';
+      return { why: 'unknownAction' };
     }
     const issue = chords.map(chordIssue).find(Boolean);
     if (issue) {
       return issue;
     }
     if (!parseChords(chords, binding.defaults.length)) {
-      return 'Invalid binding alternatives';
+      return { why: 'alternatives' };
     }
     const candidate = new Map(this.overrides).set(
       binding.id,
       chords.map((chord) => ({ ...chord })),
     );
-    const conflict = bindingConflict(this.bindings, candidate, debugRun);
-    if (conflict) {
-      return conflict;
+    const clash = findClash(this.bindings, candidate, debugRun);
+    if (clash) {
+      return clash.issue;
     }
-    this.overrides = candidate;
-    this.suspended.delete(binding.id);
-    this.persist();
+    const suspended = new Map(this.suspended);
+    suspended.delete(binding.id);
+    return this.commit(candidate, suspended);
+  }
+  reset(): Refusal | undefined {
+    const read = this.readStored();
+    // Stored text that is no longer preferences is what a reset is for; a store that cannot be read is left alone.
+    if ('failed' in read && read.failed === 'blocked') {
+      return { why: 'notRead' };
+    }
+    return this.commit(new Map(), new Map());
+  }
+  /** A change that cannot be stored is not made: no other page would see it, and it would be gone on reload. */
+  private commit(
+    overrides: Map<string, readonly Chord[]>,
+    suspended: ReadonlyMap<string, readonly Chord[]>,
+  ): Refusal | undefined {
+    try {
+      const preferences = new Map([...suspended, ...overrides]);
+      if (preferences.size > 0) {
+        this.storage?.setItem(BINDINGS_STORAGE_KEY, JSON.stringify(Object.fromEntries(preferences)));
+      } else {
+        this.storage?.removeItem(BINDINGS_STORAGE_KEY);
+      }
+    } catch {
+      return { why: 'notStored' };
+    }
+    // With nothing left stored, what was said about stored rows is out of date.
+    if (overrides.size + suspended.size === 0) {
+      this.diagnostics.length = 0;
+    }
+    this.overrides = overrides;
+    this.suspended.clear();
+    for (const [id, chords] of suspended) {
+      this.suspended.set(id, chords);
+    }
     this.changed(true);
     return undefined;
-  }
-  reset(): void {
-    this.overrides.clear();
-    this.suspended.clear();
-    this.persist();
-    this.changed(true);
   }
   subscribe(listener: (bindingsChanged: boolean) => void): () => void {
     this.listeners.add(listener);
@@ -477,21 +612,6 @@ export class BindingRegistry {
     this.revision += 1;
     for (const listener of this.listeners) {
       listener(bindingsChanged);
-    }
-  }
-  private persist(): void {
-    try {
-      const preferences = new Map(this.suspended);
-      for (const [id, chords] of this.overrides) {
-        preferences.set(id, chords);
-      }
-      if (preferences.size > 0) {
-        this.storage?.setItem(STORAGE_KEY, JSON.stringify(Object.fromEntries(preferences)));
-      } else {
-        this.storage?.removeItem(STORAGE_KEY);
-      }
-    } catch {
-      this.diagnostics.push('Keyboard preferences could not be saved; this session still uses them');
     }
   }
 }

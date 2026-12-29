@@ -490,36 +490,15 @@ try {
     );
   await assertSaveNote('title');
   assert.equal(
-    await page.evaluate(async () => {
-      const { controlsCardRows } = await import('/@stage/@skelly/presentation/internal/presentation/controls.ts');
-      const { inputBindings } = await import('/src/product/input.ts');
-      const controls = uiContract.element('#controls');
-      const entries = [...controls.querySelectorAll('dt')];
-      const rows = controlsCardRows(inputBindings, true);
-      // A computed track list separates its tracks by single spaces.
-      const columns = getComputedStyle(controls).gridTemplateColumns.trim().split(' ');
+    await page.evaluate(() => {
       const cardElement = uiContract.element('#overlay .card');
       const card = cardElement.getBoundingClientRect();
       const shell = cardElement.parentElement;
       const shellWidth = shell ? Number.parseFloat(getComputedStyle(shell).width) : Number.NaN;
-      return (
-        rows.length > 0 &&
-        entries.length === rows.length &&
-        entries.every(
-          (key, index) =>
-            key.nextElementSibling?.tagName === 'DD' &&
-            key.textContent === rows[index]?.keys &&
-            key.nextElementSibling.textContent === rows[index]?.action,
-        ) &&
-        columns.length === 1 &&
-        Number.isFinite(shellWidth) &&
-        card.width <= shellWidth &&
-        card.left >= 0 &&
-        card.right <= innerWidth
-      );
+      return Number.isFinite(shellWidth) && card.width <= shellWidth && card.left >= 0 && card.right <= innerWidth;
     }),
     true,
-    'binding-derived controls stack in one column within the scroll shell width and viewport',
+    'the card stays within the scroll shell width and viewport',
   );
   const feedback = await page.evaluate(async () => {
     const [{ getBuildRevision }, { PLAYTEST_FEEDBACK_FIELD_IDS }] = await Promise.all([
@@ -1096,11 +1075,6 @@ try {
   assert.equal(await shown('#inventory'), true, 'Tab opens inventory');
   await press('Tab', 'Tab', 9);
   assert.equal(await hidden('#inventory'), true, 'Tab closes inventory');
-  assert.equal(
-    await page.evaluate(() => document.querySelector('[data-input-action="ui.main-menu-toggle"]')?.textContent),
-    keyBindings.mainMenu.label,
-    'help label comes from the key binding table',
-  );
   await pressBinding(keyBindings.mainMenu);
   assert.equal(await shown('#overlay'), true, 'menu key opens main menu');
   assert.equal(

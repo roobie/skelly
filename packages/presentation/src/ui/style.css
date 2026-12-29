@@ -116,6 +116,20 @@ body:not(.menu-pointer-locked)
 :is(button, .combo-box-option, .inv-item):is([aria-selected="true"], [aria-pressed="true"], .selected) {
   border-color: var(--control-selected-edge);
 }
+/* A link that opens another page, drawn as the control it is used as. */
+.button-link {
+  display: inline-block;
+  padding: calc(var(--ui-spacing, 1) * var(--control-padding-block-rem))
+    calc(var(--ui-spacing, 1) * var(--control-padding-inline-rem));
+  border: var(--control-edge-width-px) solid var(--control-edge);
+  border-radius: var(--control-corner-rem);
+  background-color: var(--control-surface);
+  text-decoration: none;
+}
+.button-link.game-cursor-hover,
+body:not(.menu-pointer-locked) .button-link:hover {
+  background-color: var(--control-hover-surface);
+}
 :where(button, summary):not(:disabled):active {
   --control-pressed-edge: inset 0 0 0 var(--control-edge-width-px) var(--control-edge);
 }
@@ -722,34 +736,6 @@ body.unconscious::after {
 #overlay p {
   margin: 0 0 calc(var(--ui-spacing) * 0.75rem);
   color: var(--muted);
-}
-#overlay dl {
-  display: grid;
-  grid-template-columns: auto 1fr;
-  gap: calc(var(--ui-spacing) * 0.125rem) calc(var(--ui-spacing) * 0.875rem);
-  margin: 0 0 calc(var(--ui-spacing) * 1rem);
-}
-#overlay dt {
-  font-family: ui-monospace, monospace;
-  color: var(--accent);
-}
-#overlay dd {
-  margin: 0;
-}
-#overlay #controls-search {
-  display: block;
-  width: 100%;
-  margin: calc(var(--ui-spacing) * 0.25rem) 0 calc(var(--ui-spacing) * 0.5rem);
-}
-#overlay #controls {
-  grid-template-columns: minmax(0, 1fr);
-  row-gap: 0;
-}
-#overlay #controls dt {
-  margin-top: calc(var(--ui-spacing) * 0.375rem);
-}
-#overlay #controls dd {
-  margin-bottom: calc(var(--ui-spacing) * 0.25rem);
 }
 #overlay .go {
   font-weight: 600;

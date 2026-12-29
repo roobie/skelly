@@ -38,13 +38,12 @@ import {
   applyUiTokens,
   chooseMods,
   contentLookup,
+  controlsPageHref,
   feedbackUrl,
   installErrorLogCopy,
   installErrorReportHandler,
-  mountControlsCard,
   mountCredits,
   mountFullscreenOptions,
-  mountInputOptions,
   mountWorldLoading,
   openPage,
   PLAYTEST_FEEDBACK_FIELD_IDS,
@@ -289,13 +288,9 @@ if (bench === 'report') {
     return entry;
   };
   mountFullscreenOptions(document.getElementById('fullscreen-options')!, screenText.options);
-  mountInputOptions(document.getElementById('input-options')!, screenText.inputOptions, keyboardInput, config.debug);
-  mountControlsCard(
-    document.getElementById('controls')!,
-    document.getElementById('controls-search') as HTMLInputElement,
-    () => config.debug,
-    inputBindings,
-  );
+  const openControls = document.getElementById('open-controls') as HTMLAnchorElement;
+  openControls.href = controlsPageHref({ debug: config.debug });
+  openControls.textContent = screenText.controlsPage.heading;
   const debugModule = config.debug ? await import('./debug/index.ts') : undefined;
   const skyRoute = params.get('skyRoute') === '1' ? await debugModule?.loadSkyRoute() : undefined;
   const practiceMod = practiceModId(productModIntake, content.registry);

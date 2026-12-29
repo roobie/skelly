@@ -3,13 +3,16 @@
 import type { Binding, Chord, InputContext } from '@skelly/engine/input';
 import {
   BindingRegistry,
+  bindingIsDebugOnly,
   bindingsFromControls,
   chordIssue,
+  contextsForRun,
   controlRowIssue,
   DriveControls,
   debugSpawnActorRow,
   defaultKeySetIssues,
   REFUSED_MODIFIERS,
+  type Refusal,
 } from '@skelly/engine/input';
 import { bindingConflict } from '@skelly/engine/internal/game/bindingRegistry.ts';
 import { SETTING_MAX_PERCENT } from '@skelly/engine/internal/game/throttlePedal.ts';
@@ -393,7 +396,7 @@ describe('keyboard registry', () => {
     commands.length = 0;
     expect(keyboard.press(event('KeyU'), true)).toBe(false);
     expect(commands).toEqual([]);
-    let captured: Chord | string | undefined;
+    let captured: Chord | Refusal | undefined;
     keyboard.capture = (chord) => {
       captured = chord;
     };
@@ -471,7 +474,7 @@ describe('keyboard registry', () => {
   it('captures a modifier chord, and a lone modifier on its release', () => {
     const keyboard = new KeyboardInput(new BindingRegistry(fixture, storage()));
     keyboard.context = () => ({ context: 'menu', debug: false });
-    const captured: (Chord | string | undefined)[] = [];
+    const captured: (Chord | Refusal | undefined)[] = [];
     keyboard.capture = (chord) => captured.push(chord);
 
     keyboard.press(event('ShiftLeft', { shiftKey: true }));
@@ -488,6 +491,53 @@ describe('keyboard registry', () => {
     expect(captured).toEqual([{ code: 'ShiftLeft' }]);
     keyboard.capture = undefined;
   });
+  it.each([
+    { why: 'the left button is fixed', action: 'movement.jump', code: 'Mouse0' },
+    { why: 'Mouse 5 is fixed during play', action: 'movement.jump', code: 'Mouse4' },
+    { why: 'the right button also drops a held throw', action: 'movement.jump', code: 'Mouse2' },
+    { why: 'the left button drags rows in the inventory', action: 'inventory.view-item', code: 'Mouse0' },
+    { why: 'a screen action never receives the mouse', action: 'inventory.drop', code: 'Mouse3' },
+  ])('refuses a mouse button where $why', ({ action, code }) => {
+    const bindings = new BindingRegistry(INPUT_BINDINGS, storage());
+    // Free the right button, so only its fixed use can refuse it.
+    expect(bindings.rebind('stance.ready', [{ code: 'KeyJ' }])).toBeUndefined();
+    const before = bindings.chords(action);
+    expect(bindings.rebind(action, [{ code }])).toBeDefined();
+    expect(bindings.chords(action)).toEqual(before);
+  });
+  it.each(['movement.jump', 'inventory.view-item'])('takes a free mouse button for %s', (action) => {
+    expect(new BindingRegistry(INPUT_BINDINGS, storage()).rebind(action, [{ code: 'Mouse3' }])).toBeUndefined();
+  });
+  it('refuses a mouse button to an action used both in play and on a screen, which it could not close', () => {
+    const both = INPUT_BINDINGS.filter((binding) => {
+      const contexts = contextsForRun(binding, false);
+      const player = !(bindingIsDebugOnly(binding) || binding.readsMouse);
+      return player && contexts.includes('play') && contexts.includes('inventory');
+    });
+    expect(both).not.toEqual([]);
+    for (const { id } of both) {
+      for (const debugRun of [false, true]) {
+        const bindings = new BindingRegistry(INPUT_BINDINGS, storage());
+        expect(bindings.rebind(id, [{ code: 'Mouse3' }], debugRun)).toEqual({ why: 'screenOnly', action: id });
+      }
+    }
+  });
+  it('counts a debug-only screen against a mouse button only in a debug run', () => {
+    const action: Binding = { ...fixture[0]!, contexts: ['play', 'debug-panel'] };
+    const rebind = (debugRun: boolean) =>
+      new BindingRegistry([action], storage()).rebind(action.id, [{ code: 'Mouse3' }], debugRun);
+    expect(rebind(false)).toBeUndefined();
+    expect(rebind(true)).toEqual({ why: 'screenOnly', action: action.id });
+  });
+  it('lets every shipped mouse default stand', () => {
+    const shipped = INPUT_BINDINGS.filter(({ defaults }) => defaults.some(({ code }) => POINTER_CODE.test(code)));
+    expect(shipped).not.toEqual([]);
+    for (const { id, defaults } of shipped) {
+      for (const debugRun of [false, true]) {
+        expect(new BindingRegistry(INPUT_BINDINGS, storage()).rebind(id, defaults, debugRun)).toBeUndefined();
+      }
+    }
+  });
   it('rebinds the ADS pointer action to another mouse button or a key', () => {
     const bindings = new BindingRegistry(INPUT_BINDINGS, storage());
     const keyboard = new KeyboardInput(bindings);
@@ -496,14 +546,14 @@ describe('keyboard registry', () => {
     keyboard.command = (command) => commands.push(command);
 
     const shipped = pointerButton(bindings.chords('aim.ads-toggle')[0]!);
-    expect(bindings.rebind('aim.ads-toggle', [{ code: 'Mouse4' }])).toBeUndefined();
-    expect(bindings.label('aim.ads-toggle')).toBe('Mouse 5');
+    expect(bindings.rebind('aim.ads-toggle', [{ code: 'Mouse3' }])).toBeUndefined();
+    expect(bindings.label('aim.ads-toggle')).toBe('Mouse 4');
     expect(keyboard.pressPointer(shipped, { ...NO_MODIFIERS, timeStamp: 1 })).toBe(false);
     expect(
-      keyboard.pressPointer(4, { shiftKey: false, altKey: false, ctrlKey: false, metaKey: false, timeStamp: 2 }),
+      keyboard.pressPointer(3, { shiftKey: false, altKey: false, ctrlKey: false, metaKey: false, timeStamp: 2 }),
     ).toBe(true);
     expect(commands).toEqual([{ action: 'aim.ads-toggle', phase: 'down', at: 2 }]);
-    keyboard.releasePointer(4, 3);
+    keyboard.releasePointer(3, 3);
     commands.length = 0;
 
     expect(bindings.rebind('aim.ads-toggle', [{ code: 'KeyU' }])).toBeUndefined();
@@ -515,7 +565,7 @@ describe('keyboard registry', () => {
     keyboard.context = () => ({ context: 'play', debug: false });
     const commands: InputCommand[] = [];
     keyboard.command = (command) => commands.push(command);
-    const captured: (Chord | string | undefined)[] = [];
+    const captured: (Chord | Refusal | undefined)[] = [];
     // As on a MouseEvent, every field is a getter on the prototype.
     class Native {
       readonly shift: boolean;
@@ -832,7 +882,7 @@ describe('keyboard registry', () => {
   it('keeps modifier admission consistent across capture, captured press, live press, storage and content', () => {
     const binding: Binding = { ...fixture[1]!, defaults: [{ code: 'KeyJ' }] };
     const callers: readonly { name: string; accepts: (chord: Chord) => boolean }[] = [
-      { name: 'capture', accepts: (chord) => typeof capturedChord(event(chord.code, chord)) !== 'string' },
+      { name: 'capture', accepts: (chord) => !('why' in capturedChord(event(chord.code, chord))) },
       {
         name: 'captured press',
         accepts: (chord) => {
@@ -879,7 +929,7 @@ describe('keyboard registry', () => {
     const bindings = new BindingRegistry(INPUT_BINDINGS, storage());
     for (const binding of INPUT_BINDINGS) {
       for (const modifier of REFUSED_MODIFIERS) {
-        expect(bindings.rebind(binding.id, [{ code: 'KeyJ', modifier }])).toEqual(expect.any(String));
+        expect(bindings.rebind(binding.id, [{ code: 'KeyJ', modifier }])).toBeDefined();
       }
     }
   });
@@ -904,8 +954,12 @@ describe('keyboard registry', () => {
   it('persists accepted rebinds, refuses overlapping modifiers atomically, drops invalid preferences and resets labels', () => {
     const prefs = storage();
     const bindings = new BindingRegistry(fixture, prefs);
-    expect(bindings.rebind('fixture.interact', [{ code: 'KeyW' }])).toContain('Fixture move');
-    expect(bindings.rebind('fixture.interact', [{ code: 'KeyJ', modifier: 'shift' }])).toContain('Fixture sprint');
+    const clashWith = (chord: Chord) => {
+      const refusal = bindings.rebind('fixture.interact', [chord]);
+      return refusal?.why === 'conflict' ? [refusal.action, refusal.other] : [];
+    };
+    expect(clashWith({ code: 'KeyW' })).toContain('fixture.move');
+    expect(clashWith({ code: 'KeyJ', modifier: 'shift' })).toContain('fixture.sprint');
     expect(bindings.label('fixture.interact')).toBe('F');
     expect(bindings.rebind('fixture.interact', [{ code: 'KeyJ' }])).toBeUndefined();
     const restored = new BindingRegistry(fixture, prefs);
@@ -965,12 +1019,12 @@ describe('keyboard registry', () => {
       expect(dispatch(globalThis, 'KeyI', { ctrlKey: true, shiftKey: true }, false).defaultPrevented).toBe(false);
       expect(dispatch(globalThis, 'KeyK', { ctrlKey: true, shiftKey: true }).defaultPrevented).toBe(false);
 
-      let refusal: Chord | string | undefined;
+      let refusal: Chord | Refusal | undefined;
       keyboard.capture = (value) => {
         refusal = value;
       };
       expect(dispatch(globalThis, 'KeyI', { ctrlKey: true, shiftKey: true }).defaultPrevented).toBe(false);
-      expect(refusal).toEqual(expect.any(String));
+      expect(refusal).toHaveProperty('why');
     } finally {
       remove();
     }

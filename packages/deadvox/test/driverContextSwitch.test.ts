@@ -2,7 +2,7 @@
 
 import { BindingRegistry } from '@skelly/engine/input';
 import type { VehicleInstances } from '@skelly/engine/vehicles';
-import { controlsCardRows } from '@skelly/presentation/internal/presentation/controls.ts';
+import { controlRows } from '@skelly/presentation/internal/presentation/controls.ts';
 import { carContextOf } from '@skelly/presentation/internal/presentation/driver.ts';
 import { type InputCommand, KeyboardInput } from '@skelly/presentation/internal/presentation/inputBindings.ts';
 import { describe, expect, it } from 'vitest';
@@ -220,7 +220,7 @@ describe('the driving rows are player controls', () => {
   });
 
   it('lists every driving row in a player run and keeps the debug view’s row out of it', () => {
-    const listed = controlsCardRows(new BindingRegistry(INPUT_BINDINGS)).map(({ id }) => id);
+    const listed = controlRows(new BindingRegistry(INPUT_BINDINGS), 'Browser').map(({ id }) => id);
 
     expect(driveIds.length).toBeGreaterThan(0);
     expect(debugViewIds.length).toBeGreaterThan(0);

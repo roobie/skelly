@@ -2651,7 +2651,6 @@ const startPlayWith = (
   };
   const inputContext = (): InputContext => currentMenuState().inputContext ?? activePlayContext();
   keyboardInput.context = () => ({ debug: config.debug, context: inputContext() });
-  keyboardInput.pointerTarget = (event) => menuPointer.target(event.target);
   keyboardInput.cancelled = (preservePointer, reason) => {
     if (reason === 'window-blur' || reason === 'document-hidden') {
       loseAttention();

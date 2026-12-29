@@ -414,6 +414,39 @@ describe('pointer input', () => {
     windowListeners.get('mouseup')!({ button: 2, timeStamp: 6 } as MouseEvent);
     expect([input.controls.rightMouseHeld, input.controls.aimingDownSights]).toEqual([false, false]);
   });
+  // The play page cancels a side button's pointerdown so it cannot navigate, and the browser then sends no mouse
+  // event for it; beside another held button the same press arrives as a pointermove and a mousedown.
+  it.each([
+    { heard: 'alone, with its mouse events suppressed', down: ['pointerdown'], up: ['pointerup'], others: 0 },
+    { heard: 'beside a held button', down: ['pointermove', 'mousedown'], up: ['pointermove', 'mouseup'], others: 1 },
+  ])('works a binding on Mouse 4 pressed $heard, once', ({ down, up, others }) => {
+    const { windowListeners, documentListeners, targetListeners } = fixture();
+    expect(keyboardInput.registry.rebind('movement.jump', [{ code: 'Mouse3' }])).toBeUndefined();
+    const phases: string[] = [];
+    keyboardInput.command = ({ action, phase }) => phases.push(`${action} ${phase}`);
+    const send = (type: string, buttons: number) => {
+      const event = { button: 3, buttons, timeStamp: 1 } as MouseEvent;
+      documentListeners.get(type)?.(event);
+      if (type === 'mousedown') {
+        targetListeners.get(type)!(event);
+      }
+      if (type === 'mouseup') {
+        windowListeners.get(type)!(event);
+      }
+    };
+    try {
+      for (const type of down) {
+        send(type, others | 8);
+      }
+      expect(phases).toEqual(['movement.jump down']);
+      for (const type of up) {
+        send(type, others);
+      }
+      expect(phases).toEqual(['movement.jump down', 'movement.jump up']);
+    } finally {
+      keyboardInput.registry.reset();
+    }
+  });
   it('delivers a stance-toggle request once to the simulation consumer', () => {
     const { input } = fixture();
     input.controls.requestStanceToggle('prone');

@@ -1,12 +1,15 @@
 export { type ActionText, actionText, fillText } from './core/actionText.ts';
 export { ForwardReleaseWatch } from './core/forwardReleaseWatch.ts';
 export {
+  ACTION_GROUPS,
+  type ActionListing,
   type Binding,
   bindingIsDebugOnly,
   type Chord,
   contextsForRun,
   DRIVE_GEAR_KEYS,
   debugSpawnActorRow,
+  FIXED_BUTTONS,
   INPUT_ACTIONS,
   INVENTORY_TAB_BINDINGS,
   type InputContext,
@@ -15,7 +18,9 @@ export {
   POINTER_ACTIONS,
 } from './core/inputActions.ts';
 export { isForwardButton, PressDedupe } from './core/sideButton.ts';
+export { MODIFIER_NAMES, type Refusal } from './game/bindingRefusal.ts';
 export {
+  BINDINGS_STORAGE_KEY,
   type BindingMap,
   BindingRegistry,
   bindingsFromControls,
@@ -29,7 +34,6 @@ export {
   type KeyboardLayoutSource,
   modifierCodes,
   modifiers,
-  NATIVE_EDITING,
   NATIVE_INPUTS,
   type PreferenceStorage,
   REFUSED_MODIFIERS,

@@ -2,7 +2,7 @@ import type { GuidanceDef } from '@skelly/engine/content';
 import type { Inventory } from '@skelly/engine/inventory';
 import { dominantSide } from '@skelly/engine/sim';
 import { html, render } from 'lit-html';
-import { showControlsTopic } from '../presentation/controls.ts';
+import { controlsPageHref } from '../presentation/controls.ts';
 import type { GuidedSteps } from '../presentation/guidedSteps.ts';
 import { type KeyLabels, keyCap } from './keyCap.ts';
 
@@ -78,12 +78,6 @@ export const mountGuidance = (guide: GuidedSteps, restart: () => void, keys: Key
   const box = document.getElementById('tutorial-objective')!;
   box.hidden = false;
   const text = guide.definition.chrome;
-  const openControls = () => {
-    const search = document.getElementById('controls-search') as HTMLInputElement;
-    showControlsTopic(search, guide.step.topics);
-    search.focus();
-    search.scrollIntoView({ block: 'center' });
-  };
   return (state: GuidancePresentation) => {
     render(
       html`
@@ -103,7 +97,8 @@ export const mountGuidance = (guide: GuidedSteps, restart: () => void, keys: Key
               @click=${() => guide.choose(choice.id)}>${choice.label}</button>
           `,
           )}
-        <button type="button" @click=${openControls}>${text.controls}</button>
+        <a class="button-link" data-tutorial-controls target="_blank" rel="noopener"
+          href=${controlsPageHref({ actions: guide.step.topics })}>${text.controls}</a>
         <button type="button" @click=${restart}>${text.restart}</button>
       </div>
       ${guide.step.notes.map((note) => html`<p class="tutorial-action-note">${note}</p>`)}

@@ -41,6 +41,7 @@ const BADGE_PAGES = [
   'site/deadvox/playtest/round1/index.html',
   'packages/deadvox/playtests/round1/index.html',
   'packages/deadvox/playtests/round2/index.html',
+  'packages/deadvox/controls.html',
   'packages/deadvox/sounds.html',
 ];
 const SCRIPT_ONLY_PAGES = ['packages/deadvox/index.html', 'packages/deadvox/map.html'];
