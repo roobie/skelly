@@ -1,6 +1,6 @@
 /**
  * A part taken off stops doing its job: a wheel short of a brake part isn't braked, and a car short of its steering gear
- * doesn't steer, through the player's own jobs (`packages/deadvox/docs/vehicles.md`, "Every part of a kind comes off").
+ * doesn't steer, nor drive short of the struts that carry its drive, through the player's own jobs (`packages/deadvox/docs/vehicles.md`, "Every part of a kind comes off").
  */
 
 import { claimed } from '@skelly/engine/inventory';
@@ -53,5 +53,25 @@ describe('a part taken off', () => {
     expect(statusOf(game)).toContain(fillText(text.noSteering, { parts: placeName(game, 'steering') }));
     putOn(game, ['steering'], taken);
     expect(steeredWheels(game)).toEqual(whole);
+  });
+
+  it('keeps a car from driving while both its driven struts are off, and no longer once one is back with its wheel', () => {
+    const game = carGame('saloon');
+    const side = (name: string) => [
+      `front_wheel_${name}`,
+      `front_wheel_caliper_${name}`,
+      `front_wheel_brake_disc_${name}`,
+      `front_strut_${name}`,
+    ];
+    // The line without its places, as the brakes that came off with the struts have a line of their own.
+    const noDrive = fillText(text.noDrive, { parts: '' });
+    const undriven = () => statusOf(game).filter((line) => line.startsWith(noDrive));
+    expect(undriven()).toEqual([]);
+    const taken = takeOff(game, [...side('near'), ...side('far')]);
+    expect(undriven()).toHaveLength(1);
+    putOn(game, ['front_strut_near'], taken);
+    expect(undriven()).toHaveLength(1);
+    putOn(game, ['front_wheel_near'], taken);
+    expect(undriven()).toEqual([]);
   });
 });
