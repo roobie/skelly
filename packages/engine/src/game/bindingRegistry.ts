@@ -230,6 +230,8 @@ export const defaultKeySetIssues = (defaults: BindingMap): string[] => {
 /** Where the player's rebindings are stored. */
 export const BINDINGS_STORAGE_KEY = 'skelly.input-bindings';
 const NOT_STORED = 'The browser could not store the change';
+const NOT_READ = 'The stored keys could not be read, so nothing was changed';
+type StoredRead = { readonly value: unknown } | { readonly failed: 'blocked' | 'corrupt' };
 export interface PreferenceStorage {
   getItem: (key: string) => string | null;
   setItem: (key: string, value: string) => void;
@@ -358,24 +360,38 @@ export class BindingRegistry {
     this.rows = bindings;
     this.storage = storage;
     this.keyboardLayout = keyboardLayout;
-    this.load();
+    this.load(this.readStored());
   }
   /** Takes in the stored preferences again, as after another tab changed or reset them. */
   reload(): void {
+    this.takeIn(this.readStored());
+  }
+  private takeIn(read: StoredRead): void {
     const effective = () => JSON.stringify(this.bindings.map(({ id }) => this.chords(id)));
     const before = effective();
-    this.load();
+    this.load(read);
     // Held input is cancelled only for a change of keys: a rewrite of the same ones must not drop it.
     this.changed(effective() !== before);
   }
-  private load(): void {
-    this.diagnostics.length = 0;
-    let stored: unknown;
+  private readStored(): StoredRead {
+    let text: string | null;
     try {
-      stored = JSON.parse(this.storage?.getItem(BINDINGS_STORAGE_KEY) ?? 'null');
+      text = this.storage?.getItem(BINDINGS_STORAGE_KEY) ?? null;
     } catch {
+      return { failed: 'blocked' };
+    }
+    try {
+      return { value: JSON.parse(text ?? 'null') };
+    } catch {
+      return { failed: 'corrupt' };
+    }
+  }
+  private load(read: StoredRead): void {
+    this.diagnostics.length = 0;
+    if ('failed' in read) {
       this.diagnostics.push('Keyboard preferences could not be read');
     }
+    const stored = 'value' in read ? read.value : undefined;
     const parsed = new Map<string, readonly Chord[]>();
     if (preferenceObject(stored)) {
       for (const binding of this.bindings) {
@@ -473,6 +489,14 @@ export class BindingRegistry {
     if (!parseChords(chords, binding.defaults.length)) {
       return 'Invalid binding alternatives';
     }
+    // Another page may have written since this one last heard of it, so the change goes onto what is stored now.
+    if (this.storage) {
+      const read = this.readStored();
+      if ('failed' in read) {
+        return NOT_READ;
+      }
+      this.takeIn(read);
+    }
     const candidate = new Map(this.overrides).set(
       binding.id,
       chords.map((chord) => ({ ...chord })),
@@ -486,6 +510,11 @@ export class BindingRegistry {
     return this.commit(candidate, suspended);
   }
   reset(): string | undefined {
+    const read = this.readStored();
+    // Stored text that is no longer preferences is what a reset is for; a store that cannot be read is left alone.
+    if ('failed' in read && read.failed === 'blocked') {
+      return NOT_READ;
+    }
     return this.commit(new Map(), new Map());
   }
   /** A change that cannot be stored is not made: no other page would see it, and it would be gone on reload. */

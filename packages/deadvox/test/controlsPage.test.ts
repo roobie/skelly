@@ -345,6 +345,54 @@ describe('stored bindings', () => {
     expect(announced).toEqual([true, false, true]);
   });
 
+  it('adds a change to what another page stored before this one heard of it', () => {
+    const storage = memoryStorage();
+    const first = new BindingRegistry(two, storage);
+    const stale = new BindingRegistry(two, storage);
+    expect(first.rebind('fixture.first', [{ code: 'KeyL' }])).toBeUndefined();
+    expect(stale.rebind('fixture.second', [{ code: 'KeyM' }])).toBeUndefined();
+
+    for (const registry of [stale, new BindingRegistry(two, storage)]) {
+      expect(registry.chords('fixture.first')).toEqual([{ code: 'KeyL' }]);
+      expect(registry.chords('fixture.second')).toEqual([{ code: 'KeyM' }]);
+    }
+  });
+
+  it('does not bring back what another page reset', () => {
+    const storage = memoryStorage();
+    expect(new BindingRegistry(two, storage).rebind('fixture.first', [{ code: 'KeyL' }])).toBeUndefined();
+    const stale = new BindingRegistry(two, storage);
+    expect(new BindingRegistry(two, storage).reset()).toBeUndefined();
+    expect(stale.rebind('fixture.second', [{ code: 'KeyM' }])).toBeUndefined();
+
+    expect(new BindingRegistry(two, storage).chords('fixture.first')).toEqual([{ code: 'KeyJ' }]);
+  });
+
+  it('checks a change for clashes against what another page stored', () => {
+    const storage = memoryStorage();
+    const stale = new BindingRegistry(two, storage);
+    expect(new BindingRegistry(two, storage).rebind('fixture.first', [{ code: 'KeyL' }])).toBeUndefined();
+
+    expect(stale.rebind('fixture.second', [{ code: 'KeyL' }])).toBeDefined();
+    expect(new BindingRegistry(two, storage).chords('fixture.second')).toEqual([{ code: 'KeyK' }]);
+  });
+
+  it('writes nothing over a store it cannot read', () => {
+    const storage = memoryStorage();
+    const registry = new BindingRegistry(two, storage);
+    expect(registry.rebind('fixture.first', [{ code: 'KeyL' }])).toBeUndefined();
+    const saved = storage.getItem();
+    const readable = storage.getItem;
+    storage.getItem = () => {
+      throw new Error('denied');
+    };
+
+    expect(registry.rebind('fixture.second', [{ code: 'KeyM' }])).toBeDefined();
+    expect(registry.reset()).toBeDefined();
+    expect(registry.chords('fixture.first')).toEqual([{ code: 'KeyL' }]);
+    expect(readable()).toBe(saved);
+  });
+
   it('keeps two actions that traded keys, however the page loads them', () => {
     const storage = memoryStorage();
     const page = new BindingRegistry(two, storage);
