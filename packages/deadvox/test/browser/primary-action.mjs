@@ -1865,7 +1865,6 @@ const verifyGroundPickup = async (browserInstance, port, renderOverride) => {
           !furniture.mount &&
           !furniture.door &&
           !furniture.climbable &&
-          !furniture.vehicle &&
           !furniture.scenarioGoal &&
           !furniture.cover &&
           !r.liftsWhole(furniture) &&
