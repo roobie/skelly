@@ -451,7 +451,7 @@
     persistFailed: 'Could not request persistent storage: {error}',
     recordsExported: 'Raw save records exported for recovery.',
     recordsExportFailed: 'Could not export save records: {error}',
-    storageLabel: 'Save storage',
+    storageLabel: 'Where saves are kept',
     storageFact: 'Saves are kept in this browser. A session cannot overwrite a save changed by another session.',
     reasonWon: 'scenario won',
     reasonHidden: 'page hidden',

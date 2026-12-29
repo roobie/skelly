@@ -1149,7 +1149,7 @@
           "staleSession": "Saved world changed in another session. Saving stopped in this session.",
           "startFresh": "Start fresh",
           "storageFact": "Saves are kept in this browser. A session cannot overwrite a save changed by another session.",
-          "storageLabel": "Save storage",
+          "storageLabel": "Where saves are kept",
           "storageRequestFailed": "Save storage request failed",
           "storageUnavailable": "Save storage unavailable: {error} This session will not be saved.",
           "storageUnavailableFallback": "Save storage is unavailable; this session will not be saved.",
