@@ -1,6 +1,3 @@
-import { BindingRegistry } from '@skelly/engine/input';
-import { DEBUG_ONLY_CONTEXTS, INPUT_CONTEXTS } from '@skelly/engine/internal/core/inputActions.ts';
-import { controlsCardRows, filterControlsCardRows } from '@skelly/presentation/internal/presentation/controls.ts';
 import {
   loadMetrics,
   metricsExportJson,
@@ -10,12 +7,9 @@ import {
 } from '@skelly/presentation/internal/presentation/playtestTools.ts';
 import { describe, expect, it } from 'vitest';
 import { measureSnapshots, snapshotTimerQuantumForUserAgent } from '../src/debug/snapshotMeasurement.ts';
-import { INPUT_BINDINGS } from '../src/product/controls.ts';
-import { baseRegistry } from './baseRegistry.ts';
 import { makeAttemptPolicy } from './fixtures/attemptPolicy.ts';
 import { Simulation } from './simulationFixture.ts';
 
-const contextWordSeparator = /[^a-z0-9-]+/;
 const { limits } = makeAttemptPolicy();
 
 describe('playtest metrics', () => {
@@ -369,114 +363,5 @@ describe('debug time control', () => {
     expect(sim.compression.active).toBe(false);
     expect(sim.compression.c).toBe(1);
     expect(sim.scheduler.snapshotState().systems[0]?.ticks).toBe(0);
-  });
-});
-
-describe('controls card', () => {
-  it('derives visible actions and labels from the effective registry rather than a copied key table', () => {
-    const registry = new BindingRegistry(
-      [
-        {
-          id: 'fixture.action',
-          description: 'Fixture action',
-          contexts: ['inventory'],
-          commands: [{ id: 'fixture.action', kind: 'press' }],
-          defaults: [{ code: 'KeyJ' }],
-        },
-      ],
-      {
-        getItem: () => null,
-        setItem: () => undefined,
-        removeItem: () => undefined,
-      },
-    );
-    const [row] = controlsCardRows(registry);
-    expect(row?.id).toBe('fixture.action');
-    expect(row?.keys).toContain('J');
-    expect(row?.action).toContain('Fixture action');
-    expect(row?.action).toContain('inventory');
-    expect(registry.rebind('fixture.action', [{ code: 'KeyK' }])).toBeUndefined();
-    expect(controlsCardRows(registry)[0]?.keys).toBe('K');
-  });
-  it('shows only ordinary contexts in ordinary-run controls and all contexts in debug runs', () => {
-    const registry = new BindingRegistry(INPUT_BINDINGS);
-    const isDebugOnly = (binding: (typeof INPUT_BINDINGS)[number]) =>
-      binding.debug || binding.contexts.every((context) => DEBUG_ONLY_CONTEXTS.has(context));
-    const debugOnly = INPUT_BINDINGS.filter(isDebugOnly);
-    const ordinaryBindings = INPUT_BINDINGS.filter((binding) => !isDebugOnly(binding));
-    const sharedBindings = ordinaryBindings.filter(
-      (binding) =>
-        binding.contexts.some((context) => DEBUG_ONLY_CONTEXTS.has(context)) &&
-        binding.contexts.some((context) => !DEBUG_ONLY_CONTEXTS.has(context)),
-    );
-    const ordinaryRows = controlsCardRows(registry);
-    const ordinaryById = new Map(ordinaryRows.map((row) => [row.id, row]));
-    const debugRows = controlsCardRows(registry, true);
-    const words = (text: string) => text.toLowerCase().split(contextWordSeparator);
-
-    expect(INPUT_CONTEXTS.noclip).toBe(true);
-    expect(debugOnly.length).toBeGreaterThan(0);
-    expect(sharedBindings.length).toBeGreaterThan(0);
-    expect(debugOnly.every(({ id }) => !ordinaryById.has(id))).toBe(true);
-    expect(debugOnly.every(({ id }) => debugRows.some((row) => row.id === id))).toBe(true);
-    const ordinaryRowsIncludeEveryBinding = ordinaryBindings.every(
-      ({ id }) => ordinaryById.has(id) && debugRows.some((row) => row.id === id),
-    );
-    expect(ordinaryRowsIncludeEveryBinding).toBe(true);
-    expect(sharedBindings.every(({ id }) => ordinaryById.has(id))).toBe(true);
-    const ordinaryText = ordinaryRows.flatMap(({ action, description, keys }) =>
-      words(`${action} ${description} ${keys}`),
-    );
-    expect([...DEBUG_ONLY_CONTEXTS].every((context) => !ordinaryText.includes(context))).toBe(true);
-    expect(filterControlsCardRows(ordinaryRows, 'noclip')).toEqual([]);
-    expect(
-      INPUT_BINDINGS.every((binding) => {
-        const row = debugRows.find((candidate) => candidate.id === binding.id);
-        return row && binding.contexts.every((context) => words(row.action).includes(context));
-      }),
-    ).toBe(true);
-  });
-  it('filters descriptions and key labels by case-insensitive substring only', () => {
-    const registry = new BindingRegistry([
-      {
-        id: 'fixture.reload',
-        description: 'Reload magazine',
-        contexts: ['play'],
-        commands: [{ id: 'fixture.reload', kind: 'press' }],
-        defaults: [{ code: 'KeyR' }],
-      },
-      {
-        id: 'fixture.ready',
-        description: 'Ready to aim',
-        contexts: ['play'],
-        commands: [{ id: 'fixture.ready', kind: 'press' }],
-        defaults: [{ code: 'KeyQ' }],
-      },
-    ]);
-    const rows = controlsCardRows(registry);
-
-    expect(filterControlsCardRows(rows, 'LOAD MAG').map(({ id }) => id)).toContain('fixture.reload');
-    expect(filterControlsCardRows(rows, 'q').map(({ id }) => id)).toContain('fixture.ready');
-    expect(filterControlsCardRows(rows, 'play').map(({ id }) => id)).not.toContain('fixture.reload');
-    expect(filterControlsCardRows(rows, 'relad').map(({ id }) => id)).not.toContain('fixture.reload');
-    expect(filterControlsCardRows(rows, '   ')).toEqual(rows);
-  });
-  it('gives each action one controls card row', () => {
-    const ids = controlsCardRows(new BindingRegistry(INPUT_BINDINGS)).map(({ id }) => id);
-
-    expect(ids.filter((id, index) => ids.indexOf(id) !== index)).toEqual([]);
-  });
-  it('resolves authored guidance topics to game controls rather than browser rows', () => {
-    const guides = [...baseRegistry().layouts.values()].flatMap((layout) => (layout.guidance ? [layout.guidance] : []));
-    expect(guides.length).toBeGreaterThan(0);
-    const rows = controlsCardRows(new BindingRegistry(INPUT_BINDINGS));
-    for (const guide of guides) {
-      for (const step of guide.steps) {
-        const ids = filterControlsCardRows(rows, step.topics).map(({ id }) => id);
-        expect(step.topics.length).toBeGreaterThan(0);
-        expect(step.topics.filter((id) => !ids.includes(id))).toEqual([]);
-        expect(ids.filter((id) => id.startsWith('browser.'))).toEqual([]);
-      }
-    }
   });
 });

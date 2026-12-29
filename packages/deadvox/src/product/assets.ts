@@ -1,5 +1,6 @@
 import { bundledAssetFiles, type PresentationAssets } from '@skelly/presentation/play';
 import { markLoad, measureLoad } from '../loadTiming.ts';
+import { cursorFiles } from './cursorFiles.ts';
 import { EXTERNAL_ASSET_ROOT } from './externalRoot.ts';
 import { bundledPacks } from './packs.ts';
 
@@ -35,14 +36,7 @@ export const productAssets: PresentationAssets = {
       import: 'default',
     }),
   ),
-  cursors: owned({
-    ...import.meta.glob<string>('../../mods/*/assets/cursors/*.png', { eager: true, query: '?url', import: 'default' }),
-    ...import.meta.glob<string>('../../../mods/*/assets/cursors/*.png', {
-      eager: true,
-      query: '?url',
-      import: 'default',
-    }),
-  }),
+  cursors: cursorFiles,
   fonts: owned({
     ...import.meta.glob<string>('../../mods/*/assets/fonts/*.{ttf,otf,woff,woff2}', {
       eager: true,

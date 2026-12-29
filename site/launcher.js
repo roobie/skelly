@@ -157,6 +157,7 @@ const view = (state, page) => {
       <h2>Tools</h2>
       <div class="tools">
         <a class="tool" href="deadvox/map.html"><b>World map</b><span>A seed's whole map, without playing.</span></a>
+        <a class="tool" href="deadvox/controls.html"><b>Controls</b><span>See and change the game's keys.</span></a>
         <a class="tool" href="deadvox/sounds.html"><b>Sounds</b><span>Every sound in the game.</span></a>
         <a class="tool" href="benchmarks.html"><b>Benchmarks</b><span>Measure how the game runs on this computer.</span></a>
         <a class="tool" href="https://roobie.github.io/skelly-assets/"><b>Asset library</b><span>Guns, things and vehicles, with their authoring tools.</span></a>

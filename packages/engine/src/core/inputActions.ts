@@ -38,7 +38,24 @@ export interface Binding {
   readonly text?: boolean;
   readonly plainKey?: boolean;
   readonly holdMs?: number;
+  /** The action's own screen reads the mouse, so a button bound to it works under the menu pointer. */
+  readonly readsMouse?: boolean;
+  /** How the controls page lists it. A development tool has none and goes by its description. */
+  readonly listing?: ActionListing;
 }
+/** The tasks a player's actions are listed under, in the order the controls page shows them. */
+export const ACTION_GROUPS = ['move', 'use', 'fight', 'quickbar', 'inventory', 'drive', 'read', 'menus'] as const;
+export interface ActionListing {
+  readonly group: (typeof ACTION_GROUPS)[number];
+  readonly name: string;
+  /** What a drawn key says, short enough to fit it. */
+  readonly cap: string;
+  /** How the key is worked, for a key that does more than act when pressed. */
+  readonly gesture?: string;
+}
+const listed = (group: ActionListing['group'], name: string, cap: string, gesture?: string) => ({
+  listing: { group, name, cap, ...(gesture === undefined ? {} : { gesture }) },
+});
 export const bindingIsDebugOnly = (binding: Binding): boolean =>
   binding.debug === true || binding.contexts.every((context) => DEBUG_ONLY_CONTEXTS.has(context));
 export const contextsForRun = (binding: Binding, debugRun: boolean): readonly InputContext[] =>
@@ -103,34 +120,71 @@ const mapRow = (id: string, description: string, repeat = true): Action =>
 /** How many forward gears the driving keys reach; a box with fewer leaves the rest unused. */
 export const DRIVE_GEAR_KEYS = 6;
 export const INVENTORY_TAB_BINDINGS = [
-  { action: 'ui.inventory-tab-items', description: 'Open / select Items tab', tab: 'items' },
-  { action: 'ui.inventory-tab-skills', description: 'Open / select Skills tab', tab: 'skills' },
-  { action: 'ui.inventory-tab-crafting', description: 'Open / select Crafting tab', tab: 'crafting' },
-  { action: 'ui.inventory-tab-actions', description: 'Open / select Actions tab', tab: 'actions' },
+  {
+    action: 'ui.inventory-tab-items',
+    description: 'Open / select Items tab',
+    tab: 'items',
+    name: 'Items tab',
+    cap: 'Items',
+  },
+  {
+    action: 'ui.inventory-tab-skills',
+    description: 'Open / select Skills tab',
+    tab: 'skills',
+    name: 'Skills tab',
+    cap: 'Skills',
+  },
+  {
+    action: 'ui.inventory-tab-crafting',
+    description: 'Open / select Crafting tab',
+    tab: 'crafting',
+    name: 'Crafting tab',
+    cap: 'Craft',
+  },
+  {
+    action: 'ui.inventory-tab-actions',
+    description: 'Open / select Actions tab',
+    tab: 'actions',
+    name: 'Actions tab',
+    cap: 'Actions',
+  },
 ] as const;
 export const inventoryTabForAction = (action: string) =>
   INVENTORY_TAB_BINDINGS.find((binding) => binding.action === action)?.tab;
 
-const inventoryGesture = (id: string, description: string, held: string): Action =>
+const inventoryGesture = (id: string, description: string, held: string, extra: Partial<Action>): Action =>
   row(id, description, ['inventory'], 'tap-or-hold', {
     commands: [
       { id, kind: 'tap-or-hold' },
       { id: held, kind: 'hold' },
     ],
+    ...extra,
   });
 
 export const INPUT_ACTIONS: readonly Action[] = [
-  row('stance.ready', 'Hold to ready a firearm or enter en-garde', world, 'held-state', { device: 'pointer' }),
-  row('aim.ads-toggle', 'Toggle sights while firearm is ready', world, 'press', { device: 'pointer' }),
-  row('view.free-look', 'Free look', world, 'held-state'),
-  row('movement.forward', 'Move forward', movingWhileReading, 'held-state'),
-  row('movement.back', 'Move backward', movingWhileReading, 'held-state'),
-  row('movement.left', 'Move left', movingWhileReading, 'held-state'),
-  row('movement.right', 'Move right', movingWhileReading, 'held-state'),
-  row('movement.sprint', 'Sprint; hold breath while aiming down sights', moving, 'held-state'),
-  row('player.lean-left', 'Lean left', world, 'held-state'),
-  row('player.lean-right', 'Lean right', world, 'held-state'),
-  row('movement.walk-toggle', 'Walk / jog', moving),
+  row('stance.ready', 'Hold to ready a firearm or enter en-garde', world, 'held-state', {
+    device: 'pointer',
+    ...listed('fight', 'Ready / en-garde', 'Ready', 'Hold'),
+  }),
+  row('aim.ads-toggle', 'Toggle sights while firearm is ready', world, 'press', {
+    device: 'pointer',
+    ...listed('fight', 'Aim down sights', 'Aim'),
+  }),
+  row('view.free-look', 'Free look', world, 'held-state', listed('move', 'Free look', 'Free look', 'Hold')),
+  row('movement.forward', 'Move forward', movingWhileReading, 'held-state', listed('move', 'Move forward', 'Forward')),
+  row('movement.back', 'Move backward', movingWhileReading, 'held-state', listed('move', 'Move backward', 'Back')),
+  row('movement.left', 'Move left', movingWhileReading, 'held-state', listed('move', 'Move left', 'Left')),
+  row('movement.right', 'Move right', movingWhileReading, 'held-state', listed('move', 'Move right', 'Right')),
+  row(
+    'movement.sprint',
+    'Sprint; hold breath while aiming down sights',
+    moving,
+    'held-state',
+    listed('move', 'Sprint / hold breath', 'Sprint', 'Hold'),
+  ),
+  row('player.lean-left', 'Lean left', world, 'held-state', listed('move', 'Lean left', 'Lean L', 'Hold')),
+  row('player.lean-right', 'Lean right', world, 'held-state', listed('move', 'Lean right', 'Lean R', 'Hold')),
+  row('movement.walk-toggle', 'Walk / jog', moving, 'press', listed('move', 'Walk / jog', 'Walk')),
   row(
     'player.crouch-toggle',
     'Tap to toggle crouch; hold to lie down or rise to a crouch',
@@ -141,12 +195,31 @@ export const INPUT_ACTIONS: readonly Action[] = [
         { id: 'player.crouch-toggle', kind: 'tap-or-hold' },
         { id: 'player.prone-toggle', kind: 'hold' },
       ],
+      ...listed('move', 'Crouch / lie down', 'Crouch', 'Tap: crouch · Hold: lie down or rise'),
     },
   ),
-  row('player.throw', 'Tap to toggle throwing stance; hold to drop a held item', ['play'], 'tap-or-hold'),
-  row('movement.jump', 'Jump / climb', ['play', 'carrying', 'picking', 'build'], 'held-state'),
-  row('carry.tip', 'Tip the carried piece over', ['carrying']),
-  row('carry.turn', 'Turn the carried piece', ['carrying', 'picking']),
+  row(
+    'player.throw',
+    'Tap to toggle throwing stance; hold to drop a held item',
+    ['play'],
+    'tap-or-hold',
+    listed('fight', 'Throw', 'Throw', 'Tap: throwing stance · Hold: drop'),
+  ),
+  row(
+    'movement.jump',
+    'Jump / climb',
+    ['play', 'carrying', 'picking', 'build'],
+    'held-state',
+    listed('move', 'Jump / climb', 'Jump', 'Tap: jump · Hold: climb'),
+  ),
+  row('carry.tip', 'Tip the carried piece over', ['carrying'], 'press', listed('use', 'Tip carried piece', 'Tip')),
+  row(
+    'carry.turn',
+    'Turn the carried piece',
+    ['carrying', 'picking'],
+    'press',
+    listed('use', 'Turn carried piece', 'Turn'),
+  ),
   row('noclip.ascend', 'Ascend while flying', ['noclip'], 'held-state'),
   row('noclip.descend', 'Descend while flying', ['noclip'], 'held-state'),
   row(
@@ -159,31 +232,89 @@ export const INPUT_ACTIONS: readonly Action[] = [
         { id: 'drive.throttle', kind: 'held-state' },
         { id: 'drive.throttle-full', kind: 'double-press' },
       ],
+      ...listed('drive', 'Throttle', 'Throttle', 'Hold · Double press and hold: full'),
     },
   ),
-  row('drive.throttle-up', 'Drive: raise the throttle setting', driving, 'held-state'),
-  row('drive.throttle-down', 'Drive: lower the throttle setting', driving),
-  row('drive.brake', 'Drive: brake', driving, 'held-state'),
-  row('drive.steer-left', 'Drive: steer left', driving, 'held-state'),
-  row('drive.steer-right', 'Drive: steer right', driving, 'held-state'),
-  row('drive.handbrake', 'Drive: set or release the handbrake', driving),
-  ...Array.from({ length: DRIVE_GEAR_KEYS }, (_, i) => row(`drive.gear.${i + 1}`, `Drive: gear ${i + 1}`, driving)),
-  row('drive.gear-reverse', 'Drive: reverse gear', driving),
-  row('drive.gear-neutral', 'Drive: neutral', driving),
-  row('drive.range', 'Drive: change between high and low range', driving),
-  row('drive.starter', 'Drive: hold to start or stop the engine', driving, 'held-state'),
+  row(
+    'drive.throttle-up',
+    'Drive: raise the throttle setting',
+    driving,
+    'held-state',
+    listed('drive', 'Raise throttle setting', 'Thr. up'),
+  ),
+  row(
+    'drive.throttle-down',
+    'Drive: lower the throttle setting',
+    driving,
+    'press',
+    listed('drive', 'Lower throttle setting', 'Thr. down'),
+  ),
+  row('drive.brake', 'Drive: brake', driving, 'held-state', listed('drive', 'Brake', 'Brake', 'Hold')),
+  row('drive.steer-left', 'Drive: steer left', driving, 'held-state', listed('drive', 'Steer left', 'Left', 'Hold')),
+  row(
+    'drive.steer-right',
+    'Drive: steer right',
+    driving,
+    'held-state',
+    listed('drive', 'Steer right', 'Right', 'Hold'),
+  ),
+  row(
+    'drive.handbrake',
+    'Drive: set or release the handbrake',
+    driving,
+    'press',
+    listed('drive', 'Handbrake', 'Hand brake'),
+  ),
+  ...Array.from({ length: DRIVE_GEAR_KEYS }, (_, i) =>
+    row(
+      `drive.gear.${i + 1}`,
+      `Drive: gear ${i + 1}`,
+      driving,
+      'press',
+      listed('drive', `Gear ${i + 1}`, `Gear ${i + 1}`),
+    ),
+  ),
+  row('drive.gear-reverse', 'Drive: reverse gear', driving, 'press', listed('drive', 'Reverse gear', 'Reverse')),
+  row('drive.gear-neutral', 'Drive: neutral', driving, 'press', listed('drive', 'Neutral', 'Neutral')),
+  row(
+    'drive.range',
+    'Drive: change between high and low range',
+    driving,
+    'press',
+    listed('drive', 'High / low range', 'Range'),
+  ),
+  row(
+    'drive.starter',
+    'Drive: hold to start or stop the engine',
+    driving,
+    'held-state',
+    listed('drive', 'Engine', 'Engine', 'Hold: start or stop'),
+  ),
   // Only the debug views cycle a car's camera, so a player run neither lists nor binds it. It takes no gate: pressing
   // the gate cancels the held pedal and steering keys, which a driver must keep while switching view.
   row('debug.drive-camera', 'Drive: cycle the camera view', inCar, 'press', { debug: true }),
-  row('hand.use-off', 'Use off hand', world, 'tap-or-hold'),
-  row('light.worn-toggle', 'Hold to switch worn lights on or off', world, 'hold'),
+  row('hand.use-off', 'Use off hand', world, 'tap-or-hold', listed('use', 'Use off hand', 'Off hand', 'Tap or hold')),
+  row(
+    'light.worn-toggle',
+    'Hold to switch worn lights on or off',
+    world,
+    'hold',
+    listed('use', 'Worn lights', 'Lamp', 'Hold: switch'),
+  ),
   row(
     'world.interact',
     'Tap to interact or pocket a ground item; hold to wield it or lift furniture. In a vehicle seat: tap the door, hold to get out, or hold on another seat to move there',
     [...world, ...inCar],
     'tap-or-hold',
+    listed('use', 'Interact', 'Interact', 'Tap: use or pick up · Hold: wield, lift or more'),
   ),
-  row('emote.menu', 'Hold to choose an emote; release to perform it', ['play', 'picking', 'noclip'], 'held-state'),
+  row(
+    'emote.menu',
+    'Hold to choose an emote; release to perform it',
+    ['play', 'picking', 'noclip'],
+    'held-state',
+    listed('use', 'Emotes', 'Emotes', 'Hold: choose · Release: perform'),
+  ),
   row(
     'firearm.reload',
     'Hold to load or change to the fullest carried magazine; double-press to work the charging handle or rack; tap, then hold to remove the magazine; tap does nothing',
@@ -195,47 +326,173 @@ export const INPUT_ACTIONS: readonly Action[] = [
         { id: 'firearm.rack', kind: 'double-press' },
         { id: 'firearm.remove', kind: 'tap-then-hold' },
       ],
+      ...listed(
+        'fight',
+        'Reload, rack, remove',
+        'Reload',
+        'Hold: reload · Double press: rack · Tap, then hold: remove magazine',
+      ),
     },
   ),
-  row('ui.inventory-toggle', 'Open / close inventory', intoInventory),
-  ...INVENTORY_TAB_BINDINGS.map(({ action, description }) => row(action, description, intoInventory)),
-  row('ui.main-menu-toggle', 'Main menu', entered, 'press', { text: true }),
-  row('hud.toggle', 'Hold to hide or show the HUD', entered, 'hold', { holdMs: HUD_TOGGLE_HOLD_MS }),
-  row('handling.stop', 'Stop handling or a long action', [...moving, 'inventory', 'interrupted']),
-  row('craft.continue', 'Continue stopped crafting', ['play', 'carrying', 'picking']),
-  row('compression.continue', 'Continue after an interruption', ['interrupted']),
-  ...Array.from({ length: 5 }, (_, i) =>
-    row(`quickbar.use.${i + 1}`, `Quickbar ${i + 1}: tap to take or put away; hold to use`, world, 'tap-or-hold'),
+  row(
+    'ui.inventory-toggle',
+    'Open / close inventory',
+    intoInventory,
+    'press',
+    listed('inventory', 'Inventory', 'Inventory'),
   ),
-  ...Array.from({ length: 5 }, (_, i) => row(`quickbar.assign.${i + 1}`, `Assign quickbar ${i + 1}`, ['inventory'])),
-  row('inventory.control-previous', 'Previous control', ['inventory'], 'press', { repeat: true }),
-  row('inventory.control-next', 'Next control', ['inventory'], 'press', { repeat: true }),
-  row('inventory.control-activate', 'Activate focused control', ['inventory']),
-  row('inventory.previous', 'Select previous item', ['inventory'], 'press', { repeat: true }),
-  row('inventory.next', 'Select next item', ['inventory'], 'press', { repeat: true }),
-  row('inventory.search', 'Search next container', ['inventory']),
+  ...INVENTORY_TAB_BINDINGS.map(({ action, description, name, cap }) =>
+    row(action, description, intoInventory, 'press', listed('inventory', name, cap)),
+  ),
+  row('ui.main-menu-toggle', 'Main menu', entered, 'press', { text: true, ...listed('menus', 'Main menu', 'Menu') }),
+  row('hud.toggle', 'Hold to hide or show the HUD', entered, 'hold', {
+    holdMs: HUD_TOGGLE_HOLD_MS,
+    ...listed('menus', 'Show or hide HUD', 'HUD', 'Hold'),
+  }),
+  row(
+    'handling.stop',
+    'Stop handling or a long action',
+    [...moving, 'inventory', 'interrupted'],
+    'press',
+    listed('use', 'Stop handling or long action', 'Stop'),
+  ),
+  row(
+    'craft.continue',
+    'Continue stopped crafting',
+    ['play', 'carrying', 'picking'],
+    'press',
+    listed('use', 'Continue stopped crafting', 'Resume'),
+  ),
+  row(
+    'compression.continue',
+    'Continue after an interruption',
+    ['interrupted'],
+    'press',
+    listed('use', 'Continue after interruption', 'Continue'),
+  ),
+  ...Array.from({ length: 5 }, (_, i) =>
+    row(
+      `quickbar.use.${i + 1}`,
+      `Quickbar ${i + 1}: tap to take or put away; hold to use`,
+      world,
+      'tap-or-hold',
+      listed('quickbar', `Quickbar ${i + 1}`, `Slot ${i + 1}`, 'Tap: take or put away · Hold: use'),
+    ),
+  ),
+  ...Array.from({ length: 5 }, (_, i) =>
+    row(
+      `quickbar.assign.${i + 1}`,
+      `Assign quickbar ${i + 1}`,
+      ['inventory'],
+      'press',
+      listed('quickbar', `Assign quickbar ${i + 1}`, `Set ${i + 1}`),
+    ),
+  ),
+  row('inventory.control-previous', 'Previous control', ['inventory'], 'press', {
+    repeat: true,
+    ...listed('inventory', 'Previous control', 'Prev ctrl'),
+  }),
+  row('inventory.control-next', 'Next control', ['inventory'], 'press', {
+    repeat: true,
+    ...listed('inventory', 'Next control', 'Next ctrl'),
+  }),
+  row(
+    'inventory.control-activate',
+    'Activate focused control',
+    ['inventory'],
+    'press',
+    listed('inventory', 'Activate focused control', 'Press'),
+  ),
+  row('inventory.previous', 'Select previous item', ['inventory'], 'press', {
+    repeat: true,
+    ...listed('inventory', 'Select previous item', 'Prev item'),
+  }),
+  row('inventory.next', 'Select next item', ['inventory'], 'press', {
+    repeat: true,
+    ...listed('inventory', 'Select next item', 'Next item'),
+  }),
+  row(
+    'inventory.search',
+    'Search next container',
+    ['inventory'],
+    'press',
+    listed('inventory', 'Search next container', 'Search'),
+  ),
   inventoryGesture(
     'inventory.put-target',
     'Put selected item into the chosen container; hold to select or clear put-target',
     'inventory.select-target',
+    listed('inventory', 'Put in container', 'Put', 'Tap: put · Hold: set put-target'),
   ),
-  inventoryGesture('inventory.find', 'Find; hold to clear it', 'inventory.clear-find'),
-  inventoryGesture('inventory.hands', 'Wield selected item; hold to hold in offhand', 'inventory.offhand'),
-  row('inventory.wear', 'Wear or remove', ['inventory']),
-  row('inventory.drop', 'Drop selected item', ['inventory']),
-  row('inventory.rotate', 'Rotate selected or dragged item', ['inventory']),
-  row('inventory.best-pocket', 'Move to best pocket', ['inventory']),
-  inventoryGesture('inventory.take', 'Take selected item; hold to take all like it', 'inventory.take-all-like'),
-  row('inventory.activate', 'Activate selected item', ['inventory']),
+  inventoryGesture(
+    'inventory.find',
+    'Find; hold to clear it',
+    'inventory.clear-find',
+    listed('inventory', 'Find', 'Find', 'Tap: find · Hold: clear'),
+  ),
+  inventoryGesture(
+    'inventory.hands',
+    'Wield selected item; hold to hold in offhand',
+    'inventory.offhand',
+    listed('inventory', 'Wield selected item', 'Wield', 'Tap: wield · Hold: off hand'),
+  ),
+  row('inventory.wear', 'Wear or remove', ['inventory'], 'press', listed('inventory', 'Wear or remove', 'Wear')),
+  row('inventory.drop', 'Drop selected item', ['inventory'], 'press', listed('inventory', 'Drop item', 'Drop')),
+  row(
+    'inventory.rotate',
+    'Rotate selected or dragged item',
+    ['inventory'],
+    'press',
+    listed('inventory', 'Rotate item', 'Rotate'),
+  ),
+  row(
+    'inventory.best-pocket',
+    'Move to best pocket',
+    ['inventory'],
+    'press',
+    listed('inventory', 'Move to best pocket', 'Pocket'),
+  ),
+  inventoryGesture(
+    'inventory.take',
+    'Take selected item; hold to take all like it',
+    'inventory.take-all-like',
+    listed('inventory', 'Take item', 'Take', 'Tap: take · Hold: take all like it'),
+  ),
+  row(
+    'inventory.activate',
+    'Activate selected item',
+    ['inventory'],
+    'press',
+    listed('inventory', 'Activate item', 'Activate'),
+  ),
   // Pressed over an item card it views that card; as a key it views the selected item.
-  row('inventory.view-item', 'View an item in 3D', ['inventory'], 'press', { device: 'pointer' }),
-  row('reading.close', 'Put away reading', ['reading']),
-  row('reading.line-up', 'Read previous line', ['reading'], 'press', { repeat: true }),
-  row('reading.line-down', 'Read next line', ['reading'], 'press', { repeat: true }),
-  row('reading.page-up', 'Read previous page', ['reading'], 'press', { repeat: true }),
-  row('reading.page-down', 'Read next page', ['reading'], 'press', { repeat: true }),
-  row('reading.first', 'Read from beginning', ['reading'], 'press', { repeat: true }),
-  row('reading.last', 'Read to end', ['reading'], 'press', { repeat: true }),
+  row('inventory.view-item', 'View an item in 3D', ['inventory'], 'press', {
+    device: 'pointer',
+    readsMouse: true,
+    ...listed('inventory', 'View item in 3D', 'View'),
+  }),
+  row('reading.close', 'Put away reading', ['reading'], 'press', listed('read', 'Put away reading', 'Close')),
+  row('reading.line-up', 'Read previous line', ['reading'], 'press', {
+    repeat: true,
+    ...listed('read', 'Previous line', 'Line up'),
+  }),
+  row('reading.line-down', 'Read next line', ['reading'], 'press', {
+    repeat: true,
+    ...listed('read', 'Next line', 'Line down'),
+  }),
+  row('reading.page-up', 'Read previous page', ['reading'], 'press', {
+    repeat: true,
+    ...listed('read', 'Previous page', 'Page up'),
+  }),
+  row('reading.page-down', 'Read next page', ['reading'], 'press', {
+    repeat: true,
+    ...listed('read', 'Next page', 'Page down'),
+  }),
+  row('reading.first', 'Read from beginning', ['reading'], 'press', {
+    repeat: true,
+    ...listed('read', 'Read from beginning', 'Start'),
+  }),
+  row('reading.last', 'Read to end', ['reading'], 'press', { repeat: true, ...listed('read', 'Read to end', 'End') }),
   row('spawn.previous', 'Select previous spawn item', ['spawn'], 'press', { repeat: true, text: true }),
   row('spawn.next', 'Select next spawn item', ['spawn'], 'press', { repeat: true, text: true }),
   row('spawn.dismiss', 'Close spawn menu', ['spawn'], 'press', { text: true }),
@@ -329,8 +586,53 @@ export const PROMPT_ADMITTED_COMMANDS: ReadonlySet<string> = new Set(
 );
 
 export const POINTER_ACTIONS = [
-  { id: 'hand.use-dominant', description: 'Use dominant hand; hold to fire automatically when ready' },
-  { id: 'hand.off-instant', description: 'Instant off-hand use' },
-  { id: 'pointer.look', description: 'Look' },
-  { id: 'inventory.wield-or-pocket', description: 'Wield item if possible, otherwise stow in inventory (inventory)' },
-] as const;
+  {
+    id: 'hand.use-dominant',
+    description: 'Use dominant hand; hold to fire automatically when ready',
+    contexts: ['play'],
+    listing: { group: 'fight', name: 'Use dominant hand', cap: 'Use', gesture: 'Hold: automatic fire' },
+  },
+  {
+    id: 'hand.off-instant',
+    description: 'Instant off-hand use',
+    contexts: ['play'],
+    listing: { group: 'use', name: 'Instant off-hand use', cap: 'Off hand' },
+  },
+  {
+    id: 'pointer.look',
+    description: 'Look',
+    contexts: ['play'],
+    listing: { group: 'move', name: 'Look', cap: 'Look' },
+  },
+  {
+    id: 'inventory.wield-or-pocket',
+    description: 'Wield item if possible, otherwise stow in inventory (inventory)',
+    contexts: ['inventory'],
+    listing: { group: 'inventory', name: 'Wield or stow item', cap: 'Stow' },
+  },
+] as const satisfies readonly {
+  id: string;
+  description: string;
+  contexts: readonly InputContext[];
+  listing: ActionListing;
+}[];
+
+/** Where mouse buttons reach bindings: the pointer is locked and is not the menu cursor. */
+export const LOCKED_POINTER_CONTEXTS: readonly InputContext[] = [...moving, ...inCar, 'interrupted'];
+/** A mouse button the game works by itself, whatever is bound, so no other action may take it where it does. */
+export interface FixedButton {
+  /** The controls page words each button's use from content, so a new code here needs words there. */
+  readonly code: 'Mouse0' | 'Mouse2' | 'Mouse4';
+  readonly contexts: readonly InputContext[];
+  /** The pointer action above that names this use, if one does. */
+  readonly pointerAction?: (typeof POINTER_ACTIONS)[number]['id'];
+  /** Actions built to give way to the fixed use. */
+  readonly sharedWith?: readonly string[];
+}
+export const FIXED_BUTTONS: readonly FixedButton[] = [
+  // Uses the dominant hand, and clicks and drags on screens.
+  { code: 'Mouse0', contexts: all, pointerAction: 'hand.use-dominant' },
+  // A held throw or spell is dropped by it, and the two aiming actions then stay idle until it is released.
+  { code: 'Mouse2', contexts: moving, sharedWith: ['stance.ready', 'aim.ads-toggle'] },
+  { code: 'Mouse4', contexts: LOCKED_POINTER_CONTEXTS, pointerAction: 'hand.off-instant' },
+];
