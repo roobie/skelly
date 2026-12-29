@@ -157,7 +157,7 @@ const UiScreenTextSchema = strictObject({
     browserShortcutsLabel: [],
     browserShortcuts: ['shortcuts'],
   }),
-  /** The controls page, `deadvox/controls.html`; action names are `ACTION_TEXT` in the presentation package. */
+  /** The controls page. Action names are not here but with the action rows, `ACTION_TEXT` in the presentation package. */
   controlsPage: slottedTable({
     heading: [],
     storedNote: [],
