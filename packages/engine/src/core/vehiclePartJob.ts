@@ -96,6 +96,8 @@ const coverRefusal = (inventory: Inventory, { site }: PartJob<PlannedVehicleSite
   return shutBehind(vehicle, behind) ? coreMessage(inventory.registry, 'shutAway') : undefined;
 };
 
+const ofRunningEngine: ReadonlySet<string> = new Set(['power', 'engine_accessory', 'exhaust']);
+
 /**
  * Why nothing the player clears away would help: the engine turns the part, or hands cannot lift it. Said before what
  * rests on the place or covers it.
@@ -105,9 +107,13 @@ const handsOffRefusal = (
   { vehicleId, target }: PlannedVehicleSite,
   item: Item | undefined,
 ): string | undefined => {
+  // A running engine is worked by its links, and by what bolts onto it or carries its fumes, which have none.
   const turning =
     vehicles.driven(vehicleId)?.powertrain?.running &&
-    vehicles.get(vehicleId)!.sites.some(({ id, drive }) => id === target.id && drive !== undefined);
+    (vehicles.get(vehicleId)!.sites.some(({ id, drive }) => id === target.id && drive !== undefined) ||
+      registry.items
+        .get(item?.type ?? '')
+        ?.vehicle?.capabilities.some((capability) => ofRunningEngine.has(capability)));
   if (turning) {
     return coreMessage(registry, 'engineRunning');
   }

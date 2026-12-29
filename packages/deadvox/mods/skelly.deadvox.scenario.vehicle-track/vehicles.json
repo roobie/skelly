@@ -311,8 +311,21 @@
         },
         {
           "at": [0, 0, 0],
+          "behind": "bonnet",
           "id": "engine",
           "part": "hatchback_engine",
+          "service": {
+            "mount": "engine_hatchback",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 30
+          },
+          "site": {
+            "key": "engine",
+            "provider": "hatchback_engine_mount"
+          },
           "supportedBy": ["engine_mount"]
         },
         {
@@ -352,6 +365,17 @@
           "at": [0, 0, 0],
           "id": "exhaust",
           "part": "hatchback_exhaust",
+          "service": {
+            "mount": "hatchback_exhaust",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 5
+          },
+          "site": {
+            "key": "exhaust",
+            "provider": "hatchback_engine"
+          },
           "supportedBy": ["engine", "shell"]
         },
         {
@@ -972,8 +996,21 @@
         },
         {
           "at": [0, 0, 0],
+          "behind": "bonnet",
           "id": "engine",
           "part": "hatchback_engine",
+          "service": {
+            "mount": "engine_hatchback",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 30
+          },
+          "site": {
+            "key": "engine",
+            "provider": "hatchback_engine_mount"
+          },
           "supportedBy": ["engine_mount"]
         },
         {
@@ -1013,6 +1050,17 @@
           "at": [0, 0, 0],
           "id": "exhaust",
           "part": "hatchback_exhaust",
+          "service": {
+            "mount": "hatchback_exhaust",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 5
+          },
+          "site": {
+            "key": "exhaust",
+            "provider": "hatchback_engine"
+          },
           "supportedBy": ["engine", "shell"]
         },
         {
@@ -1622,44 +1670,117 @@
         },
         {
           "at": [0, 0.48999999999999999, 1.25],
+          "behind": "bonnet",
           "finish": "paint-sand",
           "id": "engine",
           "part": "classic_4x4_engine",
+          "service": {
+            "mount": "engine_classic_4x4",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 30
+          },
+          "site": {
+            "key": "engine",
+            "provider": "classic_4x4_chassis"
+          },
           "supportedBy": ["chassis"]
         },
         {
           "at": [-0.32000000000000001, 0.626, 1.5549999999999999],
+          "behind": "bonnet",
           "finish": "paint-sand",
           "id": "alternator",
           "part": "alternator_light",
+          "service": {
+            "mount": "alternator_light",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "alternator",
+            "provider": "classic_4x4_engine"
+          },
           "supportedBy": ["engine"]
         },
         {
           "at": [-0.27539999999999998, 0.67100000000000004, 1.0800000000000001],
+          "behind": "bonnet",
           "finish": "paint-sand",
           "id": "starter_motor",
           "part": "starter_motor_light",
+          "service": {
+            "mount": "starter_motor_light",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "starter_motor",
+            "provider": "classic_4x4_engine"
+          },
           "supportedBy": ["engine"]
         },
         {
           "at": [-0.029999999999999999, 1.05, 1.25],
+          "behind": "bonnet",
           "finish": "paint-sand",
           "id": "air_box",
           "part": "air_box_light",
+          "service": {
+            "mount": "air_box_light",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "air_box",
+            "provider": "classic_4x4_engine"
+          },
           "supportedBy": ["engine"]
         },
         {
           "at": [-0.108, 1.0476000000000001, 0.95860000000000001],
+          "behind": "bonnet",
           "finish": "paint-sand",
           "id": "fuel_pump",
           "part": "fuel_pump_light",
+          "service": {
+            "mount": "fuel_pump_light",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "fuel_pump",
+            "provider": "classic_4x4_engine"
+          },
           "supportedBy": ["engine"]
         },
         {
           "at": [0, 0.626, 1.6300000000000001],
+          "behind": "bonnet",
           "finish": "paint-sand",
           "id": "drive_belt",
           "part": "drive_belt_light",
+          "service": {
+            "mount": "drive_belt_light",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "drive_belt",
+            "provider": "classic_4x4_engine"
+          },
           "supportedBy": ["engine"]
         },
         {
@@ -1931,6 +2052,17 @@
           "finish": "paint-sand",
           "id": "exhaust",
           "part": "classic_4x4_exhaust",
+          "service": {
+            "mount": "classic_4x4_exhaust",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 5
+          },
+          "site": {
+            "key": "exhaust",
+            "provider": "classic_4x4_engine"
+          },
           "supportedBy": ["engine", "shell"]
         },
         {
@@ -2627,8 +2759,21 @@
         },
         {
           "at": [0, 0, 0],
+          "behind": "bonnet",
           "id": "engine",
           "part": "hatchback_engine",
+          "service": {
+            "mount": "engine_hatchback",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 30
+          },
+          "site": {
+            "key": "engine",
+            "provider": "hatchback_engine_mount"
+          },
           "supportedBy": ["engine_mount"]
         },
         {
@@ -2668,6 +2813,17 @@
           "at": [0, 0, 0],
           "id": "exhaust",
           "part": "hatchback_exhaust",
+          "service": {
+            "mount": "hatchback_exhaust",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 5
+          },
+          "site": {
+            "key": "exhaust",
+            "provider": "hatchback_engine"
+          },
           "supportedBy": ["engine", "shell"]
         },
         {
@@ -3312,8 +3468,21 @@
         },
         {
           "at": [0, 0, 0],
+          "behind": "bonnet",
           "id": "engine",
           "part": "hatchback_engine",
+          "service": {
+            "mount": "engine_hatchback",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 30
+          },
+          "site": {
+            "key": "engine",
+            "provider": "hatchback_engine_mount"
+          },
           "supportedBy": ["engine_mount"]
         },
         {
@@ -3353,6 +3522,17 @@
           "at": [0, 0, 0],
           "id": "exhaust",
           "part": "hatchback_exhaust",
+          "service": {
+            "mount": "hatchback_exhaust",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 5
+          },
+          "site": {
+            "key": "exhaust",
+            "provider": "hatchback_engine"
+          },
           "supportedBy": ["engine", "shell"]
         },
         {
@@ -3986,44 +4166,117 @@
         },
         {
           "at": [0, 0.48999999999999999, 1.25],
+          "behind": "bonnet",
           "finish": "paint-sand",
           "id": "engine",
           "part": "classic_4x4_engine",
+          "service": {
+            "mount": "engine_classic_4x4",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 30
+          },
+          "site": {
+            "key": "engine",
+            "provider": "classic_4x4_chassis"
+          },
           "supportedBy": ["chassis"]
         },
         {
           "at": [-0.32000000000000001, 0.626, 1.5549999999999999],
+          "behind": "bonnet",
           "finish": "paint-sand",
           "id": "alternator",
           "part": "alternator_light",
+          "service": {
+            "mount": "alternator_light",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "alternator",
+            "provider": "classic_4x4_engine"
+          },
           "supportedBy": ["engine"]
         },
         {
           "at": [-0.27539999999999998, 0.67100000000000004, 1.0800000000000001],
+          "behind": "bonnet",
           "finish": "paint-sand",
           "id": "starter_motor",
           "part": "starter_motor_light",
+          "service": {
+            "mount": "starter_motor_light",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "starter_motor",
+            "provider": "classic_4x4_engine"
+          },
           "supportedBy": ["engine"]
         },
         {
           "at": [-0.029999999999999999, 1.05, 1.25],
+          "behind": "bonnet",
           "finish": "paint-sand",
           "id": "air_box",
           "part": "air_box_light",
+          "service": {
+            "mount": "air_box_light",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "air_box",
+            "provider": "classic_4x4_engine"
+          },
           "supportedBy": ["engine"]
         },
         {
           "at": [-0.108, 1.0476000000000001, 0.95860000000000001],
+          "behind": "bonnet",
           "finish": "paint-sand",
           "id": "fuel_pump",
           "part": "fuel_pump_light",
+          "service": {
+            "mount": "fuel_pump_light",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "fuel_pump",
+            "provider": "classic_4x4_engine"
+          },
           "supportedBy": ["engine"]
         },
         {
           "at": [0, 0.626, 1.6300000000000001],
+          "behind": "bonnet",
           "finish": "paint-sand",
           "id": "drive_belt",
           "part": "drive_belt_light",
+          "service": {
+            "mount": "drive_belt_light",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "drive_belt",
+            "provider": "classic_4x4_engine"
+          },
           "supportedBy": ["engine"]
         },
         {
@@ -4301,6 +4554,17 @@
           "finish": "paint-sand",
           "id": "exhaust",
           "part": "classic_4x4_exhaust",
+          "service": {
+            "mount": "classic_4x4_exhaust",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 5
+          },
+          "site": {
+            "key": "exhaust",
+            "provider": "classic_4x4_engine"
+          },
           "supportedBy": ["engine", "shell"]
         },
         {
@@ -4916,44 +5180,117 @@
         },
         {
           "at": [0, 0.48999999999999999, 1.25],
+          "behind": "bonnet",
           "finish": "paint-sand",
           "id": "engine",
           "part": "classic_4x4_engine",
+          "service": {
+            "mount": "engine_classic_4x4",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 30
+          },
+          "site": {
+            "key": "engine",
+            "provider": "classic_4x4_chassis"
+          },
           "supportedBy": ["chassis"]
         },
         {
           "at": [-0.32000000000000001, 0.626, 1.5549999999999999],
+          "behind": "bonnet",
           "finish": "paint-sand",
           "id": "alternator",
           "part": "alternator_light",
+          "service": {
+            "mount": "alternator_light",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "alternator",
+            "provider": "classic_4x4_engine"
+          },
           "supportedBy": ["engine"]
         },
         {
           "at": [-0.27539999999999998, 0.67100000000000004, 1.0800000000000001],
+          "behind": "bonnet",
           "finish": "paint-sand",
           "id": "starter_motor",
           "part": "starter_motor_light",
+          "service": {
+            "mount": "starter_motor_light",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "starter_motor",
+            "provider": "classic_4x4_engine"
+          },
           "supportedBy": ["engine"]
         },
         {
           "at": [-0.029999999999999999, 1.05, 1.25],
+          "behind": "bonnet",
           "finish": "paint-sand",
           "id": "air_box",
           "part": "air_box_light",
+          "service": {
+            "mount": "air_box_light",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "air_box",
+            "provider": "classic_4x4_engine"
+          },
           "supportedBy": ["engine"]
         },
         {
           "at": [-0.108, 1.0476000000000001, 0.95860000000000001],
+          "behind": "bonnet",
           "finish": "paint-sand",
           "id": "fuel_pump",
           "part": "fuel_pump_light",
+          "service": {
+            "mount": "fuel_pump_light",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "fuel_pump",
+            "provider": "classic_4x4_engine"
+          },
           "supportedBy": ["engine"]
         },
         {
           "at": [0, 0.626, 1.6300000000000001],
+          "behind": "bonnet",
           "finish": "paint-sand",
           "id": "drive_belt",
           "part": "drive_belt_light",
+          "service": {
+            "mount": "drive_belt_light",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "drive_belt",
+            "provider": "classic_4x4_engine"
+          },
           "supportedBy": ["engine"]
         },
         {
@@ -5225,6 +5562,17 @@
           "finish": "paint-sand",
           "id": "exhaust",
           "part": "classic_4x4_exhaust",
+          "service": {
+            "mount": "classic_4x4_exhaust",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 5
+          },
+          "site": {
+            "key": "exhaust",
+            "provider": "classic_4x4_engine"
+          },
           "supportedBy": ["engine", "shell"]
         },
         {
@@ -6014,9 +6362,22 @@
         },
         {
           "at": [0, 0.5, 1.3799999999999999],
+          "behind": "bonnet",
           "finish": "paint-fde",
           "id": "engine",
           "part": "engine_i6_diesel",
+          "service": {
+            "mount": "engine_tactical",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 30
+          },
+          "site": {
+            "key": "engine",
+            "provider": "light_tactical_vehicle_frame"
+          },
           "supportedBy": ["frame"]
         },
         {
@@ -6106,6 +6467,17 @@
           "finish": "paint-fde",
           "id": "exhaust",
           "part": "exhaust_military",
+          "service": {
+            "mount": "exhaust_military",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 5
+          },
+          "site": {
+            "key": "exhaust",
+            "provider": "light_tactical_vehicle_frame"
+          },
           "supportedBy": ["engine", "frame"]
         },
         {
@@ -6549,9 +6921,22 @@
         },
         {
           "at": [0, 1.0825, 2.3999999999999999],
+          "behind": "bonnet",
           "finish": "paint-olive",
           "id": "engine",
           "part": "engine_v8_diesel",
+          "service": {
+            "mount": "engine_military",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 30
+          },
+          "site": {
+            "key": "engine",
+            "provider": "military_truck_chassis"
+          },
           "supportedBy": ["chassis"]
         },
         {
@@ -6706,6 +7091,17 @@
           "finish": "paint-olive",
           "id": "exhaust",
           "part": "exhaust_side_high",
+          "service": {
+            "mount": "exhaust_side_high",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 5
+          },
+          "site": {
+            "key": "exhaust",
+            "provider": "military_truck_chassis"
+          },
           "supportedBy": ["engine", "chassis"]
         },
         {
@@ -7330,9 +7726,22 @@
         },
         {
           "at": [0, 1.0825, 2.3999999999999999],
+          "behind": "bonnet",
           "finish": "paint-olive",
           "id": "engine",
           "part": "engine_v8_diesel",
+          "service": {
+            "mount": "engine_military",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 30
+          },
+          "site": {
+            "key": "engine",
+            "provider": "military_truck_chassis"
+          },
           "supportedBy": ["chassis"]
         },
         {
@@ -7487,6 +7896,17 @@
           "finish": "paint-olive",
           "id": "exhaust",
           "part": "exhaust_side_high",
+          "service": {
+            "mount": "exhaust_side_high",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 5
+          },
+          "site": {
+            "key": "exhaust",
+            "provider": "military_truck_chassis"
+          },
           "supportedBy": ["engine", "chassis"]
         },
         {
@@ -8143,6 +8563,18 @@
           "finish": "paint-olive",
           "id": "engine",
           "part": "engine_v8_diesel_narrow_core",
+          "service": {
+            "mount": "engine_tracked",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 30
+          },
+          "site": {
+            "key": "engine",
+            "provider": "cv9040_hull_belly"
+          },
           "supportedBy": ["belly"]
         },
         {
@@ -8150,6 +8582,17 @@
           "finish": "paint-olive",
           "id": "alternator",
           "part": "alternator_plant",
+          "service": {
+            "mount": "alternator_plant",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "alternator",
+            "provider": "engine_v8_diesel_narrow_core"
+          },
           "supportedBy": ["engine"]
         },
         {
@@ -8157,6 +8600,17 @@
           "finish": "paint-olive",
           "id": "starter_motor",
           "part": "starter_motor_plant",
+          "service": {
+            "mount": "starter_motor_plant",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "starter_motor",
+            "provider": "engine_v8_diesel_narrow_core"
+          },
           "supportedBy": ["engine"]
         },
         {
@@ -8164,6 +8618,17 @@
           "finish": "paint-olive",
           "id": "air_box",
           "part": "air_box_plant",
+          "service": {
+            "mount": "air_box_plant",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "air_box",
+            "provider": "engine_v8_diesel_narrow_core"
+          },
           "supportedBy": ["engine"]
         },
         {
@@ -8171,6 +8636,17 @@
           "finish": "paint-olive",
           "id": "fuel_pump",
           "part": "fuel_pump_plant",
+          "service": {
+            "mount": "fuel_pump_plant",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "fuel_pump",
+            "provider": "engine_v8_diesel_narrow_core"
+          },
           "supportedBy": ["engine"]
         },
         {
@@ -8178,6 +8654,17 @@
           "finish": "paint-olive",
           "id": "drive_belt",
           "part": "drive_belt_plant",
+          "service": {
+            "mount": "drive_belt_plant",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "drive_belt",
+            "provider": "engine_v8_diesel_narrow_core"
+          },
           "supportedBy": ["engine"]
         },
         {
@@ -9293,6 +9780,18 @@
           "finish": "paint-olive",
           "id": "engine",
           "part": "engine_i6_petrol_core",
+          "service": {
+            "mount": "engine_cab_over",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 30
+          },
+          "site": {
+            "key": "engine",
+            "provider": "cab_over_field_car_frame"
+          },
           "supportedBy": ["frame"]
         },
         {
@@ -9300,6 +9799,17 @@
           "finish": "paint-olive",
           "id": "alternator",
           "part": "alternator_light",
+          "service": {
+            "mount": "alternator_light",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "alternator",
+            "provider": "engine_i6_petrol_core"
+          },
           "supportedBy": ["engine"]
         },
         {
@@ -9307,6 +9817,17 @@
           "finish": "paint-olive",
           "id": "starter_motor",
           "part": "starter_motor_light",
+          "service": {
+            "mount": "starter_motor_light",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "starter_motor",
+            "provider": "engine_i6_petrol_core"
+          },
           "supportedBy": ["engine"]
         },
         {
@@ -9314,6 +9835,17 @@
           "finish": "paint-olive",
           "id": "fuel_pump",
           "part": "fuel_pump_light",
+          "service": {
+            "mount": "fuel_pump_light",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "fuel_pump",
+            "provider": "engine_i6_petrol_core"
+          },
           "supportedBy": ["engine"]
         },
         {
@@ -9321,6 +9853,17 @@
           "finish": "paint-olive",
           "id": "drive_belt",
           "part": "drive_belt_light",
+          "service": {
+            "mount": "drive_belt_light",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "drive_belt",
+            "provider": "engine_i6_petrol_core"
+          },
           "supportedBy": ["engine"]
         },
         {
@@ -9328,6 +9871,17 @@
           "finish": "paint-olive",
           "id": "forward_air_box",
           "part": "air_box_light",
+          "service": {
+            "mount": "air_box_light",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "air_box",
+            "provider": "cab_over_field_car_frame"
+          },
           "supportedBy": ["frame"]
         },
         {
@@ -9586,6 +10140,17 @@
           "finish": "paint-olive",
           "id": "exhaust",
           "part": "exhaust_military",
+          "service": {
+            "mount": "exhaust_military",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 5
+          },
+          "site": {
+            "key": "exhaust",
+            "provider": "cab_over_field_car_downpipe"
+          },
           "supportedBy": ["downpipe", "frame"]
         },
         {
@@ -9593,6 +10158,17 @@
           "finish": "paint-olive",
           "id": "downpipe",
           "part": "cab_over_field_car_downpipe",
+          "service": {
+            "mount": "cab_over_field_car_downpipe",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 5
+          },
+          "site": {
+            "key": "downpipe",
+            "provider": "engine_i6_petrol_core"
+          },
           "supportedBy": ["engine"]
         },
         {
