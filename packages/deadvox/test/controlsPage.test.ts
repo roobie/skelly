@@ -3,6 +3,7 @@ import {
   BindingRegistry,
   bindingIsDebugOnly,
   bindingsFromControls,
+  contextsForRun,
   debugSpawnActorRow,
   type InputContext,
   isTimed,
@@ -202,18 +203,46 @@ describe('control rows', () => {
     }
   });
 
-  it('draws on a key every action bound to it on that tab', () => {
+  it('draws each key of each action on the tabs of the places it works in, and on no other', () => {
+    // Which tab shows what is reached in each place; a new context has to be given one here.
+    const tabOf: Readonly<Record<InputContext, 'foot' | 'driving' | 'menus'>> = {
+      play: 'foot',
+      carrying: 'foot',
+      picking: 'foot',
+      noclip: 'foot',
+      build: 'foot',
+      driving: 'driving',
+      seated: 'driving',
+      title: 'menus',
+      menu: 'menus',
+      inventory: 'menus',
+      reading: 'menus',
+      interrupted: 'menus',
+      spawn: 'menus',
+      'debug-panel': 'menus',
+      'review-map': 'menus',
+    };
     const registry = new BindingRegistry(INPUT_BINDINGS);
     const rows = rowsOf(registry);
-    for (const binding of INPUT_BINDINGS.filter((candidate) => !(bindingIsDebugOnly(candidate) || candidate.debug))) {
-      const drawn = (['foot', 'driving', 'menus'] as const).flatMap((tab) =>
-        registry
-          .chords(binding.id)
-          .flatMap((chord) => controlKeyUses(registry, rows, tab).get(chord.code) ?? [])
-          .filter(({ row }) => row.id === binding.id),
-      );
-      expect(drawn.length, binding.id).toBeGreaterThan(0);
-    }
+    const tabs = ['foot', 'driving', 'menus'] as const;
+    const uses = new Map(tabs.map((tab) => [tab, controlKeyUses(registry, rows, tab)]));
+    const wrong = INPUT_BINDINGS.filter((candidate) => !(bindingIsDebugOnly(candidate) || candidate.debug)).flatMap(
+      (binding) => {
+        const places = contextsForRun(binding, false);
+        return registry.chords(binding.id).flatMap((chord, alternative) =>
+          tabs
+            .filter((tab) => {
+              const drawn = (uses.get(tab)!.get(chord.code) ?? []).some(
+                (use) => use.row.id === binding.id && use.alternative === alternative,
+              );
+              return drawn !== places.some((context) => tabOf[context] === tab);
+            })
+            .map((tab) => `${binding.id} ${alternative} ${tab}`),
+        );
+      },
+    );
+
+    expect(wrong).toEqual([]);
   });
 });
 
@@ -242,6 +271,28 @@ describe('controls page', () => {
     expect(debugOnly.filter(({ id }) => ordinary.row(id))).toEqual([]);
     expect(debug.root.querySelector('[data-tab="debug"]')).not.toBeNull();
     expect(debugOnly.filter(({ id }) => !debug.row(id))).toEqual([]);
+  });
+
+  it('shows every row of the run once, each with its name and all its keys', () => {
+    const { root, registry, row, listed } = open();
+    const rows = rowsOf(registry);
+
+    expect(rows.length).toBeGreaterThan(0);
+    expect(listed().toSorted()).toEqual(rows.map(({ id }) => id).toSorted());
+    for (const { id, name, keys } of rows) {
+      expect(row(id)!.querySelector('.control-name')!.textContent!.trim().startsWith(name), id).toBe(true);
+      expect(
+        [...row(id)!.querySelector('.control-keys')!.children].map((key) => key.textContent),
+        id,
+      ).toEqual(keys);
+    }
+    expect(root.querySelector('#controls-search')).not.toBe(document.activeElement);
+  });
+
+  it('puts focus on the search when it arrives on a tutorial topic', () => {
+    const { root } = open({ actions: ['world.interact'] });
+
+    expect(root.querySelector('#controls-search')).toBe(document.activeElement);
   });
 
   it('opens a tutorial topic on its own actions, with the whole list one click away', () => {
