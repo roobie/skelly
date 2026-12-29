@@ -510,7 +510,10 @@ describe('parts taken off a car whose engine runs', () => {
     // A running engine is never refused: the key only switches it off.
     expect(promptOf(game)).toBeUndefined();
     const listed = listedVehicle(game.inventory, game.id);
-    expect(listed.status).toEqual(lines);
+    // What a strut takes off with it may brake a wheel, which a line of its own says.
+    const brakeLine = fillText(vehicleText.noBrakes, { parts: '' });
+    const drivelines = (status: readonly string[]) => status.filter((line) => !line.startsWith(brakeLine));
+    expect(drivelines(listed.status)).toEqual(lines);
     const markedAs = (label: string) =>
       listed.sites
         .filter(({ fault }) => fault?.label === label)
@@ -541,7 +544,7 @@ describe('parts taken off a car whose engine runs', () => {
       ).toBeUndefined();
     }
     if (refit.length > 0) {
-      expect(listedVehicle(game.inventory, game.id).status).toEqual([]);
+      expect(drivelines(listedVehicle(game.inventory, game.id).status)).toEqual([]);
     }
   });
 
