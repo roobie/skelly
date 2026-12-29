@@ -801,12 +801,6 @@ body.unconscious::after {
 #overlay.startup-ready.saved-choice #save-status {
   font-size: 0.75rem;
 }
-/* The title with a saved world fits a short window: one heading, and nothing said twice. */
-#overlay.startup-ready.saved-choice #menu-title,
-#save-worlds > [data-world-id]:only-child > button,
-#save-worlds > [data-world-id]:has(> [aria-pressed="true"]) > span {
-  display: none;
-}
 #continue,
 #save-persist,
 #save-export,
@@ -881,6 +875,12 @@ body.unconscious::after {
 .menu-group > summary {
   padding: calc(var(--ui-spacing) * 0.375rem) 0;
   font-weight: 600;
+}
+/* The title with a saved world fits a short window: one heading, and nothing said twice. */
+#overlay.startup-ready.saved-choice #menu-title,
+#save-worlds > [data-world-id]:only-child > .save-world-choice,
+#save-worlds > [data-world-id]:has(> [aria-pressed="true"]) > .save-world-status {
+  display: none;
 }
 
 /* ---- death screen ---- */

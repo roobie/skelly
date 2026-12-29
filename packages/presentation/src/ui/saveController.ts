@@ -1361,10 +1361,10 @@ export class SaveController {
       render(
         html`${this.worlds.map(
           (world) => html`<div data-world-id=${world.worldKey}>
-        <button type="button" aria-pressed=${world.worldKey === this.worldKey ? 'true' : 'false'}
+        <button type="button" class="save-world-choice" aria-pressed=${world.worldKey === this.worldKey ? 'true' : 'false'}
           @click=${() => this.selectWorld(world).catch((error: unknown) => this.reportFailure(this.text.continueUnavailable, error))}
         >${this.worldChoiceLabel(world)}</button>
-        <div class="save-world-facts">${world.facts ?? ''}</div><span>${world.status}</span></div>`,
+        <div class="save-world-facts">${world.facts ?? ''}</div><span class="save-world-status">${world.status}</span></div>`,
         )}
       ${this.preservedAddresses.map(
         (address) => html`<div data-preserved-address=${address}>
