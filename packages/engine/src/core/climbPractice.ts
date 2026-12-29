@@ -1,6 +1,7 @@
 // What a completed climb teaches: each place once until the survivor has slept, so one box cannot be climbed for
 // experience (`packages/deadvox/DESIGN.md`, "Climbing").
 
+import { claimed } from './capabilities.ts';
 import type { Character } from './character.ts';
 import type { Registry } from './content.ts';
 import type { Vec3 } from './coords.ts';
@@ -14,6 +15,8 @@ export interface ClimbedPlacesState {
   /** Fatigue slept off since the last of them. */
   slept: number;
 }
+
+const practiceTuning = (registry: Registry) => claimed(registry.player, 'player')?.ledge.practice;
 
 export class ClimbedPlaces {
   private places: [number, number][] = [];
@@ -31,9 +34,10 @@ export class ClimbedPlaces {
   }
 
   /** Sleep counts across its segments; enough of it makes every place fresh again. */
-  sleep(fatigueCleared: number, needed: number): void {
+  sleep(registry: Registry, fatigueCleared: number): void {
+    const needed = practiceTuning(registry)?.sleepFatigue;
     this.slept += fatigueCleared;
-    if (this.slept >= needed) {
+    if (needed !== undefined && this.slept >= needed) {
       this.places = [];
       this.slept = 0;
     }
@@ -43,8 +47,9 @@ export class ClimbedPlaces {
     return { places: this.places.map(([x, z]) => [x, z]), slept: this.slept };
   }
 
-  restore({ places, slept }: ClimbedPlacesState, capacity: number): void {
-    if (places.length > capacity) {
+  restore(registry: Registry, { places, slept }: ClimbedPlacesState): void {
+    // Without player tuning nothing can be climbed, so nothing may have been saved.
+    if (places.length > (practiceTuning(registry)?.places ?? 0)) {
       throw new Error('Too many saved climbed places');
     }
     this.places = places.map(([x, z]) => [x, z]);

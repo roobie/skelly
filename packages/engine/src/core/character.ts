@@ -382,10 +382,7 @@ export class Character implements HandedCharacter, SkilledActor {
     if (!(cleared > 0)) {
       return;
     }
-    const climbing = claimed(this.registry.player, 'player')?.ledge.practice;
-    if (climbing) {
-      this.climbed.sleep(cleared, climbing.sleepFatigue);
-    }
+    this.climbed.sleep(this.registry, cleared);
     const progression = claimed(this.registry.skillProgression, 'progression');
     const conditions = progression?.recoveryConditions ?? [];
     const { inputsAt, boundaries } = this.recoveryTrajectory(before, after, cleared, conditions);
@@ -608,8 +605,7 @@ export class Character implements HandedCharacter, SkilledActor {
       character.learnedRecipes.add(id);
     }
     character.restoreMagic(state);
-    // Without player tuning nothing can be climbed, so nothing may have been saved.
-    character.climbed.restore(state.climbed, claimed(registry.player, 'player')?.ledge.practice.places ?? 0);
+    character.climbed.restore(registry, state.climbed);
     return character;
   }
 
