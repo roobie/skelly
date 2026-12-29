@@ -32,6 +32,7 @@ import {
   meetsThreshold,
   type Operation,
   type OperationMint,
+  placedStock,
   repairOpportunityStock,
   type Threshold,
   ZERO_INCLUSIVE,
@@ -354,30 +355,58 @@ const looseBatteryMicrojoules = (
   return Math.min(bat.capacityMicrojoules, Math.floor((view.itemCharge.get(bat.part) ?? 0) * mpc));
 };
 
+const bestBatteryChoiceForFitting = (
+  registry: Registry,
+  candidates: readonly VehicleRuntimeDescriptor['batteries'][number][],
+  view: ClosureReadView,
+  looseUses: ReadonlyMap<string, number>,
+): { readonly occupied: boolean; readonly mj: number; readonly loosePart?: string | undefined } => {
+  let occupied = false;
+  let bestMj = 0;
+  let loosePart: string | undefined;
+  for (const bat of candidates) {
+    if (bat.canStayPresent && (!occupied || bat.initialMicrojoules >= bestMj)) {
+      occupied = true;
+      bestMj = bat.initialMicrojoules;
+      loosePart = undefined;
+    }
+    const looseMj = looseBatteryMicrojoules(registry, bat, view);
+    const prevUses = looseUses.get(bat.part) ?? 0;
+    const canUseLoose = looseMj !== undefined && (prevUses === 0 || view.mayHaveTwo(bat.part));
+    if (canUseLoose && (!occupied || looseMj > bestMj)) {
+      occupied = true;
+      bestMj = looseMj;
+      loosePart = bat.part;
+    }
+  }
+  return { occupied, mj: bestMj, loosePart };
+};
+
 const pooledVehicleBatteryEnergy = (
   registry: Registry,
   vehicle: VehicleRuntimeDescriptor,
   view: ClosureReadView,
 ): { readonly occupied: number; readonly pooledMicrojoules: number } => {
+  const byFitting = new Map<string, VehicleRuntimeDescriptor['batteries'][number][]>();
+  for (const bat of vehicle.batteries) {
+    const list = byFitting.get(bat.fittingId);
+    if (list) {
+      list.push(bat);
+    } else {
+      byFitting.set(bat.fittingId, [bat]);
+    }
+  }
   let occupied = 0;
   let pooledMicrojoules = 0;
   const looseUses = new Map<string, number>();
-  for (const bat of vehicle.batteries) {
-    const looseMj = looseBatteryMicrojoules(registry, bat, view);
-    const prevUses = looseUses.get(bat.part) ?? 0;
-    const canUseLoose = looseMj !== undefined && (prevUses === 0 || view.mayHaveTwo(bat.part));
-    if (bat.canStayPresent) {
+  for (const candidates of byFitting.values()) {
+    const choice = bestBatteryChoiceForFitting(registry, candidates, view, looseUses);
+    if (choice.occupied) {
       occupied += 1;
-      if (canUseLoose && looseMj > bat.initialMicrojoules) {
-        pooledMicrojoules += looseMj;
-        looseUses.set(bat.part, prevUses + 1);
-      } else {
-        pooledMicrojoules += bat.initialMicrojoules;
+      pooledMicrojoules += choice.mj;
+      if (choice.loosePart !== undefined) {
+        looseUses.set(choice.loosePart, (looseUses.get(choice.loosePart) ?? 0) + 1);
       }
-    } else if (canUseLoose) {
-      occupied += 1;
-      pooledMicrojoules += looseMj;
-      looseUses.set(bat.part, prevUses + 1);
     }
   }
   return { occupied, pooledMicrojoules };
@@ -479,7 +508,11 @@ const evaluateVehicleRunnable = (
   const runnable = usableEngines.some(
     (eng) =>
       pooledMicrojoules >= eng.startMicrojoules &&
-      vehicle.tanks.some((tank) => isTankFuelableForEngine(registry, tank, eng.fuel, view)),
+      vehicle.tanks.some(
+        (tank) =>
+          (eng.fittingId !== tank.fittingId || eng.part === tank.part) &&
+          isTankFuelableForEngine(registry, tank, eng.fuel, view),
+      ),
   );
   if (runnable) {
     recordVehicleChargedBatteries(registry, vehicle, view, chargedCells);
@@ -492,6 +525,7 @@ interface PowerNode {
   readonly furniture: string;
   readonly deviceId: string;
   readonly device: PowerDeviceDef;
+  readonly multiplicity: number;
   readonly grid: string | undefined;
   readonly isAuthored: boolean;
   readonly isHousing: boolean;
@@ -632,9 +666,19 @@ const testComponentWouldServe = (params: PowerComponentEvalParams): boolean => {
   const startSec = pickPeakSolarStart(cycle, component);
   const state = buildPowerStateForComponent(params);
   const availableIds = new Set(component.filter((n) => n.available).map((n) => n.id));
+  let evalRegistry = registry;
+  if (component.some((n) => n.multiplicity > 1)) {
+    const scaledDevices = new Map(registry.powerDevices);
+    for (const node of component) {
+      if (node.multiplicity > 1) {
+        scaledDevices.set(node.deviceId, node.device);
+      }
+    }
+    evalRegistry = { ...registry, powerDevices: scaledDevices };
+  }
   const network = new PowerNetwork(
     {
-      registry,
+      registry: evalRegistry,
       tuning,
       cycle,
       clock: { start: startSec, ratio: 1 },
@@ -674,6 +718,7 @@ const toAuthoredPowerNode = (
     furniture: dev.furniture,
     deviceId: power.device,
     device,
+    multiplicity: 1,
     grid: dev.unwired || isCableOnly ? undefined : dev.grid,
     isAuthored: true,
     isHousing,
@@ -722,6 +767,96 @@ const collectBuiltPowerFurnitureIds = (
   return [...built].sort(compareCodeUnits);
 };
 
+const unitProducerWatts = (device: PowerDeviceDef): number => {
+  if (device.kind === 'inexhaustible' || device.kind === 'generator') {
+    return device.outputWatts;
+  }
+  if (device.kind === 'solar') {
+    return Math.max(device.outputWatts.night, device.outputWatts.dawn, device.outputWatts.day, device.outputWatts.dusk);
+  }
+  return 0;
+};
+
+const scaleRateWatts = (watts: number, count: number): number =>
+  (exactUnits(watts, POWER_UNITS.rate) * count) / POWER_UNITS.rate;
+
+const scalePowerDeviceDef = (def: PowerDeviceDef, count: number): PowerDeviceDef => {
+  if (count <= 1) {
+    return def;
+  }
+  if (def.kind === 'inexhaustible' || def.kind === 'generator') {
+    return { ...def, outputWatts: scaleRateWatts(def.outputWatts, count) };
+  }
+  if (def.kind === 'solar') {
+    return {
+      ...def,
+      outputWatts: {
+        night: scaleRateWatts(def.outputWatts.night, count),
+        dawn: scaleRateWatts(def.outputWatts.dawn, count),
+        day: scaleRateWatts(def.outputWatts.day, count),
+        dusk: scaleRateWatts(def.outputWatts.dusk, count),
+      },
+    };
+  }
+  return def;
+};
+
+const canHavePlacedCount = (view: ClosureReadView, furn: string, total: number): boolean =>
+  view.queryGoal({
+    directDemands: [{ stock: placedStock(furn), amount: { num: BigInt(total), den: 1n } }],
+    groups: [],
+    requiredLevels: {},
+  }).kind === 'feasible';
+
+const maxExtraBuiltCopies = (view: ClosureReadView, furn: string, authoredCount: number, neededCap: number): number => {
+  const minExtra = authoredCount === 0 ? 1 : 0;
+  if (neededCap <= 1) {
+    return authoredCount === 0 || canHavePlacedCount(view, furn, authoredCount + 1) ? 1 : 0;
+  }
+  if (canHavePlacedCount(view, furn, authoredCount + neededCap)) {
+    return neededCap;
+  }
+  let lo = minExtra;
+  let hi = neededCap - 1;
+  while (lo < hi) {
+    const mid = Math.ceil((lo + hi) / 2);
+    if (canHavePlacedCount(view, furn, authoredCount + mid)) {
+      lo = mid;
+    } else {
+      hi = mid - 1;
+    }
+  }
+  return lo;
+};
+
+const totalConsumerDemandWatts = (
+  registry: Registry,
+  authoredNodes: readonly PowerNode[],
+  builtIds: readonly string[],
+): number => {
+  let total = 0;
+  for (const node of authoredNodes) {
+    if (node.device.kind === 'consumer') {
+      total += node.device.demandWatts;
+    }
+  }
+  for (const furn of builtIds) {
+    const device = registry.powerDevices.get(registry.furniture.get(furn)?.power?.device ?? '');
+    if (device?.kind === 'consumer') {
+      total += device.demandWatts;
+    }
+  }
+  return total;
+};
+
+const countWorkingAuthoredByFurniture = (authoredNodes: readonly PowerNode[]): Map<string, number> => {
+  const counts = new Map<string, number>();
+  for (const node of authoredNodes) {
+    counts.set(node.furniture, (counts.get(node.furniture) ?? 0) + 1);
+  }
+  return counts;
+};
+
 const collectPowerNodes = (
   registry: Registry,
   bounds: WorldBounds,
@@ -738,19 +873,30 @@ const collectPowerNodes = (
   };
   const { nodes, brokenSwitchGrids } = collectAuthoredPowerNodes(registry, bounds, housingAvail);
   const authoredFurnitureSet = new Set(nodes.map((n) => n.furniture));
-  for (const furn of collectBuiltPowerFurnitureIds(registry, view, authoredFurnitureSet)) {
+  const authoredCounts = countWorkingAuthoredByFurniture(nodes);
+  const builtIds = collectBuiltPowerFurnitureIds(registry, view, authoredFurnitureSet);
+  const demandWatts = totalConsumerDemandWatts(registry, nodes, builtIds);
+  for (const furn of builtIds) {
     const def = registry.furniture.get(furn)!;
     const power = def.power!;
-    const device = registry.powerDevices.get(power.device);
-    if (!device) {
+    const baseDevice = registry.powerDevices.get(power.device);
+    if (!baseDevice) {
+      continue;
+    }
+    const unitW = unitProducerWatts(baseDevice);
+    const neededCap = unitW > 0 && demandWatts > 0 ? Math.max(1, Math.ceil(demandWatts / unitW)) : 1;
+    const extra = maxExtraBuiltCopies(view, furn, authoredCounts.get(furn) ?? 0, neededCap);
+    if (extra <= 0) {
       continue;
     }
     const isHousing = Boolean(power.requires?.length);
+    const device = scalePowerDeviceDef(baseDevice, extra);
     nodes.push({
       id: `built:${furn}`,
       furniture: furn,
-      deviceId: power.device,
+      deviceId: extra > 1 ? `${power.device}#x${extra}` : power.device,
       device,
+      multiplicity: extra,
       grid: undefined,
       isAuthored: false,
       isHousing,

@@ -53,6 +53,7 @@ export interface FittedTankTransferHost {
   readonly playerFitted?: boolean | undefined;
   readonly initialLiquids?: readonly string[] | undefined;
   readonly fillerQualities?: Readonly<Record<string, number>> | undefined;
+  readonly fitQualities?: Readonly<Record<string, number>> | undefined;
 }
 
 export interface OperationBuildInput {
@@ -752,6 +753,22 @@ const buildVesselLiquidOps = (params: {
 const fillerQualReqsOf = (tank: FittedTankTransferHost): AtomicRequirement[] =>
   Object.entries(tank.fillerQualities ?? {}).map(([quality, level]) => ({ kind: 'quality', quality, level }));
 
+const tankHostFitReqsOf = (tank: FittedTankTransferHost): AtomicRequirement[] => {
+  if (!tank.playerFitted) {
+    return [];
+  }
+  return [
+    { kind: 'present', type: tank.itemType },
+    ...Object.entries(tank.fitQualities ?? {}).map(
+      ([quality, level]): AtomicRequirement => ({
+        kind: 'quality',
+        quality,
+        level,
+      }),
+    ),
+  ];
+};
+
 const buildFillerPourOps = (
   item: ItemDef,
   liquid: string,
@@ -773,6 +790,7 @@ const buildFillerPourOps = (
         requires: [
           { kind: 'usable', type: item.id },
           { kind: 'liquid', liquid, as: 'drawable' },
+          ...tankHostFitReqsOf(tank),
           ...fillerQualReqsOf(tank),
           ...(distinctReq ? [distinctReq] : []),
         ],
@@ -784,6 +802,31 @@ const buildFillerPourOps = (
   return ops;
 };
 
+const buildSingleTankDrainOp = (
+  tank: FittedTankTransferHost,
+  receiver: ItemDef,
+  liquid: string,
+  baseReqs: readonly AtomicRequirement[],
+): Operation => {
+  const distinctReq = distinctTankRequirement(tank, receiver.id);
+  const requires: Requirement[] = [
+    { kind: 'usable', type: receiver.id },
+    ...(tank.playerFitted ? [{ kind: 'liquid', liquid, as: 'drawable' } as const] : []),
+    ...baseReqs,
+    ...(distinctReq ? [distinctReq] : []),
+  ];
+  return makeOp({
+    id: `liquidDrain:${tank.id}:${receiver.id}:${liquid}`,
+    kind: 'liquidDrain',
+    origin: originOf('items', tank.itemType),
+    source: `tank:${tank.id}`,
+    requires,
+    empties: [{ vessel: tank.itemType, credit: ONE_RAT }],
+    wholeRunEmptySpec: { vessel: tank.itemType, liquid, consumesLiquid: false },
+    ...(tank.playerFitted ? {} : { unlocksDrawableLiquids: [liquid] }),
+  });
+};
+
 const buildTankDrainOpsForTank = (
   tank: FittedTankTransferHost,
   vessels: readonly ItemDef[],
@@ -791,25 +834,12 @@ const buildTankDrainOpsForTank = (
 ): Operation[] => {
   const ops: Operation[] = [];
   const liquids = (tank.initialLiquids ?? allLiquids).filter((l) => vesselAccepts(tank, l));
-  const fillerQualReqs = fillerQualReqsOf(tank);
+  const baseReqs = [...tankHostFitReqsOf(tank), ...fillerQualReqsOf(tank)];
   for (const liquid of liquids) {
     for (const receiver of vessels) {
-      if (!(receiver.vessel?.pour && vesselAccepts(receiver.vessel, liquid))) {
-        continue;
+      if (receiver.vessel?.pour && vesselAccepts(receiver.vessel, liquid)) {
+        ops.push(buildSingleTankDrainOp(tank, receiver, liquid, baseReqs));
       }
-      const distinctReq = distinctTankRequirement(tank, receiver.id);
-      ops.push(
-        makeOp({
-          id: `liquidDrain:${tank.id}:${receiver.id}:${liquid}`,
-          kind: 'liquidDrain',
-          origin: originOf('items', tank.itemType),
-          source: `tank:${tank.id}`,
-          requires: [{ kind: 'usable', type: receiver.id }, ...fillerQualReqs, ...(distinctReq ? [distinctReq] : [])],
-          empties: [{ vessel: tank.itemType, credit: ONE_RAT }],
-          wholeRunEmptySpec: { vessel: tank.itemType, liquid, consumesLiquid: false },
-          unlocksDrawableLiquids: [liquid],
-        }),
-      );
     }
   }
   return ops;
