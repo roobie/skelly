@@ -53,6 +53,10 @@ export class ScenarioRouteSpace {
   private readonly clearCache = new Map<string, boolean>();
   private readonly furnitureReach: number;
   private readonly terrain;
+  /** The ground's height in metres, as the game's own. */
+  get groundAt() {
+    return this.terrain.groundAt;
+  }
   private readonly parked: Inventory;
   private readonly ground;
   private readonly solid;

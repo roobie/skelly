@@ -1,10 +1,12 @@
 import type { ModelBox } from '@skelly/thing-core/schema';
-import { parkedClearanceIssues, placementSolidAt, solidCellOf, spawnedBox } from './authoredLayout.ts';
+import { parkedClearanceIssues, placementSolidAt, type Spawned, solidCellOf, spawnedBox } from './authoredLayout.ts';
 import { BlockEntities } from './blockEntities.ts';
 import type { CitySite } from './citySite.ts';
 import { worldOpaque, worldSolid } from './collision.ts';
+import { boxColumns, ColumnIndex } from './columnIndex.ts';
 import type { Registry } from './content.ts';
-import { CHUNK, toChunk, type Vec3 } from './coords.ts';
+import { CHUNK, type Vec3 } from './coords.ts';
+import { startingHordeStance } from './hordeSpread.ts';
 import { type FactoryVehicleInputs, type FactoryVehicleSpec, Inventory } from './inventory.ts';
 import type { SolidAt } from './raycast.ts';
 import type { LayoutVehicle } from './schema.ts';
@@ -296,29 +298,49 @@ export const resolveLayoutVehicles = (
 export const siteWalls = (registry: Registry, site: Pick<Site, 'placements' | 'terrain'>): SolidAt =>
   placementSolidAt(registry, site.placements ?? [], site.terrain.kind === 'city' ? site.terrain.structures : []);
 
-/** How far past the box asked about, in blocks, a column's spawn is looked for: more than any body reaches. */
-const BODY_REACH = CHUNK / 2;
-
 /** A site, and whoever starts in it, as far as it says. */
 type ParkingOn = Pick<Site, 'vehicles' | 'placements' | 'terrain'> &
-  Partial<Pick<Site, 'spawn' | 'actorsIn' | 'hordesIn'>>;
+  Partial<Pick<Site, 'spawn' | 'actorSpawns' | 'hordeSpawns'>>;
 
-/** The room of the player, actors and hordes who start in the columns about a box of metres. */
-const siteBodies =
-  (registry: Registry, site: ParkingOn, blockSize: number) =>
-  ({ min, max }: ModelBox): ModelBox[] => {
-    const column = (metres: number, reach: number) => toChunk(Math.floor(metres / blockSize) + reach);
-    const bodies = site.spawn ? [spawnedBox({ type: undefined, feet: site.spawn.pos })] : [];
-    for (let cx = column(min[0], -BODY_REACH); cx <= column(max[0], BODY_REACH); cx++) {
-      for (let cz = column(min[2], -BODY_REACH); cz <= column(max[2], BODY_REACH); cz++) {
-        for (const { type, pos } of [...(site.actorsIn?.(cx, cz) ?? []), ...(site.hordesIn?.(cx, cz) ?? [])]) {
-          const feet = pos.map((value) => value * blockSize) as Vec3;
-          bodies.push(spawnedBox({ type: registry.actors.get(type), feet }));
-        }
-      }
-    }
-    return bodies;
+/**
+ * Everyone who stands as a site starts, feet in metres: the player, its actors and each member of its hordes where the
+ * game stands them.
+ */
+const startingBodies = (
+  registry: Registry,
+  { spawn, actorSpawns = [], hordeSpawns = [] }: ParkingOn,
+  ground: Pick<ParkingSite, 'blockSize' | 'groundAt'>,
+): Spawned[] => {
+  const metres = (pos: Readonly<Vec3>): Vec3 => pos.map((value) => value * ground.blockSize) as Vec3;
+  return [
+    ...(spawn ? [{ label: 'the player spawn', type: undefined, feet: spawn.pos }] : []),
+    ...actorSpawns.map(({ spawn: { type, pos } }) => ({
+      label: `a ${type} at [${pos.join(',')}]`,
+      type: registry.actors.get(type),
+      feet: metres(pos),
+    })),
+    ...hordeSpawns.flatMap((horde) => {
+      const type = registry.actors.get(horde.type);
+      return startingHordeStance(type, horde, ground).map((pos, member) => ({
+        label: `member ${member} of the horde ${horde.id}`,
+        type,
+        feet: metres(pos),
+      }));
+    }),
+  ];
+};
+
+/** The room of those who start by a box of metres, filed by every column a body reaches, once any is asked after. */
+const siteBodies = (registry: Registry, site: ParkingOn, ground: Pick<ParkingSite, 'blockSize' | 'groundAt'>) => {
+  const column = CHUNK * ground.blockSize;
+  let filed: ColumnIndex<ModelBox> | undefined;
+  return ({ min, max }: ModelBox): ModelBox[] => {
+    filed ??= new ColumnIndex(startingBodies(registry, site, ground).map(spawnedBox), (box) =>
+      boxColumns(box.min, box.max, column),
+    );
+    return [...new Set(filed.across(boxColumns(min, max, column)))];
   };
+};
 
 /** A site's parked vehicles, each tried against all that the site stands about it and everyone who starts there. */
 export const resolveSiteVehicles = (
@@ -329,7 +351,7 @@ export const resolveSiteVehicles = (
   resolveLayoutVehicles(registry, site.vehicles ?? [], {
     ...ground,
     walls: siteWalls(registry, site),
-    bodies: siteBodies(registry, site, ground.blockSize),
+    bodies: siteBodies(registry, site, ground),
   });
 
 /**
@@ -342,28 +364,15 @@ export const resolveSiteVehicles = (
 export const cityVehicleIssues = (
   site: Pick<CitySite, 'registry' | 'vehicles' | 'placements' | 'terrain' | 'bounds' | 'spawn'> &
     Pick<CitySite, 'actorSpawns' | 'hordeSpawns'>,
-  space: { readonly built: SolidAt; readonly vehicleBoxes: (placementKey: string) => readonly ModelBox[] },
+  space: {
+    readonly built: SolidAt;
+    readonly groundAt: (xm: number, zm: number) => number;
+    readonly vehicleBoxes: (placementKey: string) => readonly ModelBox[];
+  },
 ): [path: string, message: string][] => {
   const { registry, bounds } = site;
-  const metres = ([x, y, z]: Readonly<Vec3>): Vec3 => [
-    x * TEMPLATE_BLOCK_SIZE,
-    y * TEMPLATE_BLOCK_SIZE,
-    z * TEMPLATE_BLOCK_SIZE,
-  ];
   const walls = siteWalls(registry, site);
-  const spawns = [
-    { label: 'the player spawn', type: undefined, feet: site.spawn.pos },
-    ...site.actorSpawns.map(({ spawn: { type, pos } }) => ({
-      label: `a ${type} at [${pos.join(',')}]`,
-      type: registry.actors.get(type),
-      feet: metres(pos),
-    })),
-    ...site.hordeSpawns.map(({ id, type, pos }) => ({
-      label: `the horde ${id}`,
-      type: registry.actors.get(type),
-      feet: metres(pos),
-    })),
-  ];
+  const spawns = startingBodies(registry, site, { blockSize: TEMPLATE_BLOCK_SIZE, groundAt: space.groundAt });
   return parkedClearanceIssues(
     registry,
     site.vehicles.map((vehicle) => ({

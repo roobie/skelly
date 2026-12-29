@@ -255,6 +255,20 @@ it('levels the ground under a parked vehicle to the floor its wheels stand on', 
   }
 });
 
+it('refuses a parked vehicle that a member of a horde stands on, though the horde is released clear of it', () => {
+  const data = validationLayout('fixture_horde_parking');
+  const blueprint = registry.vehicleBlueprints.keys().next().value!;
+  const vehicle = { blueprint, placementKey: 'fixture.parked', position: [5, 0.5, 2] as Vec3, facing: 'n' as const };
+  data.vehicles = [vehicle];
+  const { x0 } = parkedOutline(registry, vehicle);
+  const released = (members: number) => {
+    data.hordes = [{ id: 'fixture_horde', position: [x0 - 1, 0.5, 2], members: [members, members] }];
+    return authoredLayoutIssues(data, registry).filter(([path]) => path === '.vehicles[0]');
+  };
+  expect(released(1)).toEqual([]);
+  expect(released(40)).toContainEqual(['.vehicles[0]', expect.stringContaining('hordes[0]')]);
+});
+
 it('refuses a parked vehicle outside the bounds, on a spawn or another vehicle, in a building, off its foundation or its floor', () => {
   const blueprint = registry.vehicleBlueprints.keys().next().value!;
   const parkedAt = (position: Vec3) => ({

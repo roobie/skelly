@@ -157,6 +157,8 @@ export class AuthoredSite implements Site {
   private readonly spawns: readonly PlacedActorSpawn[];
   private readonly actors: ColumnIndex<ActorSpawn>;
   private readonly hordes: ColumnIndex<HordeSpawn>;
+  /** Every horde the site starts with, as `hordesIn` hands them to the game. */
+  readonly hordeSpawns: readonly HordeSpawn[];
   private readonly terrainTrees: readonly TreePlacement[];
   private readonly lootColumns: ReadonlyMap<string, readonly LootSpawnPoint[]>;
   private readonly columns: PlacementColumns;
@@ -367,23 +369,21 @@ export class AuthoredSite implements Site {
       this.spawns.map(({ spawn }) => spawn),
       ({ pos }) => ownerColumn(pos),
     );
-    this.hordes = new ColumnIndex<HordeSpawn>(
-      (layout.hordes ?? []).map(({ id, type, position, releaseTarget, members }) => {
-        const pos = blocks(position);
-        const outfitMix = this.outfitMixAt(pos);
-        return {
-          id: `${layout.id}_${id}`,
-          type: type ?? claimedId(registry.actors, 'settlementHorde'),
-          pos,
-          ...(outfitMix === undefined ? {} : { outfitMix }),
-          releaseTarget: releaseTarget && blocks(releaseTarget),
-          members: Rng.stream(seed, `authored-horde:${layout.id}:${id}`).int(
-            ...((members ?? HORDE_MEMBERS) as [number, number]),
-          ),
-        };
-      }),
-      ({ pos }) => ownerColumn(pos),
-    );
+    this.hordeSpawns = (layout.hordes ?? []).map(({ id, type, position, releaseTarget, members }) => {
+      const pos = blocks(position);
+      const outfitMix = this.outfitMixAt(pos);
+      return {
+        id: `${layout.id}_${id}`,
+        type: type ?? claimedId(registry.actors, 'settlementHorde'),
+        pos,
+        ...(outfitMix === undefined ? {} : { outfitMix }),
+        releaseTarget: releaseTarget && blocks(releaseTarget),
+        members: Rng.stream(seed, `authored-horde:${layout.id}:${id}`).int(
+          ...((members ?? HORDE_MEMBERS) as [number, number]),
+        ),
+      };
+    });
+    this.hordes = new ColumnIndex(this.hordeSpawns, ({ pos }) => ownerColumn(pos));
   }
 
   /** The actors the site starts with, after their chance rolls, as `actorsIn` hands them to the game. */

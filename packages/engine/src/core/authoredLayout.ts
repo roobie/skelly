@@ -14,10 +14,11 @@ import { isFullCube } from './blockShape.ts';
 import { claimed } from './capabilities.ts';
 import type { Registry } from './content.ts';
 import { CHUNK, type Vec3 } from './coords.ts';
+import { startingHordeStance } from './hordeSpread.ts';
 import { placementLootIssues } from './placementLoot.ts';
 import { WORLD_BOTTOM_M, WORLD_TOP_M } from './scale.ts';
 import type { LayoutVehicle, SiteLayoutDef } from './schema.ts';
-import { TEMPLATE_BLOCK_SIZE } from './settlementSpawns.ts';
+import { HORDE_MEMBERS, TEMPLATE_BLOCK_SIZE } from './settlementSpawns.ts';
 import { loadedCatalogue, slotPlacement, slotProps } from './showroom.ts';
 import { grow, type Rect, rectContains, rectDistance, rectsOverlap } from './site.ts';
 import {
@@ -316,6 +317,8 @@ interface ClearanceSpace {
   readonly layout: SiteLayoutDef;
   readonly profile: GroundProfile;
   readonly footprints: readonly { rect: Rect; index: number }[];
+  /** The lot-levelled ground's height in metres. */
+  readonly groundAt: GroundProfile;
   readonly placements: readonly Placement[];
   readonly solidAt: (x: number, y: number, z: number) => boolean;
   /** Reports a position that does not stand on the ground or a solid floor. */
@@ -456,12 +459,15 @@ const vehicleClearanceIssues = ({
   registry,
   layout,
   profile,
+  groundAt,
   footprints,
   placements,
   solidAt,
   supported,
 }: ClearanceSpace): Issue[] => {
   const s = TEMPLATE_BLOCK_SIZE;
+  const hordeType = (type: string | undefined) =>
+    type === undefined ? claimed(registry.actors, 'settlementHorde') : registry.actors.get(type);
   const spawns: Spawned[] = [
     { label: 'the player spawn', type: undefined, feet: layout.player.position },
     ...layout.actors.map(({ type, position }, i) => ({
@@ -469,11 +475,18 @@ const vehicleClearanceIssues = ({
       type: registry.actors.get(type),
       feet: position,
     })),
-    ...(layout.hordes ?? []).map(({ type, position }, i) => ({
-      label: `hordes[${i}]`,
-      type: type === undefined ? claimed(registry.actors, 'settlementHorde') : registry.actors.get(type),
-      feet: position,
-    })),
+    // The draw of a horde's size needs a world's seed, so the largest stands: a smaller one takes its first places.
+    ...(layout.hordes ?? []).flatMap(({ type, position, members = HORDE_MEMBERS }, i) =>
+      startingHordeStance(
+        hordeType(type),
+        { pos: position.map((value) => value / s) as Vec3, members: members[1]! },
+        { blockSize: s, groundAt },
+      ).map((pos, member) => ({
+        label: `member ${member} of hordes[${i}]`,
+        type: hordeType(type),
+        feet: pos.map((value) => value * s) as Vec3,
+      })),
+    ),
     ...placements.flatMap(placedSpawns).map(({ actor, pos }) => ({
       label: `a template spawn at [${pos.join(',')}]`,
       type: registry.actors.get(actor),
@@ -772,6 +785,7 @@ export const authoredLayoutIssues = (
       registry,
       layout,
       profile,
+      groundAt: standing,
       footprints,
       placements,
       solidAt,

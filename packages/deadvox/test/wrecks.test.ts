@@ -509,36 +509,49 @@ describe('a wreck in the world', () => {
     return [(box!.min[0] + box!.max[0]) / 2, floor * scale.blockSize, z];
   };
 
-  const columnOf = (metres: number) => toChunk(Math.floor(metres / scale.blockSize));
+  type Starting = Partial<Pick<Site, 'spawn' | 'actorSpawns' | 'hordeSpawns'>>;
+  const horder = registry.actors.get('shambler')!;
 
-  it.each<[string, (feet: Vec3, type: string) => Partial<Pick<Site, 'spawn' | 'actorsIn' | 'hordesIn'>>]>([
+  /** Where the game stands each member of a horde it releases, in blocks from the centre it releases them at. */
+  const releasedAbout = (members: number): Vec3[] => {
+    const runtime = session();
+    runtime.actors.addHorde('probe', horder, spawn, members);
+    return [...runtime.actors.store.entries()]
+      .map(([, actor]) => actor)
+      .filter((actor) => actor.agent?.hordeId === 'probe')
+      .map(({ body: { pos } }) => [pos[0] - spawn[0], 0, pos[2] - spawn[2]]);
+  };
+
+  /** A horde whose member `member`, counted from the first, the game stands at `feet` metres; its centre elsewhere. */
+  const hordeWithMemberAt = (feet: Vec3, member: number, height = feet[1]): Starting => {
+    const [dx, , dz] = releasedAbout(member + 1)[member]!;
+    const pos: Vec3 = [feet[0] / scale.blockSize - dx, height / scale.blockSize, feet[2] / scale.blockSize - dz];
+    return { hordeSpawns: [{ id: 'fixture_horde', type: horder.id, members: member + 1, pos }] };
+  };
+
+  it.each<[string, (feet: Vec3) => Starting]>([
     ['the player spawn', (feet) => ({ spawn: { pos: feet, yaw: 0 } })],
     [
       'an actor',
-      (feet, type) => ({
-        actorsIn: (cx, cz) =>
-          cx === columnOf(feet[0]) && cz === columnOf(feet[2])
-            ? [{ type, pos: feet.map((value) => value / scale.blockSize) as Vec3 }]
-            : [],
+      (feet) => ({
+        actorSpawns: [
+          {
+            spawn: { type: horder.id, pos: feet.map((value) => value / scale.blockSize) as Vec3 },
+            building: undefined,
+          },
+        ],
       }),
     ],
-    [
-      'a horde',
-      (feet, type) => ({
-        hordesIn: (cx, cz) =>
-          cx === columnOf(feet[0]) && cz === columnOf(feet[2])
-            ? [{ id: 'fixture_horde', type, members: 1, pos: feet.map((value) => value / scale.blockSize) as Vec3 }]
-            : [],
-      }),
-    ],
+    ["a horde's first member", (feet) => hordeWithMemberAt(feet, 0)],
+    ['a far member of a horde', (feet) => hordeWithMemberAt(feet, 80)],
   ])('keeps shut a side door a state stood open into %s', (_name, standingThere) => {
     const key = keyWhere(car, ({ open }) => open.some((id) => sideDoors.has(id)));
     const placement = placed(car.id, 0, { placementKey: key, state: states[0]!.id });
     const alone = session();
     park(alone, [placement]);
     const door = openOf(alone).find((id) => sideDoors.has(id))!;
-    const there = standingThere(besideTheOpen(placement, door), registry.actors.keys().next().value!);
-    const shutIn = (site: Partial<Pick<Site, 'spawn' | 'actorsIn' | 'hordesIn'>>) =>
+    const there = standingThere(besideTheOpen(placement, door));
+    const shutIn = (site: Starting) =>
       resolveSiteVehicles(
         registry,
         { terrain: { kind: 'natural' }, ...site, vehicles: [placement] },
@@ -563,7 +576,7 @@ describe('a wreck in the world', () => {
       actorSpawns: [],
       hordeSpawns: [],
     };
-    const floored = { built: () => true, vehicleBoxes: () => [] };
+    const floored = { built: () => true, groundAt, vehicleBoxes: () => [] };
     const actor = registry.actors.keys().next().value!;
     const beneath = (type: string): Stood['actorSpawns'] => [
       { spawn: { type, pos: [x, floor, z] }, building: undefined },
@@ -618,11 +631,33 @@ describe('a wreck in the world', () => {
     };
     const [door] = sideDoors;
     /** The issues the certificate finds with a car parked high, its side door open by hand or shut. */
-    const found = (over: Partial<Stood>, open: boolean) => {
+    const found = (over: Partial<Stood>, open: boolean, ground = () => high * scale.blockSize) => {
       const site = bare({ ...over, vehicles: [open ? { ...parkedHigh, open: [door!] } : parkedHigh] });
       const space = new ScenarioRouteSpace(site);
-      return cityVehicleIssues(site, { built: () => true, vehicleBoxes: (key) => space.vehicleBoxes(key) });
+      return cityVehicleIssues(site, {
+        built: () => true,
+        groundAt: ground,
+        vehicleBoxes: (key) => space.vehicleBoxes(key),
+      });
     };
+
+    // The centre is in a pit 4 blocks under the car's floor, so only the floor under the member lifts it to the door.
+    it('reports a car whose door, opened by hand, reaches a member of a horde the game lifts to its floor', () => {
+      const [dx, , dz] = besideTheOpen(car0, door!);
+      // A member released from well out beyond the door, so those released before it stand no nearer the car.
+      const outward = Math.sign(dz - car0.position[2]);
+      const member = releasedAbout(60).findIndex(([mx, , mz]) => mz * outward <= -4 && Math.abs(mx) < 1.5);
+      expect(member).toBeGreaterThan(-1);
+      const there = hordeWithMemberAt(
+        [dx, high * scale.blockSize, dz],
+        member,
+        (high - 4) * scale.blockSize,
+      ) as Partial<Stood>;
+      const centre = there.hordeSpawns![0]!.pos[2] * scale.blockSize;
+      const ground = (_xm = 0, zm = 0) => (Math.abs(zm - centre) < 0.75 ? high - 4 : high) * scale.blockSize;
+      expect(found(there, false, ground)).toEqual([]);
+      expect(found(there, true, ground)).not.toEqual([]);
+    });
 
     it('reports a car whose door, opened by hand, reaches into a wall', () => {
       const { z0, z1 } = parkedOutline(registry, parkedHigh);
