@@ -80,6 +80,15 @@ describe('validation of a part of a kind', () => {
     expect(issuesOf(fittings, { ...registry, items }).map(({ path }) => path)).toContain(`.fittings[${strut}].service`);
   });
 
+  it('refuses a part whose brakes need a place no part provides', () => {
+    const part = registry.items.get('twist_beam')!;
+    const brake = { ...part.vehicle!.brake!, needs: [{ key: 'brake_band' }] };
+    const items = new Map(registry.items).set(part.id, { ...part, vehicle: { ...part.vehicle!, brake } });
+    expect(issuesOf(hatchback.fittings, { ...registry, items }).map(({ id, path }) => [id, path])).toEqual([
+      [part.id, '.vehicle.brake.needs'],
+    ]);
+  });
+
   it('refuses a wheel under a part that can never come off', () => {
     const cap: Fitting = { id: 'hub_cap', part: 'car_headlamp', at: wheel.at, supportedBy: [wheel.id] };
     expect(issuesOf([...hatchback.fittings, cap]).map(({ path }) => path)).toContain(at(''));

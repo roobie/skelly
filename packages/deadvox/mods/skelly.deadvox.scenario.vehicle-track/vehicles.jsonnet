@@ -76,6 +76,7 @@ local crossmemberOf(axle) =
       suspension:: null,
       finalDrive:: null,
       brake:: null,
+      steeringNeeds:: null,
     },
   };
 local strutFor(axle, id, name) =
@@ -87,7 +88,14 @@ local strutFor(axle, id, name) =
       mount: 'twin_%s_strut' % std.split(axle, '_')[0],
       capabilities: [capability for capability in beam.vehicle.capabilities if capability == 'steered'] + ['structure', 'strut'],
       finalDrive: beam.vehicle.finalDrive,
-      brake: { [key]: beam.vehicle.brake[key] / 2 for key in std.objectFields(beam.vehicle.brake) },
+      // Half the beam's torque each, held by the same brake gear.
+      brake: { [key]: beam.vehicle.brake[key] / 2 for key in std.objectFields(beam.vehicle.brake) if key != 'needs' }
+             + { needs: beam.vehicle.brake.needs },
+      // A steered beam's gear stays on what is now its crossmember.
+      [if std.objectHas(beam.vehicle, 'steeringNeeds') then 'steeringNeeds']: [
+        need { provider: crossmemberOf(axle).id }
+        for need in beam.vehicle.steeringNeeds
+      ],
       // The beam's spring, not the road car's the strut is copied from, so the pair differs only in its coupling.
       springCyclesPerSimSecond:: null,
     },

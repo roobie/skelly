@@ -4503,6 +4503,14 @@
       "twoHanded": true,
       "vehicle": {
         "brake": {
+          "needs": [
+            {
+              "key": "brake_disc"
+            },
+            {
+              "key": "brake_caliper"
+            }
+          ],
           "torqueNewtonMetres": 950
         },
         "capabilities": ["steered", "structure", "strut"],
@@ -4551,6 +4559,14 @@
         },
         "brake": {
           "handbrakeNewtonMetres": 2000,
+          "needs": [
+            {
+              "key": "brake_drum"
+            },
+            {
+              "key": "brake_shoes"
+            }
+          ],
           "torqueNewtonMetres": 800
         },
         "capabilities": ["structure", "axle"],
@@ -6684,6 +6700,14 @@
       "twoHanded": true,
       "vehicle": {
         "brake": {
+          "needs": [
+            {
+              "key": "brake_disc"
+            },
+            {
+              "key": "brake_caliper"
+            }
+          ],
           "torqueNewtonMetres": 900
         },
         "capabilities": ["steered", "structure", "strut"],
@@ -7659,6 +7683,14 @@
         },
         "brake": {
           "handbrakeNewtonMetres": 2800,
+          "needs": [
+            {
+              "key": "brake_disc"
+            },
+            {
+              "key": "brake_caliper"
+            }
+          ],
           "torqueNewtonMetres": 1300
         },
         "capabilities": ["structure", "axle"],
@@ -10785,6 +10817,12 @@
           "stiffnessNewtonsPerMetre": 20000
         },
         "brake": {
+          "needs": [
+            {
+              "key": "brakes",
+              "provider": "classic_4x4_shell"
+            }
+          ],
           "torqueNewtonMetres": 1800
         },
         "capabilities": ["steered", "structure", "axle"],
@@ -10816,6 +10854,11 @@
             "near": "Near front wheel"
           }
         },
+        "steeringNeeds": [
+          {
+            "key": "steering"
+          }
+        ],
         "suspension": {
           "articulationMetres": 0.40000000000000002,
           "kind": "solid",
@@ -10839,6 +10882,12 @@
         },
         "brake": {
           "handbrakeNewtonMetres": 3400,
+          "needs": [
+            {
+              "key": "brakes",
+              "provider": "classic_4x4_shell"
+            }
+          ],
           "torqueNewtonMetres": 1700
         },
         "capabilities": ["structure", "axle"],
@@ -12885,6 +12934,14 @@
       "twoHanded": true,
       "vehicle": {
         "brake": {
+          "needs": [
+            {
+              "key": "brake_disc"
+            },
+            {
+              "key": "brake_caliper"
+            }
+          ],
           "torqueNewtonMetres": 23000
         },
         "capabilities": ["steered", "structure", "axle"],
@@ -12927,6 +12984,14 @@
       "vehicle": {
         "brake": {
           "handbrakeNewtonMetres": 16000,
+          "needs": [
+            {
+              "key": "brake_disc"
+            },
+            {
+              "key": "brake_caliper"
+            }
+          ],
           "torqueNewtonMetres": 16000
         },
         "capabilities": ["structure", "axle"],

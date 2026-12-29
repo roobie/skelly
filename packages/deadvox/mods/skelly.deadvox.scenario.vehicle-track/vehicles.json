@@ -128,6 +128,12 @@
       "twoHanded": true,
       "vehicle": {
         "brake": {
+          "needs": [
+            {
+              "key": "brakes",
+              "provider": "classic_4x4_shell"
+            }
+          ],
           "torqueNewtonMetres": 900
         },
         "capabilities": ["steered", "structure", "strut"],
@@ -156,7 +162,13 @@
             "far": "Far front wheel",
             "near": "Near front wheel"
           }
-        }
+        },
+        "steeringNeeds": [
+          {
+            "key": "steering",
+            "provider": "classic_4x4_front_axle_crossmember"
+          }
+        ]
       },
       "workInProgress": false
     },
@@ -171,6 +183,12 @@
       "vehicle": {
         "brake": {
           "handbrakeNewtonMetres": 1700,
+          "needs": [
+            {
+              "key": "brakes",
+              "provider": "classic_4x4_shell"
+            }
+          ],
           "torqueNewtonMetres": 850
         },
         "capabilities": ["structure", "strut"],

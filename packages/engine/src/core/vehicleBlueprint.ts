@@ -244,6 +244,25 @@ const partMetadataIssues = (
 };
 
 /** A part's mount is a known one, and the part does what the mount promises. */
+/** Needs that name no place a part provides, and steering needs on a part that steers nothing. */
+const needIssues = ({ items }: Registry, id: string, part: NonNullable<ItemDef['vehicle']>): PathIssue[] => [
+  ...(part.steeringNeeds && !part.capabilities.includes('steered')
+    ? [['.vehicle.steeringNeeds', 'only a steered part steers'] as const]
+    : []),
+  ...(
+    [
+      ['.vehicle.brake.needs', part.brake?.needs],
+      ['.vehicle.steeringNeeds', part.steeringNeeds],
+    ] as const
+  ).flatMap(([path, needs = []]) =>
+    needs.flatMap(({ key, provider = id }): PathIssue[] =>
+      Object.hasOwn(items.get(provider)?.vehicle?.sites ?? {}, key)
+        ? []
+        : [[path, `part "${provider}" provides no place "${key}"`]],
+    ),
+  ),
+];
+
 const mountIssues = (part: NonNullable<ItemDef['vehicle']>, { vehicleMounts }: Registry): PathIssue[] => {
   if (part.mount === undefined) {
     return [];
@@ -953,6 +972,7 @@ export const vehicleContentIssues = (registry: Registry): VehicleIssue[] => {
           ...chargeIssues(registry, item.id),
           ...partMetadataIssues(item.vehicle, registry),
           ...mountIssues(item.vehicle, registry),
+          ...needIssues(registry, item.id, item.vehicle),
         ].map(([path, problem]) => ({ section: 'items' as const, id: item.id, path, message: problem })),
       );
     }

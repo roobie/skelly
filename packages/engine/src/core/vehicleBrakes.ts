@@ -21,9 +21,14 @@ type Fitting = Pick<PlacedFitting, 'id' | 'supportedBy' | 'brake'>;
  * station of a track, the track, which a brake on its sprocket holds as one band. A brake works at the hub, so it holds
  * what rests on its part itself and nothing further down the chain: a braked axle that carries braked struts does not
  * brake their wheels twice. A part's brake is shared evenly among the wheels it holds; a track's band turns as one, so
- * the shares of its wheels add up again on it (`packages/engine/src/core/vehicleWheel.ts`, `BandForces`).
+ * the shares of its wheels add up again on it (`packages/engine/src/core/vehicleWheel.ts`, `BandForces`). A wheel
+ * `works` refuses loses its own share alone: the others keep theirs.
  */
-export const brakesOf = (placed: readonly Fitting[], turning: readonly (string | undefined)[]): WheelBrake[] => {
+export const brakesOf = (
+  placed: readonly Fitting[],
+  turning: readonly (string | undefined)[],
+  works: (brakedBy: string, wheel: string) => boolean = () => true,
+): WheelBrake[] => {
   const supports = new Map(placed.map(({ id, supportedBy }) => [id, supportedBy]));
   const brakes = turning.map(() => ({ pedal: 0, handbrake: 0 }));
   for (const { id, brake } of placed) {
@@ -33,7 +38,7 @@ export const brakesOf = (placed: readonly Fitting[], turning: readonly (string |
     const held = turning.flatMap((fitting, index) =>
       fitting !== undefined && supports.get(fitting)?.includes(id) ? [index] : [],
     );
-    for (const index of held) {
+    for (const index of held.filter((at) => works(id, turning[at]!))) {
       brakes[index]!.pedal += brake.torqueNewtonMetres / held.length;
       brakes[index]!.handbrake += (brake.handbrakeNewtonMetres ?? 0) / held.length;
     }

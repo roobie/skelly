@@ -85,6 +85,13 @@ local brakeSites(end, disc='brake_disc', caliper='brake_caliper') = {
     [caliper]: { near: 'Near %s brake caliper' % end, far: 'Far %s brake caliper' % end },
   } },
 };
+// The places that have to be filled for a part's brakes to hold, after `braked`: its own, or those of `provider`.
+local brakesNeed(keys, provider=null) = {
+  vehicle+: { brake+: { needs: [{ key: key } + (if provider == null then {} else { provider: provider }) for key in keys] } },
+};
+local discBrakes = brakesNeed(['brake_disc', 'brake_caliper']);
+// The 4×4's brake gear is one part, fitted to its shell, that works all four wheels.
+local shellBrakes = brakesNeed(['brakes'], 'classic_4x4_shell');
 // The places a car body names for its struts and its rear axle.
 local carBodySites = holds({ front_strut: { near: 'Near front strut', far: 'Far front strut' }, rear_axle: 'Rear axle' });
 // Road wheel rows are numbered from the rear.
@@ -96,7 +103,7 @@ local axleOn(mount) = fitsAs(mount) + vehicles.bulky;
 // differential one wheel in the air strands it.
 local roadSprung = { vehicle+: { springCyclesPerSimSecond: 1.3 } };
 local frontStrut = part('front_strut', 'Front strut', [4, 6], ['steered', 'structure', 'strut']) + { vehicle+: { finalDrive: 4.1 } }
-                   + wheelSites('front') + brakeSites('front') + braked(900) + roadSprung + strutOn('strut_car_front');
+                   + wheelSites('front') + brakeSites('front') + braked(900) + discBrakes + roadSprung + strutOn('strut_car_front');
 // A car axle's bar, as stiff at the wheels as a road car's.
 local carAntiRoll = { stiffnessNewtonsPerMetre: 20000, dampingNewtonSimSecondsPerMetre: 1000 };
 // One beam carries both wheels and rolls as they meet the ground; its springs sit inboard of the wheels, so a bar
@@ -1282,7 +1289,7 @@ local cabOverBeam(wheel, arch) = {
     part('hatchback_tail_lamp', 'Hatchback tail lamp', [3, 2], ['light']),
     part('hatchback_front_strut', 'Hatchback front strut', [4, 6], ['steered', 'structure', 'strut']) + {
       vehicle+: { finalDrive: 4.4, sites: { wheel: { near: 'Near front wheel', far: 'Far front wheel' } } },
-    } + brakeSites('front') + braked(950) + roadSprung + strutOn('hatchback_front_strut'),
+    } + brakeSites('front') + braked(950) + discBrakes + roadSprung + strutOn('hatchback_front_strut'),
     // A twist beam, like the saloons': its twist is the axle's anti-roll bar.
     part('hatchback_rear_axle', 'Hatchback rear axle', [12, 4], ['structure', 'axle']) + axleOn('hatchback_rear_axle') + {
       vehicle+: {
@@ -1293,7 +1300,7 @@ local cabOverBeam(wheel, arch) = {
         },
         antiRoll: carAntiRoll,
       },
-    } + braked(800, 2000) + roadSprung,
+    } + braked(800, 2000) + brakesNeed(['brake_drum', 'brake_shoes']) + roadSprung,
     engine('hatchback_engine', 'Hatchback engine', [6, 5], voices.engines.petrolSmall, {
       idleRevs: 850,
       redlineRevs: 6000,
@@ -1455,7 +1462,7 @@ local cabOverBeam(wheel, arch) = {
     part('taxi_front_door_band', 'Taxi front door band', pileSize, []),
     part('taxi_rear_door_band', 'Taxi rear door band', pileSize, []),
     // The beam joining the two trailing arms twists as they part, so it is the axle's anti-roll bar.
-    part('twist_beam', 'Twist beam axle', [12, 3], ['structure', 'axle']) + axleOn('twist_beam_car') + { vehicle+: { antiRoll: carAntiRoll } } + wheelSites('rear') + brakeSites('rear') + braked(1300, 2800) + roadSprung,
+    part('twist_beam', 'Twist beam axle', [12, 3], ['structure', 'axle']) + axleOn('twist_beam_car') + { vehicle+: { antiRoll: carAntiRoll } } + wheelSites('rear') + brakeSites('rear') + braked(1300, 2800) + discBrakes + roadSprung,
     part('wheel_235_75r15', 'Wheel 235/75 R15', [6, 6], ['wheel'], tyreVoice=voices.tyres.road) + tyred(tyres.allTerrain) + { vehicle+: { mount: wideCarHub } },
     part('light_tactical_vehicle_frame', 'Tactical vehicle frame', pileSize, ['structure']) + holds({ front_axle: 'Front axle', rear_axle: 'Rear axle', steering_box: 'Steering box' }),
     part('light_tactical_vehicle_hull', 'Tactical vehicle hull', pileSize, ['structure', 'protection', 'storage']) + holdsBonnet,
@@ -1597,9 +1604,9 @@ local cabOverBeam(wheel, arch) = {
     part('classic_4x4_front_shaft', '4×4 front prop shaft', [8, 1], ['shaft']) + fitsAs('shaft_classic_front') + vehicles.bulky,
     part('classic_4x4_rear_shaft', '4×4 rear prop shaft', [8, 1], ['shaft']) + fitsAs('shaft_classic_rear') + vehicles.bulky,
     // Live axles at both ends, the front one also steering.
-    part('classic_4x4_front_axle', '4×4 front axle', [12, 3], ['steered', 'structure', 'axle']) + axleOn('classic_4x4_front_axle') + liveAxle + wheelSites('front') + braked(1800)
+    part('classic_4x4_front_axle', '4×4 front axle', [12, 3], ['steered', 'structure', 'axle']) + axleOn('classic_4x4_front_axle') + liveAxle + wheelSites('front') + braked(1800) + shellBrakes + { vehicle+: { steeringNeeds: [{ key: 'steering' }] } }
     + holds({ front_spring: { near: 'Near front spring', far: 'Far front spring' }, radius_arm: { near: 'Near radius arm', far: 'Far radius arm' }, steering: 'Steering gear', panhard_rod: 'Panhard rod' }),
-    part('classic_4x4_rear_axle', '4×4 rear axle', [12, 3], ['structure', 'axle']) + axleOn('classic_4x4_rear_axle') + liveAxle + wheelSites('rear') + braked(1700, 3400)
+    part('classic_4x4_rear_axle', '4×4 rear axle', [12, 3], ['structure', 'axle']) + axleOn('classic_4x4_rear_axle') + liveAxle + wheelSites('rear') + braked(1700, 3400) + shellBrakes
     + holds({ rear_spring: { near: 'Near rear spring', far: 'Far rear spring' }, trailing_link: { near: 'Near trailing link', far: 'Far trailing link' }, a_frame: 'A-frame' }),
     part('classic_4x4_front_spring', '4×4 front spring', [2, 4], ['suspension']) + fitsAs('classic_4x4_front_spring'),
     part('classic_4x4_rear_spring', '4×4 rear spring', [2, 4], ['suspension']) + fitsAs('classic_4x4_rear_spring'),
@@ -1689,8 +1696,8 @@ local cabOverBeam(wheel, arch) = {
     part('apc_bench', 'Troop bench', pileSize, ['seat']),
     // A wheeled troop carrier's tank, 250 to 400 L.
     part('apc_fuel_tank', 'Troop carrier fuel tank', [8, 4], ['fuel']) + vehicles.fuelTank(300, 'diesel'),
-    part('steered_axle_heavy_bare', 'Heavy steered axle', [12, 4], ['steered', 'structure', 'axle']) + axleOn('steered_axle_heavy') + wheelSites('front') + brakeSites('front') + braked(23000),
-    part('beam_axle_truck_bare', 'Heavy drive axle', [12, 3], ['structure', 'axle']) + axleOn('beam_axle_truck') + brakeSites('rear inner') + { vehicle+: { finalDrive: 5.6 } } + wheelSite('rear_wheel', 'rear outer wheel') + wheelSite('rear_inner_wheel', 'rear inner wheel') + braked(16000, 16000),
+    part('steered_axle_heavy_bare', 'Heavy steered axle', [12, 4], ['steered', 'structure', 'axle']) + axleOn('steered_axle_heavy') + wheelSites('front') + brakeSites('front') + braked(23000) + discBrakes,
+    part('beam_axle_truck_bare', 'Heavy drive axle', [12, 3], ['structure', 'axle']) + axleOn('beam_axle_truck') + brakeSites('rear inner') + { vehicle+: { finalDrive: 5.6 } } + wheelSite('rear_wheel', 'rear outer wheel') + wheelSite('rear_inner_wheel', 'rear inner wheel') + braked(16000, 16000) + discBrakes,
     engine('engine_i6_heavy_diesel', 'Heavy six-cylinder diesel engine', pileSize, voices.engines.dieselSix, {
       idleRevs: 650,
       redlineRevs: 2800,

@@ -444,6 +444,11 @@ costs performance, the cost is what gets solved.
   on it. See `packages/engine/src/core/vehicleBlueprint.ts`, `vehicleSitesIssues`.
 - **A strut or axle is what a wheel rests on,** so validation asks its work even where the item names no kind, and the
   next vehicle cannot leave one welded on. It comes off by what rests on it, never by what drives it.
+- **A part taken off stops doing its job.** A part that brakes or steers through parts of its own names, in content, the
+  places it needs filled. A wheel short of a brake part is braked by neither pedal nor handbrake, and the torque of the
+  other wheels stays as it was, so nothing missing on one side strengthens the other. A car short of its steering gear
+  holds its wheels straight. A part that draws no such parts names none. "Work on" names the empty places, as it does for
+  a car that cannot drive. See `packages/engine/src/core/vehicleNeeds.ts`, `unfilledPlaces`.
 - **A bulky part takes both hands,** as nobody carries a gearbox or an axle with one. See
   `packages/mods/skelly.ground-vehicles/vehicles.libsonnet`, `bulky`.
 - **Drive work waits for a stopped engine.** A player does not undo a drive that is turning, and the job never stops the
