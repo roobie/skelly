@@ -73,6 +73,17 @@
           "template": "test_house_step"
         },
         {
+          "fixedLoot": [
+            {
+              "at": [0, 1, 0],
+              "items": [
+                {
+                  "count": 1,
+                  "item": "craft_look_fibre"
+                }
+              ]
+            }
+          ],
           "position": [2, 20.5, 0.5],
           "rotation": 0,
           "template": "test_house_outdoor_stock"
