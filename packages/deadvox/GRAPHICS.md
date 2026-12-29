@@ -10,6 +10,7 @@ read_if:
   - you're interpreting or changing debug draw submission counters
   - you're changing crowd pose texture transfers
   - you're changing shader warm-up, first-frame GPU readiness or the point-light shader loop
+  - you're adding a material map, a shadow slot or a lighting data texture to lit shaders, or a world fails to load over texture units
   - you're changing fabric shader sharing or rubber bump shading
   - you're changing held or worn model invalidation or material lifetime
   - you're changing how vehicle bodies reflect the sky, their clear coats or the option that switches them
