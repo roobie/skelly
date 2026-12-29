@@ -1314,7 +1314,7 @@ describe('validate CLI', () => {
               start(
                 'start_demo',
                 'site_demo',
-                [],
+                ['fixture_live_in'],
                 ['fixture_one_dead_alt', 'fixture_shared_prereq', 'fixture_opt_extra_recipe'],
               ),
             ],
@@ -1326,7 +1326,89 @@ describe('validate CLI', () => {
         .split('\n')
         .filter((line) => line.includes('prod.json recipes[0].components[0][1].item: Catalogue:'));
       expect(deadAltMatches).toHaveLength(1);
-      expect(optExtraRun.stdout).not.toContain('fixture_opt_extra_recipe');
+      expect(optExtraRun.stdout).not.toContain('extra.json recipes[0]');
+
+      // Negative control: removing the shared prerequisite breaks the extra recipe on its actual provenance path.
+      pack(
+        'fixture.prod',
+        {
+          id: 'skelly.fixture-prod',
+          tier: 'scenario',
+          product: false,
+          optIn: true,
+          dependencies: ['skelly.deadvox'],
+        },
+        {
+          'prod.json': {
+            items: [
+              item('fixture_live_in', 'Live In'),
+              item('fixture_dead_in', 'Dead In'),
+              item('fixture_alt_out', 'Alt Out'),
+              item('fixture_shared_mid', 'Shared Mid'),
+            ],
+            layouts: [layout('site_prod')],
+            recipes: [
+              {
+                id: 'fixture_one_dead_alt',
+                category: 'fixture_cat',
+                tags: [],
+                searchTerms: [],
+                result: { item: 'fixture_alt_out', count: 1 },
+                timeGameMinutes: 1,
+                skills: {},
+                qualities: {},
+                components: [
+                  [
+                    { item: 'fixture_live_in', count: 1 },
+                    { item: 'fixture_dead_in', count: 1 },
+                  ],
+                ],
+              },
+            ],
+            starts: [start('start_prod', 'site_prod', ['fixture_live_in'], ['fixture_one_dead_alt'])],
+          },
+        },
+      );
+      pack(
+        'fixture.opt-extra',
+        {
+          id: 'skelly.fixture-opt-extra',
+          tier: 'scenario',
+          product: false,
+          optIn: true,
+          dependencies: ['skelly.deadvox', 'skelly.fixture-prod'],
+        },
+        {
+          'extra.json': {
+            items: [item('fixture_opt_final', 'Opt Final')],
+            layouts: [layout('site_demo', true)],
+            recipes: [
+              {
+                id: 'fixture_opt_extra_recipe',
+                category: 'fixture_cat',
+                tags: [],
+                searchTerms: [],
+                result: { item: 'fixture_opt_final', count: 1 },
+                timeGameMinutes: 1,
+                skills: {},
+                qualities: {},
+                components: [[{ item: 'fixture_shared_mid', count: 1 }]],
+              },
+            ],
+            starts: [
+              start(
+                'start_demo',
+                'site_demo',
+                ['fixture_live_in'],
+                ['fixture_one_dead_alt', 'fixture_opt_extra_recipe'],
+              ),
+            ],
+          },
+        },
+      );
+      const missingPrereqRun = validateAt(root, '--pack', 'skelly.fixture-opt-extra');
+      expect(missingPrereqRun.status).toBe(1);
+      expect(missingPrereqRun.stdout).toContain('extra.json recipes[0].components[0][0].item:');
     } finally {
       rmSync(root, { recursive: true, force: true });
     }

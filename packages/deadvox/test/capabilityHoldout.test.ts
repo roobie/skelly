@@ -4,6 +4,7 @@ import {
   checkHoldoutStructuralFloor,
   checkHoldoutZeroBook,
 } from '@skelly/engine/internal/core/reachability/holdout.ts';
+import { RegistryReadMemo } from '@skelly/engine/internal/core/registryReads.ts';
 import type { ComposedSiteDef } from '@skelly/engine/internal/core/schema/scenarios.ts';
 import type { StartDef } from '@skelly/engine/internal/core/schema/starts.ts';
 import { gameMinutes } from '@skelly/engine/internal/core/time.ts';
@@ -632,5 +633,121 @@ describe('holdout zero-book invariants (Contract C)', () => {
 
     const ok = build({ craftMachineB: true, craftPowerPart: true });
     expect(ok.issues).toEqual([]);
+  });
+
+  it('invalidates extractGuaranteedSiteBounds when same-ID starts or scenarios change under a shared memo (Finding 7)', () => {
+    const sharedMemo = new RegistryReadMemo();
+
+    const runWith = (opts: { readonly kitSaw: boolean; readonly siteSaw: boolean }) => {
+      const reg = baseRegistry();
+      setupFloorBase(reg);
+      const pieces: Parameters<typeof addTemplate>[2][number][] = [
+        {
+          furniture: 'fx_shelf',
+          pos: [0, 0, 0],
+          items: [...(opts.siteSaw ? [{ item: 'fx_saw', count: 1 }] : []), { item: 'fx_hammer', count: 1 }],
+        },
+      ];
+      addTemplate(reg, 'fx_memo_home', pieces);
+      const scenario = makeComposedScenario(reg, 'fx_same_scen', [
+        { kind: 'place', id: 'home', template: 'fx_memo_home', at: [0, 0], supplies: [] },
+      ]);
+      reg.scenarios.set(scenario.id, scenario);
+      const start = makeStart('fx_same_start', scenario.id, {
+        recipes: ['fx_build_bench'],
+        kit: opts.kitSaw ? [{ id: 'saw', item: 'fx_saw', destination: { kind: 'pile', pos: [0, 0, 0] } }] : [],
+      });
+      reg.starts.set(start.id, start);
+      return checkHoldoutStructuralFloor(reg, scenario, start, { policy: FLOOR_POLICY, memo: sharedMemo });
+    };
+
+    // Start replacement with identical start ID: removing sole guaranteed saw from kit flips green -> red.
+    expect(runWith({ kitSaw: true, siteSaw: false }).issues).toEqual([]);
+    expect(runWith({ kitSaw: false, siteSaw: false }).issues.map((i) => i.code)).toContain('floor-saw');
+
+    // Scenario replacement with identical scenario ID: adding saw in site turns green, removing it turns red.
+    expect(runWith({ kitSaw: false, siteSaw: true }).issues).toEqual([]);
+    expect(runWith({ kitSaw: false, siteSaw: false }).issues.map((i) => i.code)).toContain('floor-saw');
+  });
+
+  it('fails mandatory zero-book milestones when target item, block, light, skill, or required machine is absent (Finding 13)', () => {
+    const makeBase = () => {
+      const reg = baseRegistry();
+      reg.recipes.clear();
+      addItem(reg, 'fx_stock13');
+      addItem(reg, 'fx_out13');
+      addFurniture(reg, 'fx_shelf13');
+      addTemplate(reg, 'fx_home13', [
+        { furniture: 'fx_shelf13', pos: [0, 0, 0], items: [{ item: 'fx_stock13', count: 5 }] },
+      ]);
+      const scenario = makeComposedScenario(reg, 'fx_scen13', [
+        { kind: 'place', id: 'home', template: 'fx_home13', at: [0, 0], supplies: [] },
+      ]);
+      reg.scenarios.set(scenario.id, scenario);
+      const start = makeStart('fx_start13', scenario.id);
+      reg.starts.set(start.id, start);
+      return { reg, start };
+    };
+
+    // 1. Missing mandatory crafted item target fails instead of passing silently.
+    const missingItem = makeBase();
+    const itemRes = checkHoldoutZeroBook(missingItem.reg, missingItem.start, {
+      policy: {
+        floor: [],
+        mandatoryMilestones: [{ id: 'ms-missing-item', kind: 'craftedItem', item: 'fx_nonexistent_item' }],
+        stages: [],
+      },
+    });
+    expect(itemRes.issues.map((i) => i.code)).toContain('ms-missing-item');
+
+    // 2. Missing mandatory crafted block target fails.
+    const missingBlock = makeBase();
+    const blockRes = checkHoldoutZeroBook(missingBlock.reg, missingBlock.start, {
+      policy: {
+        floor: [],
+        mandatoryMilestones: [{ id: 'ms-missing-block', kind: 'craftedBlock', block: 'fx_nonexistent_block' }],
+        stages: [],
+      },
+    });
+    expect(blockRes.issues.map((i) => i.code)).toContain('ms-missing-block');
+
+    // 3. Missing light definitions in content fails mandatory light milestone.
+    const noLights = makeBase();
+    for (const [id, def] of noLights.reg.items) {
+      if (def.light) {
+        noLights.reg.items.set(id, { ...def, light: undefined });
+      }
+    }
+    const lightRes = checkHoldoutZeroBook(noLights.reg, noLights.start, {
+      policy: {
+        floor: [],
+        mandatoryMilestones: [{ id: 'ms-missing-light', kind: 'craftedWithCapability' }],
+        stages: [],
+      },
+    });
+    expect(lightRes.issues.map((i) => i.code)).toContain('ms-missing-light');
+
+    // 4. Missing skill provider fails mandatory skill milestone.
+    const noSkill = makeBase();
+    const skillRes = checkHoldoutZeroBook(noSkill.reg, noSkill.start, {
+      policy: {
+        floor: [],
+        mandatoryMilestones: [{ id: 'ms-missing-skill', kind: 'skillLevel', skill: 'fx_nonexistent_skill', level: 1 }],
+        stages: [],
+      },
+    });
+    expect(skillRes.issues.map((i) => i.code)).toContain('ms-missing-skill');
+
+    // 5. Explicitly required powered machine missing from content fails.
+    const noMach = makeBase();
+    const machRes = checkHoldoutZeroBook(noMach.reg, noMach.start, {
+      policy: {
+        floor: [],
+        mandatoryMilestones: [{ id: 'ms-machines', kind: 'poweredMachine' }],
+        stages: [],
+      },
+      poweredMachineIds: ['fx_nonexistent_machine'],
+    });
+    expect(machRes.issues.map((i) => i.code)).toContain('zero-book-witness-machine-craft');
   });
 });

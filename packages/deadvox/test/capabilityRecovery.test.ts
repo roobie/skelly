@@ -475,4 +475,109 @@ describe('capability recovery, mayHaveTwo, and sink evidence', () => {
     expect(permRes.admittedOps.has(`liquidDrain:tank_perm:fx_tank:${liquidId}`)).toBe(true);
     expect(permRes.drawableLiquids.has(liquidId)).toBe(true);
   });
+
+  it('deduplicates retained multitool copies supplying multiple qualities (Finding 1)', () => {
+    const reg = baseRegistry();
+    reg.recipes.clear();
+    addItem(reg, 'fx_multi', { tool: { qualities: { fxCut: 1, fxPry: 1 } } });
+    addItem(reg, 'fx_multi_out');
+    reg.recipes.set('fx_multi_craft', {
+      id: 'fx_multi_craft',
+      category: 'fixture',
+      tags: [],
+      searchTerms: [],
+      result: { item: 'fx_multi_out', count: 1 },
+      timeGameMinutes: gameMinutes(1),
+      skills: {},
+      qualities: { fxCut: 1, fxPry: 1 },
+      components: [[{ item: 'fx_multi', count: 1 }]],
+    });
+    const ops = buildOperations({ registry: reg });
+    const multiTotal = itemStock('fx_multi', ZERO_INCLUSIVE);
+    const multiUsable = itemStock('fx_multi', ZERO_STRICT);
+    const outStock = itemStock('fx_multi_out', ZERO_INCLUSIVE);
+
+    const runWithCount = (copies: number) =>
+      computeClosure({
+        registry: reg,
+        operations: ops,
+        finiteStockBounds: new Map([
+          [stockKey(multiTotal), int(copies)],
+          [stockKey(multiUsable), int(copies)],
+          [stockKey(outStock), int(0)],
+        ]),
+        finiteStocks: new Map<string, Stock>([
+          [stockKey(multiTotal), multiTotal],
+          [stockKey(multiUsable), multiUsable],
+          [stockKey(outStock), outStock],
+        ]),
+        initialPresentItems: new Set(['fx_multi']),
+        initialUsableItems: new Set(['fx_multi']),
+        initialPlacedTypes: new Set(),
+        startingKnownRecipes: new Set(['fx_multi_craft']),
+      });
+
+    // Negative control: 1 copy cannot both be consumed and retained as tool.
+    expect(runWithCount(1).admittedRecipes.has('fx_multi_craft')).toBe(false);
+    // Positive control: 2 copies suffice (1 consumed + 1 retained supplying both fxCut and fxPry).
+    const two = runWithCount(2);
+    expect(two.admittedRecipes.has('fx_multi_craft')).toBe(true);
+    expect(two.presentItems.has('fx_multi_out')).toBe(true);
+  });
+
+  it('allows two identical standing workstations to supply each other for take-apart (Finding 2)', () => {
+    const reg = baseRegistry();
+    reg.recipes.clear();
+    addItem(reg, 'fx_twin_part');
+    const baseFurn = structuredClone(reg.furniture.values().next().value!);
+    reg.furniture.set('fx_twin_bench', {
+      ...baseFurn,
+      id: 'fx_twin_bench',
+      name: 'Twin Bench',
+      workstation: { id: 'fx_twin_ws', qualities: { fxClamp: 1 }, workFactorBonus: 0 },
+      power: undefined,
+      takeApart: {
+        yield: {
+          skill: 'crafting',
+          timeGameMinutes: gameMinutes(1),
+          qualities: { fxClamp: 1 },
+          yields: [{ item: 'fx_twin_part', count: 1, fractions: [1], rounding: 'floor' }],
+        },
+      },
+    });
+    const ops = buildOperations({ registry: reg });
+    const benchPlaced = placedStock('fx_twin_bench');
+    const partStock = itemStock('fx_twin_part', ZERO_INCLUSIVE);
+
+    const runWithBenches = (count: number) =>
+      computeClosure({
+        registry: reg,
+        operations: ops,
+        finiteStockBounds: new Map([
+          [stockKey(benchPlaced), int(count)],
+          [stockKey(partStock), int(0)],
+        ]),
+        finiteStocks: new Map<string, Stock>([
+          [stockKey(benchPlaced), benchPlaced],
+          [stockKey(partStock), partStock],
+        ]),
+        initialPresentItems: new Set(),
+        initialUsableItems: new Set(),
+        initialPlacedTypes: new Set(['fx_twin_bench']),
+      });
+
+    // Negative control: a single standing bench cannot supply its own take-apart quality.
+    const one = runWithBenches(1);
+    expect(one.admittedOps.has('pieceTakeApart:fx_twin_bench')).toBe(false);
+    expect(one.presentItems.has('fx_twin_part')).toBe(false);
+
+    // Positive control: two identical standing benches supply each other and record stationQuality evidence.
+    const two = runWithBenches(2);
+    expect(two.admittedOps.has('pieceTakeApart:fx_twin_bench')).toBe(true);
+    expect(two.presentItems.has('fx_twin_part')).toBe(true);
+    expect(two.evidenceOf('pieceTakeApart:fx_twin_bench').providers).toContainEqual({
+      role: 'stationQuality',
+      type: 'fx_twin_bench',
+    });
+  });
 });

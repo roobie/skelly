@@ -1,4 +1,5 @@
 import type { FurnitureDef, ItemDef, RecipeDef, Registry } from '@skelly/engine/content';
+import { DEFAULT_BALANCE_LIMITS } from '@skelly/engine/internal/core/reachability/balance.ts';
 import {
   addItemToBounds,
   addPlacedToBounds,
@@ -6,6 +7,7 @@ import {
   createWorldBounds,
 } from '@skelly/engine/internal/core/reachability/bounds.ts';
 import { computeClosure } from '@skelly/engine/internal/core/reachability/closure.ts';
+import { diagnoseRecipes } from '@skelly/engine/internal/core/reachability/diagnostics.ts';
 import { checkReachability } from '@skelly/engine/internal/core/reachability/index.ts';
 import { buildWorldClosureInput } from '@skelly/engine/internal/core/reachability/siteFold.ts';
 import { checkSourceSinkLints } from '@skelly/engine/internal/core/reachability/sourceSinks.ts';
@@ -380,5 +382,160 @@ describe('evidence-based source and sink lints (Contract D)', () => {
         code: 'alternative-unavailable',
       }),
     ]);
+  });
+
+  it('keeps Contract B source-level when two groups compete for one finite item while Contract A reports stock-shortfall (Finding 12)', () => {
+    const reg = baseRegistry();
+    reg.recipes.clear();
+    addItem(reg, 'fx_sole_bolt');
+    addItem(reg, 'fx_out');
+    addRecipe(reg, 'fx_two_groups', {
+      result: { item: 'fx_out', count: 1 },
+      components: [[{ item: 'fx_sole_bolt', count: 1 }], [{ item: 'fx_sole_bolt', count: 1 }]],
+    });
+
+    const bounds = createWorldBounds();
+    addItemToBounds(bounds, { type: 'fx_sole_bolt', count: 1, minCondition: 1, maxCondition: 1, origin: 'test' });
+    const closureInput = buildWorldClosureInput({
+      registry: reg,
+      bounds,
+      startingKnownRecipes: new Set(['fx_two_groups']),
+    });
+    const closure = computeClosure(closureInput);
+    expect(closure.admittedRecipes.has('fx_two_groups')).toBe(false);
+
+    // Contract B (all-alternatives): every authored alternative has a source -> 0 issues (joint shortfall belongs to Contract A).
+    const contractB = diagnoseRecipes({
+      registry: reg,
+      closureInput,
+      closure,
+      diagnosedRecipeIds: ['fx_two_groups'],
+      mode: 'all-alternatives',
+      allowBooks: true,
+    });
+    expect(contractB).toEqual([]);
+
+    // Contract A (any-alternative): joint shortfall is reported.
+    const contractA = diagnoseRecipes({
+      registry: reg,
+      closureInput,
+      closure,
+      diagnosedRecipeIds: ['fx_two_groups'],
+      mode: 'any-alternative',
+      allowBooks: true,
+    });
+    expect(contractA).toContainEqual(
+      expect.objectContaining({
+        recipe: 'fx_two_groups',
+        code: 'stock-shortfall',
+      }),
+    );
+  });
+
+  it('credits an available solid alternative after filtering an unavailable liquid alternative in the same group (Finding 14)', () => {
+    const reg = baseRegistry();
+    reg.recipes.clear();
+    const sampleLiq = structuredClone(reg.liquids.values().next().value!);
+    reg.liquids.set('fx_missing_liq14', { ...sampleLiq, id: 'fx_missing_liq14', name: 'Missing Liq 14' });
+    addItem(reg, 'fx_unavail_solid14');
+    addItem(reg, 'fx_avail_solid14');
+    addItem(reg, 'fx_meal14', { food: { calories: 100, water: 0, consumeSimSeconds: simSeconds(1) } });
+    addRecipe(reg, 'fx_liq_or_solid14', {
+      result: { item: 'fx_meal14', count: 1 },
+      components: [
+        [
+          { liquid: 'fx_missing_liq14', volumeMicrolitres: 100 },
+          { item: 'fx_unavail_solid14', count: 1 },
+          { item: 'fx_avail_solid14', count: 1 },
+        ],
+      ],
+    });
+
+    const bounds = createWorldBounds();
+    addItemToBounds(bounds, { type: 'fx_avail_solid14', count: 1, minCondition: 1, maxCondition: 1, origin: 'test' });
+    const closure = computeClosure(
+      buildWorldClosureInput({
+        registry: reg,
+        bounds,
+        startingKnownRecipes: new Set(['fx_liq_or_solid14']),
+      }),
+    );
+    expect(closure.admittedRecipes.has('fx_liq_or_solid14')).toBe(true);
+    const ev = closure.evidenceOf('recipe:fx_liq_or_solid14');
+    expect(ev.alternatives).toContainEqual({ group: 0, index: 2, eligible: true });
+    expect(ev.alternatives).toContainEqual({ group: 0, index: 1, eligible: false });
+    const lints = checkSourceSinkLints(reg, { bounds, closure });
+    expect(lints.find((i) => i.path === 'items:fx_avail_solid14')).toBeUndefined();
+  });
+
+  it('propagates late pivot-limit internal errors during post-closure evidence and suppresses partial verdicts (Finding 5)', () => {
+    const reg = baseRegistry();
+    reg.recipes.clear();
+    addItem(reg, 'fx_fast_a5');
+    addItem(reg, 'fx_raw_a5');
+    addItem(reg, 'fx_raw_b5');
+    addItem(reg, 'fx_meal5', { food: { calories: 100, water: 0, consumeSimSeconds: simSeconds(1) } });
+    // Two independent 6-step chains: closure admits each step and fx_multi5 (via fx_fast_a5 + fx_b6_5)
+    // within fewer pivots than pinning fx_a6_5 alongside fx_b6_5 during post-closure evidence.
+    let prevA = 'fx_raw_a5';
+    let prevB = 'fx_raw_b5';
+    const known = new Set<string>(['fx_multi5']);
+    for (let i = 1; i <= 6; i += 1) {
+      const nextA = `fx_a${i}_5`;
+      const nextB = `fx_b${i}_5`;
+      addItem(reg, nextA);
+      addItem(reg, nextB);
+      addRecipe(reg, `fx_step_a${i}_5`, {
+        result: { item: nextA, count: 1 },
+        components: [[{ item: prevA, count: 1 }]],
+      });
+      addRecipe(reg, `fx_step_b${i}_5`, {
+        result: { item: nextB, count: 1 },
+        components: [[{ item: prevB, count: 1 }]],
+      });
+      known.add(`fx_step_a${i}_5`);
+      known.add(`fx_step_b${i}_5`);
+      prevA = nextA;
+      prevB = nextB;
+    }
+    addRecipe(reg, 'fx_multi5', {
+      result: { item: 'fx_meal5', count: 1 },
+      components: [
+        [
+          { item: 'fx_fast_a5', count: 1 },
+          { item: 'fx_a6_5', count: 1 },
+        ],
+        [{ item: 'fx_b6_5', count: 1 }],
+      ],
+    });
+
+    const bounds = createWorldBounds();
+    addItemToBounds(bounds, { type: 'fx_fast_a5', count: 1, minCondition: 1, maxCondition: 1, origin: 'test' });
+    addItemToBounds(bounds, { type: 'fx_raw_a5', count: 1, minCondition: 1, maxCondition: 1, origin: 'test' });
+    addItemToBounds(bounds, { type: 'fx_raw_b5', count: 1, minCondition: 1, maxCondition: 1, origin: 'test' });
+    const baseInput = buildWorldClosureInput({
+      registry: reg,
+      bounds,
+      startingKnownRecipes: known,
+    });
+
+    // Closure admits every chain step and fx_multi5 (via fx_fast_a5 + fx_b6_5) within 16 pivots: NO closure error yet.
+    const closure = computeClosure({ ...baseInput, limits: { ...DEFAULT_BALANCE_LIMITS, maxPivots: 16 } });
+    expect(closure.getInternalError()).toBeUndefined();
+    expect(closure.admittedRecipes.has('fx_multi5')).toBe(true);
+
+    // Subsequent sink evidence pins fx_a6_5 alongside fx_b6_5, exceeding maxPivots=16 -> late internal error!
+    const sinks = checkSourceSinkLints(reg, { bounds, closure });
+    expect(closure.getInternalError()?.reason).toBe('pivot-limit');
+    expect(sinks).toEqual([expect.objectContaining({ code: 'reachability-internal' })]);
+    const diag = diagnoseRecipes({
+      registry: reg,
+      closureInput: baseInput,
+      closure,
+      diagnosedRecipeIds: [...known],
+      mode: 'any-alternative',
+      allowBooks: true,
+    });
+    expect(diag).toEqual([expect.objectContaining({ code: 'reachability-internal' })]);
   });
 });

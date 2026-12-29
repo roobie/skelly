@@ -1,10 +1,12 @@
 import type { ItemDef, Registry } from '@skelly/engine/content';
+import { ONE_RAT } from '@skelly/engine/internal/core/exactLinear.ts';
 import {
   addItemToBounds,
   addVehicleToBounds,
   createWorldBounds,
 } from '@skelly/engine/internal/core/reachability/bounds.ts';
 import { computeClosure } from '@skelly/engine/internal/core/reachability/closure.ts';
+import { itemStock, ZERO_INCLUSIVE } from '@skelly/engine/internal/core/reachability/contract.ts';
 import { buildWorldClosureInput } from '@skelly/engine/internal/core/reachability/siteFold.ts';
 import { partNeedsLiftingGear } from '@skelly/engine/internal/core/reachability/staticIndex.ts';
 import { gameMinutes, simSeconds } from '@skelly/engine/internal/core/time.ts';
@@ -12,6 +14,7 @@ import { describe, expect, it } from 'vitest';
 import { baseRegistry } from './baseRegistry.ts';
 
 const NO_OBSTRUCTION = { sight: false, light: 0, sound: false, combat: false } as const;
+const POUR = { incrementMicrolitres: 100, microlitresPerSimSecond: 100 } as const;
 
 const addItem = (reg: Registry, id: string, extra: Partial<ItemDef> = {}): void => {
   reg.items.set(id, {
@@ -246,5 +249,248 @@ describe('capability vehicles: cargo, covers, supports, grouped wreck losses, an
     addItemToBounds(twoVehBounds, { type: 'fx_wrench', count: 1, origin: 'test' });
     const twoVehRes = computeClosure(buildWorldClosureInput({ registry: reg, bounds: twoVehBounds }));
     expect(twoVehRes.mayHaveTwo('fx_alternator')).toBe(true);
+  });
+
+  it('keeps stowed cargo, condition, battery charge, and tank fuel for hand-named fittings under zero-kit wrecks (Finding 8)', () => {
+    const reg = baseRegistry();
+    reg.recipes.clear();
+    const sampleLiq = structuredClone(reg.liquids.values().next().value!);
+    reg.liquids.set('fx_named_gas', { ...sampleLiq, id: 'fx_named_gas', name: 'Named Gas' });
+    addItem(reg, 'fx_unique_med');
+    addItem(reg, 'fx_trunk', { vehicle: { capabilities: [], obstruction: NO_OBSTRUCTION } });
+    addItem(reg, 'fx_glass', { vehicle: { group: 'glazing', capabilities: [], obstruction: NO_OBSTRUCTION } });
+    addItem(reg, 'fx_named_bat', {
+      consumable: { capacity: 100, rechargeable: { microjoulesPerCharge: 1_000_000 } },
+      vehicle: { capabilities: ['battery'], obstruction: NO_OBSTRUCTION },
+    });
+    addItem(reg, 'fx_named_tank', {
+      vessel: {
+        capacityMicrolitres: 1000,
+        accepts: ['fx_named_gas'],
+        initialContents: { kind: 'empty' },
+      },
+      vehicle: { capabilities: ['fuel'], obstruction: NO_OBSTRUCTION },
+    });
+    addItem(reg, 'fx_filled_tank', {
+      vessel: {
+        capacityMicrolitres: 1000,
+        accepts: ['fx_named_gas'],
+        initialContents: { kind: 'filled', liquid: 'fx_named_gas', volumeMicrolitres: 1000 },
+      },
+      vehicle: { capabilities: ['fuel'], obstruction: NO_OBSTRUCTION },
+    });
+    reg.vehicleBlueprints.set('fx_named_car', {
+      id: 'fx_named_car',
+      name: 'Named Car',
+      fittings: [
+        { id: 'glass', part: 'fx_glass', at: [0, 0, 0], supportedBy: [] },
+        { id: 'trunk', part: 'fx_trunk', at: [0, 0, 0], supportedBy: [], stowed: { kit: 'fx_unique_med' } },
+        {
+          id: 'bat',
+          part: 'fx_named_bat',
+          at: [0, 0, 0],
+          supportedBy: [],
+          service: { mount: 'fx_bat_m', qualities: {}, timeGameMinutes: gameMinutes(1) },
+        },
+        {
+          id: 'tank',
+          part: 'fx_named_tank',
+          at: [0, 0, 0],
+          supportedBy: [],
+          service: { mount: 'fx_tank_m', qualities: {}, timeGameMinutes: gameMinutes(1) },
+        },
+      ],
+    });
+    reg.vehicleBlueprints.set('fx_filled_tank_car', {
+      id: 'fx_filled_tank_car',
+      name: 'Factory Filled Tank Car',
+      fittings: [
+        { id: 'glass', part: 'fx_glass', at: [0, 0, 0], supportedBy: [] },
+        {
+          id: 'tank',
+          part: 'fx_filled_tank',
+          at: [0, 0, 0],
+          supportedBy: [],
+          service: { mount: 'fx_tank_m', qualities: {}, timeGameMinutes: gameMinutes(1) },
+        },
+      ],
+    });
+    reg.vehicleStates.set('fx_zero_kit_wreck', {
+      id: 'fx_zero_kit_wreck',
+      severitySwing: 0,
+      groups: { glazing: { gone: 1 } },
+      mustTake: ['glazing'],
+      condition: { mean: 0.2, spread: 0 },
+      damaged: { share: 0, mean: 0.2, spread: 0 },
+      fuel: { dry: 1, most: 0 },
+      battery: { flat: 1, most: 0 },
+      kit: 0,
+    });
+
+    // Unnamed placement under zero-kit/dry/flat wreck drops cargo, fuel, and battery charge.
+    const unnamedBounds = createWorldBounds();
+    addVehicleToBounds(unnamedBounds, { blueprint: 'fx_named_car', state: 'fx_zero_kit_wreck' }, 1);
+    const unnamedRes = computeClosure(buildWorldClosureInput({ registry: reg, bounds: unnamedBounds }));
+    expect(unnamedRes.presentItems.has('fx_unique_med')).toBe(false);
+    expect(unnamedRes.drawableLiquids.has('fx_named_gas')).toBe(false);
+    expect(unnamedRes.itemCharge.get('fx_named_bat') ?? 0).toBe(0);
+
+    // Naming fittings via wear/liquids excludes them from random wreck draws: cargo kept, full charge & fuel retained.
+    const namedBounds = createWorldBounds();
+    addVehicleToBounds(
+      namedBounds,
+      {
+        blueprint: 'fx_named_car',
+        state: 'fx_zero_kit_wreck',
+        wear: { trunk: 0.1, bat: 0.1 },
+        liquids: { tank: { liquid: 'fx_named_gas', volumeMicrolitres: 1000 } },
+      },
+      1,
+    );
+    const namedRes = computeClosure(buildWorldClosureInput({ registry: reg, bounds: namedBounds }));
+    expect(namedRes.presentItems.has('fx_unique_med')).toBe(true);
+    expect(namedRes.drawableLiquids.has('fx_named_gas')).toBe(true);
+    expect(namedRes.itemCharge.get('fx_named_bat')).toBe(100);
+
+    // A tank with filled vessel.initialContents keeps its factory fill when drawVehicleState rolls dry (matches factoryVehicle).
+    const filledBounds = createWorldBounds();
+    addVehicleToBounds(filledBounds, { blueprint: 'fx_filled_tank_car', state: 'fx_zero_kit_wreck' }, 1);
+    const filledRes = computeClosure(buildWorldClosureInput({ registry: reg, bounds: filledBounds }));
+    expect(filledRes.drawableLiquids.has('fx_named_gas')).toBe(true);
+  });
+
+  it('enumerates compatible replacement engine, battery, and tank fits including restored filler transfer (Finding 10)', () => {
+    const reg = baseRegistry();
+    reg.recipes.clear();
+    const sampleLiq = structuredClone(reg.liquids.values().next().value!);
+    reg.liquids.set('fx_diesel10', { ...sampleLiq, id: 'fx_diesel10', name: 'Diesel 10' });
+    reg.liquids.set('fx_gas10', { ...sampleLiq, id: 'fx_gas10', name: 'Gas 10' });
+    const sampleModel = structuredClone(reg.models.values().next().value!);
+    reg.models.set('fx_filler_m10', {
+      ...sampleModel,
+      id: 'fx_filler_m10',
+      fillers: [
+        {
+          id: 'port',
+          frame: { position: [0, 0, 0], normal: [0, 1, 0], up: [0, 0, 1] },
+          envelope: { min: [-0.1, -0.1, -0.1], max: [0.1, 0.1, 0.1] },
+        },
+      ],
+    });
+    const sampleEng = [...reg.items.values()].find((i) => i.vehicle?.engine)!.vehicle!.engine!;
+    addItem(reg, 'fx_body10', { model: 'fx_filler_m10', vehicle: { capabilities: [], obstruction: NO_OBSTRUCTION } });
+    addItem(reg, 'fx_seat10', { vehicle: { capabilities: ['seat'], obstruction: NO_OBSTRUCTION } });
+    addItem(reg, 'fx_orig_eng10', {
+      vehicle: {
+        mount: 'fx_eng_mnt10',
+        capabilities: ['power'],
+        obstruction: NO_OBSTRUCTION,
+        engine: { ...structuredClone(sampleEng), fuel: 'fx_gas10' },
+      },
+    });
+    addItem(reg, 'fx_alt_eng10', {
+      vehicle: {
+        mount: 'fx_eng_mnt10',
+        capabilities: ['power'],
+        obstruction: NO_OBSTRUCTION,
+        engine: { ...structuredClone(sampleEng), fuel: 'fx_diesel10' },
+      },
+    });
+    addItem(reg, 'fx_orig_bat10', {
+      consumable: { capacity: 100, rechargeable: { microjoulesPerCharge: 1_000_000_000 } },
+      vehicle: { mount: 'fx_bat_mnt10', capabilities: ['battery'], obstruction: NO_OBSTRUCTION },
+    });
+    addItem(reg, 'fx_alt_bat10', {
+      consumable: { capacity: 100, rechargeable: { microjoulesPerCharge: 1_000_000_000 } },
+      vehicle: { mount: 'fx_bat_mnt10', capabilities: ['battery'], obstruction: NO_OBSTRUCTION },
+    });
+    addItem(reg, 'fx_orig_tank10', {
+      vessel: { capacityMicrolitres: 5000, accepts: ['fx_gas10'], initialContents: { kind: 'empty' } },
+      vehicle: { mount: 'fx_tank_mnt10', capabilities: ['fuel'], obstruction: NO_OBSTRUCTION },
+    });
+    addItem(reg, 'fx_alt_tank10', {
+      vessel: { capacityMicrolitres: 5000, accepts: ['fx_diesel10'], initialContents: { kind: 'empty' } },
+      vehicle: { mount: 'fx_tank_mnt10', capabilities: ['fuel'], obstruction: NO_OBSTRUCTION },
+    });
+    addItem(reg, 'fx_diesel_jug10', {
+      vessel: {
+        capacityMicrolitres: 1000,
+        accepts: ['fx_diesel10'],
+        pour: POUR,
+        initialContents: { kind: 'filled', liquid: 'fx_diesel10', volumeMicrolitres: 1000 },
+      },
+    });
+    reg.vehicleBlueprints.set('fx_swap_car10', {
+      id: 'fx_swap_car10',
+      name: 'Swap Car 10',
+      fittings: [
+        { id: 'body', part: 'fx_body10', at: [0, 0, 0], supportedBy: [], fillers: { port: 'tank' } },
+        { id: 'seat', part: 'fx_seat10', at: [0, 0, 0], supportedBy: ['body'] },
+        {
+          id: 'eng',
+          part: 'fx_orig_eng10',
+          at: [0, 0, 0],
+          supportedBy: ['body'],
+          service: { mount: 'fx_eng_mnt10', qualities: {}, timeGameMinutes: gameMinutes(1) },
+        },
+        {
+          id: 'bat',
+          part: 'fx_orig_bat10',
+          at: [0, 0, 0],
+          supportedBy: ['body'],
+          service: { mount: 'fx_bat_mnt10', qualities: {}, timeGameMinutes: gameMinutes(1) },
+        },
+        {
+          id: 'tank',
+          part: 'fx_orig_tank10',
+          at: [0, 0, 0],
+          supportedBy: ['body'],
+          service: { mount: 'fx_tank_mnt10', qualities: {}, timeGameMinutes: gameMinutes(1) },
+        },
+      ],
+    });
+
+    // Negative control: original engine/battery/tank removed and no compatible replacements -> not runnable, jug cannot empty via filler.
+    const emptyBounds = createWorldBounds();
+    addVehicleToBounds(emptyBounds, { blueprint: 'fx_swap_car10', removed: ['eng', 'bat', 'tank'] }, 1);
+    addItemToBounds(emptyBounds, {
+      type: 'fx_diesel_jug10',
+      count: 1,
+      mayBeEmpty: false,
+      filledLiquid: { liquid: 'fx_diesel10', minVolume: 1000, maxVolume: 1000 },
+      origin: 'test',
+    });
+    const emptyRes = computeClosure(buildWorldClosureInput({ registry: reg, bounds: emptyBounds }));
+    expect(emptyRes.runnableVehicles.size).toBe(0);
+    expect(
+      emptyRes.queryGoal({
+        directDemands: [{ stock: itemStock('fx_diesel_jug10', ZERO_INCLUSIVE), amount: ONE_RAT, requireEmpty: true }],
+        groups: [],
+        requiredLevels: {},
+      }).kind,
+    ).toBe('shortfall');
+
+    // Positive control: compatible replacement engine, battery, and diesel tank make vehicle runnable and restore filler pour!
+    const swapBounds = createWorldBounds();
+    addVehicleToBounds(swapBounds, { blueprint: 'fx_swap_car10', removed: ['eng', 'bat', 'tank'] }, 1);
+    addItemToBounds(swapBounds, { type: 'fx_alt_eng10', count: 1, origin: 'test' });
+    addItemToBounds(swapBounds, { type: 'fx_alt_bat10', count: 1, maxCharge: 100, origin: 'test' });
+    addItemToBounds(swapBounds, { type: 'fx_alt_tank10', count: 1, origin: 'test' });
+    addItemToBounds(swapBounds, {
+      type: 'fx_diesel_jug10',
+      count: 1,
+      mayBeEmpty: false,
+      filledLiquid: { liquid: 'fx_diesel10', minVolume: 1000, maxVolume: 1000 },
+      origin: 'test',
+    });
+    const swapRes = computeClosure(buildWorldClosureInput({ registry: reg, bounds: swapBounds }));
+    expect(swapRes.runnableVehicles.size).toBe(1);
+    expect(
+      swapRes.queryGoal({
+        directDemands: [{ stock: itemStock('fx_diesel_jug10', ZERO_INCLUSIVE), amount: ONE_RAT, requireEmpty: true }],
+        groups: [],
+        requiredLevels: {},
+      }).kind,
+    ).toBe('feasible');
   });
 });

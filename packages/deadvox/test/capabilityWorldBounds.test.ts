@@ -3,11 +3,15 @@ import { ONE_RAT } from '@skelly/engine/internal/core/exactLinear.ts';
 import { addEventRuleActorBounds, addWaveActorBounds } from '@skelly/engine/internal/core/reachability/actorBounds.ts';
 import {
   addActorToBounds,
+  addCount,
+  addItemToBounds,
   boundPoolDraws,
   createWorldBounds,
+  mulCount,
 } from '@skelly/engine/internal/core/reachability/bounds.ts';
 import { computeClosure } from '@skelly/engine/internal/core/reachability/closure.ts';
 import { itemStock, ZERO_INCLUSIVE } from '@skelly/engine/internal/core/reachability/contract.ts';
+import { diagnoseRecipes } from '@skelly/engine/internal/core/reachability/diagnostics.ts';
 import {
   addFixedLootItemBounds,
   addStartKitBounds,
@@ -419,5 +423,67 @@ describe('capability world-source upper bounds', () => {
     expect(closure.admittedOps.has('blockBurn:fx_burnable_override')).toBe(true);
     expect(closure.admittedOps.has('rubbleClear:fx_override_remnant')).toBe(false);
     expect(closure.presentItems.has('fx_special_ash')).toBe(false);
+  });
+
+  it('preserves exact BigInt counts above MAX_SAFE_INTEGER and reports overflow as reachability-internal (Finding 6)', () => {
+    const bigA = 1n << 60n;
+    const bigProduct = mulCount(bigA, bigA);
+    expect(bigProduct).toBe(1n << 120n);
+    if (typeof bigProduct !== 'bigint') {
+      throw new Error('Expected exact BigInt product');
+    }
+    expect(addCount(bigProduct, 1n)).toBe((1n << 120n) + 1n);
+
+    const reg = baseRegistry();
+    reg.recipes.clear();
+    addItem(reg, 'fx_big_item');
+    const exactBounds = createWorldBounds();
+    addItemToBounds(exactBounds, {
+      type: 'fx_big_item',
+      count: bigProduct,
+      minCondition: 1,
+      maxCondition: 1,
+      origin: 'test',
+    });
+    const exactClosure = computeClosure(buildWorldClosureInput({ registry: reg, bounds: exactBounds }));
+    expect(exactClosure.getInternalError()).toBeUndefined();
+    expect(
+      exactClosure.queryGoal({
+        directDemands: [{ stock: itemStock('fx_big_item', ZERO_INCLUSIVE), amount: { num: bigProduct, den: 1n } }],
+        groups: [],
+        requiredLevels: {},
+      }).kind,
+    ).toBe('feasible');
+    expect(
+      exactClosure.queryGoal({
+        directDemands: [{ stock: itemStock('fx_big_item', ZERO_INCLUSIVE), amount: { num: bigProduct + 1n, den: 1n } }],
+        groups: [],
+        requiredLevels: {},
+      }).kind,
+    ).toBe('shortfall');
+
+    // Beyond MAX_COUNT_BITS (8192), arithmetic produces 'overflow' (never 'unbounded') and surfaces reachability-internal.
+    const overflowed = mulCount(1n << 5000n, 1n << 5000n);
+    expect(overflowed).toBe('overflow');
+    const overflowBounds = createWorldBounds();
+    addItemToBounds(overflowBounds, {
+      type: 'fx_big_item',
+      count: overflowed,
+      minCondition: 1,
+      maxCondition: 1,
+      origin: 'test',
+    });
+    const overflowInput = buildWorldClosureInput({ registry: reg, bounds: overflowBounds });
+    const overflowClosure = computeClosure(overflowInput);
+    expect(overflowClosure.getInternalError()?.reason).toBe('magnitude-limit');
+    const diag = diagnoseRecipes({
+      registry: reg,
+      closureInput: overflowInput,
+      closure: overflowClosure,
+      diagnosedRecipeIds: [],
+      mode: 'any-alternative',
+      allowBooks: true,
+    });
+    expect(diag).toContainEqual(expect.objectContaining({ code: 'reachability-internal' }));
   });
 });

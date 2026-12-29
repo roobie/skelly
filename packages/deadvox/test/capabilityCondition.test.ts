@@ -3,6 +3,7 @@ import { claimed } from '@skelly/engine/internal/core/capabilities.ts';
 import { ONE_RAT, type Rational } from '@skelly/engine/internal/core/exactLinear.ts';
 import { damageAtCondition } from '@skelly/engine/internal/core/items.ts';
 import { solveBalance } from '@skelly/engine/internal/core/reachability/balance.ts';
+import { addItemToBounds, createWorldBounds } from '@skelly/engine/internal/core/reachability/bounds.ts';
 import { computeClosure } from '@skelly/engine/internal/core/reachability/closure.ts';
 import {
   entityOrBlockRepairGap,
@@ -20,7 +21,9 @@ import {
   ZERO_INCLUSIVE,
   ZERO_STRICT,
 } from '@skelly/engine/internal/core/reachability/contract.ts';
+import { diagnoseRecipes } from '@skelly/engine/internal/core/reachability/diagnostics.ts';
 import { buildOperations } from '@skelly/engine/internal/core/reachability/operations.ts';
+import { buildWorldClosureInput } from '@skelly/engine/internal/core/reachability/siteFold.ts';
 import { gameMinutes } from '@skelly/engine/internal/core/time.ts';
 import { describe, expect, it } from 'vitest';
 import { baseRegistry } from './baseRegistry.ts';
@@ -244,5 +247,109 @@ describe('capability condition thresholds and repair bounds', () => {
     });
     expect(landingClosure.damageableBy.get('fx_boots')?.has('environmentalImpact')).toBe(true);
     expect(landingClosure.achievableSkillLevels.get('fx_repair_skill')).toBeGreaterThanOrEqual(1);
+  });
+
+  it('initializes bounded zero repair opportunities for pristine non-wearing items through buildWorldClosureInput (Finding 4)', () => {
+    const reg = baseRegistry();
+    reg.recipes.clear();
+    const playerBody = claimed(reg.body, 'player')!;
+    const landingRegion = playerBody.landing.regions.find((r) => r.weight > 0)!.region;
+    const landingSlot = playerBody.coverage[landingRegion][0]!;
+    const baseCrafting = structuredClone(reg.skills.get('crafting')!);
+    reg.skills.set('crafting', { ...baseCrafting, training: { ...baseCrafting.training, craftingTierOffset: 3 } });
+    addItem(reg, 'fx_pristine_gear');
+    addItem(reg, 'fx_patch_mat');
+    reg.recipes.set('fx_repair_pristine', {
+      id: 'fx_repair_pristine',
+      category: 'fixture_category',
+      tags: [],
+      searchTerms: [],
+      result: { item: 'fx_pristine_gear', count: 1 },
+      kind: 'repair',
+      repair: { skill: 'crafting', amount: 0.25, perSkill: 0 },
+      timeGameMinutes: gameMinutes(120),
+      skills: { crafting: 0 },
+      qualities: {},
+      components: [[{ item: 'fx_patch_mat', count: 1 }]],
+    });
+
+    // Negative control: pristine non-wearing item through buildWorldClosureInput cannot admit repair or award practice.
+    const pristineBounds = createWorldBounds();
+    addItemToBounds(pristineBounds, {
+      type: 'fx_pristine_gear',
+      count: 1,
+      minCondition: 1,
+      maxCondition: 1,
+      origin: 'test',
+    });
+    addItemToBounds(pristineBounds, {
+      type: 'fx_patch_mat',
+      count: 5,
+      minCondition: 1,
+      maxCondition: 1,
+      origin: 'test',
+    });
+    const pristineInput = buildWorldClosureInput({
+      registry: reg,
+      bounds: pristineBounds,
+      startingKnownRecipes: new Set(['fx_repair_pristine']),
+    });
+    const pristineClosure = computeClosure(pristineInput);
+    expect(pristineClosure.admittedRecipes.has('fx_repair_pristine')).toBe(false);
+    expect(pristineClosure.achievableSkillLevels.get('crafting') ?? 0).toBe(0);
+    const diag = diagnoseRecipes({
+      registry: reg,
+      closureInput: pristineInput,
+      closure: pristineClosure,
+      diagnosedRecipeIds: ['fx_repair_pristine'],
+      mode: 'any-alternative',
+      allowBooks: true,
+    });
+    expect(diag).toContainEqual(
+      expect.objectContaining({
+        recipe: 'fx_repair_pristine',
+        code: 'repair-no-damage-path',
+      }),
+    );
+
+    // Positive control 1: initially damaged copy yields bounded repair opportunities and admits repair.
+    const damagedBounds = createWorldBounds();
+    addItemToBounds(damagedBounds, {
+      type: 'fx_pristine_gear',
+      count: 1,
+      minCondition: 0.5,
+      maxCondition: 0.5,
+      origin: 'test',
+    });
+    addItemToBounds(damagedBounds, {
+      type: 'fx_patch_mat',
+      count: 5,
+      minCondition: 1,
+      maxCondition: 1,
+      origin: 'test',
+    });
+    const damagedClosure = computeClosure(
+      buildWorldClosureInput({
+        registry: reg,
+        bounds: damagedBounds,
+        startingKnownRecipes: new Set(['fx_repair_pristine']),
+      }),
+    );
+    expect(damagedClosure.admittedRecipes.has('fx_repair_pristine')).toBe(true);
+    expect(damagedClosure.achievableSkillLevels.get('crafting') ?? 0).toBeGreaterThanOrEqual(1);
+
+    // Positive control 2: giving the pristine item a reachable damage source (landing wear) admits repair.
+    addItem(reg, 'fx_pristine_gear', {
+      wearable: { slot: landingSlot, encumbrance: 0, warmth: 0, wearPerDamage: 0.05 },
+    });
+    const wearingClosure = computeClosure(
+      buildWorldClosureInput({
+        registry: reg,
+        bounds: pristineBounds,
+        startingKnownRecipes: new Set(['fx_repair_pristine']),
+      }),
+    );
+    expect(wearingClosure.damageableBy.get('fx_pristine_gear')?.has('environmentalImpact')).toBe(true);
+    expect(wearingClosure.admittedRecipes.has('fx_repair_pristine')).toBe(true);
   });
 });

@@ -675,4 +675,93 @@ describe('capability liquids, vessels, fitted tanks, and lights', () => {
       }).kind,
     ).toBe('feasible');
   });
+
+  it('unlocks removable filled tank liquid on removal without double-use and preserves empty-vessel accounting (Finding 9)', () => {
+    const reg = baseRegistry();
+    reg.recipes.clear();
+    addLiquid(reg, 'fx_rem_fuel9');
+    addItem(reg, 'fx_wrench9', { tool: { qualities: { fxUnbolt9: 1 } } });
+    addItem(reg, 'fx_body_nofiller9', { vehicle: { capabilities: [], obstruction: NO_OBSTRUCTION } });
+    addItem(reg, 'fx_rem_tank9', {
+      vessel: {
+        capacityMicrolitres: 1000,
+        accepts: ['fx_rem_fuel9'],
+        initialContents: { kind: 'filled', liquid: 'fx_rem_fuel9', volumeMicrolitres: 1000 },
+      },
+      vehicle: { mount: 'fx_tank_m9', capabilities: ['fuel'], obstruction: NO_OBSTRUCTION },
+    });
+    addItem(reg, 'fx_out_fuel9');
+    addItem(reg, 'fx_out_double9');
+    addItem(reg, 'fx_out_empty9');
+    addRecipe(reg, 'fx_use_fuel9', {
+      result: { item: 'fx_out_fuel9', count: 1 },
+      components: [[{ liquid: 'fx_rem_fuel9', volumeMicrolitres: 1000 }]],
+    });
+    addRecipe(reg, 'fx_double_fuel9', {
+      result: { item: 'fx_out_double9', count: 1 },
+      components: [[{ liquid: 'fx_rem_fuel9', volumeMicrolitres: 1500 }]],
+    });
+    addRecipe(reg, 'fx_consume_empty_tank9', {
+      result: { item: 'fx_out_empty9', count: 1 },
+      components: [[{ item: 'fx_rem_tank9', count: 1 }]],
+    });
+    // Blueprint has NO filler port on the body panel: the only way to draw the fuel is detaching the tank.
+    reg.vehicleBlueprints.set('fx_nofiller_car9', {
+      id: 'fx_nofiller_car9',
+      name: 'No Filler Car 9',
+      fittings: [
+        { id: 'body', part: 'fx_body_nofiller9', at: [0, 0, 0], supportedBy: [] },
+        {
+          id: 'tank',
+          part: 'fx_rem_tank9',
+          at: [0, 0, 0],
+          supportedBy: ['body'],
+          service: { mount: 'fx_tank_m9', qualities: { fxUnbolt9: 1 }, timeGameMinutes: gameMinutes(1) },
+        },
+      ],
+    });
+
+    // Without removal tool, liquid remains nondrawable and tank is unremovable.
+    const lockedBounds = createWorldBounds();
+    addVehicleToBounds(lockedBounds, { blueprint: 'fx_nofiller_car9' }, 1);
+    const lockedRes = computeClosure(
+      buildWorldClosureInput({
+        registry: reg,
+        bounds: lockedBounds,
+        startingKnownRecipes: new Set(['fx_use_fuel9', 'fx_double_fuel9', 'fx_consume_empty_tank9']),
+      }),
+    );
+    expect(lockedRes.drawableLiquids.has('fx_rem_fuel9')).toBe(false);
+    expect(lockedRes.admittedRecipes.has('fx_use_fuel9')).toBe(false);
+    expect(lockedRes.admittedRecipes.has('fx_consume_empty_tank9')).toBe(false);
+
+    // With removal tool, removing the tank unlocks its 1000 mL without minting a second volume:
+    // 1000 mL craft succeeds, 1500 mL craft fails, and emptying via fx_use_fuel9 admits fx_consume_empty_tank9.
+    const openBounds = createWorldBounds();
+    addVehicleToBounds(openBounds, { blueprint: 'fx_nofiller_car9' }, 1);
+    addItemToBounds(openBounds, { type: 'fx_wrench9', count: 1, origin: 'test' });
+    const openRes = computeClosure(
+      buildWorldClosureInput({
+        registry: reg,
+        bounds: openBounds,
+        startingKnownRecipes: new Set(['fx_use_fuel9', 'fx_double_fuel9', 'fx_consume_empty_tank9']),
+      }),
+    );
+    expect(openRes.drawableLiquids.has('fx_rem_fuel9')).toBe(true);
+    expect(openRes.admittedRecipes.has('fx_use_fuel9')).toBe(true);
+    expect(openRes.admittedRecipes.has('fx_double_fuel9')).toBe(false);
+    expect(openRes.admittedRecipes.has('fx_consume_empty_tank9')).toBe(true);
+
+    // Empty-vessel negative control: without any liquid consumer to drain the detached non-pourable tank,
+    // fx_consume_empty_tank9 cannot obtain an empty tank.
+    const noDrainRes = computeClosure(
+      buildWorldClosureInput({
+        registry: reg,
+        bounds: openBounds,
+        startingKnownRecipes: new Set(['fx_consume_empty_tank9']),
+      }),
+    );
+    expect(noDrainRes.presentItems.has('fx_rem_tank9')).toBe(true);
+    expect(noDrainRes.admittedRecipes.has('fx_consume_empty_tank9')).toBe(false);
+  });
 });

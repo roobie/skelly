@@ -10,22 +10,25 @@ import {
   type Registry,
   requiredContentIssues,
 } from '@skelly/engine/content';
+import { AuthoredSite } from '@skelly/engine/internal/core/authoredSite.ts';
 import { bookReadingHooks } from '@skelly/engine/internal/core/bookReading.ts';
 import { CanonicalTerrain, installColumn } from '@skelly/engine/internal/core/canonicalTerrain.ts';
 import { claimed } from '@skelly/engine/internal/core/capabilities.ts';
-import { buildCityPlan, cityGridOf } from '@skelly/engine/internal/core/cityPlan.ts';
 import { composeLayout } from '@skelly/engine/internal/core/composeLayout.ts';
 import { batteryEnergy, CONSUMABLE_SLOT, consumableCharge } from '@skelly/engine/internal/core/consumable.ts';
 import { swapConsumable } from '@skelly/engine/internal/core/consumableSlot.ts';
+import { toChunk } from '@skelly/engine/internal/core/coords.ts';
 import { coreMessage } from '@skelly/engine/internal/core/coreText.ts';
 import { craftActionHooks } from '@skelly/engine/internal/core/craftWork.ts';
-import { planDisassembly } from '@skelly/engine/internal/core/disassembly.ts';
 import { ONE_RAT } from '@skelly/engine/internal/core/exactLinear.ts';
 import { Fire } from '@skelly/engine/internal/core/fire.ts';
 import { LIGHT_MOUNT_SLOT } from '@skelly/engine/internal/core/firearmFitting.ts';
+import { housingPartHosts } from '@skelly/engine/internal/core/housingPartJob.ts';
 import { repairCeiling } from '@skelly/engine/internal/core/items.ts';
+import { registerLayoutVehicles, resolveSiteVehicles } from '@skelly/engine/internal/core/layoutVehicles.ts';
 import { drainLight, toggleLight } from '@skelly/engine/internal/core/lights.ts';
 import { ATTRIBUTE_AVERAGE } from '@skelly/engine/internal/core/modifiers.ts';
+import { partHostsBySite } from '@skelly/engine/internal/core/partService.ts';
 import { createWorldBounds, mergeWorldBounds } from '@skelly/engine/internal/core/reachability/bounds.ts';
 import { type ClosureResult, computeClosure } from '@skelly/engine/internal/core/reachability/closure.ts';
 import { itemStock } from '@skelly/engine/internal/core/reachability/contract.ts';
@@ -35,38 +38,42 @@ import {
   foldSiteBounds,
   resolveStartBlockAtCell,
 } from '@skelly/engine/internal/core/reachability/siteFold.ts';
-import { rubbleClearWork, standingRubble } from '@skelly/engine/internal/core/rubble.ts';
+import { type RubbleClearing, standingRubble, worldRubbleClearing } from '@skelly/engine/internal/core/rubble.ts';
+import { ScenarioCitySite } from '@skelly/engine/internal/core/scenarioCity.ts';
 import type { StartDef } from '@skelly/engine/internal/core/schema/starts.ts';
-import { type PlacedPowerDevice, SitePower } from '@skelly/engine/internal/core/sitePower.ts';
+import type { Site } from '@skelly/engine/internal/core/site.ts';
+import { placementPower, type SitePower } from '@skelly/engine/internal/core/sitePower.ts';
 import { applyStartKit, startSkills } from '@skelly/engine/internal/core/startState.ts';
+import { footprint, type Placement } from '@skelly/engine/internal/core/templates.ts';
 import { gamePerHour, gameSeconds, realSeconds, simSeconds, simTimestamp } from '@skelly/engine/internal/core/time.ts';
-import {
-  batteriesOf,
-  chargeBatteries as chargeVehicleBatteries,
-  energyHeld,
-  payStart as payVehicleStart,
-} from '@skelly/engine/internal/core/vehicleBattery.ts';
-import {
-  burnFuel,
-  engineOf,
-  fuelHeld,
-  fuelOwed,
-  idleWork,
-  tanksFor,
-} from '@skelly/engine/internal/core/vehicleFuel.ts';
+import { batteriesOf, energyHeld } from '@skelly/engine/internal/core/vehicleBattery.ts';
+import { fillerBounds, vehicleFillers } from '@skelly/engine/internal/core/vehicleFillers.ts';
+import { fuelHeld, tanksFor } from '@skelly/engine/internal/core/vehicleFuel.ts';
+import type {
+  MotionStepRequest,
+  MovingBuild,
+  VehicleMotionPort,
+  Velocity,
+} from '@skelly/engine/internal/core/vehicleMotionPort.ts';
+import { vehicleOpeningPlan } from '@skelly/engine/internal/core/vehicleOpening.ts';
+import { vehiclePartHosts } from '@skelly/engine/internal/core/vehiclePartJob.ts';
+import { VehicleParts } from '@skelly/engine/internal/core/vehicleParts.ts';
+import type { BodyPose } from '@skelly/engine/internal/core/vehiclePose.ts';
 import { playerWearHooks } from '@skelly/engine/internal/core/wear.ts';
+import type { DriveKeys } from '@skelly/engine/internal/game/driverControls.ts';
 import { FirearmAttachmentHandling } from '@skelly/engine/internal/game/firearmAttachmentHandling.ts';
 import { planRealFrame } from '@skelly/engine/internal/game/frameDriver.js';
 import { unarmedMeleeWeapon } from '@skelly/engine/internal/game/melee.ts';
 import { createPourJobs } from '@skelly/engine/internal/game/pourJobs.ts';
 import { selectPrimaryAction } from '@skelly/engine/internal/game/primaryAction.ts';
-import { Sharpening } from '@skelly/engine/internal/game/sharpening.ts';
-import { CraftCommands, HandlingQueue, Inventory } from '@skelly/engine/inventory';
+import { CraftCommands, HandlingQueue, Inventory, type Item } from '@skelly/engine/inventory';
 import { admitPacks, selectFolderClosure } from '@skelly/engine/packs';
 import { createSession, IDLE } from '@skelly/engine/session';
 import { bindReach, Character } from '@skelly/engine/sim';
 import {
   BlockEntities,
+  CHUNK,
+  Chunk,
   createTerrainEvaluator,
   makeScale,
   type TerrainPlan,
@@ -77,8 +84,10 @@ import { describe, expect, it } from 'vitest';
 import { PRODUCT_ENTRY_PACK } from '../src/product/packSelection.ts';
 import { readAvailablePacks } from '../tools/readBundledPacks.ts';
 import { stackActorFigureFiles } from './baseContentFiles.ts';
-import { BASE_CLOCK, BASE_DAY_CYCLE } from './dayPhaseFixture.ts';
+import { BASE_CLOCK } from './dayPhaseFixture.ts';
 import { FIXTURE_CHEST_METRES } from './fixtures/reacher.ts';
+import { fixtureTerrain } from './fixtures/terrain.ts';
+import { ownDoorway } from './seatDoorwaySupport.ts';
 import { BODY_TUNING_FIXTURE, Simulation } from './simulationFixture.ts';
 
 const POUR = { incrementMicrolitres: 500, microlitresPerSimSecond: 5000 } as const;
@@ -275,7 +284,8 @@ const createCraftHarness = (
   opts: {
     readonly entities?: BlockEntities;
     readonly power?: SitePower;
-    readonly vehicles?: Inventory['vehicles'];
+    readonly rubble?: RubbleClearing;
+    readonly clearRubble?: (cell: Readonly<Vec3>, epoch: number) => string | undefined;
     readonly position?: Vec3;
     readonly sim?: Simulation;
   } = {},
@@ -290,6 +300,13 @@ const createCraftHarness = (
   }
   character.initializeProgression(startSkills(registry.skills, start), start.recipes);
   inventory = new Inventory(registry, undefined, opts.entities, character);
+  if (opts.rubble) {
+    inventory.rubble = opts.rubble;
+  }
+  if (opts.power) {
+    const { power } = opts;
+    inventory.machineRefusal = (entity) => power.machineRefusal(entity);
+  }
   const position: Vec3 = opts.position ?? [0, 0, 0];
   const sim = opts.sim ?? new Simulation({ seed: 1, clock: BASE_CLOCK });
   applyStartKit(inventory, start, sim.calendar);
@@ -304,28 +321,255 @@ const createCraftHarness = (
   const hooks = craftActionHooks(inventory, character, reach, {
     feet: () => position,
     calendar: () => sim.calendar,
+    parts: partHostsBySite({
+      slot: housingPartHosts(inventory),
+      vehicle: vehiclePartHosts(inventory, (req) => inventory.vehicleTransfer(req)),
+    }),
+    ...(opts.clearRubble ? { rubble: { clear: opts.clearRubble } } : {}),
   });
   sim.actions.craft = hooks;
   const commands = new CraftCommands({ inventory, character, sim, queue, reach });
+  const finishWork = (work?: Item): string | undefined => {
+    const active = work ?? inventory.hands.right ?? inventory.hands.left;
+    if (!active?.work) {
+      return 'missing work item';
+    }
+    const refusal = hooks.validate(active.uid);
+    if (refusal) {
+      sim.actions.stop();
+      return typeof refusal === 'string' ? refusal : refusal.reason;
+    }
+    hooks.finish(active.uid);
+    sim.actions.stop();
+    return undefined;
+  };
   const runCraft = (recipeId: string): string | undefined => {
     const started = commands.start(recipeId);
     if (started) {
       return typeof started === 'string' ? started : started.key;
     }
-    const work = inventory.hands.right ?? inventory.hands.left;
-    if (!work?.work) {
+    return finishWork();
+  };
+  const moveTo = (next: Readonly<Vec3>): void => {
+    position[0] = next[0];
+    position[1] = next[1];
+    position[2] = next[2];
+  };
+  return { character, inventory, queue, sim, reach, commands, hooks, position, moveTo, finishWork, runCraft };
+};
+
+const collectFurnitureItemToPile = (
+  h: ReturnType<typeof createCraftHarness>,
+  item: Item,
+  dest: Readonly<Vec3>,
+): boolean => {
+  const loc = h.inventory.locate(item);
+  if (loc?.kind === 'furniture') {
+    loc.entity.searched = true;
+    h.moveTo(loc.entity.pos);
+  } else if (loc?.kind === 'pile') {
+    h.moveTo(loc.pile.pos);
+  }
+  const taken = h.inventory.move(item, { kind: 'hand', side: 'right' }).ok;
+  if (!taken) {
+    return false;
+  }
+  h.moveTo(dest);
+  return h.inventory.move(item, { kind: 'pile', pos: [...dest] }).ok;
+};
+
+const moveNearVehicleFiller = (
+  registry: Registry,
+  session: ReturnType<typeof createSession>,
+  vehicleId: number,
+  tankId: string,
+): void => {
+  const vehicle = session.inventory.vehicles.get(vehicleId)!;
+  const parts = VehicleParts.of(registry, session.inventory.vehicles, 0.5).partsOf(vehicleId);
+  const filler = vehicleFillers(registry, vehicle, parts).find((f) => f.tankId === tankId);
+  if (!filler) {
+    throw new Error(`No filler found for tank "${tankId}"`);
+  }
+  const { min, max } = fillerBounds(filler);
+  session.body.pos[0] = (min[0] + max[0]) / 2 / 0.5;
+  session.body.pos[1] = 1;
+  session.body.pos[2] = (min[2] + max[2]) / 2 / 0.5;
+};
+
+const columnsOfPlacements = (placements: readonly Placement[]): [number, number][] => {
+  const seen = new Map<string, [number, number]>();
+  for (const placement of placements) {
+    const [w, d] = footprint(placement);
+    const [ox, , oz] = placement.origin;
+    for (let cx = toChunk(ox); cx <= toChunk(ox + Math.max(0, w - 1)); cx += 1) {
+      for (let cz = toChunk(oz); cz <= toChunk(oz + Math.max(0, d - 1)); cz += 1) {
+        seen.set(`${cx},${cz}`, [cx, cz]);
+      }
+    }
+  }
+  return [...seen.values()];
+};
+
+const furnishSitePlacements = (
+  site: Pick<Site, 'furnitureIn'>,
+  placements: readonly Placement[],
+  inventory: Inventory,
+) =>
+  columnsOfPlacements(placements).flatMap(([cx, cz]) =>
+    site.furnitureIn(cx, cz).flatMap((spawn) => {
+      const entity = inventory.furnishSpawn(spawn);
+      return entity ? [entity] : [];
+    }),
+  );
+
+const NONE_KEYS: DriveKeys = { throttle: false, brake: false, left: false, right: false, starter: false };
+const VEHICLE_STEP = 1 / 60;
+
+const createFloorWorld = (registry: Registry, minC = -1, maxC = 3): World => {
+  const solid = registry.blocks.findIndex((block) => block.solid);
+  const world = new World();
+  for (let cx = minC; cx <= maxC; cx += 1) {
+    for (let cz = minC; cz <= maxC; cz += 1) {
+      const floor = new Chunk(cx, 0, cz);
+      for (let x = 0; x < CHUNK; x += 1) {
+        for (let z = 0; z < CHUNK; z += 1) {
+          floor.set(x, 0, z, solid);
+        }
+      }
+      world.addChunk(floor);
+      world.addChunk(new Chunk(cx, 1, cz));
+    }
+  }
+  return world;
+};
+
+const firstVehicleId = (inventory: Inventory): number => {
+  for (const [id] of inventory.vehicles.records) {
+    return id;
+  }
+  throw new Error('Expected a registered vehicle');
+};
+
+const createIdleVehiclePort = (blockSize: number): VehicleMotionPort => {
+  let car: { pose: BodyPose; wheels: number } | undefined;
+  return {
+    contactModel: 'scripted',
+    activate(build: MovingBuild, pose: BodyPose) {
+      car = { pose, wheels: build.car.wheels.length };
+    },
+    step(request: MotionStepRequest) {
+      const at = car!;
+      const still = new Array<number>(at.wheels).fill(0);
+      request.powertrain?.step(
+        { throttle: request.input.throttle, starter: request.input.starter },
+        { speeds: still, weights: still, answer: () => still },
+      );
+      return { pose: at.pose, velocity: { x: 0, y: 0, z: 0 }, heldUp: true, wheels: [] };
+    },
+    reshape: () => undefined,
+    wheelSpeeds: () => new Array<number>(car!.wheels).fill(0),
+    snapshot: () => ({ pose: car!.pose }),
+    restore(state: unknown) {
+      car = { ...car!, ...(state as { pose: BodyPose }) };
+    },
+    groundNeeded({ position }: BodyPose, _velocity: Velocity) {
+      const col = (metres: number) => Math.floor(metres / blockSize / CHUNK);
+      return [[col(position.x), col(position.z)]];
+    },
+    release() {
+      car = undefined;
+    },
+  };
+};
+
+const createAuthoredSiteSession = (
+  registry: Registry,
+  start: StartDef,
+  opts: { readonly seed?: number; readonly spawn?: Vec3; readonly withVehicles?: boolean } = {},
+) => {
+  const seed = opts.seed ?? 1;
+  const scale = { ...makeScale(0.5), minCy: 0, maxCy: 1 };
+  const layout = registry.layouts.get(start.site)!;
+  const site = new AuthoredSite(seed, registry, scale, layout);
+  const world = createFloorWorld(registry);
+  const { powerDevices, powerRegions } = placementPower(registry, site.authoredPlacements);
+  const hands = { keys: NONE_KEYS };
+  const port = createIdleVehiclePort(scale.blockSize);
+  const resolvedVehicles = opts.withVehicles
+    ? resolveSiteVehicles(registry, site, { blockSize: scale.blockSize, seed, groundAt: () => 0.5 }).vehicles
+    : [];
+  const vehicleOrigin = resolvedVehicles[0]?.placement.origin;
+  const spawn: Vec3 = opts.spawn ?? (vehicleOrigin ? [vehicleOrigin[0] + 2, 1, vehicleOrigin[2] + 2] : [1, 1, 1]);
+  const session = createSession({
+    registry,
+    actorFigureFiles: stackActorFigureFiles(registry),
+    world,
+    scale,
+    seed,
+    start: 43_200,
+    spawn,
+    startState: { def: start },
+    powerDevices,
+    powerRegions,
+    isSolid: (x, y, z) => registry.blocks[world.getBlock(x, y, z)]!.solid,
+    isOpaque: (x, y, z) => registry.blocks[world.getBlock(x, y, z)]!.solid,
+    ready: () => true,
+    terrainDestruction: {
+      terrain: new CanonicalTerrain(world, fixtureTerrain({ scale })),
+      source: { furnitureIn: () => [], lootPointsIn: () => [], supplySourcesIn: () => [], actorsIn: () => [] },
+    },
+    vehicleMotion: { port, columnPublished: () => true },
+    controls: {
+      active: () => true,
+      intent: () => IDLE,
+      yaw: () => 0,
+      pitch: () => 0,
+      walking: () => false,
+      descending: () => false,
+      sampleAtPlayerTick: (_tick, live) => ({ ...live, drive: hands.keys }),
+    },
+    audio: { play: () => undefined },
+    notice: () => undefined,
+    onRead: () => undefined,
+  });
+  session.sim.paused = false;
+  for (const [cx, cz] of columnsOfPlacements(site.authoredPlacements)) {
+    session.onColumn(cx, cz, site);
+  }
+  if (resolvedVehicles.length > 0) {
+    registerLayoutVehicles(session.inventory, resolvedVehicles);
+  }
+  const run = (seconds: number): void => {
+    for (let step = 0; step < Math.round(seconds / VEHICLE_STEP); step += 1) {
+      session.frame(VEHICLE_STEP);
+    }
+  };
+  const hold = (keys: Partial<DriveKeys>): void => {
+    hands.keys = { ...NONE_KEYS, ...keys };
+  };
+  const finishWork = (work?: Item): string | undefined => {
+    const active = work ?? session.inventory.hands.right ?? session.inventory.hands.left;
+    if (!active?.work) {
       return 'missing work item';
     }
-    const refusal = hooks.validate(work.uid);
+    const hooks = session.sim.actions.craft!;
+    const refusal = hooks.validate(active.uid);
     if (refusal) {
-      sim.actions.stop();
+      session.sim.actions.stop();
       return typeof refusal === 'string' ? refusal : refusal.reason;
     }
-    hooks.finish(work.uid);
-    sim.actions.stop();
+    hooks.finish(active.uid);
+    session.sim.actions.stop();
     return undefined;
   };
-  return { character, inventory, queue, sim, reach, commands, hooks, position, runCraft };
+  const runCraft = (recipeId: string): string | undefined => {
+    const started = session.crafting.start(recipeId);
+    if (started) {
+      return typeof started === 'string' ? started : started.key;
+    }
+    return finishWork();
+  };
+  return { session, site, world, run, hold, finishWork, runCraft };
 };
 
 const runQueueToCompletion = (queue: HandlingQueue): void => {
@@ -487,14 +731,8 @@ describe('Gate D: runtime-to-abstract relaxation proofs (37 cases)', () => {
     const h = createCraftHarness(registry, start);
     const copies = [...h.inventory.items()].filter(({ item }) => item.type === 'fx_self_tool');
     expect(copies).toHaveLength(2);
-    const plan = planDisassembly(copies[0]!.item, h.reach(), h.character);
-    expect(plan).toBeDefined();
-    if (plan) {
-      expect(h.inventory.consume(copies[0]!.item)).toBe(true);
-      for (const out of plan.outputs) {
-        expect(h.inventory.add(h.inventory.create(out.item, out.count), { kind: 'pile', pos: [0, 0, 0] })).toBe(true);
-      }
-    }
+    expect(h.commands.act(copies[0]!.item.uid, 'disassemble')).toBeUndefined();
+    expect(h.finishWork()).toBeUndefined();
     expect([...h.inventory.items()].filter(({ item }) => item.type === 'fx_self_tool')).toHaveLength(1);
     expect([...h.inventory.items()].some(({ item }) => item.type === 'fx_part2')).toBe(true);
 
@@ -555,51 +793,24 @@ describe('Gate D: runtime-to-abstract relaxation proofs (37 cases)', () => {
       starts: [
         makeStartJson({
           recipes: ['fx_r3'],
-          kit: [{ id: 'tok', item: 'fx_tok3', destination: { kind: 'pile', pos: [0, 0, 0] } }],
+          kit: [{ id: 'tok', item: 'fx_tok3', destination: { kind: 'pile', pos: [1, 1, 1] } }],
         }),
       ],
     });
 
-    const entities = new BlockEntities(registry);
-    const inventory = new Inventory(registry, undefined, entities);
-    const placed: PlacedPowerDevice[] = [
-      {
-        type: 'fx_gen3_f',
-        pos: [0, 1, 0],
-        grid: 'g3',
-        entitySpec: { type: 'fx_gen3_f', pos: [0, 1, 0], size: [1, 1, 1], facing: 'n' },
-      },
-      {
-        type: 'fx_hi3_f',
-        pos: [1, 1, 0],
-        grid: 'g3',
-        entitySpec: { type: 'fx_hi3_f', pos: [1, 1, 0], size: [1, 1, 1], facing: 'n' },
-      },
-      {
-        type: 'fx_mach3_f',
-        pos: [2, 1, 0],
-        grid: 'g3',
-        entitySpec: { type: 'fx_mach3_f', pos: [2, 1, 0], size: [1, 1, 1], facing: 'n' },
-      },
-    ];
-    const genE = entities.add(placed[0]!.entitySpec!)!;
-    const hiE = entities.add(placed[1]!.entitySpec!)!;
-    const machE = entities.add(placed[2]!.entitySpec!)!;
-    const power = new SitePower({
-      registry,
-      devices: placed,
-      regions: [{ grid: 'g3', min: [0, 1, 0], max: [4, 3, 2] }],
-      clock: BASE_CLOCK,
-      cycle: BASE_DAY_CYCLE,
-      blockSize: 0.5,
-      inventory,
-      arrived: () => true,
-    });
-    power.advance(simTimestamp(0));
-    expect(power.machineRefusal(machE)).toBeDefined();
-    power.network.setEnabled(simTimestamp(1), power.control(hiE)!.id, false);
-    expect(power.control(genE)?.enabled).toBe(true);
-    expect(power.machineRefusal(machE)).toBeUndefined();
+    const { session, runCraft } = createAuthoredSiteSession(registry, start, { spawn: [1, 1, 1] });
+    const allEntities = [...session.entities.all];
+    const genE = allEntities.find((e) => e.type === 'fx_gen3_f')!;
+    const hiE = allEntities.find((e) => e.type === 'fx_hi3_f')!;
+    const machE = allEntities.find((e) => e.type === 'fx_mach3_f')!;
+    session.power!.advance(simTimestamp(0));
+    expect(session.power!.machineRefusal(machE)).toBeDefined();
+    expect(runCraft('fx_r3')).toBeDefined();
+    expect(session.powerControl(hiE.uid, false)).toBeUndefined();
+    expect(session.power!.control(genE)?.enabled).toBe(true);
+    expect(session.power!.machineRefusal(machE)).toBeUndefined();
+    expect(runCraft('fx_r3')).toBeUndefined();
+    expect([...session.inventory.items()].some(({ item }) => item.type === 'fx_out3')).toBe(true);
 
     const closure = closureForStart(registry, start);
     expect(closure.operationalMachines.has('fx_mach3_f')).toBe(true);
@@ -635,38 +846,32 @@ describe('Gate D: runtime-to-abstract relaxation proofs (37 cases)', () => {
       templates: [makeTemplateJson('fx_tpl4', { g: { furniture: 'fx_gen4_f' } }, [['g..']])],
       layouts: [
         makeLayoutJson('fx_layout', {
-          buildings: [{ template: 'fx_tpl4', position: [0, 1, 0], rotation: 0 }],
+          ground: 0.5,
+          player: { position: [2, 1, 2], bearing: 0 },
+          buildings: [{ template: 'fx_tpl4', position: [0, 0.5, 0], rotation: 0 }],
         }),
       ],
       starts: [
         makeStartJson({
           recipes: ['fx_build_mach4', 'fx_r4'],
           kit: [
-            { id: 'tok', item: 'fx_tok4', destination: { kind: 'pile', pos: [0, 0, 0] } },
-            { id: 'tokb', item: 'fx_tok4b', destination: { kind: 'pile', pos: [0, 0, 0] } },
+            { id: 'tok', item: 'fx_tok4', destination: { kind: 'pile', pos: [1, 1, 1] } },
+            { id: 'tokb', item: 'fx_tok4b', destination: { kind: 'pile', pos: [1, 1, 1] } },
           ],
         }),
       ],
     });
 
-    const entities = new BlockEntities(registry);
-    const inventory = new Inventory(registry, undefined, entities);
-    const genSpec = { type: 'fx_gen4_f', pos: [0, 1, 0] as Vec3, size: [1, 1, 1] as Vec3, facing: 'n' as const };
-    entities.add(genSpec);
-    const power = new SitePower({
-      registry,
-      devices: [{ type: 'fx_gen4_f', pos: [0, 1, 0], grid: 'g4', entitySpec: genSpec }],
-      regions: [{ grid: 'g4', min: [0, 1, 0], max: [4, 3, 2] }],
-      clock: BASE_CLOCK,
-      cycle: BASE_DAY_CYCLE,
-      blockSize: 0.5,
-      inventory,
-      arrived: () => true,
-    });
-    const built = entities.add({ type: 'fx_mach4_f', pos: [2, 1, 0], size: [1, 1, 1], facing: 'n' })!;
-    power.aroundChange(simTimestamp(1), built, () => undefined);
-    power.advance(simTimestamp(1));
-    expect(power.machineRefusal(built)).toBeUndefined();
+    const { session, run, finishWork, runCraft } = createAuthoredSiteSession(registry, start, { spawn: [1, 1, 1] });
+    expect([...session.entities.all].some((e) => e.type === 'fx_mach4_f')).toBe(false);
+    expect(session.crafting.place('fx_build_mach4', { kind: 'entity', pos: [2, 1, 0], facing: 'n' })).toBeUndefined();
+    expect(finishWork()).toBeUndefined();
+    run(VEHICLE_STEP);
+    const built = [...session.entities.all].find((e) => e.type === 'fx_mach4_f')!;
+    expect(built).toBeDefined();
+    expect(session.power!.machineRefusal(built)).toBeUndefined();
+    expect(runCraft('fx_r4')).toBeUndefined();
+    expect([...session.inventory.items()].some(({ item }) => item.type === 'fx_out4')).toBe(true);
 
     const closure = closureForStart(registry, start);
     expect(closure.operationalMachines.has('fx_mach4_f')).toBe(true);
@@ -1017,13 +1222,16 @@ describe('Gate D: runtime-to-abstract relaxation proofs (37 cases)', () => {
     if (scenario.kind !== 'assembledCity') {
       throw new Error('Expected assembledCity');
     }
-    const plan = buildCityPlan({ seed: 1, registry, floor: 0, grid: cityGridOf(registry, scenario.city), scenario });
-    const count = plan.placements.filter((p) => p.template.id === 'fx_city_tpl').length;
-    expect(count).toBeGreaterThanOrEqual(2);
+    const site = new ScenarioCitySite({ seed: 1, registry, scale: makeScale(0.5), scenario });
+    const placedCount = site.placements.filter((p) => p.template.id === 'fx_city_tpl').length;
+    expect(placedCount).toBeGreaterThanOrEqual(2);
 
-    const h = createCraftHarness(registry, start);
-    for (let i = 0; i < count; i += 1) {
-      expect(h.inventory.add(h.inventory.create('fx_city_tok', 1), { kind: 'pile', pos: [0, 0, 0] })).toBe(true);
+    const h = createCraftHarness(registry, start, { entities: new BlockEntities(registry, 1) });
+    furnishSitePlacements(site, site.placements, h.inventory);
+    const spawned = [...h.inventory.items()].filter(({ item }) => item.type === 'fx_city_tok');
+    expect(spawned.length).toBeGreaterThanOrEqual(2);
+    for (const { item } of spawned.slice(0, 2)) {
+      expect(collectFurnitureItemToPile(h, item, [0, 0, 0])).toBe(true);
     }
     expect(h.runCraft('fx_city_goal')).toBeUndefined();
     expect([...h.inventory.items()].some(({ item }) => item.type === 'fx_city_out')).toBe(true);
@@ -1838,31 +2046,58 @@ describe('Gate D: runtime-to-abstract relaxation proofs (37 cases)', () => {
       ],
       layouts: [
         makeLayoutJson('fx_layout', {
-          vehicles: [{ blueprint: 'fx_car26', placementKey: 'v26', position: [14, 1.5, 14], facing: 'n' }],
+          ground: 0.5,
+          player: { position: [2, 1, 2], bearing: 0 },
+          vehicles: [{ blueprint: 'fx_car26', placementKey: 'v26', position: [14, 0.5, 14], facing: 'n' }],
         }),
       ],
       starts: [makeStartJson({ recipes: ['fx_r26'] })],
     });
 
-    const h = createCraftHarness(registry, start);
-    const vehicleId = h.inventory.registerVehicle(
-      { blueprint: 'fx_car26', placementKey: 'v26', origin: [0, 0, 0], facing: 'n' },
-      [],
-    );
-    const vehicle = h.inventory.vehicles.get(vehicleId)!;
-    const engine = engineOf(registry, vehicle)!;
-    const burnt = burnFuel(registry, vehicle, {
-      fuel: 'fx_fuel26',
-      owed: fuelOwed(engine, idleWork(engine), 3600),
-      remainder: 0,
+    const { session, run, hold, finishWork, runCraft } = createAuthoredSiteSession(registry, start, {
+      withVehicles: true,
     });
-    expect(burnt.dry).toBe(true);
+    const vehicleId = firstVehicleId(session.inventory);
+    const vehicle = session.inventory.vehicles.get(vehicleId)!;
+    expect(session.seat.sit(vehicleId)).toBe('seated');
+    run(VEHICLE_STEP * 2);
+    hold({ starter: true });
+    let started = false;
+    for (let i = 0; i < 180; i += 1) {
+      session.frame(VEHICLE_STEP);
+      if (session.inventory.vehicles.driven(vehicleId)?.powertrain?.running) {
+        started = true;
+        break;
+      }
+    }
+    hold({});
+    expect(started).toBe(true);
+    for (let i = 0; i < 600 && session.inventory.vehicles.driven(vehicleId)?.powertrain?.running; i += 1) {
+      session.frame(VEHICLE_STEP);
+    }
+    expect(session.inventory.vehicles.driven(vehicleId)?.powertrain?.running).toBe(false);
     expect(fuelHeld(tanksFor(registry, vehicle, 'fx_fuel26'), 'fx_fuel26')).toBe(0);
-    const tankItem = vehicle.fittings.find(({ id }) => id === 'fuel_tank')!.item;
+    const tankFitting = vehicle.fittings.find(({ id }) => id === 'fuel_tank')!;
+    const tankItem = tankFitting.item;
     expect(tankItem.liquidContents).toEqual({ kind: 'empty' });
-    expect(h.inventory.add(tankItem, { kind: 'pile', pos: [0, 0, 0] })).toBe(true);
-    expect(h.runCraft('fx_r26')).toBeUndefined();
-    expect([...h.inventory.items()].some(({ item }) => item.type === 'fx_out26')).toBe(true);
+    const way = ownDoorway(session);
+    session.seat.door(way);
+    run(3);
+    expect(session.seat.leave(way)).toBe('left');
+    run(VEHICLE_STEP * 2);
+    const parkedVehicle = session.inventory.vehicles.get(vehicleId)!;
+    const tankSite = parkedVehicle.sites.find(({ id }) => id === 'fuel_tank')!;
+    expect(
+      session.crafting.servicePart({
+        target: { kind: 'vehicle', vehicleId, site: tankSite },
+        operation: 'remove',
+      }),
+    ).toBeUndefined();
+    expect(finishWork(session.inventory.vehicles.get(vehicleId)!.work!)).toBeUndefined();
+    expect(session.inventory.vehicles.get(vehicleId)!.fittings.some(({ id }) => id === 'fuel_tank')).toBe(false);
+    expect(session.inventory.locate(tankItem)?.kind).toBe('pile');
+    expect(runCraft('fx_r26')).toBeUndefined();
+    expect([...session.inventory.items()].some(({ item }) => item.type === 'fx_out26')).toBe(true);
 
     const closure = closureForStart(registry, start);
     expect(closure.runnableVehicles.size).toBeGreaterThan(0);
@@ -1916,19 +2151,20 @@ describe('Gate D: runtime-to-abstract relaxation proofs (37 cases)', () => {
       ],
     });
 
-    const h = createCraftHarness(registry, start);
-    const vehicleId = h.inventory.registerVehicle(
-      { blueprint: 'fx_car27', placementKey: 'v27', origin: [0, 0, 0], facing: 'n' },
-      [],
-    );
-    const vehicle = h.inventory.vehicles.get(vehicleId)!;
+    const { session, runCraft } = createAuthoredSiteSession(registry, start, { withVehicles: true });
+    const vehicleId = firstVehicleId(session.inventory);
+    moveNearVehicleFiller(registry, session, vehicleId, FUEL_TANK_ID);
+    expect(session.inventory.canReachFiller(vehicleId, FUEL_TANK_ID)).toBe(true);
+    const vehicle = session.inventory.vehicles.get(vehicleId)!;
     const fittedTank = vehicle.fittings.find(({ id }) => id === 'fuel_tank')!.item;
-    const receiver = h.inventory.hands.left!;
-    const transferred = h.inventory.transferLiquid(fittedTank.uid, receiver.uid, 1000);
-    expect(transferred.ok).toBe(true);
+    const receiver = session.inventory.hands.left!;
+    expect(session.pours.pour(fittedTank.uid, receiver.uid)).toBeUndefined();
+    runQueueToCompletion(session.queue);
     expect(vehicle.fittings.some(({ id }) => id === 'fuel_tank')).toBe(true);
-    dropHandsToPile(h.inventory);
-    expect(h.runCraft('fx_r27')).toBeUndefined();
+    expect(receiver.liquidContents).toEqual({ kind: 'filled', liquid: 'fx_fuel27', volumeMicrolitres: 1000 });
+    expect(session.inventory.move(receiver, { kind: 'pile', pos: session.inventory.dropFeet()! }).ok).toBe(true);
+    expect(runCraft('fx_r27')).toBeUndefined();
+    expect([...session.inventory.items()].some(({ item }) => item.type === 'fx_out27')).toBe(true);
 
     const closure = closureForStart(registry, start);
     expect(closure.drawableLiquids.has('fx_fuel27')).toBe(true);
@@ -1938,11 +2174,20 @@ describe('Gate D: runtime-to-abstract relaxation proofs (37 cases)', () => {
   it('28. loose filled tank poured into permanently fitted empty tank of the same type is consumed with mayHaveTwo false', () => {
     const tank = structuredClone(rawHatchbackTank);
     const tankVeh = tank.vehicle as Record<string, unknown>;
+    const eng = structuredClone(rawHatchbackEngine);
+    const engVeh = eng.vehicle as Record<string, unknown>;
+    const engSpec = engVeh.engine as Record<string, unknown>;
     const { registry, start } = buildValidated({
       vehicleMounts: [{ id: 'fx_mnt28', name: 'Fuel mount 28', capability: 'fuel' }],
       liquids: [makeLiquidJson('fx_fuel28')],
       items: [
         cloneHatchbackShellWithTankSite('fx_shell28'),
+        {
+          ...eng,
+          id: 'fx_eng28',
+          name: 'fx_eng28',
+          vehicle: { ...engVeh, engine: { ...engSpec, fuel: 'fx_fuel28' } },
+        },
         {
           ...tank,
           id: 'fx_same_tank28',
@@ -1966,28 +2211,16 @@ describe('Gate D: runtime-to-abstract relaxation proofs (37 cases)', () => {
       vehicleBlueprints: [
         cloneHatchbackBlueprint('fx_car28', {
           shellPart: 'fx_shell28',
+          enginePart: 'fx_eng28',
           tankPart: 'fx_same_tank28',
           tankService: { mount: 'fx_mnt28', qualities: { fxunobtainableq28: 5 }, timeGameMinutes: 1 },
         }),
       ],
-      vehicleStates: [
-        {
-          id: 'fx_dry28',
-          severitySwing: 0,
-          groups: { glazing: { gone: 1 } },
-          mustTake: ['glazing'],
-          condition: { mean: 1, spread: 0 },
-          damaged: { share: 0, mean: 1, spread: 0 },
-          fuel: { dry: 1, most: 0 },
-          battery: { flat: 1, most: 0 },
-          kit: 0,
-        },
-      ],
       layouts: [
         makeLayoutJson('fx_layout', {
-          vehicles: [
-            { blueprint: 'fx_car28', placementKey: 'v28', state: 'fx_dry28', position: [14, 1.5, 14], facing: 'n' },
-          ],
+          ground: 0.5,
+          player: { position: [2, 1, 2], bearing: 0 },
+          vehicles: [{ blueprint: 'fx_car28', placementKey: 'v28', position: [14, 0.5, 14], facing: 'n' }],
         }),
       ],
       starts: [
@@ -2005,30 +2238,51 @@ describe('Gate D: runtime-to-abstract relaxation proofs (37 cases)', () => {
       ],
     });
 
-    const h = createCraftHarness(registry, start);
-    expect(selectPrimaryAction(h.inventory, 'right').kind).toBe('none');
-    const vehicleId = h.inventory.registerVehicle(
-      { blueprint: 'fx_car28', placementKey: 'v28', origin: [0, 0, 0], facing: 'n' },
-      [],
-    );
-    const fittedTank = h.inventory.vehicles.get(vehicleId)!.fittings.find(({ id }) => id === 'fuel_tank')!.item;
-    fittedTank.liquidContents = { kind: 'empty' };
-    const pours = createPourJobs({
-      inventory: h.inventory,
-      power: undefined,
-      reach: h.reach,
-      now: () => simTimestamp(0),
-      bodyRefusal: () => undefined,
-      handRefusal: () => undefined,
-    });
-    pours.bind(h.queue);
+    const { session, run, hold, runCraft } = createAuthoredSiteSession(registry, start, { withVehicles: true });
+    expect(selectPrimaryAction(session.inventory, 'right').kind).toBe('none');
+    const vehicleId = firstVehicleId(session.inventory);
+    const vehicle = session.inventory.vehicles.get(vehicleId)!;
+    // Burn the permanently fitted tank empty with its engine so it becomes an empty same-type fitted receiver.
+    expect(session.seat.sit(vehicleId)).toBe('seated');
+    run(VEHICLE_STEP * 2);
+    hold({ starter: true });
+    let started = false;
+    for (let i = 0; i < 180; i += 1) {
+      session.frame(VEHICLE_STEP);
+      if (session.inventory.vehicles.driven(vehicleId)?.powertrain?.running) {
+        started = true;
+        break;
+      }
+    }
+    hold({});
+    expect(started).toBe(true);
+    for (let i = 0; i < 600 && session.inventory.vehicles.driven(vehicleId)?.powertrain?.running; i += 1) {
+      session.frame(VEHICLE_STEP);
+    }
+    expect(session.inventory.vehicles.driven(vehicleId)?.powertrain?.running).toBe(false);
+    const way = ownDoorway(session);
+    session.seat.door(way);
+    run(3);
+    expect(session.seat.leave(way)).toBe('left');
+    run(VEHICLE_STEP * 2);
+
+    const fittedTank = vehicle.fittings.find(({ id }) => id === 'fuel_tank')!.item;
+    expect(fittedTank.liquidContents).toEqual({ kind: 'empty' });
+    moveNearVehicleFiller(registry, session, vehicleId, FUEL_TANK_ID);
+    expect(session.inventory.canReachFiller(vehicleId, FUEL_TANK_ID)).toBe(true);
     expect(
-      pours.pressFiller('right', { kind: 'vehicle', vehicleId, fittingId: 'shell', port: 'filler' }),
+      session.pours.pressFiller('right', { kind: 'vehicle', vehicleId, fittingId: 'shell', port: 'filler' }),
     ).toBeUndefined();
-    runQueueToCompletion(h.queue);
-    expect(h.inventory.hands.right!.liquidContents).toEqual({ kind: 'empty' });
-    dropHandsToPile(h.inventory);
-    expect(h.runCraft('fx_r28')).toBeUndefined();
+    runQueueToCompletion(session.queue);
+    expect(session.inventory.hands.right!.liquidContents).toEqual({ kind: 'empty' });
+    session.body.pos[0] = 2;
+    session.body.pos[1] = 1;
+    session.body.pos[2] = 2;
+    expect(
+      session.inventory.move(session.inventory.hands.right!, { kind: 'pile', pos: session.inventory.dropFeet()! }).ok,
+    ).toBe(true);
+    expect(runCraft('fx_r28')).toBeUndefined();
+    expect([...session.inventory.items()].some(({ item }) => item.type === 'fx_out28')).toBe(true);
 
     const closure = closureForStart(registry, start);
     expect(closure.mayHaveTwo('fx_same_tank28')).toBe(false);
@@ -2092,18 +2346,20 @@ describe('Gate D: runtime-to-abstract relaxation proofs (37 cases)', () => {
       ],
     });
 
-    const h = createCraftHarness(registry, start);
-    expect(selectPrimaryAction(h.inventory, 'left').kind).toBe('none');
-    const vehicleId = h.inventory.registerVehicle(
-      { blueprint: 'fx_car29', placementKey: 'v29', origin: [0, 0, 0], facing: 'n' },
-      [],
-    );
-    const fittedTank = h.inventory.vehicles.get(vehicleId)!.fittings.find(({ id }) => id === 'fuel_tank')!.item;
-    fittedTank.liquidContents = { kind: 'filled', liquid: 'fx_fuel29', volumeMicrolitres: 1000 };
-    expect(h.inventory.transferLiquid(fittedTank.uid, h.inventory.hands.left!.uid, 1000).ok).toBe(true);
-    dropHandsToPile(h.inventory);
-    expect(h.runCraft('fx_r29')).toBeUndefined();
-    expect([...h.inventory.items()].some(({ item }) => item.type === 'fx_out29')).toBe(true);
+    const { session, runCraft } = createAuthoredSiteSession(registry, start, { withVehicles: true });
+    expect(selectPrimaryAction(session.inventory, 'left').kind).toBe('none');
+    const vehicleId = firstVehicleId(session.inventory);
+    moveNearVehicleFiller(registry, session, vehicleId, FUEL_TANK_ID);
+    expect(session.inventory.canReachFiller(vehicleId, FUEL_TANK_ID)).toBe(true);
+    const fittedTank = session.inventory.vehicles.get(vehicleId)!.fittings.find(({ id }) => id === 'fuel_tank')!.item;
+    expect(fittedTank.liquidContents).toEqual({ kind: 'filled', liquid: 'fx_fuel29', volumeMicrolitres: 1000 });
+    const receiver = session.inventory.hands.left!;
+    expect(session.pours.pour(fittedTank.uid, receiver.uid)).toBeUndefined();
+    runQueueToCompletion(session.queue);
+    expect(receiver.liquidContents).toEqual({ kind: 'filled', liquid: 'fx_fuel29', volumeMicrolitres: 1000 });
+    expect(session.inventory.move(receiver, { kind: 'pile', pos: session.inventory.dropFeet()! }).ok).toBe(true);
+    expect(runCraft('fx_r29')).toBeUndefined();
+    expect([...session.inventory.items()].some(({ item }) => item.type === 'fx_out29')).toBe(true);
 
     const closure = closureForStart(registry, start);
     expect(closure.mayHaveTwo('fx_same_tank29')).toBe(false);
@@ -2140,9 +2396,11 @@ describe('Gate D: runtime-to-abstract relaxation proofs (37 cases)', () => {
       ],
     });
 
-    const entities = new BlockEntities(registry);
-    entities.add({ type: 'fx_bench30', pos: [0, 0, 0], size: [1, 1, 1], facing: 'n' });
-    const h = createCraftHarness(registry, start, { entities });
+    const entities = new BlockEntities(registry, 1);
+    const site = new AuthoredSite(1, registry, makeScale(0.5), registry.layouts.get('fx_layout')!);
+    const h = createCraftHarness(registry, start, { entities, position: [0, 1, 0] });
+    furnishSitePlacements(site, site.authoredPlacements, h.inventory);
+    expect([...entities.all].some((e) => e.type === 'fx_bench30')).toBe(true);
     expect(h.runCraft('fx_r30')).toBeUndefined();
     expect([...h.inventory.items()].some(({ item }) => item.type === 'fx_out30')).toBe(true);
 
@@ -2185,30 +2443,14 @@ describe('Gate D: runtime-to-abstract relaxation proofs (37 cases)', () => {
       ],
     });
 
-    const entities = new BlockEntities(registry);
-    const wheelSpec = { type: 'fx_wheel31', pos: [0, 0, 0] as Vec3, size: [1, 1, 1] as Vec3, facing: 'n' as const };
-    const wheel = entities.add(wheelSpec)!;
-    const h = createCraftHarness(registry, start, { entities });
-    const power = new SitePower({
-      registry,
-      devices: [{ type: 'fx_wheel31', pos: [0, 0, 0], grid: 'g31', entitySpec: wheelSpec }],
-      regions: [{ grid: 'g31', min: [0, 0, 0], max: [2, 2, 2] }],
-      clock: BASE_CLOCK,
-      cycle: BASE_DAY_CYCLE,
-      blockSize: 0.5,
-      inventory: h.inventory,
-      arrived: () => true,
-    });
-    power.advance(simTimestamp(0));
-    expect(power.machineRefusal(wheel)).toBeDefined();
-    const sharpening = new Sharpening(h.inventory, h.queue, {
-      character: h.character,
-      reach: h.reach,
-      clockRatio: h.sim.clock.ratio,
-    });
-    expect(sharpening.activate('right', wheel)).toBeUndefined();
-    runQueueToCompletion(h.queue);
-    expect(h.inventory.hands.right!.condition).toBeGreaterThan(0.5);
+    const { session } = createAuthoredSiteSession(registry, start, { spawn: [0, 1, 0] });
+    const wheel = [...session.entities.all].find((e) => e.type === 'fx_wheel31')!;
+    expect(wheel).toBeDefined();
+    session.power!.advance(simTimestamp(0));
+    expect(session.power!.machineRefusal(wheel)).toBeDefined();
+    expect(session.sharpening.activate('right', wheel)).toBeUndefined();
+    runQueueToCompletion(session.queue);
+    expect(session.inventory.hands.right!.condition).toBeGreaterThan(0.5);
 
     const closure = closureForStart(registry, start);
     expect(closure.operationalMachines.has('fx_wheel31')).toBe(false);
@@ -2327,11 +2569,15 @@ describe('Gate D: runtime-to-abstract relaxation proofs (37 cases)', () => {
     if (scenario.kind !== 'assembledCity') {
       throw new Error('Expected assembledCity');
     }
-    const plan = buildCityPlan({ seed: 1, registry, floor: 0, grid: cityGridOf(registry, scenario.city), scenario });
-    expect(plan.placements.some((p) => p.template.id === 'fx_quota_tpl33')).toBe(true);
-    const h = createCraftHarness(registry, start);
-    expect(h.inventory.add(h.inventory.create('fx_qtok33', 1), { kind: 'pile', pos: [0, 0, 0] })).toBe(true);
+    const site = new ScenarioCitySite({ seed: 1, registry, scale: makeScale(0.5), scenario });
+    expect(site.placements.some((p) => p.template.id === 'fx_quota_tpl33')).toBe(true);
+    const h = createCraftHarness(registry, start, { entities: new BlockEntities(registry, 1) });
+    furnishSitePlacements(site, site.placements, h.inventory);
+    const spawned = [...h.inventory.items()].find(({ item }) => item.type === 'fx_qtok33');
+    expect(spawned).toBeDefined();
+    expect(collectFurnitureItemToPile(h, spawned!.item, [0, 0, 0])).toBe(true);
     expect(h.runCraft('fx_r33')).toBeUndefined();
+    expect([...h.inventory.items()].some(({ item }) => item.type === 'fx_out33')).toBe(true);
 
     const closure = closureForStart(registry, start);
     expect(closure.presentItems.has('fx_qtok33')).toBe(true);
@@ -2414,10 +2660,20 @@ describe('Gate D: runtime-to-abstract relaxation proofs (37 cases)', () => {
     expect(placedTemplates.has('fx_opt_tpl_a34')).toBe(true);
     expect(placedTemplates.has('fx_opt_tpl_b34')).toBe(true);
 
-    const h = createCraftHarness(registry, start);
-    expect(h.inventory.add(h.inventory.create('fx_opt_a34', 1), { kind: 'pile', pos: [0, 0, 0] })).toBe(true);
-    expect(h.inventory.add(h.inventory.create('fx_opt_b34', 1), { kind: 'pile', pos: [0, 0, 0] })).toBe(true);
+    const site = new AuthoredSite(1, registry, makeScale(0.5), composed.layout, {
+      eventRules: composed.eventRules,
+      composition: composed.composition,
+    });
+    const h = createCraftHarness(registry, start, { entities: new BlockEntities(registry, 1) });
+    furnishSitePlacements(site, site.authoredPlacements, h.inventory);
+    const itemA = [...h.inventory.items()].find(({ item }) => item.type === 'fx_opt_a34');
+    const itemB = [...h.inventory.items()].find(({ item }) => item.type === 'fx_opt_b34');
+    expect(itemA).toBeDefined();
+    expect(itemB).toBeDefined();
+    expect(collectFurnitureItemToPile(h, itemA!.item, [0, 0, 0])).toBe(true);
+    expect(collectFurnitureItemToPile(h, itemB!.item, [0, 0, 0])).toBe(true);
     expect(h.runCraft('fx_r34')).toBeUndefined();
+    expect([...h.inventory.items()].some(({ item }) => item.type === 'fx_out34')).toBe(true);
 
     const closure = closureForStart(registry, start);
     expect(closure.presentItems.has('fx_opt_a34')).toBe(true);
@@ -2427,8 +2683,17 @@ describe('Gate D: runtime-to-abstract relaxation proofs (37 cases)', () => {
 
   it('35. vehicle engine charges a battery that is removed and powers a tool it could not run before', () => {
     const bat = structuredClone(rawCarBattery);
+    const eng = structuredClone(rawHatchbackEngine);
+    const engVeh = eng.vehicle as Record<string, unknown>;
+    const engSpec = engVeh.engine as Record<string, unknown>;
     const { registry, start } = buildValidated({
       items: [
+        {
+          ...eng,
+          id: 'fx_eng35',
+          name: 'fx_eng35',
+          vehicle: { ...engVeh, engine: { ...engSpec, chargingWatts: 36_000 } },
+        },
         {
           ...bat,
           id: 'fx_bat35',
@@ -2452,32 +2717,22 @@ describe('Gate D: runtime-to-abstract relaxation proofs (37 cases)', () => {
       ],
       vehicleBlueprints: [
         cloneHatchbackBlueprint('fx_car35', {
+          enginePart: 'fx_eng35',
           batteryPart: 'fx_bat35',
           batteryService: { mount: 'car_battery', qualities: {}, timeGameMinutes: 1 },
         }),
       ],
-      vehicleStates: [
-        {
-          id: 'fx_lowbat35',
-          severitySwing: 0,
-          groups: { glazing: { gone: 1 } },
-          mustTake: ['glazing'],
-          condition: { mean: 1, spread: 0 },
-          damaged: { share: 0, mean: 1, spread: 0 },
-          fuel: { dry: 0, most: 1 },
-          battery: { flat: 0, most: 0.2 },
-          kit: 0,
-        },
-      ],
       layouts: [
         makeLayoutJson('fx_layout', {
+          ground: 0.5,
+          player: { position: [2, 1, 2], bearing: 0 },
           vehicles: [
             {
               blueprint: 'fx_car35',
               placementKey: 'v35',
-              state: 'fx_lowbat35',
-              position: [14, 1.5, 14],
+              position: [14, 0.5, 14],
               facing: 'n',
+              charge: { battery: 0.2 },
               liquids: { [FUEL_TANK_ID]: { liquid: 'gasoline', volumeMicrolitres: 5_000_000 } },
             },
           ],
@@ -2487,43 +2742,64 @@ describe('Gate D: runtime-to-abstract relaxation proofs (37 cases)', () => {
         makeStartJson({
           recipes: ['fx_r35'],
           kit: [
-            { id: 'tool', item: 'fx_tool35', destination: { kind: 'pile', pos: [0, 0, 0] } },
-            { id: 'tok', item: 'fx_tok35', destination: { kind: 'pile', pos: [0, 0, 0] } },
+            { id: 'tool', item: 'fx_tool35', destination: { kind: 'pile', pos: [30, 1, 30] } },
+            { id: 'tok', item: 'fx_tok35', destination: { kind: 'pile', pos: [30, 1, 30] } },
           ],
         }),
       ],
     });
 
-    const h = createCraftHarness(registry, start);
-    const vehicleId = h.inventory.registerVehicle(
-      { blueprint: 'fx_car35', placementKey: 'v35', origin: [0, 0, 0], facing: 'n' },
-      [],
-    );
-    const vehicle = h.inventory.vehicles.get(vehicleId)!;
+    const { session, run, hold, finishWork, runCraft } = createAuthoredSiteSession(registry, start, {
+      withVehicles: true,
+    });
+    const vehicleId = firstVehicleId(session.inventory);
+    const vehicle = session.inventory.vehicles.get(vehicleId)!;
     const batFitting = vehicle.fittings.find(({ id }) => id === 'battery')!;
     const batItem = batFitting.item;
-    batItem.batteryMicrojoules = Math.round(20 * 3_600_000_000);
-    const tool = [...h.inventory.items()].find(({ item }) => item.type === 'fx_tool35')!.item;
-    expect(consumableCharge(registry, batItem)).toBeLessThan(50);
+    const initialCharge = consumableCharge(registry, batItem);
+    expect(initialCharge).toBeGreaterThan(7.2);
+    expect(initialCharge).toBeLessThan(50);
 
-    const engine = engineOf(registry, vehicle)!;
-    payVehicleStart(registry, vehicle, engine);
-    chargeVehicleBatteries(registry, vehicle, { engine, stepSimSeconds: 3600 * 60, remainder: 0 });
+    expect(session.seat.sit(vehicleId)).toBe('seated');
+    run(VEHICLE_STEP * 2);
+    hold({ starter: true });
+    run(2);
+    hold({});
+    expect(session.inventory.vehicles.driven(vehicleId)?.powertrain?.running).toBe(true);
+    for (let i = 0; i < 600 && batteryEnergy(registry, batItem) < 50 * 3_600_000_000; i += 1) {
+      session.frame(VEHICLE_STEP);
+    }
     expect(energyHeld(registry, batteriesOf(registry, vehicle))).toBeGreaterThanOrEqual(50 * 3_600_000_000);
     expect(batteryEnergy(registry, batItem)).toBeGreaterThanOrEqual(50 * 3_600_000_000);
-    h.inventory.vehicles.setOpen(registry, vehicleId, 'bonnet', true);
+    hold({ starter: true });
+    run(2);
+    hold({});
+    expect(session.inventory.vehicles.driven(vehicleId)?.powertrain?.running).toBe(false);
+    const way = ownDoorway(session);
+    session.seat.door(way);
+    run(3);
+    expect(session.seat.leave(way)).toBe('left');
+    run(VEHICLE_STEP * 2);
+    expect(vehicleOpeningPlan(session.inventory, vehicleId, 'bonnet').ok).toBe(true);
+    session.inventory.vehicles.setOpen(registry, vehicleId, 'bonnet', true);
+    const parkedVehicle = session.inventory.vehicles.get(vehicleId)!;
+    const batSite = parkedVehicle.sites.find(({ id }) => id === 'battery')!;
     expect(
-      h.inventory.vehicleTransfer({
-        kind: 'remove',
-        vehicleId,
-        fittingId: 'battery',
-        itemUid: batItem.uid,
-        placement: batFitting,
-        output: { kind: 'pile', pos: [0, 0, 0] },
+      session.crafting.servicePart({
+        target: { kind: 'vehicle', vehicleId, site: batSite },
+        operation: 'remove',
       }),
     ).toBeUndefined();
-    expect(swapConsumable(h.inventory, tool, batItem, () => ({ kind: 'pile', pos: [0, 0, 0] }))).toBeUndefined();
-    expect(h.runCraft('fx_r35')).toBeUndefined();
+    expect(finishWork(session.inventory.vehicles.get(vehicleId)!.work!)).toBeUndefined();
+    expect(session.inventory.vehicles.get(vehicleId)!.fittings.some(({ id }) => id === 'battery')).toBe(false);
+    const tool = [...session.inventory.items()].find(({ item }) => item.type === 'fx_tool35')!.item;
+    const tok = [...session.inventory.items()].find(({ item }) => item.type === 'fx_tok35')!.item;
+    const feet = session.inventory.dropFeet()!;
+    expect(session.inventory.move(tool, { kind: 'pile', pos: feet }).ok).toBe(true);
+    expect(session.inventory.move(tok, { kind: 'pile', pos: feet }).ok).toBe(true);
+    expect(swapConsumable(session.inventory, tool, batItem, () => ({ kind: 'pile', pos: feet }))).toBeUndefined();
+    expect(runCraft('fx_r35')).toBeUndefined();
+    expect([...session.inventory.items()].some(({ item }) => item.type === 'fx_out35')).toBe(true);
 
     const closure = closureForStart(registry, start);
     expect(closure.runnableVehicles.size).toBeGreaterThan(0);
@@ -2675,8 +2951,30 @@ describe('Gate D: runtime-to-abstract relaxation proofs (37 cases)', () => {
     expect(fire.ignite(terrain, registry, cell, 5)).toBe(true);
     fire.tick(terrain, registry, gameSeconds(120), 10);
     expect(standingRubble(world, registry, cell)).toBe('fx_char_blk37');
-    const clearWork = rubbleClearWork(registry, 'fx_char_blk37');
-    expect(clearWork?.outputs).toEqual([{ item: 'fx_ash37', count: 1 }]);
+
+    const rubbleClearing = worldRubbleClearing(world, registry);
+    const clearRubble = (target: Readonly<Vec3>): string | undefined => {
+      const edited = world.setBlock(target[0], target[1], target[2], 0);
+      if (edited.length === 0) {
+        return coreMessage(registry, 'noRoom');
+      }
+      world.rubble.release(target);
+      return undefined;
+    };
+    const h = createCraftHarness(registry, start, {
+      position: [2, 1, 1],
+      rubble: rubbleClearing,
+      clearRubble,
+    });
+    const preview = h.commands.previewTakeApartCell(cell);
+    expect(preview.refusal).toBeUndefined();
+    expect(preview.identity).toBeDefined();
+    expect(h.commands.takeApartCell(cell, preview.identity!)).toBeUndefined();
+    expect(h.finishWork()).toBeUndefined();
+    expect(standingRubble(world, registry, cell)).toBeUndefined();
+    expect([...h.inventory.items()].some(({ item }) => item.type === 'fx_ash37')).toBe(true);
+    expect(h.runCraft('fx_r37')).toBeUndefined();
+    expect([...h.inventory.items()].some(({ item }) => item.type === 'fx_out37')).toBe(true);
 
     const closure = closureForStart(registry, start);
     expect(closure.presentItems.has('fx_ash37')).toBe(true);
