@@ -1,7 +1,6 @@
 /** The controls page: a drawn keyboard, the action list and the chosen key, over the player's bindings. */
 
 import type { ScreenText } from '@skelly/engine/content';
-import { NATIVE_EDITING } from '@skelly/engine/input';
 import { fillText } from '@skelly/engine/text';
 import { html, nothing, render, type TemplateResult } from 'lit-html';
 import {
@@ -16,11 +15,11 @@ import {
   type KeyUse,
   onControlTab,
   searchControlRows,
-  shortRefusal,
   sideLabel,
 } from '../presentation/controls.ts';
 import type { KeyboardInput } from '../presentation/inputBindings.ts';
 import { factDetail } from './factDetail.ts';
+import { refusalSentence } from './refusalSentence.ts';
 
 type PageText = ScreenText['controlsPage'];
 
@@ -156,7 +155,7 @@ export const mountControlsPage = ({ root, text, keyboard, address }: ControlsPag
   let spent: string | undefined;
 
   const groupTitle = (group: ControlGroup): string => text[GROUP_TEXT[group]];
-  const rows = (): ControlRow[] => controlRows(registry, debug);
+  const rows = (): ControlRow[] => controlRows(registry, text.browserCap, debug);
   const glyph = (code: string): string => {
     const named = registry.keyLabel(code);
     const label = GLYPHS.get(code) ?? (named.startsWith('Numpad') ? `Num ${named.slice('Numpad'.length)}` : named);
@@ -190,8 +189,8 @@ export const mountControlsPage = ({ root, text, keyboard, address }: ControlsPag
         stop();
         return;
       }
-      if (typeof chord === 'string') {
-        notice = { id, said: chord, refused: true };
+      if ('why' in chord) {
+        notice = { id, said: refusalSentence(chord, text, rows()), refused: true };
         draw();
         return;
       }
@@ -200,7 +199,7 @@ export const mountControlsPage = ({ root, text, keyboard, address }: ControlsPag
       const issue = registry.rebindAlternative(id, alternative, chord, debug);
       committing = false;
       if (issue) {
-        notice = { id, said: shortRefusal(issue, rows()), refused: true };
+        notice = { id, said: refusalSentence(issue, text, rows()), refused: true };
         draw();
         return;
       }
@@ -242,7 +241,7 @@ export const mountControlsPage = ({ root, text, keyboard, address }: ControlsPag
     committing = true;
     const issue = registry.reset();
     committing = false;
-    notice = { said: issue ?? text.restored, refused: issue !== undefined };
+    notice = { said: issue ? refusalSentence(issue, text, rows()) : text.restored, refused: issue !== undefined };
     draw();
   };
 
@@ -344,7 +343,7 @@ export const mountControlsPage = ({ root, text, keyboard, address }: ControlsPag
             : html`<section data-control-group=${group}><h2>${groupTitle(group)}</h2>${inGroup.map(rowTemplate)}</section>`;
         })}
         <p class="control-facts">
-          ${factDetail(text.browserControlsLabel, NATIVE_EDITING)}
+          ${factDetail(text.browserControlsLabel, text.nativeEditing)}
           ${factDetail(text.storageLabel, text.storage)}
           ${factDetail(text.keyboardLabel, text.keyboardNote)}
         </p>
@@ -409,7 +408,7 @@ export const mountControlsPage = ({ root, text, keyboard, address }: ControlsPag
           <h1>${text.heading}</h1>
           <p>${text.storedNote}</p>
           ${fromGame ? html`<p data-game-open>${text.gameOpen}</p>` : ''}
-          ${registry.diagnostics.map((diagnostic) => html`<p class="control-notice refused">${shortRefusal(diagnostic, all)}</p>`)}
+          ${registry.diagnostics.map((diagnostic) => html`<p class="control-notice refused">${refusalSentence(diagnostic, text, all)}</p>`)}
           ${noticeTemplate(undefined)}
         </div>
         <div class="controls-header-actions">

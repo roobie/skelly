@@ -220,7 +220,7 @@ describe('the driving rows are player controls', () => {
   });
 
   it('lists every driving row in a player run and keeps the debug view’s row out of it', () => {
-    const listed = controlRows(new BindingRegistry(INPUT_BINDINGS)).map(({ id }) => id);
+    const listed = controlRows(new BindingRegistry(INPUT_BINDINGS), 'Browser').map(({ id }) => id);
 
     expect(driveIds.length).toBeGreaterThan(0);
     expect(debugViewIds.length).toBeGreaterThan(0);

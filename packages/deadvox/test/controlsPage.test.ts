@@ -11,7 +11,6 @@ import {
 import { DEBUG_ONLY_CONTEXTS } from '@skelly/engine/internal/core/inputActions.ts';
 import { bindingConflict } from '@skelly/engine/internal/game/bindingRegistry.ts';
 import {
-  ACTION_TEXT,
   controlKeyUses,
   controlRows,
   controlsPageAddress,
@@ -47,6 +46,7 @@ for (const key of ['addEventListener', 'removeEventListener'] as const) {
 const { mountControlsPage } = await import('@skelly/presentation/internal/ui/controlsPage.ts');
 const text = baseScreenText().controlsPage;
 const groupTitle = (group: string): string => `group ${group}`;
+const rowsOf = (registry: BindingRegistry, debugRun = false) => controlRows(registry, text.browserCap, debugRun);
 
 afterAll(() => dom.happyDOM.abort());
 afterEach(() => {
@@ -72,6 +72,7 @@ const open = ({
   registry = new BindingRegistry(INPUT_BINDINGS),
   debug = false,
   actions = [] as readonly string[],
+  words = text,
 } = {}) => {
   const root = document.createElement('main');
   document.body.append(root);
@@ -79,7 +80,7 @@ const open = ({
   if (debug) {
     registry.setDebugRun();
   }
-  mountControlsPage({ root, text, keyboard, address: { fromGame: true, debug, actions } });
+  mountControlsPage({ root, text: words, keyboard, address: { fromGame: true, debug, actions } });
   const row = (id: string) => root.querySelector<HTMLElement>(`[data-input-action="${id}"]`);
   const listed = () =>
     [...root.querySelectorAll<HTMLElement>('[data-input-action]')].map(({ dataset }) => dataset.inputAction!);
@@ -141,26 +142,26 @@ describe('control rows', () => {
   it('gives every action outside the development tools a name and task, and every timed one a gesture', () => {
     const player = INPUT_BINDINGS.filter((binding) => !(binding.debug || bindingIsDebugOnly(binding)));
 
-    expect(player.filter(({ id }) => !ACTION_TEXT[id]).map(({ id }) => id)).toEqual([]);
-    expect(player.filter((binding) => isTimed(binding) && !ACTION_TEXT[binding.id]?.gesture)).toEqual([]);
+    expect(player.filter(({ listing }) => !listing).map(({ id }) => id)).toEqual([]);
+    expect(player.filter((binding) => isTimed(binding) && !binding.listing?.gesture).map(({ id }) => id)).toEqual([]);
   });
 
   it('derives keys from the effective registry, with one row per action', () => {
     const registry = new BindingRegistry([fixture('fixture.action', 'Fixture action', 'KeyJ')]);
-    const keysOf = () => controlRows(registry).find(({ id }) => id === 'fixture.action')?.keys;
+    const keysOf = () => rowsOf(registry).find(({ id }) => id === 'fixture.action')?.keys;
 
     expect(keysOf()).toEqual(['J']);
     expect(registry.rebind('fixture.action', [{ code: 'KeyK' }])).toBeUndefined();
     expect(keysOf()).toEqual(['K']);
-    const ids = controlRows(new BindingRegistry(INPUT_BINDINGS)).map(({ id }) => id);
+    const ids = rowsOf(new BindingRegistry(INPUT_BINDINGS)).map(({ id }) => id);
     expect(ids.filter((id, index) => ids.indexOf(id) !== index)).toEqual([]);
   });
 
   it('keeps debug-only actions and contexts out of an ordinary run', () => {
     const registry = new BindingRegistry(INPUT_BINDINGS);
     const debugOnly = INPUT_BINDINGS.filter(bindingIsDebugOnly);
-    const ordinary = controlRows(registry);
-    const debug = controlRows(registry, true);
+    const ordinary = rowsOf(registry);
+    const debug = rowsOf(registry, true);
 
     expect(debugOnly.length).toBeGreaterThan(0);
     expect(ordinary.filter(({ id }) => debugOnly.some((binding) => binding.id === id))).toEqual([]);
@@ -171,17 +172,21 @@ describe('control rows', () => {
   });
 
   it('finds by name, group, gesture and key, by case-insensitive substring only', () => {
-    const rows = controlRows(
+    const rows = rowsOf(
       new BindingRegistry([
-        fixture('firearm.reload', 'Load the magazine', 'KeyR'),
+        {
+          ...fixture('fixture.load', 'Load the magazine', 'KeyR'),
+          listing: { group: 'fight', name: 'Loading', cap: 'Load', gesture: 'Double press: cycle' },
+        },
         fixture('fixture.ready', 'Ready to aim', 'KeyQ'),
       ]),
     );
     const found = (query: string) => searchControlRows(rows, query, groupTitle).map(({ id }) => id);
 
-    expect(found('THE MAG')).toContain('firearm.reload');
-    expect(found('rack')).toContain('firearm.reload');
-    expect(found('group fight')).toContain('firearm.reload');
+    expect(found('THE MAG')).toContain('fixture.load');
+    expect(found('loading')).toContain('fixture.load');
+    expect(found('cycle')).toContain('fixture.load');
+    expect(found('group fight')).toContain('fixture.load');
     expect(found('q')).toContain('fixture.ready');
     expect(found('relad')).toEqual([]);
     expect(found('   ')).toHaveLength(rows.length);
@@ -190,7 +195,7 @@ describe('control rows', () => {
   it('resolves authored guidance topics to game controls rather than browser rows', () => {
     const guides = [...baseRegistry().layouts.values()].flatMap((layout) => (layout.guidance ? [layout.guidance] : []));
     expect(guides.length).toBeGreaterThan(0);
-    const ids = new Set(controlRows(new BindingRegistry(INPUT_BINDINGS)).map(({ id }) => id));
+    const ids = new Set(rowsOf(new BindingRegistry(INPUT_BINDINGS)).map(({ id }) => id));
     for (const step of guides.flatMap((guide) => guide.steps)) {
       expect(step.topics.length).toBeGreaterThan(0);
       expect(step.topics.filter((id) => !ids.has(id) || id.startsWith('browser.'))).toEqual([]);
@@ -199,7 +204,7 @@ describe('control rows', () => {
 
   it('draws on a key every action bound to it on that tab', () => {
     const registry = new BindingRegistry(INPUT_BINDINGS);
-    const rows = controlRows(registry);
+    const rows = rowsOf(registry);
     for (const binding of INPUT_BINDINGS.filter((candidate) => !(bindingIsDebugOnly(candidate) || candidate.debug))) {
       const drawn = (['foot', 'driving', 'menus'] as const).flatMap((tab) =>
         registry
@@ -285,6 +290,23 @@ describe('controls page', () => {
     const words = notice(first.id).toLowerCase().split(contextWordSeparator);
     expect(notice(first.id)).not.toBe('');
     expect([...DEBUG_ONLY_CONTEXTS].filter((context: InputContext) => words.includes(context))).toEqual([]);
+  });
+
+  it("words a refusal from the pack, naming actions as the rows do and not by the action's rule", () => {
+    const listedAs = (id: string, name: string, code: string) => ({
+      ...fixture(id, `Rule of ${name}`, code),
+      listing: { group: 'use', name, cap: name } as const,
+    });
+    const registry = new BindingRegistry([
+      listedAs('fixture.first', 'First', 'KeyJ'),
+      listedAs('fixture.second', 'Second', 'KeyK'),
+    ]);
+    const words = { ...text, refusedConflict: 'pack words {action}|{other}', refusedBrowserKey: 'pack words {use}' };
+    const { keyboard, notice, change } = open({ registry, words });
+
+    change('fixture.first');
+    keyboard.capture?.({ code: 'KeyK' });
+    expect(notice('fixture.first')).toBe('pack words First|Second');
   });
 
   it('says a change that could not be stored, and does not make it', () => {
@@ -521,8 +543,10 @@ describe('stored bindings', () => {
     debugRun.setDebugRun();
 
     expect(debugRun.chords(ordinary.id)).toEqual(ordinary.defaults);
-    expect(debugRun.diagnostics.join()).toContain(ordinary.description);
-    expect(debugRun.diagnostics.join()).toContain(debug.description);
+    const clashing = debugRun.diagnostics.flatMap((refusal) =>
+      refusal.why === 'conflict' ? [refusal.action, refusal.other] : [],
+    );
+    expect(clashing).toEqual(expect.arrayContaining([ordinary.id, debug.id]));
   });
 
   it('keeps a set-aside ordinary binding through an unrelated debug-run rebind, and clears it on reset', () => {

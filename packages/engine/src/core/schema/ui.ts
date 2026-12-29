@@ -157,7 +157,7 @@ const UiScreenTextSchema = strictObject({
     browserShortcutsLabel: [],
     browserShortcuts: ['shortcuts'],
   }),
-  /** The controls page. Action names are not here but with the action rows, `ACTION_TEXT` in the presentation package. */
+  /** The controls page. Action names are not here but with the actions, `packages/engine/src/core/inputActions.ts`. */
   controlsPage: slottedTable({
     heading: [],
     storedNote: [],
@@ -198,6 +198,28 @@ const UiScreenTextSchema = strictObject({
     groupMenus: [],
     groupDebug: [],
     groupBrowser: [],
+    browserCap: [],
+    nativeEditing: [],
+    /** What each fixed mouse button does by itself, read after "already". */
+    fixedMouse0: [],
+    fixedMouse2: [],
+    fixedMouse4: [],
+    refusedConflict: ['action', 'other'],
+    refusedFixedButton: ['action', 'key', 'use'],
+    refusedScreenOnly: ['action'],
+    refusedPlainKey: ['action'],
+    refusedDuplicate: ['action'],
+    refusedMissingGate: ['action'],
+    refusedGateKey: ['action'],
+    refusedStoredInvalid: ['action'],
+    refusedBrowserModifier: ['modifier'],
+    refusedBrowserKey: ['use'],
+    refusedKey: [],
+    refusedTwoModifiers: [],
+    refusedInvalid: [],
+    refusedNotStored: [],
+    refusedNotRead: [],
+    refusedUnreadable: [],
   }),
   worldLoading: slottedTable({ loading: [], slow: [], failed: ['error'], reload: [] }),
   /** A page link the game refuses to start from, naming the setting it refused. */

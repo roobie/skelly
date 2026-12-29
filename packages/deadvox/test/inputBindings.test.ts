@@ -10,6 +10,7 @@ import {
   debugSpawnActorRow,
   defaultKeySetIssues,
   REFUSED_MODIFIERS,
+  type Refusal,
 } from '@skelly/engine/input';
 import { bindingConflict } from '@skelly/engine/internal/game/bindingRegistry.ts';
 import { SETTING_MAX_PERCENT } from '@skelly/engine/internal/game/throttlePedal.ts';
@@ -393,7 +394,7 @@ describe('keyboard registry', () => {
     commands.length = 0;
     expect(keyboard.press(event('KeyU'), true)).toBe(false);
     expect(commands).toEqual([]);
-    let captured: Chord | string | undefined;
+    let captured: Chord | Refusal | undefined;
     keyboard.capture = (chord) => {
       captured = chord;
     };
@@ -471,7 +472,7 @@ describe('keyboard registry', () => {
   it('captures a modifier chord, and a lone modifier on its release', () => {
     const keyboard = new KeyboardInput(new BindingRegistry(fixture, storage()));
     keyboard.context = () => ({ context: 'menu', debug: false });
-    const captured: (Chord | string | undefined)[] = [];
+    const captured: (Chord | Refusal | undefined)[] = [];
     keyboard.capture = (chord) => captured.push(chord);
 
     keyboard.press(event('ShiftLeft', { shiftKey: true }));
@@ -532,7 +533,7 @@ describe('keyboard registry', () => {
     keyboard.context = () => ({ context: 'play', debug: false });
     const commands: InputCommand[] = [];
     keyboard.command = (command) => commands.push(command);
-    const captured: (Chord | string | undefined)[] = [];
+    const captured: (Chord | Refusal | undefined)[] = [];
     // As on a MouseEvent, every field is a getter on the prototype.
     class Native {
       readonly shift: boolean;
@@ -849,7 +850,7 @@ describe('keyboard registry', () => {
   it('keeps modifier admission consistent across capture, captured press, live press, storage and content', () => {
     const binding: Binding = { ...fixture[1]!, defaults: [{ code: 'KeyJ' }] };
     const callers: readonly { name: string; accepts: (chord: Chord) => boolean }[] = [
-      { name: 'capture', accepts: (chord) => typeof capturedChord(event(chord.code, chord)) !== 'string' },
+      { name: 'capture', accepts: (chord) => !('why' in capturedChord(event(chord.code, chord))) },
       {
         name: 'captured press',
         accepts: (chord) => {
@@ -896,7 +897,7 @@ describe('keyboard registry', () => {
     const bindings = new BindingRegistry(INPUT_BINDINGS, storage());
     for (const binding of INPUT_BINDINGS) {
       for (const modifier of REFUSED_MODIFIERS) {
-        expect(bindings.rebind(binding.id, [{ code: 'KeyJ', modifier }])).toEqual(expect.any(String));
+        expect(bindings.rebind(binding.id, [{ code: 'KeyJ', modifier }])).toBeDefined();
       }
     }
   });
@@ -921,8 +922,12 @@ describe('keyboard registry', () => {
   it('persists accepted rebinds, refuses overlapping modifiers atomically, drops invalid preferences and resets labels', () => {
     const prefs = storage();
     const bindings = new BindingRegistry(fixture, prefs);
-    expect(bindings.rebind('fixture.interact', [{ code: 'KeyW' }])).toContain('Fixture move');
-    expect(bindings.rebind('fixture.interact', [{ code: 'KeyJ', modifier: 'shift' }])).toContain('Fixture sprint');
+    const clashWith = (chord: Chord) => {
+      const refusal = bindings.rebind('fixture.interact', [chord]);
+      return refusal?.why === 'conflict' ? [refusal.action, refusal.other] : [];
+    };
+    expect(clashWith({ code: 'KeyW' })).toContain('fixture.move');
+    expect(clashWith({ code: 'KeyJ', modifier: 'shift' })).toContain('fixture.sprint');
     expect(bindings.label('fixture.interact')).toBe('F');
     expect(bindings.rebind('fixture.interact', [{ code: 'KeyJ' }])).toBeUndefined();
     const restored = new BindingRegistry(fixture, prefs);
@@ -982,12 +987,12 @@ describe('keyboard registry', () => {
       expect(dispatch(globalThis, 'KeyI', { ctrlKey: true, shiftKey: true }, false).defaultPrevented).toBe(false);
       expect(dispatch(globalThis, 'KeyK', { ctrlKey: true, shiftKey: true }).defaultPrevented).toBe(false);
 
-      let refusal: Chord | string | undefined;
+      let refusal: Chord | Refusal | undefined;
       keyboard.capture = (value) => {
         refusal = value;
       };
       expect(dispatch(globalThis, 'KeyI', { ctrlKey: true, shiftKey: true }).defaultPrevented).toBe(false);
-      expect(refusal).toEqual(expect.any(String));
+      expect(refusal).toHaveProperty('why');
     } finally {
       remove();
     }
