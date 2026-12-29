@@ -36,8 +36,11 @@ export class ClimbedPlaces {
   /** Sleep counts across its segments; enough of it makes every place fresh again. */
   sleep(registry: Registry, fatigueCleared: number): void {
     const needed = practiceTuning(registry)?.sleepFatigue;
+    if (needed === undefined || this.places.length === 0) {
+      return;
+    }
     this.slept += fatigueCleared;
-    if (needed !== undefined && this.slept >= needed) {
+    if (this.slept >= needed) {
       this.places = [];
       this.slept = 0;
     }
