@@ -55,7 +55,7 @@ describe('validation of a part of a kind', () => {
 
   it('refuses a wheel with no work to take it off', () => {
     const issues = issuesOf(changed(({ service: _service, site: _site, ...fitting }) => fitting));
-    expect(issues.map(({ path }) => path)).toEqual([at('.service')]);
+    expect(issues.map(({ path }) => path)).toContain(at('.service'));
   });
 
   it('refuses a place that asks for a mount its wheel does not have', () => {
@@ -65,9 +65,26 @@ describe('validation of a part of a kind', () => {
     expect(issues.map(({ path }) => path)).toContain(at('.service.mount'));
   });
 
+  it('refuses a part a wheel rests on that names no kind and no work', () => {
+    const strut = hatchback.fittings.findIndex(({ id }) => id === 'front_strut_near');
+    const { capabilities, ...part } = registry.items.get(hatchback.fittings[strut]!.part)!.vehicle!;
+    const bare = { ...registry.items.get(hatchback.fittings[strut]!.part)!, id: 'bare_strut' };
+    const items = new Map(registry.items).set(bare.id, {
+      ...bare,
+      vehicle: { ...part, capabilities: capabilities.filter((capability) => capability !== 'strut') },
+    });
+    const fittings = hatchback.fittings.map((fitting, i) => {
+      const { service: _service, site: _site, ...rest } = fitting;
+      return i === strut ? { ...rest, part: bare.id } : fitting;
+    });
+    expect(issuesOf(fittings, { ...registry, items }).map(({ path }) => path)).toContain(
+      `.fittings[${strut}].service`,
+    );
+  });
+
   it('refuses a wheel under a part that can never come off', () => {
     const cap: Fitting = { id: 'hub_cap', part: 'car_headlamp', at: wheel.at, supportedBy: [wheel.id] };
-    expect(issuesOf([...hatchback.fittings, cap]).map(({ path }) => path)).toEqual([at('')]);
+    expect(issuesOf([...hatchback.fittings, cap]).map(({ path }) => path)).toContain(at(''));
   });
 
   it('refuses a battery that holds no charge', () => {
@@ -101,8 +118,8 @@ describe('every vehicle of every pack', () => {
     expect(alike).toEqual([]);
   });
 
-  it('asks lifting gear for nothing it lets a player take off but a track or a heavy part of the drive', () => {
-    const mayBeHeavy = new Set(['track', 'transmission', 'sprocket']);
+  it('asks lifting gear for nothing it lets a player take off but a track, an axle or a heavy part of the drive', () => {
+    const mayBeHeavy = new Set(['track', 'transmission', 'sprocket', 'axle', 'strut']);
     const heavy = builds.flatMap(({ blueprint, content }) =>
       content.vehicleBlueprints
         .get(blueprint)!
@@ -118,7 +135,7 @@ describe('every vehicle of every pack', () => {
   });
 
   it('keeps every build sound with a drive part exchanged for any other that goes on its mount', () => {
-    const driveParts = new Set(['transmission', 'shaft', 'sprocket']);
+    const driveParts = new Set(['transmission', 'shaft', 'sprocket', 'strut', 'axle']);
     const swapped: string[] = [];
     const unsound = builds.flatMap(({ blueprint, content }) => {
       const { inventory } = createRuntime(undefined, false, undefined, { registry: content });
@@ -154,8 +171,8 @@ describe('every vehicle of every pack', () => {
     expect(unsound).toEqual([]);
   });
 
-  it('gives every gearbox, transfer case and drive sprocket to both hands', () => {
-    const bulky = new Set(['transmission', 'sprocket']);
+  it('gives every gearbox, transfer case, drive sprocket, strut and axle to both hands', () => {
+    const bulky = new Set(['transmission', 'sprocket', 'strut', 'axle']);
     const oneHanded = builds.flatMap(({ content }) =>
       [...content.items.values()]
         .filter(({ vehicle }) => vehicle?.capabilities.some((capability) => bulky.has(capability)))

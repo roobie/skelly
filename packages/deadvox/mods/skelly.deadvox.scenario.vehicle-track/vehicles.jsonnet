@@ -15,6 +15,7 @@
 // what couples an axle's wheels.
 local groundVehicles = import 'packages/mods/skelly.ground-vehicles/vehicles.jsonnet';
 local militaryTruck = import 'packages/mods/skelly.ground-vehicles/military-truck.jsonnet';
+local vehicleParts = import 'packages/mods/skelly.ground-vehicles/vehicles.libsonnet';
 local cabOver = import 'packages/skelly-assets/models/vehicles/cab_over_field_car.spec.libsonnet';
 local blueprintOf(id) = [blueprint for blueprint in groundVehicles.vehicleBlueprints + militaryTruck.vehicleBlueprints if blueprint.id == id][0];
 local itemOf(id) = [item for item in groundVehicles.items if item.id == id][0];
@@ -60,12 +61,22 @@ local loaded(blueprint, load) = blueprint + {
 // as the beam was, so the twin's drive reaches the road as the 4x4's does. Each beam's brake moves to its two struts,
 // half each, so the twin stops and holds as the 4x4 does.
 local fittingOf(id) = [fitting for fitting in classic4x4.fittings if fitting.id == id][0];
+// A crossmember is the end's axle for work, and names the places of the struts it carries. It and the struts are
+// look-alikes of the parts they copy with other outputs, so each has a mount of its own.
 local crossmemberOf(axle) =
   local beam = itemOf(fittingOf(axle).part);
+  local end = std.split(axle, '_')[0];
   beam + {
     id: beam.id + '_crossmember',
     name: beam.name + ' crossmember',
-    vehicle+: { capabilities: ['structure'], suspension:: null, finalDrive:: null, brake:: null },
+    vehicle+: {
+      mount: 'twin_%s_crossmember' % end,
+      capabilities: ['structure', 'axle'],
+      sites+: { [end + '_strut']: { near: 'Near %s strut' % end, far: 'Far %s strut' % end } },
+      suspension:: null,
+      finalDrive:: null,
+      brake:: null,
+    },
   };
 local strutFor(axle, id, name) =
   local beam = itemOf(fittingOf(axle).part);
@@ -73,7 +84,8 @@ local strutFor(axle, id, name) =
     id: id,
     name: name,
     vehicle+: {
-      capabilities: [capability for capability in beam.vehicle.capabilities if capability == 'steered'] + ['structure'],
+      mount: 'twin_%s_strut' % std.split(axle, '_')[0],
+      capabilities: [capability for capability in beam.vehicle.capabilities if capability == 'steered'] + ['structure', 'strut'],
       finalDrive: beam.vehicle.finalDrive,
       brake: { [key]: beam.vehicle.brake[key] / 2 for key in std.objectFields(beam.vehicle.brake) },
       // The beam's spring, not the road car's the strut is copied from, so the pair differs only in its coupling.
@@ -97,17 +109,33 @@ local strutBeside(wheel) =
     drive: { from: fittingOf(end + '_axle').drive.from },
   } + (if std.objectHas(fittingOf(wheel), 'mirror') then { mirror: true } else {});
 local wheels = ['front_wheel_near', 'front_wheel_far', 'rear_wheel_near', 'rear_wheel_far'];
+// The places a beam named are its crossmember's.
+local crossmemberIds = {
+  [fittingOf(axle).part]: crossmemberOf(axle).id
+  for axle in ['front_axle', 'rear_axle']
+};
+local onCrossmember(fitting) =
+  if std.objectHas(fitting, 'site') && std.objectHas(crossmemberIds, fitting.site.provider)
+  then fitting + { site+: { provider: crossmemberIds[fitting.site.provider] } }
+  else fitting;
+local independentWork = {
+  [end + '_axle']: vehicleParts.kindWork('axle', 'twin_%s_crossmember' % end, 'classic_4x4_chassis', end + '_axle')
+  for end in ['front', 'rear']
+} + {
+  [end + '_strut']: vehicleParts.kindWork('strut', 'twin_%s_strut' % end, crossmemberOf(end + '_axle').id, end + '_strut')
+  for end in ['front', 'rear']
+};
 local independent = classic4x4 + {
   id: 'classic_4x4_independent',
   name: '4×4, independent suspension',
-  fittings: [
+  fittings: vehicleParts.worked([
     if fitting.id == 'front_axle' || fitting.id == 'rear_axle' then std.objectRemoveKey(fitting, 'drive') + { part: crossmemberOf(fitting.id).id }
     // Each wheel now rests on its strut, which therefore names its site.
     else if std.member(wheels, fitting.id) then
       fitting + { supportedBy: [strutBeside(fitting.id).id], site+: { provider: strutBeside(fitting.id).part } }
-    else fitting
+    else onCrossmember(fitting)
     for fitting in classic4x4.fittings
-  ] + [strutBeside(wheel) for wheel in wheels],
+  ] + [strutBeside(wheel) for wheel in wheels], independentWork),
 };
 
 local cargoTruck = blueprintOf('military_cargo_truck');
@@ -128,6 +156,13 @@ local bedLoad = { at: [0, 1.5, -0.2], columns: 4, rows: 4, on: 'bed_floor' };
 local hullLoad = { at: [0, 1.05, -0.7], columns: 3, rows: 3, on: 'belly' };
 local rearLoad = { at: [0, cabOver.rearFloor, cabOver.coverBack - weightAlong / 2], columns: 1, rows: 2, on: 'hull' };
 (import 'tools/jsonnet/lib/item-policy.libsonnet').itemPack({
+  vehicleMounts: [
+    { id: 'twin_%s_crossmember' % end, name: '%s crossmember mount' % end, capability: 'axle' }
+    for end in ['front', 'rear']
+  ] + [
+    { id: 'twin_%s_strut' % end, name: '%s strut mount' % end, capability: 'strut' }
+    for end in ['front', 'rear']
+  ],
   items: [ballast, crossmemberOf('front_axle'), crossmemberOf('rear_axle')] + struts,
   vehicleBlueprints: [
     ballastFront,

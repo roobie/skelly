@@ -99,6 +99,14 @@ const VEHICLE_CAPABILITIES = [
   'shaft',
   /** The driven wheel a track runs round. */
   'sprocket',
+  /** A car's sprung leg that carries one wheel. */
+  'strut',
+  /** A beam that carries the wheels of one end. */
+  'axle',
+  /** A part of a wheel's brake. */
+  'brake',
+  /** A link, spring, arm or steering linkage of the suspension. */
+  'suspension',
   /** Makes the drive: an engine. */
   'power',
   'fuel',

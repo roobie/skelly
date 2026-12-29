@@ -104,6 +104,9 @@ local apcSupports = {
       }
       for row in std.range(0, 3)
     } + {
+      ['axle_%d' % row]: vehicles.kindWork('axle', if row < 2 then 'apc_axle_steered' else 'apc_axle_driven', 'apc_hull_belly', 'axle_%d' % row)
+      for row in std.range(0, 3)
+    } + {
       battery: vehicles.batteryWork('truck_battery_tray'),
       gearbox: vehicles.kindWork('transmission', 'gearbox_heavy_integral', 'engine_v8_turbo_diesel', 'gearbox'),
     }) },

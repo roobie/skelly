@@ -909,8 +909,16 @@ const partWorkIssues = (registry: Registry, fittings: readonly VehicleFittingDef
     }
     return holder;
   };
+  const capabilitiesOf = ({ part }: VehicleFittingDef) => registry.items.get(part)?.vehicle?.capabilities ?? [];
+  // What a wheel rests on is a strut or axle whether or not its item says so, so one that names no kind is refused too.
+  // A part that rests on nothing is the body itself.
+  const carriesWheel = ({ id, supportedBy }: VehicleFittingDef): boolean =>
+    supportedBy.length > 0 &&
+    fittings.some((other) => other.supportedBy.includes(id) && capabilitiesOf(other).includes('wheel'));
   return fittings.flatMap((fitting, i): PathIssue[] => {
-    const kind = registry.items.get(fitting.part)?.vehicle?.capabilities.find((capability) => kinds.has(capability));
+    const kind =
+      capabilitiesOf(fitting).find((capability) => kinds.has(capability)) ??
+      (carriesWheel(fitting) ? 'part a wheel rests on' : undefined);
     if (kind === undefined) {
       return [];
     }

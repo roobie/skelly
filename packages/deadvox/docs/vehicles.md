@@ -442,7 +442,9 @@ costs performance, the cost is what gets solved.
   `sharesOf`.
 - **A part on the same mount stands in for the one a place is named by,** so exchanging a box keeps the places that rest
   on it. See `packages/engine/src/core/vehicleBlueprint.ts`, `vehicleSitesIssues`.
-- **A bulky part of the drive takes both hands,** as nobody carries a gearbox with one. See
+- **A strut or axle is what a wheel rests on,** so validation asks its work even where the item names no kind, and the
+  next vehicle cannot leave one welded on. It comes off by what rests on it, never by what drives it.
+- **A bulky part takes both hands,** as nobody carries a gearbox or an axle with one. See
   `packages/mods/skelly.ground-vehicles/vehicles.libsonnet`, `bulky`.
 - **Drive work waits for a stopped engine.** A player does not undo a drive that is turning, and the job never stops the
   engine for them. A running engine whose drive is lost some other way goes on idling. A box taken out takes the chosen

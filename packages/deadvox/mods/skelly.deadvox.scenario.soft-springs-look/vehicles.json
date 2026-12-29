@@ -7,16 +7,18 @@
       "model": "front_strut",
       "name": "Front strut, stiff",
       "size": [4, 6],
+      "twoHanded": true,
       "vehicle": {
         "brake": {
           "torqueNewtonMetres": 900
         },
-        "capabilities": ["steered", "structure"],
+        "capabilities": ["steered", "structure", "strut"],
         "drops": {
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
         },
         "finalDrive": 4.1,
+        "mount": "strut_car_front",
         "obstruction": {
           "combat": true,
           "light": 0.35,
@@ -24,6 +26,14 @@
           "sound": true
         },
         "sites": {
+          "brake_caliper": {
+            "far": "Far front brake caliper",
+            "near": "Near front brake caliper"
+          },
+          "brake_disc": {
+            "far": "Far front brake disc",
+            "near": "Near front brake disc"
+          },
           "wheel": {
             "far": "Far front wheel",
             "near": "Near front wheel"
@@ -39,6 +49,7 @@
       "model": "twist_beam",
       "name": "Twist beam axle, stiff",
       "size": [12, 3],
+      "twoHanded": true,
       "vehicle": {
         "antiRoll": {
           "dampingNewtonSimSecondsPerMetre": 1000,
@@ -48,11 +59,12 @@
           "handbrakeNewtonMetres": 2800,
           "torqueNewtonMetres": 1300
         },
-        "capabilities": ["structure"],
+        "capabilities": ["structure", "axle"],
         "drops": {
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
         },
+        "mount": "twist_beam_car",
         "obstruction": {
           "combat": true,
           "light": 0.35,
@@ -60,6 +72,14 @@
           "sound": true
         },
         "sites": {
+          "brake_caliper": {
+            "far": "Far rear brake caliper",
+            "near": "Near rear brake caliper"
+          },
+          "brake_disc": {
+            "far": "Far rear brake disc",
+            "near": "Near rear brake disc"
+          },
           "wheel": {
             "far": "Far rear wheel",
             "near": "Near rear wheel"
@@ -301,6 +321,18 @@
           "finish": "paint-red",
           "id": "rear_axle",
           "part": "stiff_twist_beam",
+          "service": {
+            "mount": "twist_beam_car",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 10
+          },
+          "site": {
+            "key": "rear_axle",
+            "provider": "saloon_shell"
+          },
           "supportedBy": ["shell"]
         },
         {
@@ -400,6 +432,19 @@
           "finish": "paint-red",
           "id": "front_strut_near",
           "part": "stiff_front_strut",
+          "service": {
+            "mount": "strut_car_front",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "front_strut",
+            "position": "near",
+            "provider": "saloon_shell"
+          },
           "supportedBy": ["shell"]
         },
         {
@@ -411,6 +456,19 @@
           "id": "front_strut_far",
           "mirror": true,
           "part": "stiff_front_strut",
+          "service": {
+            "mount": "strut_car_front",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "front_strut",
+            "position": "far",
+            "provider": "saloon_shell"
+          },
           "supportedBy": ["shell"]
         },
         {
@@ -461,6 +519,18 @@
           "finish": "paint-red",
           "id": "front_wheel_brake_disc_near",
           "part": "brake_disc_light",
+          "service": {
+            "mount": "brake_disc_light",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "brake_disc",
+            "position": "near",
+            "provider": "stiff_front_strut"
+          },
           "spin": true,
           "supportedBy": ["front_strut_near"]
         },
@@ -470,6 +540,18 @@
           "id": "front_wheel_brake_disc_far",
           "mirror": true,
           "part": "brake_disc_light",
+          "service": {
+            "mount": "brake_disc_light",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "brake_disc",
+            "position": "far",
+            "provider": "stiff_front_strut"
+          },
           "spin": true,
           "supportedBy": ["front_strut_far"]
         },
@@ -478,6 +560,18 @@
           "finish": "paint-red",
           "id": "front_wheel_caliper_near",
           "part": "brake_caliper_light",
+          "service": {
+            "mount": "brake_caliper_light",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "brake_caliper",
+            "position": "near",
+            "provider": "stiff_front_strut"
+          },
           "supportedBy": ["front_strut_near"]
         },
         {
@@ -486,6 +580,18 @@
           "id": "front_wheel_caliper_far",
           "mirror": true,
           "part": "brake_caliper_light",
+          "service": {
+            "mount": "brake_caliper_light",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "brake_caliper",
+            "position": "far",
+            "provider": "stiff_front_strut"
+          },
           "supportedBy": ["front_strut_far"]
         },
         {
@@ -536,6 +642,18 @@
           "finish": "paint-red",
           "id": "rear_wheel_brake_disc_near",
           "part": "brake_disc_light",
+          "service": {
+            "mount": "brake_disc_light",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "brake_disc",
+            "position": "near",
+            "provider": "stiff_twist_beam"
+          },
           "spin": true,
           "supportedBy": ["rear_axle"]
         },
@@ -545,6 +663,18 @@
           "id": "rear_wheel_brake_disc_far",
           "mirror": true,
           "part": "brake_disc_light",
+          "service": {
+            "mount": "brake_disc_light",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "brake_disc",
+            "position": "far",
+            "provider": "stiff_twist_beam"
+          },
           "spin": true,
           "supportedBy": ["rear_axle"]
         },
@@ -553,6 +683,18 @@
           "finish": "paint-red",
           "id": "rear_wheel_caliper_near",
           "part": "brake_caliper_light",
+          "service": {
+            "mount": "brake_caliper_light",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "brake_caliper",
+            "position": "near",
+            "provider": "stiff_twist_beam"
+          },
           "supportedBy": ["rear_axle"]
         },
         {
@@ -561,6 +703,18 @@
           "id": "rear_wheel_caliper_far",
           "mirror": true,
           "part": "brake_caliper_light",
+          "service": {
+            "mount": "brake_caliper_light",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "brake_caliper",
+            "position": "far",
+            "provider": "stiff_twist_beam"
+          },
           "supportedBy": ["rear_axle"]
         },
         {
