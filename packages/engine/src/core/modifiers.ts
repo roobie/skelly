@@ -48,8 +48,8 @@ const MODIFIED_EFFECTS = {
   'movement.stanceChangeSimSeconds': { bound: 'nonNegative', better: 'lower' },
   'movement.speed': { bound: 'nonNegative', better: 'higher' },
   'movement.jumpSpeed': { bound: 'nonNegative', better: 'higher' },
-  /** Share of the time content gives a climb that this climber takes. */
-  'movement.climbTimeFactor': { bound: 'positive', better: 'lower' },
+  /** How many times as fast as content has it this climber climbs. */
+  'movement.climbSpeedFactor': { bound: 'positive', better: 'higher' },
   /** Share of the stamina content prices a climb at that this climber pays. */
   'movement.climbEffortFactor': { bound: 'positive', better: 'lower' },
   /** Time to force a locked door by one method. */

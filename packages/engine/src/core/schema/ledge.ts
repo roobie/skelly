@@ -34,8 +34,8 @@ export const LedgeSchema = pipe(
       /** The body mass this movement was tuned with; a heavier body pays in proportion. */
       bodyMassKg: Positive,
     }),
-    /** What shortens a climb and eases it, besides what the figures above already weigh. */
-    timeEffects: optional(strictObject(effectFeeds('movement.climbTimeFactor'))),
+    /** What quickens a climb and eases it, besides what the figures above already weigh. */
+    speedEffects: optional(strictObject(effectFeeds('movement.climbSpeedFactor'))),
     effortEffects: optional(strictObject(effectFeeds('movement.climbEffortFactor'))),
     practice: strictObject({
       /** A rise above this practises the higher activity. */

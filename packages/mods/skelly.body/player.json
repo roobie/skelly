@@ -105,15 +105,15 @@
           "stamina": 8,
           "windowSimSeconds": 0.17999999999999999
         },
-        "timeEffects": {
+        "speedEffects": {
           "attributes": {
             "agility": {
-              "exponent": -0.5
+              "exponent": 0.5
             }
           },
           "skills": {
             "athletics": {
-              "expert": 0.75,
+              "expert": 1.3500000000000001,
               "halfLifeLevels": 3
             }
           }

@@ -2040,7 +2040,7 @@ export const createSession = (options: SessionOptions) => {
       bodyMassKg: Player.bodyMassKg,
       loadPace: loadPace(inventory.carriedWeight(), Player.load),
       injuryPace: sim.body.consequences.movementSpeed,
-      timeFactor: modified('movement.climbTimeFactor', 1, character, Player.ledge.timeEffects),
+      speedFactor: modified('movement.climbSpeedFactor', 1, character, Player.ledge.speedEffects),
       effortFactor: modified('movement.climbEffortFactor', 1, character, Player.ledge.effortEffects),
     }),
     handFree: () => {

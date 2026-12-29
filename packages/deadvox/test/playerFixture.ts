@@ -45,7 +45,7 @@ export const PLAYER: PlayerDef = {
   swim: playerContent.player[0]!.swim,
   // The file holds plain numbers where the validated definition holds branded seconds. Like the jump's, the
   // optional effect feeds are left out.
-  ledge: (({ timeEffects: _time, effortEffects: _effort, ...ledge }) => ledge)(
+  ledge: (({ speedEffects: _speed, effortEffects: _effort, ...ledge }) => ledge)(
     playerContent.player[0]!.ledge,
   ) as unknown as PlayerDef['ledge'],
   aim: {

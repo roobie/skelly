@@ -36,9 +36,9 @@ local doll = import 'doll.libsonnet';
         shares: { brace: 0.15, rise: 0.45, cross: 0.3, settle: 0.1 },
       },
       effort: { freeRise: 1, staminaPerMetre: 40, loadKg: 25, bodyMassKg: body.bodyMassKg },
-      timeEffects: {
-        attributes: { agility: { exponent: -0.5 } },
-        skills: { athletics: { expert: 0.75, halfLifeLevels: 3 } },
+      speedEffects: {
+        attributes: { agility: { exponent: 0.5 } },
+        skills: { athletics: { expert: 1.35, halfLifeLevels: 3 } },
       },
       effortEffects: {
         attributes: { strength: { exponent: -1 } },
