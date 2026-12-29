@@ -2,6 +2,7 @@
 
 import { claimed } from '../capabilities.ts';
 import { practiceForNextLevel } from '../character.ts';
+import { compareCodeUnits } from '../codeUnitOrder.ts';
 import { consumableFits } from '../consumable.ts';
 import type { RecipeDef, Registry } from '../content.ts';
 import { pieceRecoveryWork } from '../disassembly.ts';
@@ -9,11 +10,14 @@ import { ONE_RAT, type Rational, ratCompare, ratDiv } from '../exactLinear.ts';
 import { isMachine } from '../machineWork.ts';
 import { SKILL_LEVEL_LEGENDARY } from '../skillLevels.ts';
 import {
+  appendOpToProducerIndex,
   type BalanceContext,
   type BalanceProducerIndex,
   buildBalanceProducerIndex,
   DEFAULT_BALANCE_LIMITS,
   solveBalance,
+  solveBalanceTracked,
+  type TrackedBalanceResult,
 } from './balance.ts';
 import {
   collectItemThresholds,
@@ -222,6 +226,19 @@ const seedItemCharges = (
   return map;
 };
 
+const demandKey = (d: BalanceDemand): string =>
+  `${stockKey(d.stock)}:${d.amount.num}/${d.amount.den}:${d.requireEmpty ? '1' : '0'}`;
+
+const balanceGoalKey = (goal: BalanceGoal): string => {
+  const direct = goal.directDemands.map(demandKey).join(',');
+  const groups = goal.groups.map((g) => g.alternatives.map(demandKey).join(',')).join(';');
+  const skills = Object.entries(goal.requiredLevels)
+    .sort(([a], [b]) => compareCodeUnits(a, b))
+    .map(([k, v]) => `${k}=${v}`)
+    .join(',');
+  return `${direct}|${groups}|${skills}|${goal.book ?? ''}`;
+};
+
 interface ProviderEntry {
   role: 'tool' | 'stationQuality' | 'station' | 'housing' | 'mount' | 'addonHost';
   type: string;
@@ -256,17 +273,21 @@ class ClosureState {
 
   private readonly mayHaveTwoCache = new Map<string, boolean>();
   private readonly distinctLooseCache = new Map<string, boolean>();
+  private readonly goalCache = new Map<string, TrackedBalanceResult>();
+  private readonly excludedGoalCache = new Map<string, BalanceResult>();
   private readonly skillFailVersion = new Map<string, number>();
   private readonly opFailVersion = new Map<string, number>();
   private admittedVersion = 0;
   private damageableVersion = 0;
   private derivedVersion = 0;
-  private cacheVersion = -1;
+  private cacheAdmittedVersion = -1;
+  private cacheDamageableVersion = -1;
   private cachedBoundsVersion = -1;
   private cachedBounds: ReadonlyMap<string, Rational> | undefined;
   private cachedIndexVersion = -1;
-  private cachedAdmittedList: readonly Operation[] = [];
+  private cachedAdmittedList: Operation[] = [];
   private cachedProducerIndex: BalanceProducerIndex | undefined;
+  private cachedVesselsEmptyCount = 0;
   internalError?: { readonly goalId: string; readonly reason: string } | undefined;
 
   constructor(input: ClosureInput) {
@@ -315,11 +336,13 @@ class ClosureState {
   }
 
   private ensureCacheCurrent(): void {
-    const version = this.admittedVersion + this.damageableVersion;
-    if (this.cacheVersion !== version) {
+    if (this.cacheAdmittedVersion !== this.admittedVersion || this.cacheDamageableVersion !== this.damageableVersion) {
       this.mayHaveTwoCache.clear();
       this.distinctLooseCache.clear();
-      this.cacheVersion = version;
+      this.goalCache.clear();
+      this.excludedGoalCache.clear();
+      this.cacheAdmittedVersion = this.admittedVersion;
+      this.cacheDamageableVersion = this.damageableVersion;
     }
   }
 
@@ -344,8 +367,13 @@ class ClosureState {
   }
 
   private ensureProducerIndex(): BalanceProducerIndex {
-    if (!this.cachedProducerIndex || this.cachedIndexVersion !== this.admittedVersion) {
+    if (
+      !this.cachedProducerIndex ||
+      this.cachedIndexVersion !== this.admittedVersion ||
+      this.cachedVesselsEmptyCount !== this.vesselsNeedingEmptyRow.size
+    ) {
       this.cachedAdmittedList = [...this.admittedOps.values()];
+      this.cachedVesselsEmptyCount = this.vesselsNeedingEmptyRow.size;
       this.cachedProducerIndex = buildBalanceProducerIndex({
         admittedOps: this.cachedAdmittedList,
         itemThresholds: this.itemThresholds,
@@ -356,12 +384,38 @@ class ClosureState {
     return this.cachedProducerIndex;
   }
 
+  private recordNewAdmittedOp(admitted: Operation): void {
+    const prevEmptyCount = this.vesselsNeedingEmptyRow.size;
+    const indexWasCurrent =
+      this.cachedProducerIndex !== undefined &&
+      this.cachedIndexVersion === this.admittedVersion &&
+      this.cachedVesselsEmptyCount === prevEmptyCount;
+    this.admittedOps.set(admitted.id, admitted);
+    if (admitted.recipeId) {
+      this.admittedRecipes.add(admitted.recipeId);
+    }
+    this.applyAdmittedEffects(admitted);
+    this.bumpVersion();
+    if (indexWasCurrent && this.vesselsNeedingEmptyRow.size === prevEmptyCount) {
+      this.cachedAdmittedList.push(admitted);
+      appendOpToProducerIndex(
+        { itemThresholds: this.itemThresholds, vesselsNeedingEmptyRow: this.vesselsNeedingEmptyRow },
+        this.cachedProducerIndex!,
+        admitted,
+      );
+      this.cachedIndexVersion = this.admittedVersion;
+    }
+  }
+
   balanceContext(excludeOpId?: string): BalanceContext {
-    const producerIndex = this.ensureProducerIndex();
     return {
       admittedOps: this.cachedAdmittedList,
+      getAdmittedOps: () => {
+        this.ensureProducerIndex();
+        return this.cachedAdmittedList;
+      },
       excludeOpId,
-      producerIndex,
+      getProducerIndex: () => this.ensureProducerIndex(),
       finiteStockBounds: this.effectiveFiniteStockBounds(),
       finiteStocks: this.input.finiteStocks,
       itemThresholds: this.itemThresholds,
@@ -400,12 +454,44 @@ class ClosureState {
     return meetsThreshold(this.itemMaxCondition.get(type) ?? 0, atLeast);
   }
 
-  queryGoal(goal: BalanceGoal, excludeOpId?: string): BalanceResult {
-    const result = solveBalance(this.balanceContext(excludeOpId), goal);
+  private recordInternalError(result: BalanceResult, goalId: string): BalanceResult {
     if (result.kind === 'internal' && !this.internalError) {
-      this.internalError = { goalId: excludeOpId ?? 'goal', reason: result.reason };
+      this.internalError = { goalId, reason: result.reason };
     }
     return result;
+  }
+
+  queryGoal(goal: BalanceGoal, excludeOpId?: string): BalanceResult {
+    if (this.limits.testTamper || this.limits.testSkipFastPath) {
+      return this.recordInternalError(solveBalance(this.balanceContext(excludeOpId), goal), excludeOpId ?? 'goal');
+    }
+    this.ensureCacheCurrent();
+    const key = balanceGoalKey(goal);
+    let base = this.goalCache.get(key);
+    if (!base) {
+      base = solveBalanceTracked(this.balanceContext(undefined), goal);
+      if (base.result.kind === 'internal') {
+        return this.recordInternalError(base.result, excludeOpId ?? 'goal');
+      }
+      this.goalCache.set(key, base);
+    }
+    if (
+      !(excludeOpId && this.admittedOps.has(excludeOpId)) ||
+      base.result.kind === 'shortfall' ||
+      !base.touchedOpIds.has(excludeOpId)
+    ) {
+      return base.result;
+    }
+    const exKey = `${key}|${excludeOpId}`;
+    const cachedEx = this.excludedGoalCache.get(exKey);
+    if (cachedEx) {
+      return cachedEx;
+    }
+    const res = this.recordInternalError(solveBalance(this.balanceContext(excludeOpId), goal), excludeOpId);
+    if (res.kind !== 'internal') {
+      this.excludedGoalCache.set(exKey, res);
+    }
+    return res;
   }
 
   mayHaveTwo(type: string): boolean {
@@ -924,12 +1010,7 @@ class ClosureState {
       }
       if (res.kind === 'feasible') {
         const admitted = this.materializeOperation(rawOp, true);
-        this.admittedOps.set(admitted.id, admitted);
-        if (admitted.recipeId) {
-          this.admittedRecipes.add(admitted.recipeId);
-        }
-        this.applyAdmittedEffects(admitted);
-        this.bumpVersion();
+        this.recordNewAdmittedOp(admitted);
         return true;
       }
     }

@@ -52,8 +52,10 @@ export interface BalanceProducerIndex {
 
 export interface BalanceContext {
   readonly admittedOps: readonly Operation[];
+  readonly getAdmittedOps?: (() => readonly Operation[]) | undefined;
   readonly excludeOpId?: string | undefined;
   readonly producerIndex?: BalanceProducerIndex | undefined;
+  readonly getProducerIndex?: (() => BalanceProducerIndex) | undefined;
   readonly finiteStockBounds: ReadonlyMap<string, Rational>;
   readonly finiteStocks: ReadonlyMap<string, Stock>;
   readonly itemThresholds: ReadonlyMap<string, readonly Threshold[]>;
@@ -62,6 +64,11 @@ export interface BalanceContext {
   readonly skillThreshold: (skill: string, level: number) => number;
   readonly retainedPolicy?: readonly BalanceDemand[] | undefined;
   readonly limits?: BalanceLimits | undefined;
+}
+
+export interface TrackedBalanceResult {
+  readonly result: BalanceResult;
+  readonly touchedOpIds: ReadonlySet<string>;
 }
 
 interface RationalRow {
@@ -100,6 +107,7 @@ interface ModelBuildState {
 interface RelevantSlice {
   readonly ops: readonly Operation[];
   readonly opIds: ReadonlySet<string>;
+  readonly touchedOpIds: ReadonlySet<string>;
   readonly relevantStocks: ReadonlySet<string>;
   readonly skillWindows: readonly SkillWindow[];
   readonly needed: ReadonlyMap<string, ReadonlySet<number>>;
@@ -176,6 +184,21 @@ const addFastDemand = (ctx: BalanceContext, total: Map<string, Rational>, demand
   return true;
 };
 
+const tryFastPathGroups = (
+  ctx: BalanceContext,
+  total: Map<string, Rational>,
+  groups: BalanceGoal['groups'],
+): boolean => {
+  for (const group of groups) {
+    if (group.alternatives.length === 1 && !addFastDemand(ctx, total, group.alternatives[0]!)) {
+      return false;
+    }
+  }
+  return groups.every(
+    (group) => group.alternatives.length === 1 || group.alternatives.some((alt) => addFastDemand(ctx, total, alt)),
+  );
+};
+
 const tryFastPath = (ctx: BalanceContext, goal: BalanceGoal): boolean => {
   for (const [skill, needed] of Object.entries(goal.requiredLevels)) {
     if (needed > (ctx.startingSkills[skill] ?? 0)) {
@@ -194,7 +217,7 @@ const tryFastPath = (ctx: BalanceContext, goal: BalanceGoal): boolean => {
       return false;
     }
   }
-  return goal.groups.every((group) => group.alternatives.some((alt) => addFastDemand(ctx, total, alt)));
+  return tryFastPathGroups(ctx, total, goal.groups);
 };
 
 const addItemMintToRows = (
@@ -345,47 +368,88 @@ const pushUniqueMapList = (map: Map<string, Operation[]>, key: string, op: Opera
   }
 };
 
+const indexOperationInto = (
+  ctx: Pick<BalanceContext, 'itemThresholds' | 'vesselsNeedingEmptyRow'>,
+  index: {
+    readonly byStockKey: Map<string, Operation[]>;
+    readonly finiteAwardsBySkill: Map<string, Operation[]>;
+    readonly unboundedAwardsBySkill: Map<string, Operation[]>;
+  },
+  op: Operation,
+): void => {
+  const seenStocks = new Set<string>();
+  emitOpStockOutputs(ctx, op, (key) => pushUniqueMapList(index.byStockKey, key, op, seenStocks));
+  const seenFinite = new Set<string>();
+  const seenUnbounded = new Set<string>();
+  for (const award of op.awards) {
+    if (award.gain === 'unbounded') {
+      pushUniqueMapList(index.unboundedAwardsBySkill, award.skill, op, seenUnbounded);
+    } else if (award.gain.num > 0n) {
+      pushUniqueMapList(index.finiteAwardsBySkill, award.skill, op, seenFinite);
+    }
+  }
+};
+
+export const appendOpToProducerIndex = (
+  ctx: Pick<BalanceContext, 'itemThresholds' | 'vesselsNeedingEmptyRow'>,
+  index: BalanceProducerIndex,
+  op: Operation,
+): void => {
+  indexOperationInto(
+    ctx,
+    index as {
+      readonly byStockKey: Map<string, Operation[]>;
+      readonly finiteAwardsBySkill: Map<string, Operation[]>;
+      readonly unboundedAwardsBySkill: Map<string, Operation[]>;
+    },
+    op,
+  );
+};
+
 export const buildBalanceProducerIndex = (
   ctx: Pick<BalanceContext, 'admittedOps' | 'itemThresholds' | 'vesselsNeedingEmptyRow'>,
 ): BalanceProducerIndex => {
-  const byStockKey = new Map<string, Operation[]>();
-  const finiteAwardsBySkill = new Map<string, Operation[]>();
-  const unboundedAwardsBySkill = new Map<string, Operation[]>();
+  const index = {
+    byStockKey: new Map<string, Operation[]>(),
+    finiteAwardsBySkill: new Map<string, Operation[]>(),
+    unboundedAwardsBySkill: new Map<string, Operation[]>(),
+  };
   for (const op of ctx.admittedOps) {
-    const seenStocks = new Set<string>();
-    emitOpStockOutputs(ctx, op, (key) => pushUniqueMapList(byStockKey, key, op, seenStocks));
-    const seenFinite = new Set<string>();
-    const seenUnbounded = new Set<string>();
-    for (const award of op.awards) {
-      if (award.gain === 'unbounded') {
-        pushUniqueMapList(unboundedAwardsBySkill, award.skill, op, seenUnbounded);
-      } else if (award.gain.num > 0n) {
-        pushUniqueMapList(finiteAwardsBySkill, award.skill, op, seenFinite);
-      }
+    indexOperationInto(ctx, index, op);
+  }
+  return index;
+};
+
+const coverUnboundedForOp = (
+  op: Operation,
+  skill: string,
+  levels: ReadonlySet<number>,
+  covered: Set<string>,
+): boolean => {
+  const before = covered.size;
+  for (const award of op.awards) {
+    if (award.skill === skill && award.gain === 'unbounded') {
+      markUnboundedAwardLevels(award, levels, covered);
     }
   }
-  return { byStockKey, finiteAwardsBySkill, unboundedAwardsBySkill };
+  return covered.size > before;
 };
 
 const findUnboundedCoveredFromIndex = (
   index: BalanceProducerIndex,
   needed: ReadonlyMap<string, ReadonlySet<number>>,
   excludeOpId: string | undefined,
-): Set<string> => {
+): { readonly covered: Set<string>; readonly opIds: Set<string> } => {
   const covered = new Set<string>();
+  const opIds = new Set<string>();
   for (const [skill, levels] of needed) {
     for (const op of index.unboundedAwardsBySkill.get(skill) ?? []) {
-      if (op.id === excludeOpId) {
-        continue;
-      }
-      for (const award of op.awards) {
-        if (award.skill === skill && award.gain === 'unbounded') {
-          markUnboundedAwardLevels(award, levels, covered);
-        }
+      if (op.id !== excludeOpId && coverUnboundedForOp(op, skill, levels, covered)) {
+        opIds.add(op.id);
       }
     }
   }
-  return covered;
+  return { covered, opIds };
 };
 
 const seedSliceDemands = (ctx: BalanceContext, goal: BalanceGoal, pushStock: (key: string) => void): void => {
@@ -446,10 +510,97 @@ const expandOpToSlice = (ctx: BalanceContext, op: Operation, pushStock: (key: st
   }
 };
 
+interface SliceDedupScope {
+  readonly ctx: BalanceContext;
+  readonly relevantStocks: ReadonlySet<string>;
+  readonly needed: ReadonlyMap<string, ReadonlySet<number>>;
+  readonly unboundedCovered: ReadonlySet<string>;
+}
+
+const opGroupSig = (scope: SliceDedupScope, group: Operation['consumes'][number]): string => {
+  const exact = group.alternatives.some((alt) => (alt.empties?.length ?? 0) > 0) ? '1' : '0';
+  const alts = group.alternatives.map((alt) => {
+    const terms: string[] = [];
+    expandDemand(scope.ctx, alt, (key, amount) => {
+      if (scope.relevantStocks.has(key)) {
+        terms.push(`${key}:${amount.num}/${amount.den}`);
+      }
+    });
+    for (const e of alt.empties ?? []) {
+      const ek = stockKey(emptyVesselStock(e.vessel));
+      if (scope.relevantStocks.has(ek)) {
+        terms.push(`-${ek}:${e.credit.num}/${e.credit.den}`);
+      }
+    }
+    return terms.join(',');
+  });
+  return `${exact}[${alts.join('|')}]`;
+};
+
+const opSliceSignature = (scope: SliceDedupScope, op: Operation): string => {
+  const { ctx, relevantStocks, needed, unboundedCovered } = scope;
+  const groups = op.consumes.map((g) => opGroupSig(scope, g));
+  const mints: string[] = [];
+  for (const m of op.mints) {
+    emitMintStockOutputs(ctx, m, (key) => {
+      if (relevantStocks.has(key)) {
+        mints.push(`${key}:${m.amount.num}/${m.amount.den}`);
+      }
+    });
+  }
+  const trans: string[] = [];
+  for (const tr of op.transitions) {
+    const ok = stockKey(tr.opportunity);
+    const opp = relevantStocks.has(ok) ? ok : '';
+    const ths = (ctx.itemThresholds.get(tr.type) ?? [ZERO_INCLUSIVE])
+      .slice(1)
+      .filter((th) => meetsThreshold(tr.ceiling, th))
+      .map((th) => stockKey(itemStock(tr.type, th)))
+      .filter((k) => relevantStocks.has(k));
+    if (opp || ths.length > 0) {
+      trans.push(`${opp}>${ths.join(',')}`);
+    }
+  }
+  const empties = op.empties
+    .map((e) => ({ k: stockKey(emptyVesselStock(e.vessel)), c: e.credit }))
+    .filter((e) => relevantStocks.has(e.k))
+    .map((e) => `${e.k}:${e.c.num}/${e.c.den}`);
+  const awards: string[] = [];
+  for (const a of op.awards) {
+    if (a.gain === 'unbounded' || a.gain.num <= 0n) {
+      continue;
+    }
+    const lvls = [...(needed.get(a.skill) ?? [])].filter(
+      (l) => l >= a.from && l < a.tier && !unboundedCovered.has(`${a.skill}:${l}`),
+    );
+    if (lvls.length > 0) {
+      awards.push(`${a.skill}:${lvls.join(',')}:${a.gain.num}/${a.gain.den}`);
+    }
+  }
+  return `${groups.join(';')}#${mints.join(',')}#${trans.join(',')}#${empties.join(',')}#${awards.join(',')}`;
+};
+
+const deduplicateSliceOps = (scope: SliceDedupScope, ops: readonly Operation[]): Operation[] => {
+  const seen = new Set<string>();
+  const out: Operation[] = [];
+  for (const op of ops) {
+    const sig = opSliceSignature(scope, op);
+    if (!seen.has(sig)) {
+      seen.add(sig);
+      out.push(op);
+    }
+  }
+  return out;
+};
+
 const collectRelevantSlice = (ctx: BalanceContext, goal: BalanceGoal, index: BalanceProducerIndex): RelevantSlice => {
   const skillWindows = collectSkillWindows(ctx, goal);
   const needed = new Map<string, Set<number>>(skillWindows.map(({ skill, levels }) => [skill, new Set(levels)]));
-  const unboundedCovered = findUnboundedCoveredFromIndex(index, needed, ctx.excludeOpId);
+  const { covered: unboundedCovered, opIds: unboundedOpIds } = findUnboundedCoveredFromIndex(
+    index,
+    needed,
+    ctx.excludeOpId,
+  );
   const relevantStocks = new Set<string>();
   const relevantOps = new Set<Operation>();
   const stockQueue: string[] = [];
@@ -482,10 +633,14 @@ const collectRelevantSlice = (ctx: BalanceContext, goal: BalanceGoal, index: Bal
     }
   }
 
-  const ops = [...relevantOps].sort((a, b) => compareCodeUnits(a.id, b.id));
+  const sortedOps = [...relevantOps].sort((a, b) => compareCodeUnits(a.id, b.id));
+  const ops = deduplicateSliceOps({ ctx, relevantStocks, needed, unboundedCovered }, sortedOps);
+  const opIds = new Set(ops.map((op) => op.id));
+  const touchedOpIds = unboundedOpIds.size === 0 ? opIds : new Set([...opIds, ...unboundedOpIds]);
   return {
     ops,
-    opIds: new Set(ops.map((op) => op.id)),
+    opIds,
+    touchedOpIds,
     relevantStocks,
     skillWindows,
     needed,
@@ -997,16 +1152,37 @@ const opTouchesActiveSkill = (op: Operation, activeSkillLevels: ReadonlySet<stri
   return false;
 };
 
-const opViolatesActiveDual = (
-  ctx: BalanceContext,
-  op: Operation,
-  activeStockKeys: ReadonlySet<string>,
-  activeSkillLevels: ReadonlySet<string>,
-): boolean => {
-  if (activeStockKeys.size > 0) {
+interface ActiveDualTargets {
+  readonly activeStockDuals: ReadonlyMap<string, Rational>;
+  readonly activeSkillDuals: ReadonlyMap<string, Rational>;
+}
+
+const collectActiveDualTargets = (verifyModel: RationalModel, dual: readonly Rational[]): ActiveDualTargets => {
+  const activeStockDuals = new Map<string, Rational>();
+  const activeSkillDuals = new Map<string, Rational>();
+  for (let r = 0; r < verifyModel.rows.length; r += 1) {
+    const y = dual[r]!;
+    if (y.num <= 0n) {
+      continue;
+    }
+    const row = verifyModel.rows[r]!;
+    if (row.stockKey) {
+      const prev = activeStockDuals.get(row.stockKey);
+      activeStockDuals.set(row.stockKey, prev ? ratAdd(prev, y) : y);
+    }
+    if (row.skillLevel) {
+      const prev = activeSkillDuals.get(row.skillLevel);
+      activeSkillDuals.set(row.skillLevel, prev ? ratAdd(prev, y) : y);
+    }
+  }
+  return { activeStockDuals, activeSkillDuals };
+};
+
+const opHasPositiveDualBenefit = (ctx: BalanceContext, op: Operation, targets: ActiveDualTargets): boolean => {
+  if (targets.activeStockDuals.size > 0) {
     let touches = false;
     emitOpStockOutputs(ctx, op, (key) => {
-      if (activeStockKeys.has(key)) {
+      if (targets.activeStockDuals.has(key)) {
         touches = true;
       }
     });
@@ -1014,37 +1190,239 @@ const opViolatesActiveDual = (
       return true;
     }
   }
-  return activeSkillLevels.size > 0 && opTouchesActiveSkill(op, activeSkillLevels);
+  return targets.activeSkillDuals.size > 0 && opTouchesActiveSkill(op, new Set(targets.activeSkillDuals.keys()));
 };
 
-const omittedOpsSatisfyDual = (
+const addBoundedProduct = (acc: Rational, y: Rational, mult: Rational, maxBits: number): Rational | undefined => {
+  const prod = ratMulBounded(y, mult, maxBits);
+  return prod ? ratAddReducedBounded(acc, prod, maxBits) : undefined;
+};
+
+const dualOpMintAndEmptyBenefit = (
   ctx: BalanceContext,
-  verifyModel: RationalModel,
-  dual: readonly Rational[],
-  includedOpIds: ReadonlySet<string>,
-): boolean => {
-  const activeStockKeys = new Set<string>();
-  const activeSkillLevels = new Set<string>();
-  for (let r = 0; r < verifyModel.rows.length; r += 1) {
-    if (dual[r]!.num <= 0n) {
-      continue;
-    }
-    const row = verifyModel.rows[r]!;
-    if (row.stockKey) {
-      activeStockKeys.add(row.stockKey);
-    }
-    if (row.skillLevel) {
-      activeSkillLevels.add(row.skillLevel);
+  op: Operation,
+  activeStockDuals: ReadonlyMap<string, Rational>,
+  maxBits: number,
+): Rational | undefined => {
+  let benefit: Rational = ZERO_RAT;
+  for (const m of op.mints) {
+    let ok = true;
+    emitMintStockOutputs(ctx, m, (key) => {
+      const y = ok ? activeStockDuals.get(key) : undefined;
+      if (!y) {
+        return;
+      }
+      const next = addBoundedProduct(benefit, y, m.amount, maxBits);
+      if (next) {
+        benefit = next;
+      } else {
+        ok = false;
+      }
+    });
+    if (!ok) {
+      return undefined;
     }
   }
-  if (activeStockKeys.size === 0 && activeSkillLevels.size === 0) {
+  for (const e of op.empties) {
+    const y = activeStockDuals.get(stockKey(emptyVesselStock(e.vessel)));
+    if (y) {
+      const next = addBoundedProduct(benefit, y, e.credit, maxBits);
+      if (!next) {
+        return undefined;
+      }
+      benefit = next;
+    }
+  }
+  return benefit;
+};
+
+const singleTransitionBenefit = (
+  ctx: BalanceContext,
+  tr: Operation['transitions'][number],
+  activeStockDuals: ReadonlyMap<string, Rational>,
+  maxBits: number,
+): Rational | undefined => {
+  let acc: Rational = ZERO_RAT;
+  for (const th of (ctx.itemThresholds.get(tr.type) ?? [ZERO_INCLUSIVE]).slice(1)) {
+    const y = meetsThreshold(tr.ceiling, th) ? activeStockDuals.get(stockKey(itemStock(tr.type, th))) : undefined;
+    if (y) {
+      const next = addBoundedProduct(acc, y, ONE_RAT, maxBits);
+      if (!next) {
+        return undefined;
+      }
+      acc = next;
+    }
+  }
+  const yOpp = activeStockDuals.get(stockKey(tr.opportunity));
+  return yOpp ? addBoundedProduct(acc, yOpp, NEG_ONE, maxBits) : acc;
+};
+
+const dualOpTransitionBenefit = (
+  ctx: BalanceContext,
+  op: Operation,
+  activeStockDuals: ReadonlyMap<string, Rational>,
+  maxBits: number,
+): Rational | undefined => {
+  let benefit: Rational = ZERO_RAT;
+  for (const tr of op.transitions) {
+    const term = singleTransitionBenefit(ctx, tr, activeStockDuals, maxBits);
+    const next = term && ratAddReducedBounded(benefit, term, maxBits);
+    if (!next) {
+      return undefined;
+    }
+    benefit = next;
+  }
+  return benefit;
+};
+
+const maxAwardSkillDual = (
+  award: Operation['awards'][number],
+  activeSkillDuals: ReadonlyMap<string, Rational>,
+): Rational => {
+  let maxY: Rational = ZERO_RAT;
+  const prefix = `${award.skill}:`;
+  for (const [slKey, y] of activeSkillDuals) {
+    if (slKey.startsWith(prefix)) {
+      const lvl = Number(slKey.slice(prefix.length));
+      if (lvl >= award.from && lvl < award.tier && ratCompare(y, maxY) > 0n) {
+        maxY = y;
+      }
+    }
+  }
+  return maxY;
+};
+
+const dualOpAwardBenefit = (
+  op: Operation,
+  activeSkillDuals: ReadonlyMap<string, Rational>,
+  maxBits: number,
+): Rational | undefined => {
+  let benefit: Rational = ZERO_RAT;
+  for (const award of op.awards) {
+    const maxY = maxAwardSkillDual(award, activeSkillDuals);
+    if (maxY.num > 0n) {
+      if (award.gain === 'unbounded') {
+        return undefined;
+      }
+      const next = addBoundedProduct(benefit, maxY, award.gain, maxBits);
+      if (!next) {
+        return undefined;
+      }
+      benefit = next;
+    }
+  }
+  return benefit;
+};
+
+const dualOpBenefit = (
+  ctx: BalanceContext,
+  op: Operation,
+  targets: ActiveDualTargets,
+  maxBits: number,
+): Rational | undefined => {
+  const b1 = dualOpMintAndEmptyBenefit(ctx, op, targets.activeStockDuals, maxBits);
+  const b2 = b1 && dualOpTransitionBenefit(ctx, op, targets.activeStockDuals, maxBits);
+  const b12 = b1 && b2 && ratAddReducedBounded(b1, b2, maxBits);
+  const b3 = b12 && dualOpAwardBenefit(op, targets.activeSkillDuals, maxBits);
+  return b12 && b3 ? ratAddReducedBounded(b12, b3, maxBits) : undefined;
+};
+
+const dualAltNetCost = (
+  ctx: BalanceContext,
+  alt: Operation['consumes'][number]['alternatives'][number],
+  activeStockDuals: ReadonlyMap<string, Rational>,
+  maxBits: number,
+): Rational | undefined => {
+  let net: Rational = ZERO_RAT;
+  let ok = true;
+  expandDemand(ctx, alt, (key, amount) => {
+    const y = ok ? activeStockDuals.get(key) : undefined;
+    if (!y) {
+      return;
+    }
+    const next = addBoundedProduct(net, y, amount, maxBits);
+    if (next) {
+      net = next;
+    } else {
+      ok = false;
+    }
+  });
+  for (const e of alt.empties ?? []) {
+    const y = ok ? activeStockDuals.get(stockKey(emptyVesselStock(e.vessel))) : undefined;
+    if (y) {
+      const next = addBoundedProduct(net, y, negRat(e.credit), maxBits);
+      if (next) {
+        net = next;
+      } else {
+        ok = false;
+      }
+    }
+  }
+  return ok ? net : undefined;
+};
+
+const dualGroupMinCost = (
+  ctx: BalanceContext,
+  group: Operation['consumes'][number],
+  activeStockDuals: ReadonlyMap<string, Rational>,
+  maxBits: number,
+): Rational | undefined => {
+  let best: Rational | undefined;
+  for (const alt of group.alternatives) {
+    const altNet = dualAltNetCost(ctx, alt, activeStockDuals, maxBits);
+    if (!altNet) {
+      return undefined;
+    }
+    if (!best || ratCompare(altNet, best) < 0n) {
+      best = altNet;
+    }
+  }
+  return best;
+};
+
+const omittedOpSatisfiesDual = (
+  ctx: BalanceContext,
+  op: Operation,
+  targets: ActiveDualTargets,
+  maxBits: number,
+): boolean => {
+  if (!opHasPositiveDualBenefit(ctx, op, targets)) {
     return true;
   }
-  for (const op of ctx.admittedOps) {
-    if (op.id === ctx.excludeOpId || includedOpIds.has(op.id)) {
-      continue;
+  const benefit = dualOpBenefit(ctx, op, targets, maxBits);
+  if (!benefit) {
+    return false;
+  }
+  let minCost: Rational = ZERO_RAT;
+  for (const group of op.consumes) {
+    if (group.alternatives.length === 0) {
+      return true;
     }
-    if (opViolatesActiveDual(ctx, op, activeStockKeys, activeSkillLevels)) {
+    const best = dualGroupMinCost(ctx, group, targets.activeStockDuals, maxBits);
+    const next = best && ratAddReducedBounded(minCost, best, maxBits);
+    if (!next) {
+      return false;
+    }
+    minCost = next;
+  }
+  return ratCompare(minCost, benefit) >= 0n;
+};
+
+const omittedOpsSatisfyDual = (params: {
+  readonly ctx: BalanceContext;
+  readonly verifyModel: RationalModel;
+  readonly dual: readonly Rational[];
+  readonly includedOpIds: ReadonlySet<string>;
+  readonly maxBits: number;
+}): boolean => {
+  const { ctx, verifyModel, dual, includedOpIds, maxBits } = params;
+  const targets = collectActiveDualTargets(verifyModel, dual);
+  if (targets.activeStockDuals.size === 0 && targets.activeSkillDuals.size === 0) {
+    return true;
+  }
+  const ops = ctx.getAdmittedOps?.() ?? ctx.admittedOps;
+  for (const op of ops) {
+    if (op.id !== ctx.excludeOpId && !includedOpIds.has(op.id) && !omittedOpSatisfiesDual(ctx, op, targets, maxBits)) {
       return false;
     }
   }
@@ -1077,7 +1455,7 @@ const verifyShortfallResult = (params: {
   }
   const verdict = verifyDual(verifyModel, dual, limits.maxBigIntBits);
   if (verdict === 'ok') {
-    if (!omittedOpsSatisfyDual(ctx, verifyModel, dual, includedOpIds)) {
+    if (!omittedOpsSatisfyDual({ ctx, verifyModel, dual, includedOpIds, maxBits: limits.maxBigIntBits })) {
       return { kind: 'internal', reason: 'invalid-certificate' };
     }
     return { kind: 'shortfall', scarce: extractScarceStocks(verifyModel, dual) };
@@ -1085,31 +1463,38 @@ const verifyShortfallResult = (params: {
   return { kind: 'internal', reason: verdict === 'magnitude' ? 'magnitude-limit' : 'invalid-certificate' };
 };
 
-export const solveBalance = (ctx: BalanceContext, goal: BalanceGoal): BalanceResult => {
+const EMPTY_OP_IDS: ReadonlySet<string> = new Set();
+
+export const solveBalanceTracked = (ctx: BalanceContext, goal: BalanceGoal): TrackedBalanceResult => {
   const limits = ctx.limits ?? DEFAULT_BALANCE_LIMITS;
   if (!(limits.testSkipFastPath || limits.testTamper) && tryFastPath(ctx, goal)) {
-    return { kind: 'feasible' };
+    return { result: { kind: 'feasible' }, touchedOpIds: EMPTY_OP_IDS };
   }
-  const index = ctx.producerIndex ?? buildBalanceProducerIndex(ctx);
+  const index = ctx.getProducerIndex?.() ?? ctx.producerIndex ?? buildBalanceProducerIndex(ctx);
   const slice = collectRelevantSlice(ctx, goal, index);
   const built = buildScaledTableau(buildRationalModelFromSlice(ctx, goal, slice), limits);
   if (!built) {
-    return { kind: 'internal', reason: 'magnitude-limit' };
+    return { result: { kind: 'internal', reason: 'magnitude-limit' }, touchedOpIds: slice.touchedOpIds };
   }
   const outcome = runSimplex(built.tableau, built.scaleCol, limits);
   if (outcome.kind === 'internal') {
-    return outcome;
+    return { result: outcome, touchedOpIds: slice.touchedOpIds };
   }
   const verifyModel = buildRationalModelFromSlice(ctx, goal, slice);
-  return outcome.kind === 'reachedOne'
-    ? verifyFeasibleResult(verifyModel, built.tableau, limits)
-    : verifyShortfallResult({
-        ctx,
-        verifyModel,
-        includedOpIds: slice.opIds,
-        tableau: built.tableau,
-        rowScales: built.rowScales,
-        finalMult: outcome.finalMult,
-        limits,
-      });
+  const result =
+    outcome.kind === 'reachedOne'
+      ? verifyFeasibleResult(verifyModel, built.tableau, limits)
+      : verifyShortfallResult({
+          ctx,
+          verifyModel,
+          includedOpIds: slice.opIds,
+          tableau: built.tableau,
+          rowScales: built.rowScales,
+          finalMult: outcome.finalMult,
+          limits,
+        });
+  return { result, touchedOpIds: slice.touchedOpIds };
 };
+
+export const solveBalance = (ctx: BalanceContext, goal: BalanceGoal): BalanceResult =>
+  solveBalanceTracked(ctx, goal).result;
