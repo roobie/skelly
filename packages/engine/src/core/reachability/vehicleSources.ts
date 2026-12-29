@@ -4,7 +4,6 @@ import { compareCodeUnits } from '../codeUnitOrder.ts';
 import { batteryCapacityMicrojoules, consumableCharge, quantizeBatteryFillShare } from '../consumable.ts';
 import type { ItemDef, Registry } from '../content.ts';
 import { ONE_RAT, type Rational } from '../exactLinear.ts';
-import { vesselAccepts } from '../liquids.ts';
 import type { VehicleFittingDef } from '../schema/files.ts';
 import type { VehicleStateDef } from '../schema/items.ts';
 import { startMicrojoules } from '../vehicleBattery.ts';
@@ -399,6 +398,7 @@ interface TankFuelState {
   readonly liquid: string | undefined;
   readonly minVolume: number;
   readonly maxVolume: number;
+  readonly fallback?: { readonly liquid: string; readonly volume: number } | undefined;
   readonly mayStartDry: boolean;
 }
 
@@ -421,24 +421,63 @@ const fittingTankInitialFuel = (
       mayStartDry: handLiquid.volumeMicrolitres <= 0,
     };
   }
+  const init = vessel.initialContents;
+  const initFilled: TankFuelState =
+    init.kind === 'filled' && init.volumeMicrolitres > 0
+      ? {
+          liquid: init.liquid,
+          minVolume: init.volumeMicrolitres,
+          maxVolume: init.volumeMicrolitres,
+          mayStartDry: false,
+        }
+      : { liquid: undefined, minVolume: 0, maxVolume: 0, mayStartDry: true };
   const { state } = analysis;
-  if (!state || analysis.named.has(fitting.id)) {
-    const init = vessel.initialContents;
-    if (init.kind === 'filled' && init.volumeMicrolitres > 0) {
-      return {
-        liquid: init.liquid,
-        minVolume: init.volumeMicrolitres,
-        maxVolume: init.volumeMicrolitres,
-        mayStartDry: false,
-      };
-    }
-    return { liquid: undefined, minVolume: 0, maxVolume: 0, mayStartDry: true };
-  }
-  if (!engineFuel || state.fuel.dry >= 1 || state.fuel.most <= 0 || !vesselAccepts(vessel, engineFuel)) {
-    return { liquid: engineFuel, minVolume: 0, maxVolume: 0, mayStartDry: true };
+  if (!state || analysis.named.has(fitting.id) || !engineFuel || state.fuel.dry >= 1 || state.fuel.most <= 0) {
+    return initFilled;
   }
   const maxVol = Math.floor(MAX_RNG_NEXT * state.fuel.most * vessel.capacityMicrolitres);
+  if (maxVol <= 0) {
+    return initFilled;
+  }
+  // When `drawVehicleState` rolls dry (0 µL), it omits the fitting from `drawn.liquids`, so `factoryVehicle`
+  // leaves `vessel.initialContents` intact rather than emptying a factory-filled tank.
+  if (init.kind === 'filled' && init.volumeMicrolitres > 0) {
+    return init.liquid === engineFuel
+      ? {
+          liquid: engineFuel,
+          minVolume: Math.min(init.volumeMicrolitres, 1),
+          maxVolume: Math.max(init.volumeMicrolitres, maxVol),
+          mayStartDry: false,
+        }
+      : {
+          liquid: engineFuel,
+          minVolume: 1,
+          maxVolume: maxVol,
+          fallback: { liquid: init.liquid, volume: init.volumeMicrolitres },
+          mayStartDry: false,
+        };
+  }
   return { liquid: engineFuel, minVolume: 0, maxVolume: maxVol, mayStartDry: true };
+};
+
+const tankInitialLiquids = (
+  tankFuel: TankFuelState | undefined,
+): { readonly liquid: string; readonly minVolume: number; readonly maxVolume: number }[] => {
+  if (!tankFuel) {
+    return [];
+  }
+  const out: { readonly liquid: string; readonly minVolume: number; readonly maxVolume: number }[] = [];
+  if (tankFuel.liquid && tankFuel.maxVolume > 0) {
+    out.push({ liquid: tankFuel.liquid, minVolume: tankFuel.minVolume, maxVolume: tankFuel.maxVolume });
+  }
+  if (tankFuel.fallback && tankFuel.fallback.volume > 0) {
+    out.push({
+      liquid: tankFuel.fallback.liquid,
+      minVolume: tankFuel.fallback.volume,
+      maxVolume: tankFuel.fallback.volume,
+    });
+  }
+  return out;
 };
 
 const tankFillerAccess = (
@@ -770,30 +809,30 @@ const recordVehicleTank = (
   },
 ): void => {
   const { vessel, tankFuel, canStayPresent, removableOpId, fittableQuals, filler } = info;
-  const hasFuel = Boolean(canStayPresent && tankFuel.liquid && tankFuel.maxVolume > 0);
-  if (hasFuel && tankFuel.liquid) {
-    addLiquidToBounds(acc.bounds, tankFuel.liquid, mulCount(acc.count, tankFuel.maxVolume), false);
+  const initialLiquids = canStayPresent ? tankInitialLiquids(tankFuel) : [];
+  for (const entry of initialLiquids) {
+    addLiquidToBounds(acc.bounds, entry.liquid, mulCount(acc.count, entry.maxVolume), false);
     acc.out.operations.push({
-      id: `vehicleEngineBurn:${acc.specKey}:${fitting.id}:${tankFuel.liquid}`,
+      id: `vehicleEngineBurn:${acc.specKey}:${fitting.id}:${entry.liquid}`,
       kind: 'liquidBurn',
       origin: { section: 'vehicleBlueprints', id: acc.blueprint.id, path: `vehicleBlueprints:${acc.blueprint.id}` },
       source: `vehicle:${acc.blueprint.id}`,
       requires: [{ kind: 'vehicleEngine', vehicle: acc.specKey }],
-      consumes: [{ alternatives: [{ stock: { dim: 'liquid', liquid: tankFuel.liquid }, amount: ONE_RAT }] }],
+      consumes: [{ alternatives: [{ stock: { dim: 'liquid', liquid: entry.liquid }, amount: ONE_RAT }] }],
       mints: [],
       transitions: [],
       empties: [{ vessel: fitting.part, credit: ONE_RAT }],
       awards: [],
-      wholeRunEmptySpec: { vessel: fitting.part, liquid: tankFuel.liquid, consumesLiquid: true },
+      wholeRunEmptySpec: { vessel: fitting.part, liquid: entry.liquid, consumesLiquid: true },
     });
-  }
-  if (canStayPresent && !tankFuel.mayStartDry && tankFuel.liquid && tankFuel.minVolume > 0) {
-    acc.out.vesselsNeedingEmptyRow.add(fitting.part);
-    const key = `${fitting.part}:${tankFuel.liquid}`;
-    const minRat: Rational = { num: BigInt(Math.round(tankFuel.minVolume)), den: 1n };
-    const prev = acc.out.minVesselFill.get(key);
-    if (!prev || minRat.num * prev.den < prev.num * minRat.den) {
-      acc.out.minVesselFill.set(key, minRat);
+    if (!tankFuel.mayStartDry && entry.minVolume > 0) {
+      acc.out.vesselsNeedingEmptyRow.add(fitting.part);
+      const key = `${fitting.part}:${entry.liquid}`;
+      const minRat: Rational = { num: BigInt(Math.round(entry.minVolume)), den: 1n };
+      const prev = acc.out.minVesselFill.get(key);
+      if (!prev || minRat.num * prev.den < prev.num * minRat.den) {
+        acc.out.minVesselFill.set(key, minRat);
+      }
     }
   }
   if (canStayPresent && filler.accessible) {
@@ -802,7 +841,7 @@ const recordVehicleTank = (
       itemType: fitting.part,
       accepts: vessel.accepts,
       excludeRemovalOp: removableOpId,
-      initialLiquids: hasFuel && tankFuel.liquid ? [tankFuel.liquid] : [],
+      initialLiquids: initialLiquids.map((e) => e.liquid),
       fillerQualities: filler.qualities,
     });
   }
@@ -839,8 +878,8 @@ const maybeEmitPartRemoveOp = (
     info.batteryInit && mpc !== undefined
       ? info.batteryInit.initialMicrojoules / mpc
       : (info.def.igniter?.capacity ?? info.def.consumable?.capacity);
-  const unlocksDrawableLiquids =
-    info.isTank && info.tankFuel?.liquid && info.tankFuel.maxVolume > 0 ? [info.tankFuel.liquid] : undefined;
+  const tankLiquids = info.isTank ? tankInitialLiquids(info.tankFuel) : [];
+  const unlocksDrawableLiquids = tankLiquids.length > 0 ? tankLiquids.map((e) => e.liquid) : undefined;
   const op = buildPartRemoveOp({
     specKey: acc.specKey,
     fitting,
