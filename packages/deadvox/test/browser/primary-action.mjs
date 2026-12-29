@@ -1889,7 +1889,7 @@ const verifyGroundPickup = async (browserInstance, port, renderOverride) => {
       }
       const from = [...r.session.body.pos];
       r.session.body.pos = [piece.pos[0] - 1, from[1], piece.pos[2] + piece.size[2] / 2];
-      return { uid: piece.uid, from };
+      return { uid: piece.uid, from: /** @type {[number, number, number]} */ (from) };
     });
     await aimAtPiece(page, ledge.uid);
     const releaseRing = await holdAction(page, 'world.interact');
@@ -1905,7 +1905,7 @@ const verifyGroundPickup = async (browserInstance, port, renderOverride) => {
             ring: !document.querySelector('#action-radial')?.hasAttribute('hidden'),
           },
       );
-      assert.equal((await atGrip.jsonValue()).ring, false, 'taking the grip closes the ring');
+      assert.deepEqual(await atGrip.jsonValue(), { ring: false }, 'taking the grip closes the ring');
     } finally {
       await releaseRing();
       await releaseJump?.();
@@ -1922,7 +1922,13 @@ const verifyGroundPickup = async (browserInstance, port, renderOverride) => {
           // Opening the ring is itself recorded; anything else on the piece is the release acting.
           return r.inputRecorder
             .copyInputs()
-            .actions.filter(({ payload }) => payload?.entityUid === uid && payload.alternatives !== true);
+            .actions.filter(
+              ({ payload }) =>
+                payload !== undefined &&
+                'entityUid' in payload &&
+                payload.entityUid === uid &&
+                !('alternatives' in payload && payload.alternatives),
+            );
         },
         { uid: ledge.uid, from: ledge.from },
       ),
