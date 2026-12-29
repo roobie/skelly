@@ -107,6 +107,7 @@ export interface ClosureInput {
   readonly retainedPolicy?: readonly BalanceDemand[] | undefined;
   readonly powerHook?: ClosurePowerHook | undefined;
   readonly limits?: BalanceLimits | undefined;
+  readonly initialInternalError?: { readonly goalId: string; readonly reason: string } | undefined;
 }
 
 export interface ClosureResult {
@@ -314,6 +315,7 @@ class ClosureState {
       : defaultDrawableLiquids(input.initialMinVesselFill);
     this.burnableLights = new Set(input.initialBurnableLights ?? input.initialPresentItems);
     this.itemCharge = seedItemCharges(input.registry, this.presentItems, input.initialItemCharge);
+    this.internalError = input.initialInternalError;
     this.seedInitialState(input);
   }
 

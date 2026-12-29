@@ -18,6 +18,7 @@ import {
   createWorldBounds,
   isAblated,
   mergeWorldBounds,
+  mulCount,
   scaleWorldBounds,
   type WorldBounds,
 } from './bounds.ts';
@@ -97,7 +98,11 @@ const addLoadedCartridges = (
   }
   if (spec.authoredCartridge) {
     if (!isAblated(ctx.withoutSources, 'item', spec.authoredCartridge)) {
-      addItemToBounds(target, { type: spec.authoredCartridge, count: spec.count * load, origin: spec.origin });
+      addItemToBounds(target, {
+        type: spec.authoredCartridge,
+        count: mulCount(spec.count, load),
+        origin: spec.origin,
+      });
     }
     return;
   }
@@ -113,7 +118,7 @@ const addLoadedCartridges = (
       continue;
     }
     const branch = createWorldBounds();
-    addItemToBounds(branch, { type: item, count: spec.count * load, origin: spec.origin });
+    addItemToBounds(branch, { type: item, count: mulCount(spec.count, load), origin: spec.origin });
     mergeWorldBounds(choiceBounds, branch, 'max');
   }
   mergeWorldBounds(target, choiceBounds, 'add');
@@ -188,7 +193,7 @@ const addPackagedItemBounds = (
   }
   addItemToBounds(target, {
     type: opts.type,
-    count: opts.count * opts.units,
+    count: mulCount(opts.count, opts.units),
     minCondition: opts.minCondition,
     maxCondition: opts.maxCondition,
     origin: opts.origin,

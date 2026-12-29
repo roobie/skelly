@@ -20,10 +20,12 @@ import {
   createWorldBounds,
   type ItemSourceBound,
   isAblated,
+  isZeroCount,
   mergeWorldBounds,
   minCount,
   type PlacedPieceBound,
   scaleWorldBounds,
+  subCount,
   type WorldBounds,
 } from './bounds.ts';
 import { addFixedLootItemBounds, addStartKitBounds, type LootExtractionContext } from './lootBounds.ts';
@@ -242,6 +244,16 @@ const expandTree = (
   return { pieces: [], groundLoot: [], blocks: new Map(), childGroups };
 };
 
+const countAtLeastLevel = (entry: ItemSourceBound, lvl: number): CountBound => {
+  let sum: CountBound = 0;
+  for (const [cond, cnt] of entry.conditionBands) {
+    if (cond >= lvl) {
+      sum = addCount(sum, cnt);
+    }
+  }
+  return sum;
+};
+
 const intersectConditionBands = (entries: readonly ItemSourceBound[]): Map<number, CountBound> => {
   const levels = [...new Set(entries.flatMap((e) => [...e.conditionBands.keys()]))].sort((a, b) => b - a);
   const out = new Map<number, CountBound>();
@@ -249,20 +261,20 @@ const intersectConditionBands = (entries: readonly ItemSourceBound[]): Map<numbe
   for (const lvl of levels) {
     let minAtLeast: CountBound = 'unbounded';
     for (const entry of entries) {
-      let sum: CountBound = 0;
-      for (const [cond, cnt] of entry.conditionBands) {
-        if (cond >= lvl) {
-          sum = addCount(sum, cnt);
-        }
-      }
-      minAtLeast = minCount(minAtLeast, sum);
+      minAtLeast = minCount(minAtLeast, countAtLeastLevel(entry, lvl));
     }
-    if (minAtLeast === 'unbounded') {
+    if (minAtLeast === 'overflow' || prevCum === 'overflow') {
+      out.set(lvl, 'overflow');
+      prevCum = 'overflow';
+    } else if (minAtLeast === 'unbounded') {
       out.set(lvl, 'unbounded');
       prevCum = 'unbounded';
-    } else if (prevCum !== 'unbounded' && minAtLeast > prevCum) {
-      out.set(lvl, minAtLeast - prevCum);
-      prevCum = minAtLeast;
+    } else if (prevCum !== 'unbounded') {
+      const diff = subCount(minAtLeast, prevCum);
+      if (!isZeroCount(diff)) {
+        out.set(lvl, diff);
+        prevCum = minAtLeast;
+      }
     }
   }
   return out;
@@ -627,21 +639,30 @@ export const extractGuaranteedSiteBounds = (params: {
   const { registry, scenario, start, withoutSources, memo } = params;
   const withoutKey = withoutSources?.size ? [...withoutSources].sort(compareCodeUnits).join(',') : '';
   const compute = (view: Registry): WorldBounds => {
+    const regScenario = view.scenarios.get(scenario.id);
+    const viewScenario = regScenario?.kind === 'composedSite' ? regScenario : scenario;
+    const viewStart = view.starts.get(start.id) ?? start;
     const bounds = createWorldBounds();
     const baseOpts = {
-      siteContext: scenario.lootContext,
-      odds: scenario.aftermathOdds,
-      origin: `scenarios:${scenario.id}`,
+      siteContext: viewScenario.lootContext,
+      odds: viewScenario.aftermathOdds,
+      origin: `scenarios:${viewScenario.id}`,
       withoutSources,
       memo,
     };
-    for (const ask of scenario.asks) {
-      foldGuaranteedAsk({ view, scenario, ask, bounds, baseOpts });
+    for (const ask of viewScenario.asks) {
+      foldGuaranteedAsk({ view, scenario: viewScenario, ask, bounds, baseOpts });
     }
-    addStartKitBounds({ registry: view, withoutSources }, bounds, start, resolveStartBlockAtCell(view, start));
+    addStartKitBounds(
+      { registry: view, withoutSources },
+      bounds,
+      viewStart,
+      resolveStartBlockAtCell(view, viewStart, memo),
+    );
     return bounds;
   };
-  if (memo) {
+  const matchesRegistry = registry.scenarios.get(scenario.id) === scenario && registry.starts.get(start.id) === start;
+  if (memo && matchesRegistry) {
     return scaleWorldBounds(
       memo.run(registry, `reachability:guaranteed:${scenario.id}:${start.id}:${withoutKey}`, compute),
       1,

@@ -322,7 +322,7 @@ const repairTargetDiagnostics = (
   const initBound = closureInput.finiteStockBounds.get(oppKey);
   const hasDamage =
     (closure.damageableBy.get(targetKey)?.size ?? 0) > 0 ||
-    (initBound === undefined && !closureInput.finiteStocks.has(oppKey) && (mintedBy.get(oppKey)?.length ?? 0) > 0) ||
+    (initBound === undefined && !closureInput.finiteStocks.has(oppKey)) ||
     (initBound !== undefined && initBound.num > 0n) ||
     (mintedBy.get(oppKey) ?? []).some((op) => closure.admittedOps.has(op.id));
   if (!hasDamage) {

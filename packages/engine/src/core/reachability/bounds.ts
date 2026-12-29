@@ -1,52 +1,200 @@
 // Exact upper- and lower-bound algebra for world-source extraction.
 
 import { compareCodeUnits } from '../codeUnitOrder.ts';
-import type { Rational } from '../exactLinear.ts';
+import { bitLength, type Rational } from '../exactLinear.ts';
 import type { HandSet } from '../vehicleState.ts';
 import type { Threshold } from './contract.ts';
 import { meetsThreshold } from './contract.ts';
 
-/** Non-negative integer upper/lower count, or `'unbounded'` ("none established", never defaulted to 1). */
-export type CountBound = number | 'unbounded';
+/** Matches `DEFAULT_BALANCE_LIMITS.maxBigIntBits`; finite counts past this report `reachability-internal`. */
+export const MAX_COUNT_BITS = 8192;
+const MAX_SAFE_BIGINT = BigInt(Number.MAX_SAFE_INTEGER);
+
+/** Non-negative exact integer count (`number` up to `MAX_SAFE_INTEGER`, `bigint` up to `MAX_COUNT_BITS`), `'unbounded'`, or `'overflow'`. */
+export type CountBound = number | bigint | 'unbounded' | 'overflow';
+
+export const isZeroCount = (value: CountBound): boolean => value === 0 || value === 0n;
+
+const toBigIntFinite = (value: number | bigint): bigint | 'overflow' => {
+  if (typeof value === 'bigint') {
+    if (value <= 0n) {
+      return 0n;
+    }
+    return bitLength(value) > MAX_COUNT_BITS ? 'overflow' : value;
+  }
+  if (!Number.isFinite(value)) {
+    return 'overflow';
+  }
+  if (value <= 0) {
+    return 0n;
+  }
+  const rounded = Math.round(value);
+  if (!Number.isFinite(rounded)) {
+    return 'overflow';
+  }
+  const big = BigInt(Math.trunc(rounded));
+  return bitLength(big) > MAX_COUNT_BITS ? 'overflow' : big;
+};
+
+const packFinite = (value: bigint): number | bigint | 'overflow' => {
+  if (value <= 0n) {
+    return 0;
+  }
+  if (value <= MAX_SAFE_BIGINT) {
+    return Number(value);
+  }
+  return bitLength(value) > MAX_COUNT_BITS ? 'overflow' : value;
+};
+
+const compareFiniteCount = (a: number | bigint, b: number | bigint): number => {
+  if (typeof a === 'number' && typeof b === 'number') {
+    if (a < b) {
+      return -1;
+    }
+    return a > b ? 1 : 0;
+  }
+  const ba = typeof a === 'bigint' ? a : BigInt(Math.trunc(Math.round(a)));
+  const bb = typeof b === 'bigint' ? b : BigInt(Math.trunc(Math.round(b)));
+  if (ba < bb) {
+    return -1;
+  }
+  return ba > bb ? 1 : 0;
+};
 
 export const addCount = (a: CountBound, b: CountBound): CountBound => {
+  if (a === 'overflow' || b === 'overflow') {
+    return 'overflow';
+  }
   if (a === 'unbounded' || b === 'unbounded') {
     return 'unbounded';
   }
-  const sum = a + b;
-  return Number.isSafeInteger(sum) ? sum : 'unbounded';
+  if (typeof a === 'number' && typeof b === 'number') {
+    const sum = a + b;
+    if (Number.isSafeInteger(sum)) {
+      return sum;
+    }
+  }
+  const ba = toBigIntFinite(a);
+  const bb = toBigIntFinite(b);
+  return ba === 'overflow' || bb === 'overflow' ? 'overflow' : packFinite(ba + bb);
+};
+
+export const subCount = (a: CountBound, b: CountBound): CountBound => {
+  if (a === 'overflow' || b === 'overflow') {
+    return 'overflow';
+  }
+  if (b === 'unbounded') {
+    return 0;
+  }
+  if (a === 'unbounded') {
+    return 'unbounded';
+  }
+  if (typeof a === 'number' && typeof b === 'number') {
+    const diff = a - b;
+    return diff <= 0 ? 0 : diff;
+  }
+  const ba = toBigIntFinite(a);
+  const bb = toBigIntFinite(b);
+  if (ba === 'overflow' || bb === 'overflow') {
+    return 'overflow';
+  }
+  return ba <= bb ? 0 : packFinite(ba - bb);
 };
 
 export const maxCount = (a: CountBound, b: CountBound): CountBound => {
+  if (a === 'overflow' || b === 'overflow') {
+    return 'overflow';
+  }
   if (a === 'unbounded' || b === 'unbounded') {
     return 'unbounded';
   }
-  return a >= b ? a : b;
+  return compareFiniteCount(a, b) >= 0 ? a : b;
 };
 
 export const minCount = (a: CountBound, b: CountBound): CountBound => {
+  if (a === 'overflow' || b === 'overflow') {
+    return 'overflow';
+  }
   if (a === 'unbounded') {
     return b;
   }
   if (b === 'unbounded') {
     return a;
   }
-  return a <= b ? a : b;
+  return compareFiniteCount(a, b) <= 0 ? a : b;
 };
 
 export const mulCount = (value: CountBound, factor: CountBound): CountBound => {
-  if (value === 0 || factor === 0) {
+  if (isZeroCount(value) || isZeroCount(factor)) {
     return 0;
+  }
+  if (value === 'overflow' || factor === 'overflow') {
+    return 'overflow';
   }
   if (value === 'unbounded' || factor === 'unbounded') {
     return 'unbounded';
   }
-  const product = value * factor;
-  return Number.isSafeInteger(product) ? product : 'unbounded';
+  if (typeof value === 'number' && typeof factor === 'number') {
+    const product = value * factor;
+    if (Number.isSafeInteger(product)) {
+      return product;
+    }
+  }
+  const bv = toBigIntFinite(value);
+  const bf = toBigIntFinite(factor);
+  return bv === 'overflow' || bf === 'overflow' ? 'overflow' : packFinite(bv * bf);
 };
 
-export const countToRational = (value: CountBound): Rational | undefined =>
-  value === 'unbounded' ? undefined : { num: BigInt(Math.round(value)), den: 1n };
+export const countToRational = (value: CountBound): Rational | 'unbounded' | 'overflow' => {
+  if (value === 'unbounded' || value === 'overflow') {
+    return value;
+  }
+  const big = toBigIntFinite(value);
+  return big === 'overflow' ? 'overflow' : { num: big, den: 1n };
+};
+
+const countMapOverflow = (prefix: string, map: ReadonlyMap<string, CountBound>): string | undefined => {
+  for (const [k, v] of map) {
+    if (v === 'overflow') {
+      return `${prefix}:${k}`;
+    }
+  }
+  return undefined;
+};
+
+export const findCountOverflow = (bounds: WorldBounds): string | undefined => {
+  for (const [id, item] of bounds.items) {
+    if (
+      item.count === 'overflow' ||
+      item.usableCount === 'overflow' ||
+      item.emptyCount === 'overflow' ||
+      item.filledCount === 'overflow' ||
+      [...item.conditionBands.values()].some((v) => v === 'overflow')
+    ) {
+      return `item:${id}`;
+    }
+  }
+  for (const [id, placed] of bounds.placed) {
+    if (
+      placed.count === 'overflow' ||
+      placed.removableCount === 'overflow' ||
+      placed.nonEssentialCount === 'overflow' ||
+      [...placed.boardings.values()].some((v) => v === 'overflow')
+    ) {
+      return `placed:${id}`;
+    }
+  }
+  for (const [key, entry] of bounds.vehicles) {
+    if (entry.count === 'overflow') {
+      return `vehicle:${key}`;
+    }
+  }
+  return (
+    countMapOverflow('liquid', bounds.liquids) ??
+    countMapOverflow('block', bounds.blocks) ??
+    countMapOverflow('actor', bounds.actors)
+  );
+};
 
 export const isAblated = (
   withoutSources: ReadonlySet<string> | undefined,
@@ -204,7 +352,7 @@ const applyFilledLiquidAddition = (target: WorldBounds, entry: ItemSourceBound, 
 };
 
 export const addItemToBounds = (target: WorldBounds, add: ItemAddition): void => {
-  if (add.count === 0) {
+  if (isZeroCount(add.count)) {
     return;
   }
   const minCond = add.minCondition ?? 1;
@@ -238,7 +386,7 @@ export const countMeetingThreshold = (entry: ItemSourceBound, threshold: Thresho
 };
 
 export const addLiquidToBounds = (target: WorldBounds, liquid: string, volume: CountBound, drawable: boolean): void => {
-  if (volume === 0) {
+  if (isZeroCount(volume)) {
     return;
   }
   target.liquids.set(liquid, addCount(target.liquids.get(liquid) ?? 0, volume));
@@ -270,7 +418,7 @@ export const addPlacedToBounds = (
     readonly origin: string;
   },
 ): void => {
-  if (input.count === 0) {
+  if (isZeroCount(input.count)) {
     return;
   }
   let entry = target.placed.get(input.furniture);
@@ -314,7 +462,7 @@ export const addPlacedToBounds = (
 };
 
 export const addBlockToBounds = (target: WorldBounds, blockId: string, count: CountBound, _origin: string): void => {
-  if (count === 0) {
+  if (isZeroCount(count)) {
     return;
   }
   target.blocks.set(blockId, addCount(target.blocks.get(blockId) ?? 0, count));
@@ -326,7 +474,7 @@ export const addActorToBounds = (
   count: CountBound,
   outfitMix?: string,
 ): void => {
-  if (count === 0) {
+  if (isZeroCount(count)) {
     return;
   }
   target.actors.set(actorType, addCount(target.actors.get(actorType) ?? 0, count));
@@ -349,7 +497,7 @@ export const vehicleSpecKey = (spec: VehiclePlacementSpec): string =>
   ]);
 
 export const addVehicleToBounds = (target: WorldBounds, spec: VehiclePlacementSpec, count: CountBound): void => {
-  if (count === 0) {
+  if (isZeroCount(count)) {
     return;
   }
   const key = vehicleSpecKey(spec);
@@ -503,7 +651,7 @@ export const mergeWorldBounds = (dst: WorldBounds, src: WorldBounds, op: 'add' |
 
 export const scaleWorldBounds = (src: WorldBounds, factor: CountBound): WorldBounds => {
   const out = createWorldBounds();
-  if (factor === 0) {
+  if (isZeroCount(factor)) {
     return out;
   }
   for (const [type, item] of src.items) {
@@ -539,6 +687,13 @@ export interface PoolChoiceBound {
   readonly bounds: WorldBounds;
 }
 
+const countSortRank = (v: CountBound): number => {
+  if (v === 'overflow') {
+    return 2;
+  }
+  return v === 'unbounded' ? 1 : 0;
+};
+
 const greedyTopUp = (
   remainingSlots: number,
   weighted: readonly { readonly rem: number; readonly value: CountBound }[],
@@ -547,16 +702,14 @@ const greedyTopUp = (
     return 0;
   }
   const sorted = [...weighted].sort((a, b) => {
-    if (a.value === 'unbounded' && b.value === 'unbounded') {
+    const rankDiff = countSortRank(b.value) - countSortRank(a.value);
+    if (rankDiff !== 0) {
+      return rankDiff;
+    }
+    if (typeof a.value === 'string' || typeof b.value === 'string') {
       return 0;
     }
-    if (a.value === 'unbounded') {
-      return -1;
-    }
-    if (b.value === 'unbounded') {
-      return 1;
-    }
-    return b.value - a.value;
+    return compareFiniteCount(b.value, a.value);
   });
   let slots = remainingSlots;
   let total: CountBound = 0;
@@ -584,10 +737,10 @@ const poolScalarBound = (
   for (const c of active) {
     const val = getter(c.bounds);
     const forced = Math.min(draws, c.atLeast);
-    if (forced > 0 && val !== 0) {
+    if (forced > 0 && !isZeroCount(val)) {
       base = addCount(base, mulCount(val, forced));
     }
-    if (c.weight > 0 && val !== 0) {
+    if (c.weight > 0 && !isZeroCount(val)) {
       const cap = c.atMost === undefined ? draws : Math.min(draws, c.atMost);
       const rem = Math.max(0, cap - c.atLeast);
       if (rem > 0) {
@@ -613,7 +766,7 @@ const combinePoolScalarMap = (
   const out = new Map<string, CountBound>();
   for (const k of keys) {
     const total = poolScalarBound(choices, draws, remSlots, (b) => readMap(b).get(k) ?? 0);
-    if (total !== 0) {
+    if (!isZeroCount(total)) {
       out.set(k, total);
     }
   }
@@ -650,7 +803,7 @@ const aggregatePoolItem = (
   scalar: (getter: (b: WorldBounds) => CountBound) => CountBound,
 ): ItemSourceBound | undefined => {
   const count = scalar((b) => b.items.get(type)?.count ?? 0);
-  if (count === 0) {
+  if (isZeroCount(count)) {
     return undefined;
   }
   const acc = {
@@ -694,7 +847,7 @@ const aggregatePoolPlaced = (
   scalar: (getter: (b: WorldBounds) => CountBound) => CountBound,
 ): PlacedPieceBound | undefined => {
   const count = scalar((b) => b.placed.get(furn)?.count ?? 0);
-  if (count === 0) {
+  if (isZeroCount(count)) {
     return undefined;
   }
   let maxWear = 0;
@@ -803,7 +956,7 @@ export const boundPoolDraws = (choices: readonly PoolChoiceBound[], draws: numbe
   );
   for (const [key, spec] of vehicleKeys) {
     const count = scalar((b) => b.vehicles.get(key)?.count ?? 0);
-    if (count !== 0) {
+    if (!isZeroCount(count)) {
       out.vehicles.set(key, { spec, count });
     }
   }

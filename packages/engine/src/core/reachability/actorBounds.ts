@@ -331,5 +331,5 @@ export const countSettlementStragglers = (groupCount: number, extraStragglers: n
     return 0;
   }
   // Baseline settlement group upper bound is 10 per street group plus `extraStragglers`.
-  return addCount(0, groupCount * (10 + extraStragglers));
+  return mulCount(groupCount, addCount(10, extraStragglers));
 };

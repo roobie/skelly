@@ -76,14 +76,23 @@ export interface OperationBuildInput {
 
 const intRat = (n: number): Rational => ({ num: BigInt(Math.round(n)), den: 1n });
 const mintItems = (registry: Registry, item: string, count: number): OperationMint[] => {
+  const countBig = BigInt(Math.round(count));
   const init = registry.items.get(item)?.vessel?.initialContents;
   if (init?.kind === 'filled' && init.volumeMicrolitres > 0) {
+    const volBig = countBig * BigInt(Math.round(init.volumeMicrolitres));
     return [
-      { stock: itemStock(item, ZERO_INCLUSIVE), amount: intRat(count), maxCondition: 1, mayBeEmpty: false },
-      { stock: liquidStock(init.liquid), amount: intRat(count * init.volumeMicrolitres) },
+      {
+        stock: itemStock(item, ZERO_INCLUSIVE),
+        amount: { num: countBig, den: 1n },
+        maxCondition: 1,
+        mayBeEmpty: false,
+      },
+      { stock: liquidStock(init.liquid), amount: { num: volBig, den: 1n } },
     ];
   }
-  return [{ stock: itemStock(item, ZERO_INCLUSIVE), amount: intRat(count), maxCondition: 1, mayBeEmpty: true }];
+  return [
+    { stock: itemStock(item, ZERO_INCLUSIVE), amount: { num: countBig, den: 1n }, maxCondition: 1, mayBeEmpty: true },
+  ];
 };
 
 const makeOp = (

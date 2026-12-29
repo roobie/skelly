@@ -9,7 +9,7 @@ import { compareCodeUnits } from '../codeUnitOrder.ts';
 import { fillCells } from '../composeFill.ts';
 import type { Registry } from '../content.ts';
 import type { Vec3 } from '../coords.ts';
-import type { Rational } from '../exactLinear.ts';
+import { bitLength, type Rational } from '../exactLinear.ts';
 import { liftableFurniture } from '../furnitureMove.ts';
 import { type LootContext, type LootDepth, lootDepthOf, withLootDepth } from '../loot.ts';
 import type { RegistryReadMemo } from '../registryReads.ts';
@@ -50,9 +50,13 @@ import {
   countMeetingThreshold,
   countToRational,
   createWorldBounds,
+  findCountOverflow,
   isAblated,
+  isZeroCount,
+  MAX_COUNT_BITS,
   mergeWorldBounds,
   minCount,
+  mulCount,
   type PoolChoiceBound,
   scaleWorldBounds,
   type WorldBounds,
@@ -1433,45 +1437,52 @@ export const foldSitesAndStartBounds = (params: {
   return { bounds, defaultOutfitMixes };
 };
 
-const addFiniteStock = (
-  stocks: Map<string, Stock>,
-  boundsMap: Map<string, Rational>,
-  stock: Stock,
-  count: CountBound,
-): void => {
-  const key = stockKey(stock);
-  const rat = countToRational(count);
-  if (rat === undefined) {
-    stocks.delete(key);
-    boundsMap.delete(key);
-  } else {
-    stocks.set(key, stock);
-    const prev = boundsMap.get(key);
-    boundsMap.set(key, prev ? { num: prev.num + rat.num, den: 1n } : rat);
+interface FiniteStockSink {
+  readonly finiteStocks: Map<string, Stock>;
+  readonly finiteStockBounds: Map<string, Rational>;
+  overflowError?: { readonly goalId: string; readonly reason: string } | undefined;
+}
+
+const recordStockOverflow = (sink: FiniteStockSink, stock: Stock): void => {
+  if (!sink.overflowError) {
+    sink.overflowError = { goalId: stockKey(stock), reason: 'magnitude-limit' };
   }
 };
 
-const mulBigCount = (count: CountBound, opps: bigint | 'unbounded'): CountBound => {
-  if (count === 0 || opps === 0n) {
-    return 0;
+const addFiniteStock = (sink: FiniteStockSink, stock: Stock, count: CountBound): void => {
+  const key = stockKey(stock);
+  const rat = countToRational(count);
+  if (rat === 'overflow') {
+    recordStockOverflow(sink, stock);
+    return;
   }
-  if (count === 'unbounded' || opps === 'unbounded') {
-    return 'unbounded';
+  if (rat === 'unbounded') {
+    sink.finiteStocks.delete(key);
+    sink.finiteStockBounds.delete(key);
+  } else {
+    sink.finiteStocks.set(key, stock);
+    const prev = sink.finiteStockBounds.get(key);
+    const nextNum = prev ? prev.num + rat.num : rat.num;
+    if (bitLength(nextNum) > MAX_COUNT_BITS) {
+      recordStockOverflow(sink, stock);
+      return;
+    }
+    sink.finiteStockBounds.set(key, { num: nextNum, den: 1n });
   }
-  const prod = BigInt(count) * opps;
-  return prod <= BigInt(Number.MAX_SAFE_INTEGER) ? Number(prod) : 'unbounded';
 };
 
 const addBlockRepairOpp = (
   registry: Registry,
   bounds: WorldBounds,
   recipe: NonNullable<ReturnType<Registry['recipes']['get']>>,
-  stockMaps: { readonly finiteStocks: Map<string, Stock>; readonly finiteStockBounds: Map<string, Rational> },
+  sink: FiniteStockSink,
 ): void => {
   const { repair } = recipe;
   if (!repair?.block) {
     return;
   }
+  const stock = repairOpportunityStock(`block:${repair.block}`, recipe.id);
+  addFiniteStock(sink, stock, 0);
   const dmg = bounds.blockDamagePoints.get(repair.block);
   const blockIdx = registry.blockIds.get(repair.block);
   const blockDef = blockIdx === undefined ? undefined : registry.blocks[blockIdx];
@@ -1481,19 +1492,14 @@ const addBlockRepairOpp = (
   }
   const ceiling = safeRepairCeiling(registry, recipe);
   const opps = repairOpportunitiesForGap(entityOrBlockRepairGap(dmg, ceiling, durability), repair.amount, durability);
-  addFiniteStock(
-    stockMaps.finiteStocks,
-    stockMaps.finiteStockBounds,
-    repairOpportunityStock(`block:${repair.block}`, recipe.id),
-    mulBigCount(1, opps),
-  );
+  addFiniteStock(sink, stock, mulCount(bounds.blocks.get(repair.block) ?? 1, opps));
 };
 
 const addRepairOppForRecipe = (
   registry: Registry,
   bounds: WorldBounds,
   recipe: NonNullable<ReturnType<Registry['recipes']['get']>>,
-  stockMaps: { readonly finiteStocks: Map<string, Stock>; readonly finiteStockBounds: Map<string, Rational> },
+  sink: FiniteStockSink,
 ): void => {
   const { repair } = recipe;
   if (!repair) {
@@ -1501,9 +1507,11 @@ const addRepairOppForRecipe = (
   }
   const ceiling = safeRepairCeiling(registry, recipe);
   if (repair.entity) {
+    const stock = repairOpportunityStock(`entity:${repair.entity}`, recipe.id);
+    addFiniteStock(sink, stock, 0);
     const placed = bounds.placed.get(repair.entity);
     const durability = registry.furniture.get(repair.entity)?.breach.durability;
-    if (!placed || placed.count === 0 || placed.maxWear <= 0 || durability === undefined) {
+    if (!placed || isZeroCount(placed.count) || placed.maxWear <= 0 || durability === undefined) {
       return;
     }
     const damage = Math.min(durability - 1, Math.ceil(placed.maxWear * durability));
@@ -1512,22 +1520,19 @@ const addRepairOppForRecipe = (
       repair.amount,
       durability,
     );
-    addFiniteStock(
-      stockMaps.finiteStocks,
-      stockMaps.finiteStockBounds,
-      repairOpportunityStock(`entity:${repair.entity}`, recipe.id),
-      mulBigCount(placed.count, opps),
-    );
+    addFiniteStock(sink, stock, mulCount(placed.count, opps));
     return;
   }
   if (repair.block) {
-    addBlockRepairOpp(registry, bounds, recipe, stockMaps);
+    addBlockRepairOpp(registry, bounds, recipe, sink);
     return;
   }
   if ('item' in recipe.result) {
     const itemId = recipe.result.item;
+    const stock = repairOpportunityStock(itemId, recipe.id);
+    addFiniteStock(sink, stock, 0);
     const entry = bounds.items.get(itemId);
-    if (!entry || entry.count === 0 || entry.minCondition >= ceiling) {
+    if (!entry || isZeroCount(entry.count) || entry.minCondition >= ceiling) {
       return;
     }
     const opps = repairOpportunitiesForGap(
@@ -1535,24 +1540,13 @@ const addRepairOppForRecipe = (
       Math.min(1, repair.amount),
       ceiling,
     );
-    addFiniteStock(
-      stockMaps.finiteStocks,
-      stockMaps.finiteStockBounds,
-      repairOpportunityStock(itemId, recipe.id),
-      mulBigCount(entry.count, opps),
-    );
+    addFiniteStock(sink, stock, mulCount(entry.count, opps));
   }
 };
 
-const addInitialRepairOpportunities = (
-  registry: Registry,
-  bounds: WorldBounds,
-  finiteStocks: Map<string, Stock>,
-  finiteStockBounds: Map<string, Rational>,
-): void => {
-  const stockMaps = { finiteStocks, finiteStockBounds };
+const addInitialRepairOpportunities = (registry: Registry, bounds: WorldBounds, sink: FiniteStockSink): void => {
   for (const recipe of registry.recipes.values()) {
-    addRepairOppForRecipe(registry, bounds, recipe, stockMaps);
+    addRepairOppForRecipe(registry, bounds, recipe, sink);
   }
 };
 
@@ -1604,8 +1598,7 @@ const seedOneItemStock = (
   entry: WorldBounds['items'] extends Map<string, infer V> ? V | undefined : never,
   thresholds: readonly Threshold[],
   acc: {
-    readonly finiteStocks: Map<string, Stock>;
-    readonly finiteStockBounds: Map<string, Rational>;
+    readonly sink: FiniteStockSink;
     readonly minVesselFill: Map<string, Rational>;
     readonly vesselsWithFilledSource: Set<string>;
     readonly initialPresentItems: Set<string>;
@@ -1614,31 +1607,31 @@ const seedOneItemStock = (
     readonly initialItemCharge: Map<string, number>;
   },
 ): void => {
-  if (!entry || entry.count === 0) {
+  if (!entry || isZeroCount(entry.count)) {
     for (const th of thresholds) {
-      addFiniteStock(acc.finiteStocks, acc.finiteStockBounds, itemStock(item.id, th), 0);
+      addFiniteStock(acc.sink, itemStock(item.id, th), 0);
     }
     if (item.vessel) {
-      addFiniteStock(acc.finiteStocks, acc.finiteStockBounds, emptyVesselStock(item.id), 0);
+      addFiniteStock(acc.sink, emptyVesselStock(item.id), 0);
     }
     return;
   }
   acc.initialPresentItems.add(item.id);
   acc.initialItemMaxCondition.set(item.id, entry.maxCondition);
-  if (entry.usableCount !== 0) {
+  if (!isZeroCount(entry.usableCount)) {
     acc.initialUsableItems.add(item.id);
   }
   if (entry.maxCharge !== undefined) {
     acc.initialItemCharge.set(item.id, entry.maxCharge);
   }
   for (const th of thresholds) {
-    addFiniteStock(acc.finiteStocks, acc.finiteStockBounds, itemStock(item.id, th), countMeetingThreshold(entry, th));
+    addFiniteStock(acc.sink, itemStock(item.id, th), countMeetingThreshold(entry, th));
   }
   if (!item.vessel) {
     return;
   }
-  addFiniteStock(acc.finiteStocks, acc.finiteStockBounds, emptyVesselStock(item.id), entry.emptyCount);
-  if (entry.filledCount !== 0) {
+  addFiniteStock(acc.sink, emptyVesselStock(item.id), entry.emptyCount);
+  if (!isZeroCount(entry.filledCount)) {
     acc.vesselsWithFilledSource.add(item.id);
   }
   for (const [liq, minVol] of entry.minFillByLiquid) {
@@ -1651,8 +1644,7 @@ const seedItemStocksAndFacts = (
   workingBounds: WorldBounds,
   retainedPolicy: ClosureInput['retainedPolicy'],
   initial: {
-    readonly finiteStocks: Map<string, Stock>;
-    readonly finiteStockBounds: Map<string, Rational>;
+    readonly sink: FiniteStockSink;
     readonly minVesselFill: Map<string, Rational>;
     readonly vesselsWithFilledSource: Set<string>;
   },
@@ -1688,61 +1680,58 @@ const seedBlockAndBoardingStocks = (
   boardingsFound: ReadonlyMap<string, CountBound>,
   acc: {
     readonly initialPlacedTypes: Set<string>;
-    readonly finiteStocks: Map<string, Stock>;
-    readonly finiteStockBounds: Map<string, Rational>;
+    readonly sink: FiniteStockSink;
   },
 ): void => {
   for (const bType of registry.boardings.keys()) {
     const cnt = boardingsFound.get(bType) ?? 0;
-    if (cnt !== 0) {
+    if (!isZeroCount(cnt)) {
       acc.initialPlacedTypes.add(`boarding:${bType}`);
     }
-    addFiniteStock(acc.finiteStocks, acc.finiteStockBounds, placedStock(`boarding:${bType}`), cnt);
+    addFiniteStock(acc.sink, placedStock(`boarding:${bType}`), cnt);
   }
   for (const block of registry.blocks) {
     if (!block || block.id === 'air') {
       continue;
     }
     const cnt = workingBounds.blocks.get(block.id) ?? 0;
-    if (cnt !== 0) {
+    if (!isZeroCount(cnt)) {
       acc.initialPlacedTypes.add(`block:${block.id}`);
     }
-    addFiniteStock(acc.finiteStocks, acc.finiteStockBounds, placedStock(`block:${block.id}`), cnt);
+    addFiniteStock(acc.sink, placedStock(`block:${block.id}`), cnt);
   }
 };
 
 const seedPlacedAndWorldStocks = (params: {
   readonly registry: Registry;
   readonly workingBounds: WorldBounds;
-  readonly finiteStocks: Map<string, Stock>;
-  readonly finiteStockBounds: Map<string, Rational>;
+  readonly sink: FiniteStockSink;
   readonly destructibleMode?: 'all' | 'nonEssentialRemovable' | undefined;
 }): Set<string> => {
-  const { registry, workingBounds, finiteStocks, finiteStockBounds, destructibleMode = 'all' } = params;
+  const { registry, workingBounds, sink, destructibleMode = 'all' } = params;
   for (const liquidId of registry.liquids.keys()) {
-    addFiniteStock(finiteStocks, finiteStockBounds, liquidStock(liquidId), workingBounds.liquids.get(liquidId) ?? 0);
+    addFiniteStock(sink, liquidStock(liquidId), workingBounds.liquids.get(liquidId) ?? 0);
   }
   const initialPlacedTypes = new Set<string>();
   const boardingsFound = new Map<string, CountBound>();
   for (const furn of registry.furniture.values()) {
     const entry = workingBounds.placed.get(furn.id);
     const cnt = entry?.count ?? 0;
-    if (cnt !== 0) {
+    if (!isZeroCount(cnt)) {
       initialPlacedTypes.add(furn.id);
     }
     const takeApartCnt =
       destructibleMode === 'nonEssentialRemovable' && entry
         ? minCount(entry.removableCount, entry.nonEssentialCount)
         : cnt;
-    addFiniteStock(finiteStocks, finiteStockBounds, placedStock(furn.id), takeApartCnt);
+    addFiniteStock(sink, placedStock(furn.id), takeApartCnt);
     for (const [bType, bCnt] of entry?.boardings ?? []) {
       boardingsFound.set(bType, addCount(boardingsFound.get(bType) ?? 0, bCnt));
     }
   }
   seedBlockAndBoardingStocks(registry, workingBounds, boardingsFound, {
     initialPlacedTypes,
-    finiteStocks,
-    finiteStockBounds,
+    sink,
   });
   return initialPlacedTypes;
 };
@@ -1792,35 +1781,39 @@ export const buildWorldClosureInput = (params: BuildWorldClosureParams): Closure
     }),
   );
 
-  const finiteStocks = new Map<string, Stock>();
-  const finiteStockBounds = new Map<string, Rational>();
+  const sink: FiniteStockSink = {
+    finiteStocks: new Map<string, Stock>(),
+    finiteStockBounds: new Map<string, Rational>(),
+  };
+  const boundsOverflow = findCountOverflow(workingBounds);
+  if (boundsOverflow) {
+    sink.overflowError = { goalId: boundsOverflow, reason: 'magnitude-limit' };
+  }
   const initialMinVesselFill = new Map<string, Rational>(vehicleOut.minVesselFill);
   const initialVesselsWithFilledSource = new Set<string>(vehicleOut.vesselsNeedingEmptyRow);
 
   const itemSeed = seedItemStocksAndFacts(registry, workingBounds, params.retainedPolicy, {
-    finiteStocks,
-    finiteStockBounds,
+    sink,
     minVesselFill: initialMinVesselFill,
     vesselsWithFilledSource: initialVesselsWithFilledSource,
   });
   const initialPlacedTypes = seedPlacedAndWorldStocks({
     registry,
     workingBounds,
-    finiteStocks,
-    finiteStockBounds,
+    sink,
     destructibleMode: params.destructibleMode ?? 'all',
   });
   for (const { stock, count } of [...vehicleOut.vehiclePartStocks.values(), ...housingOut.housingPartStocks.values()]) {
-    addFiniteStock(finiteStocks, finiteStockBounds, stock, count);
+    addFiniteStock(sink, stock, count);
   }
-  addInitialRepairOpportunities(registry, workingBounds, finiteStocks, finiteStockBounds);
+  addInitialRepairOpportunities(registry, workingBounds, sink);
   params.expandedBounds?.(workingBounds);
 
   return {
     registry,
     operations,
-    finiteStockBounds,
-    finiteStocks,
+    finiteStockBounds: sink.finiteStockBounds,
+    finiteStocks: sink.finiteStocks,
     initialPresentItems: itemSeed.initialPresentItems,
     initialUsableItems: itemSeed.initialUsableItems,
     initialItemMaxCondition: itemSeed.initialItemMaxCondition,
@@ -1840,5 +1833,6 @@ export const buildWorldClosureInput = (params: BuildWorldClosureParams): Closure
     retainedPolicy: params.retainedPolicy,
     powerHook: createPowerHook({ registry, bounds: workingBounds, vehicles: vehicleOut.vehicleDescriptors }),
     limits: params.limits,
+    initialInternalError: sink.overflowError,
   };
 };
