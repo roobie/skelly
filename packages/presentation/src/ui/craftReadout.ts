@@ -137,8 +137,6 @@ export interface CraftRow {
   /** Take apart's read-only yield; crafting and repair choose inputs instead. */
   yields?: { name: string; count: number }[];
   reason: ActionRefusal | undefined;
-  /** The reason is somebody in the way, who can leave with nothing else changing. */
-  somebody?: true;
   components: {
     group: number;
     preferred: string;
@@ -255,7 +253,6 @@ export const heldWorkRow = (registry: Registry, work: PieceWorkProjection): Craf
     held: named(work.held),
     yields: named(work.outputs),
     reason: work.refusal,
-    ...(work.somebody ? { somebody: true } : {}),
     components: [],
     qualities: [],
     skills: [],

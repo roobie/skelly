@@ -3,10 +3,14 @@ import { Inventory } from '@skelly/engine/inventory';
 import {
   Box3,
   BoxGeometry,
+  type BufferGeometry,
   Group,
+  type Material,
   Mesh,
   MeshBasicMaterial,
   MeshPhysicalMaterial,
+  MeshStandardMaterial,
+  type Object3D,
   type OrthographicCamera,
   ShaderLib,
   UniformsUtils,
@@ -161,6 +165,175 @@ it('lazily owns and releases the renderer and context without disposing shared m
   expect(() => painter.paint(model, { yaw: 0, pitch: 0, framing: 1 }, 128, 128)).toThrow('disposed');
   geometry.dispose();
   material.dispose();
+});
+
+/** A painter on a GPU the test drives, with one stand-in's warm-up and a clock that moves only when told. */
+const warmable = ({ parallel = true, lost = false } = {}) => {
+  const program = { linked: false, isReady: () => program.linked, getUniforms: vi.fn() };
+  const gpu = { busy: true, lost, noFence: false, queryFails: false };
+  const clock = { ms: 0 };
+  const context = {
+    SIGNALED: 1,
+    UNSIGNALED: 0,
+    isContextLost: () => gpu.lost,
+    fenceSync: vi.fn(() => (gpu.noFence ? null : {})),
+    deleteSync: vi.fn(),
+    flush: vi.fn(),
+    getSyncParameter: () => {
+      if (gpu.queryFails) {
+        return null;
+      }
+      return gpu.busy ? 0 : 1;
+    },
+  };
+  const renderer = {
+    setSize: vi.fn(),
+    setClearColor: vi.fn(),
+    render: vi.fn(),
+    compile: vi.fn(),
+    extensions: { has: () => parallel },
+    getContext: () => context,
+    info: { programs: [program] },
+    domElement: {} as HTMLCanvasElement,
+    dispose: vi.fn(),
+    forceContextLoss: vi.fn(),
+  };
+  const painter = referencePainter(
+    () => renderer as never,
+    () => clock.ms,
+  );
+  const standIn = new Mesh(new BoxGeometry(), new MeshStandardMaterial());
+  const warmUp = painter.warmUp!([standIn]);
+  /** Steps frames that each take `frameMs`, until the warm-up is done or `count` have run. */
+  const frames = (count: number, frameMs = 16): boolean => {
+    let done = false;
+    for (let frame = 0; frame < count && !done; frame++) {
+      done = warmUp.step();
+      clock.ms += frameMs;
+    }
+    return done;
+  };
+  return { program, gpu, context, renderer, painter, warmUp, frames };
+};
+
+it('asks a warm-up about its programs once the GPU has caught up, and draws once they have linked', () => {
+  const { program, gpu, context, renderer, frames } = warmable();
+  program.linked = true;
+  expect(frames(5)).toBe(false);
+  expect(renderer.compile).toHaveBeenCalled();
+  expect(program.getUniforms, 'a link check would wait for the GPU').not.toHaveBeenCalled();
+
+  program.linked = false;
+  gpu.busy = false;
+  expect(frames(4)).toBe(false);
+  expect(context.deleteSync, 'a signalled fence is done with').toHaveBeenCalledOnce();
+  expect(renderer.render).not.toHaveBeenCalled();
+
+  program.linked = true;
+  expect(frames(1)).toBe(true);
+  expect(renderer.render).toHaveBeenCalledOnce();
+});
+
+it.each<[string, (made: ReturnType<typeof warmable>) => void]>([
+  ['no fence can be made', ({ gpu }) => Object.assign(gpu, { noFence: true })],
+  ['the fence cannot be queried', ({ gpu }) => Object.assign(gpu, { queryFails: true })],
+  ['the GPU never catches up', () => undefined],
+  ['a program never links', ({ gpu }) => Object.assign(gpu, { busy: false })],
+])('stops holding loading when %s, without the check or the draw that would block', (_why, break_) => {
+  const made = warmable();
+  break_(made);
+
+  expect(made.frames(100, 1000)).toBe(true);
+
+  expect(made.program.getUniforms).not.toHaveBeenCalled();
+  expect(made.renderer.render).not.toHaveBeenCalled();
+  expect(made.context.deleteSync).toHaveBeenCalledTimes(made.gpu.noFence ? 0 : 1);
+});
+
+it('looks more than once before giving up, however long a frame or a hidden tab took', () => {
+  const { program, gpu, renderer, frames } = warmable();
+  program.linked = true;
+  expect(frames(4, 60_000)).toBe(false);
+
+  gpu.busy = false;
+
+  expect(frames(2, 60_000)).toBe(true);
+  expect(renderer.render).toHaveBeenCalledOnce();
+});
+
+it.each<[string, (made: ReturnType<typeof warmable>) => void]>([
+  ['its painter is disposed', ({ painter }) => painter.dispose()],
+  [
+    'its context is lost',
+    ({ gpu, frames }) => {
+      gpu.lost = true;
+      expect(frames(1)).toBe(true);
+    },
+  ],
+])('deletes a fence it is still waiting on when %s', (_why, end) => {
+  const made = warmable();
+  expect(made.frames(3)).toBe(false);
+  expect(made.context.fenceSync).toHaveBeenCalledOnce();
+
+  end(made);
+
+  expect(made.context.deleteSync).toHaveBeenCalledOnce();
+  expect(made.frames(1)).toBe(true);
+  expect(made.renderer.render).not.toHaveBeenCalled();
+});
+
+it('frees what a warm-up compiled from only with the pictures, and its geometry once done', () => {
+  const { program, gpu, renderer } = warmable();
+  gpu.busy = false;
+  program.linked = true;
+  const freed = new Map<Material | BufferGeometry, number>();
+  const watch = (held: Material | BufferGeometry) => {
+    if (!freed.has(held)) {
+      freed.set(held, 0);
+      held.addEventListener('dispose' as never, () => freed.set(held, freed.get(held)! + 1));
+    }
+  };
+  renderer.compile.mockImplementation((scene: Object3D) =>
+    scene.traverse((object) => {
+      if (object instanceof Mesh) {
+        watch(object.geometry);
+        watch(object.material as Material);
+      }
+    }),
+  );
+  const { registry } = fixture();
+  const pictures = new ItemPictures(registry, { has: () => true, groundLook: () => undefined }, 1, {
+    painter: referencePainter(() => renderer as never),
+  });
+  for (let frame = 0; frame < 20 && !pictures.warmUpWorkView('#ffffff'); frame++) {
+    // One frame each.
+  }
+  const counts = (of: 'isMaterial' | 'isBufferGeometry') =>
+    [...freed].filter(([held]) => of in held).map(([, count]) => count);
+  expect(renderer.render).toHaveBeenCalledOnce();
+  expect(new Set(counts('isMaterial')), 'a material freed takes its program').toEqual(new Set([0]));
+  expect(new Set(counts('isBufferGeometry'))).toEqual(new Set([1]));
+
+  pictures.dispose();
+
+  expect(new Set(counts('isMaterial'))).toEqual(new Set([1]));
+});
+
+it.each([
+  ['without parallel compilation', { parallel: false }, false],
+  ['on a lost context', { lost: true }, false],
+  ['once its painter is disposed', {}, true],
+])('gives a warm-up up %s rather than hold loading', (_why, options, dispose) => {
+  const { renderer, painter, warmUp } = warmable(options);
+  if (dispose) {
+    painter.dispose();
+  }
+  // The first step may only make the renderer.
+  warmUp.step();
+
+  expect(warmUp.step()).toBe(true);
+  expect(renderer.compile).not.toHaveBeenCalled();
+  expect(renderer.render).not.toHaveBeenCalled();
 });
 
 it('draws a cloth part with the fabric grain the world draws on it', () => {

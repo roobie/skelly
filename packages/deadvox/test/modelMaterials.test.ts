@@ -2,7 +2,11 @@ import { fabricGrain, fabricOf } from '@skelly/presentation/internal/render/fabr
 import { glowingCopy } from '@skelly/presentation/internal/render/itemEmissive.ts';
 import { applyItemStateLook } from '@skelly/presentation/internal/render/itemStateLook.ts';
 import { MaterialPatches } from '@skelly/presentation/internal/render/materialPatches.ts';
-import { applyModelMaterials, modelMaterialWarmUp } from '@skelly/presentation/internal/render/modelMaterials.ts';
+import {
+  applyModelMaterials,
+  modelMaterialWarmUp,
+  partPictureWarmUp,
+} from '@skelly/presentation/internal/render/modelMaterials.ts';
 import { indexModelMaterials, prepareModel } from '@skelly/presentation/internal/render/models.ts';
 import { partWear } from '@skelly/presentation/internal/render/partWear.ts';
 import { skyAnchoredCopy } from '@skelly/presentation/internal/render/skyAnchor.ts';
@@ -256,6 +260,9 @@ it('warm-up stand-ins share a program with every marked vehicle part, fitted, pi
     return [...new Set(keys)].filter((key) => !warmed.has(key));
   };
   expect(missing(keysOf(loose), { instanced: false, skyAnchored: false })).toEqual([]);
+  // The Work on picture draws the parts loose, on a renderer that warms only these stand-ins.
+  const pictured = new Set(keysOf(partPictureWarmUp()));
+  expect([...new Set(keysOf(loose))].filter((key) => !pictured.has(key))).toEqual([]);
   expect(
     missing([...keysOf(loose), ...keysOf(fitted), ...keysOf(coated)], { instanced: true, skyAnchored: true }),
   ).toEqual([]);

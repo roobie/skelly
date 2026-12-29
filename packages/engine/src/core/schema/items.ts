@@ -95,6 +95,10 @@ const VEHICLE_CAPABILITIES = [
   'throttle_control',
   /** Gears or divides the engine's drive on its way to the wheels; it drives none itself. */
   'transmission',
+  /** Carries the drive from one part to the next. */
+  'shaft',
+  /** The driven wheel a track runs round. */
+  'sprocket',
   /** Makes the drive: an engine. */
   'power',
   'fuel',
@@ -1360,6 +1364,12 @@ export const ItemSchema = strictObject({
       suspension: optional(VehicleSuspensionSchema),
       /** How the part resists the two wheels resting on it rolling against each other (`src/core/vehicleSuspension.ts`, `suspensionOf`). */
       antiRoll: optional(VehicleAntiRollSchema),
+      /**
+       * How often the body would bounce on the springs under the wheels resting on the part; lower is softer and lets
+       * a wheel hang further down (`src/core/vehicleSuspension.ts`, `springsOf`). A wheel with no such part on its
+       * support chain takes the contact model's own.
+       */
+      springCyclesPerSimSecond: optional(Positive),
       /** How the part brakes what turns on it (`src/core/vehicleBrakes.ts`, `brakesOf`); a wheel on no such part is unbraked. */
       brake: optional(VehicleBrakeSchema),
       /** How a wheel or a track grips the ground; a `wheel` or `track` part has one, and no other part. */

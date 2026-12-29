@@ -7,6 +7,7 @@
       "model": "gearbox_truck",
       "name": "Ballast weight",
       "size": [4, 3],
+      "twoHanded": true,
       "vehicle": {
         "capabilities": [],
         "drops": {
@@ -259,6 +260,18 @@
           },
           "id": "gearbox",
           "part": "hatchback_gearbox",
+          "service": {
+            "mount": "transaxle_hatchback",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 20
+          },
+          "site": {
+            "key": "gearbox",
+            "provider": "hatchback_gearbox_mount"
+          },
           "supportedBy": ["engine", "gearbox_mount", "torque_stay"]
         },
         {
@@ -390,7 +403,7 @@
         {
           "at": [0, 0, 0],
           "drive": {
-            "from": "gearbox"
+            "from": "half_shaft_near"
           },
           "id": "front_strut_near",
           "part": "hatchback_front_strut",
@@ -411,7 +424,7 @@
         {
           "at": [0, 0, 0],
           "drive": {
-            "from": "gearbox"
+            "from": "half_shaft_far"
           },
           "id": "front_strut_far",
           "mirror": true,
@@ -432,14 +445,48 @@
         },
         {
           "at": [0, 0, 0],
+          "drive": {
+            "from": "gearbox",
+            "output": "near"
+          },
           "id": "half_shaft_near",
           "part": "hatchback_half_shaft_near",
+          "service": {
+            "mount": "hatchback_half_shaft_near",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 6
+          },
+          "site": {
+            "key": "half_shaft",
+            "position": "near",
+            "provider": "hatchback_gearbox"
+          },
           "supportedBy": ["gearbox"]
         },
         {
           "at": [0, 0, 0],
+          "drive": {
+            "from": "gearbox",
+            "output": "far"
+          },
           "id": "half_shaft_far",
           "part": "hatchback_half_shaft_far",
+          "service": {
+            "mount": "hatchback_half_shaft_far",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 6
+          },
+          "site": {
+            "key": "half_shaft",
+            "position": "far",
+            "provider": "hatchback_gearbox"
+          },
           "supportedBy": ["gearbox"]
         },
         {
@@ -871,6 +918,18 @@
           },
           "id": "gearbox",
           "part": "hatchback_gearbox",
+          "service": {
+            "mount": "transaxle_hatchback",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 20
+          },
+          "site": {
+            "key": "gearbox",
+            "provider": "hatchback_gearbox_mount"
+          },
           "supportedBy": ["engine", "gearbox_mount", "torque_stay"]
         },
         {
@@ -1002,7 +1061,7 @@
         {
           "at": [0, 0, 0],
           "drive": {
-            "from": "gearbox"
+            "from": "half_shaft_near"
           },
           "id": "front_strut_near",
           "part": "hatchback_front_strut",
@@ -1023,7 +1082,7 @@
         {
           "at": [0, 0, 0],
           "drive": {
-            "from": "gearbox"
+            "from": "half_shaft_far"
           },
           "id": "front_strut_far",
           "mirror": true,
@@ -1044,14 +1103,48 @@
         },
         {
           "at": [0, 0, 0],
+          "drive": {
+            "from": "gearbox",
+            "output": "near"
+          },
           "id": "half_shaft_near",
           "part": "hatchback_half_shaft_near",
+          "service": {
+            "mount": "hatchback_half_shaft_near",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 6
+          },
+          "site": {
+            "key": "half_shaft",
+            "position": "near",
+            "provider": "hatchback_gearbox"
+          },
           "supportedBy": ["gearbox"]
         },
         {
           "at": [0, 0, 0],
+          "drive": {
+            "from": "gearbox",
+            "output": "far"
+          },
           "id": "half_shaft_far",
           "part": "hatchback_half_shaft_far",
+          "service": {
+            "mount": "hatchback_half_shaft_far",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 6
+          },
+          "site": {
+            "key": "half_shaft",
+            "position": "far",
+            "provider": "hatchback_gearbox"
+          },
           "supportedBy": ["gearbox"]
         },
         {
@@ -1510,6 +1603,18 @@
           "finish": "paint-sand",
           "id": "gearbox",
           "part": "classic_4x4_gearbox",
+          "service": {
+            "mount": "gearbox_classic_4x4",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 20
+          },
+          "site": {
+            "key": "gearbox",
+            "provider": "classic_4x4_engine"
+          },
           "supportedBy": ["engine"]
         },
         {
@@ -1520,6 +1625,18 @@
           "finish": "paint-sand",
           "id": "transfer_case",
           "part": "classic_4x4_transfer_case",
+          "service": {
+            "mount": "transfer_classic_4x4",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 20
+          },
+          "site": {
+            "key": "transfer_case",
+            "provider": "classic_4x4_gearbox"
+          },
           "supportedBy": ["gearbox"]
         },
         {
@@ -1608,6 +1725,18 @@
           "finish": "paint-sand",
           "id": "prop_shaft",
           "part": "classic_4x4_rear_shaft",
+          "service": {
+            "mount": "shaft_classic_rear",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 6
+          },
+          "site": {
+            "key": "rear_prop_shaft",
+            "provider": "classic_4x4_transfer_case"
+          },
           "supportedBy": ["transfer_case", "rear_axle"]
         },
         {
@@ -1619,6 +1748,18 @@
           "finish": "paint-sand",
           "id": "front_prop_shaft",
           "part": "classic_4x4_front_shaft",
+          "service": {
+            "mount": "shaft_classic_front",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 6
+          },
+          "site": {
+            "key": "front_prop_shaft",
+            "provider": "classic_4x4_transfer_case"
+          },
           "supportedBy": ["transfer_case", "front_axle"]
         },
         {
@@ -2190,6 +2331,18 @@
           },
           "id": "gearbox",
           "part": "hatchback_gearbox",
+          "service": {
+            "mount": "transaxle_hatchback",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 20
+          },
+          "site": {
+            "key": "gearbox",
+            "provider": "hatchback_gearbox_mount"
+          },
           "supportedBy": ["engine", "gearbox_mount", "torque_stay"]
         },
         {
@@ -2321,7 +2474,7 @@
         {
           "at": [0, 0, 0],
           "drive": {
-            "from": "gearbox"
+            "from": "half_shaft_near"
           },
           "id": "front_strut_near",
           "part": "hatchback_front_strut",
@@ -2342,7 +2495,7 @@
         {
           "at": [0, 0, 0],
           "drive": {
-            "from": "gearbox"
+            "from": "half_shaft_far"
           },
           "id": "front_strut_far",
           "mirror": true,
@@ -2363,14 +2516,48 @@
         },
         {
           "at": [0, 0, 0],
+          "drive": {
+            "from": "gearbox",
+            "output": "near"
+          },
           "id": "half_shaft_near",
           "part": "hatchback_half_shaft_near",
+          "service": {
+            "mount": "hatchback_half_shaft_near",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 6
+          },
+          "site": {
+            "key": "half_shaft",
+            "position": "near",
+            "provider": "hatchback_gearbox"
+          },
           "supportedBy": ["gearbox"]
         },
         {
           "at": [0, 0, 0],
+          "drive": {
+            "from": "gearbox",
+            "output": "far"
+          },
           "id": "half_shaft_far",
           "part": "hatchback_half_shaft_far",
+          "service": {
+            "mount": "hatchback_half_shaft_far",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 6
+          },
+          "site": {
+            "key": "half_shaft",
+            "position": "far",
+            "provider": "hatchback_gearbox"
+          },
           "supportedBy": ["gearbox"]
         },
         {
@@ -2826,6 +3013,18 @@
           },
           "id": "gearbox",
           "part": "hatchback_gearbox",
+          "service": {
+            "mount": "transaxle_hatchback",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 20
+          },
+          "site": {
+            "key": "gearbox",
+            "provider": "hatchback_gearbox_mount"
+          },
           "supportedBy": ["engine", "gearbox_mount", "torque_stay"]
         },
         {
@@ -2957,7 +3156,7 @@
         {
           "at": [0, 0, 0],
           "drive": {
-            "from": "gearbox"
+            "from": "half_shaft_near"
           },
           "id": "front_strut_near",
           "part": "hatchback_front_strut",
@@ -2978,7 +3177,7 @@
         {
           "at": [0, 0, 0],
           "drive": {
-            "from": "gearbox"
+            "from": "half_shaft_far"
           },
           "id": "front_strut_far",
           "mirror": true,
@@ -2999,14 +3198,48 @@
         },
         {
           "at": [0, 0, 0],
+          "drive": {
+            "from": "gearbox",
+            "output": "near"
+          },
           "id": "half_shaft_near",
           "part": "hatchback_half_shaft_near",
+          "service": {
+            "mount": "hatchback_half_shaft_near",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 6
+          },
+          "site": {
+            "key": "half_shaft",
+            "position": "near",
+            "provider": "hatchback_gearbox"
+          },
           "supportedBy": ["gearbox"]
         },
         {
           "at": [0, 0, 0],
+          "drive": {
+            "from": "gearbox",
+            "output": "far"
+          },
           "id": "half_shaft_far",
           "part": "hatchback_half_shaft_far",
+          "service": {
+            "mount": "hatchback_half_shaft_far",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 6
+          },
+          "site": {
+            "key": "half_shaft",
+            "position": "far",
+            "provider": "hatchback_gearbox"
+          },
           "supportedBy": ["gearbox"]
         },
         {
@@ -3489,6 +3722,18 @@
           "finish": "paint-sand",
           "id": "gearbox",
           "part": "classic_4x4_gearbox",
+          "service": {
+            "mount": "gearbox_classic_4x4",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 20
+          },
+          "site": {
+            "key": "gearbox",
+            "provider": "classic_4x4_engine"
+          },
           "supportedBy": ["engine"]
         },
         {
@@ -3499,6 +3744,18 @@
           "finish": "paint-sand",
           "id": "transfer_case",
           "part": "classic_4x4_transfer_case",
+          "service": {
+            "mount": "transfer_classic_4x4",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 20
+          },
+          "site": {
+            "key": "transfer_case",
+            "provider": "classic_4x4_gearbox"
+          },
           "supportedBy": ["gearbox"]
         },
         {
@@ -3593,6 +3850,18 @@
           "finish": "paint-sand",
           "id": "prop_shaft",
           "part": "classic_4x4_rear_shaft",
+          "service": {
+            "mount": "shaft_classic_rear",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 6
+          },
+          "site": {
+            "key": "rear_prop_shaft",
+            "provider": "classic_4x4_transfer_case"
+          },
           "supportedBy": ["transfer_case", "rear_axle"]
         },
         {
@@ -3604,6 +3873,18 @@
           "finish": "paint-sand",
           "id": "front_prop_shaft",
           "part": "classic_4x4_front_shaft",
+          "service": {
+            "mount": "shaft_classic_front",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 6
+          },
+          "site": {
+            "key": "front_prop_shaft",
+            "provider": "classic_4x4_transfer_case"
+          },
           "supportedBy": ["transfer_case", "front_axle"]
         },
         {
@@ -4184,6 +4465,18 @@
           "finish": "paint-sand",
           "id": "gearbox",
           "part": "classic_4x4_gearbox",
+          "service": {
+            "mount": "gearbox_classic_4x4",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 20
+          },
+          "site": {
+            "key": "gearbox",
+            "provider": "classic_4x4_engine"
+          },
           "supportedBy": ["engine"]
         },
         {
@@ -4194,6 +4487,18 @@
           "finish": "paint-sand",
           "id": "transfer_case",
           "part": "classic_4x4_transfer_case",
+          "service": {
+            "mount": "transfer_classic_4x4",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 20
+          },
+          "site": {
+            "key": "transfer_case",
+            "provider": "classic_4x4_gearbox"
+          },
           "supportedBy": ["gearbox"]
         },
         {
@@ -4282,6 +4587,18 @@
           "finish": "paint-sand",
           "id": "prop_shaft",
           "part": "classic_4x4_rear_shaft",
+          "service": {
+            "mount": "shaft_classic_rear",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 6
+          },
+          "site": {
+            "key": "rear_prop_shaft",
+            "provider": "classic_4x4_transfer_case"
+          },
           "supportedBy": ["transfer_case", "rear_axle"]
         },
         {
@@ -4293,6 +4610,18 @@
           "finish": "paint-sand",
           "id": "front_prop_shaft",
           "part": "classic_4x4_front_shaft",
+          "service": {
+            "mount": "shaft_classic_front",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 6
+          },
+          "site": {
+            "key": "front_prop_shaft",
+            "provider": "classic_4x4_transfer_case"
+          },
           "supportedBy": ["transfer_case", "front_axle"]
         },
         {
@@ -4924,6 +5253,18 @@
           "finish": "paint-fde",
           "id": "gearbox",
           "part": "gearbox_truck_4wd",
+          "service": {
+            "mount": "gearbox_truck_integral_transfer",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 20
+          },
+          "site": {
+            "key": "gearbox",
+            "provider": "engine_i6_diesel"
+          },
           "supportedBy": ["engine"]
         },
         {
@@ -4935,6 +5276,18 @@
           "finish": "paint-fde",
           "id": "rear_prop_shaft",
           "part": "light_tactical_vehicle_rear_prop_shaft",
+          "service": {
+            "mount": "shaft_tactical_rear",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 6
+          },
+          "site": {
+            "key": "rear_prop_shaft",
+            "provider": "gearbox_truck_4wd"
+          },
           "supportedBy": ["gearbox", "rear_axle"]
         },
         {
@@ -4946,6 +5299,18 @@
           "finish": "paint-fde",
           "id": "front_prop_shaft",
           "part": "prop_shaft_short",
+          "service": {
+            "mount": "prop_shaft_short",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 6
+          },
+          "site": {
+            "key": "front_prop_shaft",
+            "provider": "gearbox_truck_4wd"
+          },
           "supportedBy": ["gearbox", "front_axle"]
         },
         {
@@ -5387,6 +5752,18 @@
           "finish": "paint-olive",
           "id": "gearbox",
           "part": "gearbox_heavy",
+          "service": {
+            "mount": "gearbox_heavy",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 20
+          },
+          "site": {
+            "key": "gearbox",
+            "provider": "engine_v8_diesel"
+          },
           "supportedBy": ["engine"]
         },
         {
@@ -5397,6 +5774,18 @@
           "finish": "paint-olive",
           "id": "transfer_case",
           "part": "military_truck_transfer_case",
+          "service": {
+            "mount": "transfer_military",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 20
+          },
+          "site": {
+            "key": "transfer_case",
+            "provider": "military_truck_chassis"
+          },
           "supportedBy": ["chassis"]
         },
         {
@@ -5408,6 +5797,18 @@
           "finish": "paint-olive",
           "id": "front_shaft",
           "part": "military_truck_front_shaft",
+          "service": {
+            "mount": "shaft_military_front",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 6
+          },
+          "site": {
+            "key": "front_shaft",
+            "provider": "military_truck_transfer_case"
+          },
           "supportedBy": ["transfer_case", "front_axle"]
         },
         {
@@ -5426,6 +5827,18 @@
           "finish": "paint-olive",
           "id": "prop_shaft",
           "part": "prop_shaft_long",
+          "service": {
+            "mount": "prop_shaft_long",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 6
+          },
+          "site": {
+            "key": "prop_shaft",
+            "provider": "military_truck_transfer_case"
+          },
           "supportedBy": ["transfer_case", "rear_axle_0"]
         },
         {
@@ -5437,6 +5850,18 @@
           "finish": "paint-olive",
           "id": "inter_axle_shaft",
           "part": "prop_shaft_short",
+          "service": {
+            "mount": "prop_shaft_short",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 6
+          },
+          "site": {
+            "key": "inter_axle_shaft",
+            "provider": "military_truck_axle"
+          },
           "supportedBy": ["rear_axle_0", "rear_axle_1"]
         },
         {
@@ -6072,6 +6497,18 @@
           "finish": "paint-olive",
           "id": "gearbox",
           "part": "gearbox_heavy",
+          "service": {
+            "mount": "gearbox_heavy",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 20
+          },
+          "site": {
+            "key": "gearbox",
+            "provider": "engine_v8_diesel"
+          },
           "supportedBy": ["engine"]
         },
         {
@@ -6082,6 +6519,18 @@
           "finish": "paint-olive",
           "id": "transfer_case",
           "part": "military_truck_transfer_case",
+          "service": {
+            "mount": "transfer_military",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 20
+          },
+          "site": {
+            "key": "transfer_case",
+            "provider": "military_truck_chassis"
+          },
           "supportedBy": ["chassis"]
         },
         {
@@ -6093,6 +6542,18 @@
           "finish": "paint-olive",
           "id": "front_shaft",
           "part": "military_truck_front_shaft",
+          "service": {
+            "mount": "shaft_military_front",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 6
+          },
+          "site": {
+            "key": "front_shaft",
+            "provider": "military_truck_transfer_case"
+          },
           "supportedBy": ["transfer_case", "front_axle"]
         },
         {
@@ -6111,6 +6572,18 @@
           "finish": "paint-olive",
           "id": "prop_shaft",
           "part": "prop_shaft_long",
+          "service": {
+            "mount": "prop_shaft_long",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 6
+          },
+          "site": {
+            "key": "prop_shaft",
+            "provider": "military_truck_transfer_case"
+          },
           "supportedBy": ["transfer_case", "rear_axle_0"]
         },
         {
@@ -6122,6 +6595,18 @@
           "finish": "paint-olive",
           "id": "inter_axle_shaft",
           "part": "prop_shaft_short",
+          "service": {
+            "mount": "prop_shaft_short",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 6
+          },
+          "site": {
+            "key": "inter_axle_shaft",
+            "provider": "military_truck_axle"
+          },
           "supportedBy": ["rear_axle_0", "rear_axle_1"]
         },
         {
@@ -6852,6 +7337,18 @@
           "finish": "paint-olive",
           "id": "transmission",
           "part": "cv9040_transmission",
+          "service": {
+            "mount": "transmission_tracked",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 20
+          },
+          "site": {
+            "key": "transmission",
+            "provider": "cv9040_hull_belly"
+          },
           "supportedBy": ["belly"]
         },
         {
@@ -6973,6 +7470,19 @@
           "finish": "paint-olive",
           "id": "sprocket_near",
           "part": "track_sprocket_armoured",
+          "service": {
+            "mount": "sprocket_armoured",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 12
+          },
+          "site": {
+            "key": "sprocket",
+            "position": "near",
+            "provider": "cv9040_transmission"
+          },
           "spin": true,
           "supportedBy": ["transmission"]
         },
@@ -6985,6 +7495,19 @@
           "id": "sprocket_far",
           "mirror": true,
           "part": "track_sprocket_armoured",
+          "service": {
+            "mount": "sprocket_armoured",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 12
+          },
+          "site": {
+            "key": "sprocket",
+            "position": "far",
+            "provider": "cv9040_transmission"
+          },
           "spin": true,
           "supportedBy": ["transmission"]
         },
@@ -7898,6 +8421,18 @@
           "finish": "paint-olive",
           "id": "gearbox",
           "part": "gearbox_inline",
+          "service": {
+            "mount": "gearbox_longitudinal_car",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 20
+          },
+          "site": {
+            "key": "gearbox",
+            "provider": "engine_i6_petrol_core"
+          },
           "supportedBy": ["engine"]
         },
         {
@@ -7908,6 +8443,18 @@
           "finish": "paint-olive",
           "id": "transfer_case",
           "part": "cab_over_field_car_transfer_case",
+          "service": {
+            "mount": "transfer_cab_over",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 20
+          },
+          "site": {
+            "key": "transfer_case",
+            "provider": "cab_over_field_car_frame"
+          },
           "supportedBy": ["frame"]
         },
         {
@@ -7919,6 +8466,18 @@
           "finish": "paint-olive",
           "id": "front_prop_shaft",
           "part": "cab_over_field_car_front_prop_shaft",
+          "service": {
+            "mount": "shaft_cab_over_front",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 6
+          },
+          "site": {
+            "key": "front_prop_shaft",
+            "provider": "cab_over_field_car_transfer_case"
+          },
           "supportedBy": ["transfer_case", "front_axle"]
         },
         {
@@ -7930,6 +8489,18 @@
           "finish": "paint-olive",
           "id": "rear_prop_shaft",
           "part": "cab_over_field_car_rear_prop_shaft",
+          "service": {
+            "mount": "shaft_cab_over_rear",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 6
+          },
+          "site": {
+            "key": "rear_prop_shaft",
+            "provider": "cab_over_field_car_transfer_case"
+          },
           "supportedBy": ["transfer_case", "rear_axle"]
         },
         {

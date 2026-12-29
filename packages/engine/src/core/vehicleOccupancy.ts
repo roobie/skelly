@@ -301,7 +301,7 @@ export class VehicleOccupancy {
   /**
    * The nearest convex piece of a standing build that a ray enters within `reach` of its direction's length, in
    * metres. A ray that starts inside a piece hits it at once with no normal. The reach must be finite: the index is
-   * asked for the cells the ray crosses, and an unbounded ray has no such box.
+   * asked for the columns of the box around the ray, and an unbounded ray has no such box.
    */
   castRayAtHulls(
     origin: Readonly<Vec3>,
@@ -312,10 +312,8 @@ export class VehicleOccupancy {
     if (!Number.isFinite(reach)) {
       throw new RangeError('A ray at convex pieces needs a finite reach');
     }
-    const end = origin.map((value, axis) => value + direction[axis]! * reach) as Vec3;
-    const { min, max } = growBounds({ min: origin, max: origin }, { min: end, max: end });
     let nearest: HullRayHit | undefined;
-    for (const { id, piece } of this.standingHulls(min, max, except)) {
+    for (const { id, piece } of this.physical().hullsAlong(origin, direction, reach, except)) {
       const hit = rayConvex(origin, direction, piece, reach);
       if (hit && (nearest === undefined || hit.distance < nearest.distance)) {
         nearest = { ...hit, id };
@@ -330,10 +328,15 @@ export class VehicleOccupancy {
   }
 
   private standingHulls(low: Readonly<Vec3>, high: Readonly<Vec3>, except?: number): PlacedHull[] {
+    return this.physical().hullsNear(low, high, except);
+  }
+
+  /** The projection pieces are asked of, which only the physical occupancy has a say over. */
+  private physical(): VehicleParts {
     if (this.channel) {
       throw new Error(`Convex pieces are physical, not the ${this.channel} channel's`);
     }
-    return this.parts.hullsNear(low, high, except);
+    return this.parts;
   }
 
   /**

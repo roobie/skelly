@@ -306,6 +306,18 @@
           "finish": "paint-silver",
           "id": "gearbox",
           "part": "gearbox_transaxle",
+          "service": {
+            "mount": "transaxle_car",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 20
+          },
+          "site": {
+            "key": "gearbox",
+            "provider": "engine_i4_petrol_core"
+          },
           "supportedBy": ["engine"]
         },
         {

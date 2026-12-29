@@ -77,6 +77,33 @@ export interface HungWheel {
 
 type Fitting = Pick<PlacedFitting, 'id' | 'supportedBy' | 'suspension' | 'antiRoll'>;
 
+/**
+ * The spring each wheel hangs on, in the wheels' order: what the nearest part down its support chain that states one
+ * says, and none for a wheel on no such part.
+ */
+export const springsOf = (
+  placed: readonly Pick<PlacedFitting, 'id' | 'supportedBy' | 'springCyclesPerSimSecond'>[],
+  wheels: readonly Pick<SuspendedWheel, 'fittingId'>[],
+): readonly (number | undefined)[] => {
+  const byId = new Map(placed.map((fitting) => [fitting.id, fitting]));
+  return wheels.map(({ fittingId }) => {
+    // Nearest first: a set visits what is added to it as it is walked, each once.
+    const chain = new Set(fittingId === undefined ? [] : [fittingId]);
+    let spring: number | undefined;
+    for (const id of chain) {
+      const fitting = byId.get(id);
+      spring = fitting?.springCyclesPerSimSecond;
+      if (spring !== undefined) {
+        break;
+      }
+      for (const support of fitting?.supportedBy ?? []) {
+        chain.add(support);
+      }
+    }
+    return spring;
+  });
+};
+
 /** Every fitting resting on `root`, however far down its chain, and those resting on nothing else. */
 export const restingOn = (placed: readonly Fitting[], root: string) => {
   const any = new Set([root]);

@@ -59,6 +59,16 @@ export interface StowedKitProjection {
   readonly ownAimBoxes: readonly ModelBox[];
 }
 
+/** A stretch of a part's pieces, or of its kit's in `slot`, starting at piece `first` of them. */
+export interface HullRun {
+  readonly slot: string | undefined;
+  readonly first: number;
+  /** In world metres, holding every vertex of the stretch, and perhaps more. */
+  readonly bounds: ModelBox;
+  /** The pieces themselves, as `hulls` of the part or the kit holds them. */
+  readonly hulls: () => readonly ConvexPiece[];
+}
+
 export interface VehiclePartProjection {
   readonly vehicleId: number;
   readonly fittingId: string;
@@ -84,6 +94,11 @@ export interface VehiclePartProjection {
    * exported without pieces, which has only its boxes.
    */
   readonly hulls: readonly ConvexPiece[];
+  /**
+   * A box in world metres holding every vertex of `hulls` and of its kit's, found without preparing them; absent where
+   * there are none. It may be looser than the pieces' own bounds, and says nothing of the collision boxes.
+   */
+  readonly pieceBounds: ModelBox | undefined;
   /** The kit seated in its stowage slots, which blocks and is picked as its own. */
   readonly stowed: readonly StowedKitProjection[];
 }
@@ -296,7 +311,8 @@ interface WorldPieces {
   readonly frame: VehicleFittingTransform;
   readonly carried: RigidPose | undefined;
   readonly pose: RigidPose;
-  readonly pieces: ConvexPiece[];
+  /** By run (`setOfSources`); a run not yet asked for is absent. */
+  readonly runs: (ConvexPiece[] | undefined)[];
 }
 
 /**
@@ -484,16 +500,106 @@ const worldHulls = ({ frame, carried }: VehicleRig, pieces: readonly ConvexSourc
     ),
   );
 
+/** How many pieces in a row are prepared together. */
+const RUN_PIECES = 16;
+
+/** A stretch of a set of placed pieces in their order, and the box holding it where the set was placed. */
+interface SourceRun {
+  readonly sources: readonly ConvexSource[];
+  readonly bounds: ModelBox;
+}
+
+/** A set of placed pieces in runs, and the box holding them all where the set was placed; absent for an empty set. */
+interface SourceSet {
+  readonly runs: readonly SourceRun[];
+  readonly bounds: ModelBox | undefined;
+}
+
+/** By the array: placed geometry is never changed in place. */
+const sourceSets = new WeakMap<readonly ConvexSource[], SourceSet>();
+
+const setOfSources = (pieces: readonly ConvexSource[]): SourceSet => {
+  let held = sourceSets.get(pieces);
+  if (!held) {
+    const runs = Array.from({ length: Math.ceil(pieces.length / RUN_PIECES) }, (_, run) => {
+      const sources = pieces.slice(run * RUN_PIECES, (run + 1) * RUN_PIECES);
+      const min: Vec3 = [Number.POSITIVE_INFINITY, Number.POSITIVE_INFINITY, Number.POSITIVE_INFINITY];
+      const max: Vec3 = [Number.NEGATIVE_INFINITY, Number.NEGATIVE_INFINITY, Number.NEGATIVE_INFINITY];
+      for (const { vertices } of sources) {
+        for (const vertex of vertices) {
+          for (let axis = 0; axis < 3; axis++) {
+            min[axis] = Math.min(min[axis]!, vertex[axis]!);
+            max[axis] = Math.max(max[axis]!, vertex[axis]!);
+          }
+        }
+      }
+      return { sources, bounds: { min, max } };
+    });
+    const bounds = runs.length === 0 ? undefined : boundsOf(runs.flatMap((run) => boxCorners(run.bounds)));
+    held = { runs, bounds };
+    sourceSets.set(pieces, held);
+  }
+  return held;
+};
+
+/**
+ * The world box of each set of pieces, moved as `worldHulls` moves them: a rigid move of a box's corners holds all it
+ * carries. One box a set is moved, so the runs' own are moved only for a build a query comes near.
+ */
+const worldPieceBounds = (
+  rig: VehicleRig,
+  sets: readonly (readonly ConvexSource[])[],
+  pose: RigidPose,
+): ModelBox | undefined => {
+  const boxes = worldBoxes(
+    rig,
+    sets.flatMap((pieces) => setOfSources(pieces).bounds ?? []),
+    pose,
+  );
+  return boxes.length === 0 ? undefined : boundsOf(boxes.flatMap(boxCorners));
+};
+
+/** One set of pieces as its part stands, prepared run by run as each is first read. */
+interface PosedPieces {
+  readonly all: () => ConvexPiece[];
+  readonly runs: (slot: string | undefined) => HullRun[];
+}
+
 /**
  * `worldHulls`, made on the first read: a shipped vehicle bakes thousands of pieces, and a carried one is projected
- * every step, while the cell projections read only its boxes.
+ * every step, while the cell projections read only its boxes. `made` says where the prepared runs are kept.
  */
-const lazyHulls = (rig: VehicleRig, pieces: readonly ConvexSource[], pose: RigidPose): (() => ConvexPiece[]) => {
-  let made: ConvexPiece[] | undefined;
-  return () => {
-    made ??= worldHulls(rig, pieces, pose);
-    return made;
+const posedPieces = (
+  rig: VehicleRig,
+  pieces: readonly ConvexSource[],
+  pose: RigidPose,
+  made: () => (ConvexPiece[] | undefined)[],
+): PosedPieces => {
+  let kept: (ConvexPiece[] | undefined)[] | undefined;
+  let all: ConvexPiece[] | undefined;
+  const runAt = ({ sources }: SourceRun, at: number): ConvexPiece[] => {
+    kept ??= made();
+    kept[at] ??= worldHulls(rig, sources, pose);
+    return kept[at]!;
   };
+  return {
+    all: () => {
+      all ??= setOfSources(pieces).runs.flatMap(runAt);
+      return all;
+    },
+    runs: (slot) =>
+      setOfSources(pieces).runs.map((run, at) => ({
+        slot,
+        first: at * RUN_PIECES,
+        bounds: worldBoxes(rig, [run.bounds], pose)[0]!,
+        hulls: () => runAt(run, at),
+      })),
+  };
+};
+
+const posedKitPieces = (rig: VehicleRig, pieces: readonly ConvexSource[], pose: RigidPose): PosedPieces => {
+  const made: (ConvexPiece[] | undefined)[] = [];
+  return posedPieces(rig, pieces, pose, () => made);
 };
 
 const sameStance = (held: WorldPieces, { frame, carried }: VehicleRig, pose: RigidPose): boolean =>
@@ -502,20 +608,15 @@ const sameStance = (held: WorldPieces, { frame, carried }: VehicleRig, pose: Rig
   (held.carried && carried ? samePose(held.carried, carried) : held.carried === carried) &&
   samePose(held.pose, pose);
 
-/** `lazyHulls` of a fitting's own pieces, kept while its build's stance and its pose are what they were. */
-const lazyOwnHulls = (rig: VehicleRig, shape: FittingShape, pose: RigidPose): (() => ConvexPiece[]) => {
-  let made: ConvexPiece[] | undefined;
-  return () => {
-    if (!made) {
-      if (!(shape.world && sameStance(shape.world, rig, pose))) {
-        const { frame, carried } = rig;
-        shape.world = { frame, carried, pose, pieces: worldHulls(rig, shape.placed.pieces, pose) };
-      }
-      made = shape.world.pieces;
+/** `posedPieces` of a fitting's own, kept while its build's stance and its pose are what they were. */
+const posedOwnPieces = (rig: VehicleRig, shape: FittingShape, pose: RigidPose): PosedPieces =>
+  posedPieces(rig, shape.placed.pieces, pose, () => {
+    if (!(shape.world && sameStance(shape.world, rig, pose))) {
+      const { frame, carried } = rig;
+      shape.world = { frame, carried, pose, runs: [] };
     }
-    return made;
-  };
-};
+    return shape.world.runs;
+  });
 
 /** A fitting's own collision and its kit's, in the vehicle frame with the part at rest: what moves with the part. */
 const heldBy = ({ placed, stowed }: VehicleRig, index: number): readonly ModelBox[] => [
@@ -532,6 +633,15 @@ const rigBuild = (registry: Registry, vehicles: VehicleInstances, blockSize: num
   return rigVehicle(registry, vehicle, blockSize, vehicles.carried(vehicleId)?.pose);
 };
 
+/** Each projected part's runs, held beside it: functions on it would make two projections of one build differ. */
+const runsByPart = new WeakMap<VehiclePartProjection, () => HullRun[]>();
+
+/**
+ * A projected part's `hulls`, then each kit's in slot order, in stretches that are prepared only when read. It takes
+ * only the very objects a projection returned: a copy of one has no runs, and throws.
+ */
+export const hullRunsOf = (part: VehiclePartProjection): readonly HullRun[] => runsByPart.get(part)!();
+
 /** Projects only occupied fittings: vacant service sites have neither a model nor a part pick shape. */
 const partsOfRig = (registry: Registry, vehicleId: number, rig: VehicleRig): readonly VehiclePartProjection[] => {
   const { vehicle, blockSize, carried } = rig;
@@ -541,8 +651,10 @@ const partsOfRig = (registry: Registry, vehicleId: number, rig: VehicleRig): rea
     const pose = poses.get(fitting.id)!;
     const moved = inWorld(toWorld, pose);
     const posed = carried ? composePoses(carried, moved) : moved;
-    const hulls = lazyOwnHulls(rig, shapeOf(registry, fitting), pose);
-    return {
+    const shape = shapeOf(registry, fitting);
+    const own = posedOwnPieces(rig, shape, pose);
+    const kit = rig.stowed[index]!.map((body) => ({ body, pieces: posedKitPieces(rig, body.pieces, pose) }));
+    const part: VehiclePartProjection = {
       vehicleId,
       fittingId: fitting.id,
       item: fitting.item,
@@ -553,22 +665,24 @@ const partsOfRig = (registry: Registry, vehicleId: number, rig: VehicleRig): rea
       boxFrame: composePoses(posed, toWorld),
       ownBoxes: rig.placed[index]!.collision,
       get hulls() {
-        return hulls();
+        return own.all();
       },
-      stowed: rig.stowed[index]!.map(({ slot, item, collision, aim, pieces }) => {
-        const kitHulls = lazyHulls(rig, pieces, pose);
-        return {
-          slot,
-          item,
-          boxes: worldBoxes(rig, collision, pose),
-          aimBoxes: worldBoxes(rig, aim, pose),
-          ownAimBoxes: aim,
-          get hulls() {
-            return kitHulls();
-          },
-        };
-      }),
+      get pieceBounds() {
+        return worldPieceBounds(rig, [shape.placed.pieces, ...rig.stowed[index]!.map(({ pieces }) => pieces)], pose);
+      },
+      stowed: kit.map(({ body: { slot, item, collision, aim }, pieces }) => ({
+        slot,
+        item,
+        boxes: worldBoxes(rig, collision, pose),
+        aimBoxes: worldBoxes(rig, aim, pose),
+        ownAimBoxes: aim,
+        get hulls() {
+          return pieces.all();
+        },
+      })),
     };
+    runsByPart.set(part, () => [...own.runs(undefined), ...kit.flatMap(({ body, pieces }) => pieces.runs(body.slot))]);
+    return part;
   });
 };
 

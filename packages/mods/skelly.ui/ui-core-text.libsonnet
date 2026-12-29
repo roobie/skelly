@@ -85,6 +85,7 @@
     partNeedsSupport: 'Nothing holds it there',
     partSupportsOthers: 'Another part rests on it',
     partNeedsLifting: 'It takes lifting gear',
+    engineRunning: "The engine's running",
     carGroundWontHold: "The ground won't hold it",
     leftHand: "It's not in my hand any more",
     partCount: "I can't move {count} of {total}",
