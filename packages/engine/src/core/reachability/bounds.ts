@@ -266,10 +266,7 @@ export const authoredPowerDeviceKey = (
 ): string =>
   `${dev.grid}\0${dev.furniture}\0${dev.unwired ? 'u' : 'w'}\0${dev.fixed ? 'f' : 'm'}\0${(dev.wear ?? 0) >= 1 ? 'b' : 'o'}\0${dev.stored ?? ''}`;
 
-export const addAuthoredPowerDevice = (
-  target: WorldBounds,
-  rec: Omit<AuthoredPowerDeviceRecord, 'id'>,
-): void => {
+export const addAuthoredPowerDevice = (target: WorldBounds, rec: Omit<AuthoredPowerDeviceRecord, 'id'>): void => {
   const count = authoredDeviceCount(rec);
   if (isZeroCount(count)) {
     return;
@@ -650,6 +647,30 @@ const mergeCountMap = (dst: Map<string, CountBound>, src: ReadonlyMap<string, Co
   }
 };
 
+const mergeVehiclesAndDevices = (
+  dst: WorldBounds,
+  src: WorldBounds,
+  combine: (a: CountBound, b: CountBound) => CountBound,
+): void => {
+  for (const [key, entry] of src.vehicles) {
+    const existing = dst.vehicles.get(key);
+    if (existing) {
+      existing.count = combine(existing.count, entry.count);
+    } else {
+      dst.vehicles.set(key, { spec: entry.spec, count: entry.count });
+    }
+  }
+  for (const [key, dev] of src.power.authoredDevices) {
+    const srcCount = authoredDeviceCount(dev);
+    const existing = dst.power.authoredDevices.get(key);
+    if (existing) {
+      existing.count = combine(authoredDeviceCount(existing), srcCount);
+    } else if (!isZeroCount(srcCount)) {
+      dst.power.authoredDevices.set(key, { ...dev, count: srcCount });
+    }
+  }
+};
+
 export const mergeWorldBounds = (dst: WorldBounds, src: WorldBounds, op: 'add' | 'max'): void => {
   const combine = op === 'add' ? addCount : maxCount;
   for (const [type, item] of src.items) {
@@ -671,23 +692,7 @@ export const mergeWorldBounds = (dst: WorldBounds, src: WorldBounds, op: 'add' |
   mergeCountMap(dst.liquids, src.liquids, op);
   mergeCountMap(dst.blocks, src.blocks, op);
   mergeCountMap(dst.actors, src.actors, op);
-  for (const [key, entry] of src.vehicles) {
-    const existing = dst.vehicles.get(key);
-    if (existing) {
-      existing.count = combine(existing.count, entry.count);
-    } else {
-      dst.vehicles.set(key, { spec: entry.spec, count: entry.count });
-    }
-  }
-  for (const [key, dev] of src.power.authoredDevices) {
-    const srcCount = authoredDeviceCount(dev);
-    const existing = dst.power.authoredDevices.get(key);
-    if (existing) {
-      existing.count = combine(authoredDeviceCount(existing), srcCount);
-    } else if (!isZeroCount(srcCount)) {
-      dst.power.authoredDevices.set(key, { ...dev, count: srcCount });
-    }
-  }
+  mergeVehiclesAndDevices(dst, src, combine);
   mergeAuxiliaryBounds(dst, src);
 };
 

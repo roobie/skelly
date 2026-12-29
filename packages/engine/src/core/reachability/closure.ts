@@ -6,8 +6,8 @@ import { consumableFits } from '../consumable.ts';
 import type { RecipeDef, Registry } from '../content.ts';
 import { pieceRecoveryWork } from '../disassembly.ts';
 import { ONE_RAT, type Rational, ratCompare, ratDiv } from '../exactLinear.ts';
-import { isMachine } from '../machineWork.ts';
 import { vesselAccepts } from '../liquids.ts';
+import { isMachine } from '../machineWork.ts';
 import { SKILL_LEVEL_LEGENDARY } from '../skillLevels.ts';
 import {
   appendOpToProducerIndex,
@@ -170,6 +170,35 @@ export const collectCraftedOutputs = (
     }
   }
   return { items, blocks, entities };
+};
+
+const addNewToSet = (dst: Set<string>, items: Iterable<string> | undefined): boolean => {
+  if (!items) {
+    return false;
+  }
+  let changed = false;
+  for (const item of items) {
+    if (!dst.has(item)) {
+      dst.add(item);
+      changed = true;
+    }
+  }
+  return changed;
+};
+
+const collectConsumedTypes = (
+  groups: readonly { readonly alternatives: readonly BalanceDemand[] }[],
+): { readonly items: Set<string>; readonly placed: Set<string> } => {
+  const items = new Set<string>();
+  const placed = new Set<string>();
+  for (const alt of groups.flatMap((g) => g.alternatives)) {
+    if (alt.stock.dim === 'item') {
+      items.add(alt.stock.type);
+    } else if (alt.stock.dim === 'placed') {
+      placed.add(alt.stock.type);
+    }
+  }
+  return { items, placed };
 };
 
 const BOARDING_PREFIX = /^boarding:/;
@@ -391,26 +420,30 @@ class ClosureState {
     for (const skill of input.registry.skills.keys()) {
       this.achievableSkillLevels.set(skill, this.startingSkills[skill] ?? 0);
     }
+    this.seedInitialItemFilledLiquids(input);
+    this.refreshTransferableLiquids();
+  }
+
+  private seedInitialItemFilledLiquids(input: ClosureInput): void {
     if (input.initialItemFilledLiquids) {
       for (const [itemId, liquids] of input.initialItemFilledLiquids) {
         if (liquids.size > 0) {
           this.itemFilledLiquids.set(itemId, new Set(liquids));
         }
       }
-    } else if (input.initialMinVesselFill) {
-      for (const key of input.initialMinVesselFill.keys()) {
-        const idx = key.indexOf(':');
-        if (idx <= 0) {
-          continue;
-        }
-        const vessel = key.slice(0, idx);
-        const liq = key.slice(idx + 1);
-        if (this.presentItems.has(vessel) && this.drawableLiquids.has(liq)) {
-          this.recordItemFilledLiquid(vessel, liq);
-        }
+      return;
+    }
+    for (const key of input.initialMinVesselFill?.keys() ?? []) {
+      const idx = key.indexOf(':');
+      if (idx <= 0) {
+        continue;
+      }
+      const vessel = key.slice(0, idx);
+      const liq = key.slice(idx + 1);
+      if (this.presentItems.has(vessel) && this.drawableLiquids.has(liq)) {
+        this.recordItemFilledLiquid(vessel, liq);
       }
     }
-    this.refreshTransferableLiquids();
   }
 
   private recordItemFilledLiquid(itemId: string, liquid: string): void {
@@ -422,30 +455,27 @@ class ClosureState {
     set.add(liquid);
   }
 
+  private hasPourableReceiverFor(liquid: string): boolean {
+    for (const id of this.usableItems) {
+      const vessel = this.registry.items.get(id)?.vessel;
+      if (vessel?.pour && vesselAccepts(vessel, liquid)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   private refreshTransferableLiquids(): boolean {
     let changed = false;
     for (const [itemId, liquids] of this.itemFilledLiquids) {
-      if (!(this.usableItems.has(itemId) && this.registry.items.get(itemId)?.vessel?.pour)) {
-        continue;
-      }
-      for (const liq of liquids) {
-        if (!this.transferableLiquids.has(liq)) {
-          this.transferableLiquids.add(liq);
-          changed = true;
-        }
+      if (this.usableItems.has(itemId) && this.registry.items.get(itemId)?.vessel?.pour) {
+        changed = addNewToSet(this.transferableLiquids, liquids) || changed;
       }
     }
     for (const liq of this.recoveredLiquids) {
-      if (this.transferableLiquids.has(liq)) {
-        continue;
-      }
-      for (const id of this.usableItems) {
-        const vessel = this.registry.items.get(id)?.vessel;
-        if (vessel?.pour && vesselAccepts(vessel, liq)) {
-          this.transferableLiquids.add(liq);
-          changed = true;
-          break;
-        }
+      if (!this.transferableLiquids.has(liq) && this.hasPourableReceiverFor(liq)) {
+        this.transferableLiquids.add(liq);
+        changed = true;
       }
     }
     return changed;
@@ -878,30 +908,14 @@ class ClosureState {
     if (!hook) {
       return false;
     }
-    let changed = false;
     const evalRes = hook.evaluate(this.readView());
     if (evalRes.internalError && !this.internalError) {
       this.internalError = evalRes.internalError;
       return false;
     }
-    for (const machineId of evalRes.operationalMachines) {
-      if (!this.operationalMachines.has(machineId)) {
-        this.operationalMachines.add(machineId);
-        changed = true;
-      }
-    }
-    for (const vehicleKey of evalRes.runnableVehicles ?? []) {
-      if (!this.runnableVehicles.has(vehicleKey)) {
-        this.runnableVehicles.add(vehicleKey);
-        changed = true;
-      }
-    }
-    for (const vfKey of evalRes.runnableVehicleFuels ?? []) {
-      if (!this.runnableVehicleFuels.has(vfKey)) {
-        this.runnableVehicleFuels.add(vfKey);
-        changed = true;
-      }
-    }
+    let changed = addNewToSet(this.operationalMachines, evalRes.operationalMachines);
+    changed = addNewToSet(this.runnableVehicles, evalRes.runnableVehicles) || changed;
+    changed = addNewToSet(this.runnableVehicleFuels, evalRes.runnableVehicleFuels) || changed;
     for (const [cellId, charge] of evalRes.cellCharge ?? []) {
       if (charge > (this.itemCharge.get(cellId) ?? 0)) {
         this.itemCharge.set(cellId, charge);
@@ -1112,7 +1126,9 @@ class ClosureState {
           return false;
         }
         const def = this.registry.furniture.get(id);
-        return Boolean(def?.workstation && !isMachine(def) && (def.workstation.qualities[req.quality] ?? 0) >= req.level);
+        return Boolean(
+          def?.workstation && !isMachine(def) && (def.workstation.qualities[req.quality] ?? 0) >= req.level,
+        );
       });
       if (hasFreeStation) {
         return undefined;
@@ -1144,15 +1160,7 @@ class ClosureState {
     readonly fallbackGroups: readonly { readonly alternatives: readonly BalanceDemand[] }[];
   } {
     const base: BalanceDemand[] = [...(op.retainedDemands ?? [])];
-    const consumedItems = new Set<string>();
-    const consumedPlaced = new Set<string>();
-    for (const alt of groups.flatMap((g) => g.alternatives)) {
-      if (alt.stock.dim === 'item') {
-        consumedItems.add(alt.stock.type);
-      } else if (alt.stock.dim === 'placed') {
-        consumedPlaced.add(alt.stock.type);
-      }
-    }
+    const { items: consumedItems, placed: consumedPlaced } = collectConsumedTypes(groups);
     if (consumedItems.size === 0 && consumedPlaced.size === 0) {
       return { directVariants: [base], fallbackGroups: [] };
     }
@@ -1336,14 +1344,12 @@ class ClosureState {
     }
   }
 
-  private applyAdmittedEffects(op: Operation): void {
-    for (const mint of op.mints) {
-      this.applyMintEffect(mint);
-    }
+  private applyLiquidAdmittedEffects(op: Operation): void {
+    const removedPart = op.kind === 'partRemove' ? op.outputItems?.[0] : undefined;
     for (const liq of op.unlocksDrawableLiquids ?? []) {
       this.drawableLiquids.add(liq);
-      if (op.kind === 'partRemove' && op.outputItems?.[0]) {
-        this.recordItemFilledLiquid(op.outputItems[0], liq);
+      if (removedPart) {
+        this.recordItemFilledLiquid(removedPart, liq);
       }
     }
     if (op.kind === 'liquidDrain' && op.wholeRunEmptySpec) {
@@ -1356,11 +1362,15 @@ class ClosureState {
         }
       }
     }
-    for (const key of op.unlocksUnboundedRepairOpps ?? []) {
-      if (!this.unlockedUnboundedRepairOpps.has(key)) {
-        this.unlockedUnboundedRepairOpps.add(key);
-        this.damageableVersion += 1;
-      }
+  }
+
+  private applyAdmittedEffects(op: Operation): void {
+    for (const mint of op.mints) {
+      this.applyMintEffect(mint);
+    }
+    this.applyLiquidAdmittedEffects(op);
+    if (addNewToSet(this.unlockedUnboundedRepairOpps, op.unlocksUnboundedRepairOpps)) {
+      this.damageableVersion += 1;
     }
     for (const tr of op.transitions) {
       this.applyTransitionEffect(tr);

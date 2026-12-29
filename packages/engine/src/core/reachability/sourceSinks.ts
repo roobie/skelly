@@ -655,10 +655,7 @@ const creditVesselSinks = (ctx: SinkContext): void => {
     creditSingleVesselSink(ctx, itemId, def, drawnLiquids);
     if (def.vessel && !ctx.sunkItems.has(itemId)) {
       for (const [liq, receivers] of drainReceivers) {
-        if (
-          vesselAccepts(def.vessel, liq) &&
-          [...receivers].some((r) => r !== itemId || ctx.closure.mayHaveTwo(r))
-        ) {
+        if (vesselAccepts(def.vessel, liq) && [...receivers].some((r) => r !== itemId || ctx.closure.mayHaveTwo(r))) {
           ctx.sunkItems.add(itemId);
           break;
         }

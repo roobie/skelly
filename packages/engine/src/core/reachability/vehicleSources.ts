@@ -1069,7 +1069,7 @@ const recordReplacementCandidates = (params: {
 const emitPlayerFittedTankBurnOps = (acc: VehicleAccumulator): void => {
   for (const entry of acc.playerFittedTanks) {
     const { fittingId, cand, removeQualities } = entry;
-    const vessel = cand.def.vessel;
+    const { vessel } = cand.def;
     if (!vessel) {
       continue;
     }
@@ -1202,7 +1202,7 @@ const extractOneVehicle = (params: {
     return;
   }
   const state = spec.state ? registry.vehicleStates.get(spec.state) : undefined;
-  if (state && keepsAllItMustLose(registry, state, blueprint, spec)) {
+  if (state && state.mustTake.length > 0 && keepsAllItMustLose(registry, state, blueprint, spec)) {
     return;
   }
   const handRemoved = fallenWith(blueprint.fittings, spec.removed ?? []);

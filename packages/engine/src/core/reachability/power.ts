@@ -21,7 +21,7 @@ import { recipeSkillRequirements } from '../recipeSkills.ts';
 import type { PartBlueprintDef } from '../schema.ts';
 import { hasSwitch } from '../sitePower.ts';
 import { gameSeconds } from '../time.ts';
-import { addCount, authoredDeviceCount, type CountBound, isAblated, type WorldBounds } from './bounds.ts';
+import { addCount, authoredDeviceCount, type CountBound, isAblated, isZeroCount, type WorldBounds } from './bounds.ts';
 import type { ClosurePowerHook, ClosureReadView } from './closure.ts';
 import { itemRepairOpportunityEffects } from './condition.ts';
 import {
@@ -241,7 +241,9 @@ const collectSlotRestoreRoutes = (params: {
   if (externalSpares.length > 0) {
     routes.push({
       directDemands: [],
-      groups: [{ alternatives: externalSpares.map((part) => ({ stock: itemStock(part, minThreshold), amount: ONE_RAT })) }],
+      groups: [
+        { alternatives: externalSpares.map((part) => ({ stock: itemStock(part, minThreshold), amount: ONE_RAT })) },
+      ],
       requiredLevels: {},
     });
   }
@@ -756,14 +758,9 @@ const maxSafeProducerCopies = (device: PowerDeviceDef): bigint | 'unbounded' | '
   return 'unbounded';
 };
 
-const scaleComponentForDemand = (params: PowerComponentEvalParams): {
-  readonly component: readonly PowerNode[];
-  readonly scaledDevices: Map<string, PowerDeviceDef> | undefined;
-  readonly hadScaleOverflow: boolean;
-  readonly aborted: boolean;
-} => {
+const componentDemandUnits = (params: PowerComponentEvalParams): bigint | 'overflow' => {
   const { registry, component, targetId, competingEnabled, errorRef } = params;
-  let compDemandUnits = 0n;
+  let total = 0n;
   for (const node of component) {
     if (node.device.kind !== 'consumer') {
       continue;
@@ -776,9 +773,56 @@ const scaleComponentForDemand = (params: PowerComponentEvalParams): {
     const units = safeRateUnits(node.device.demandWatts);
     if (units === 'overflow') {
       recordPowerOverflow(errorRef, `power:${targetId}`);
-      return { component, scaledDevices: undefined, hadScaleOverflow: false, aborted: true };
+      return 'overflow';
     }
-    compDemandUnits += units;
+    total += units;
+  }
+  return total;
+};
+
+const desiredProducerCopies = (node: PowerNode, needed: bigint): bigint => {
+  if (needed <= 1n) {
+    return 1n;
+  }
+  if (node.availableCopies === 'unbounded' || node.availableCopies >= needed) {
+    return needed;
+  }
+  return node.availableCopies;
+};
+
+const scaleSingleProducerNode = (
+  node: PowerNode,
+  desired: bigint,
+  errorRef: PowerInternalErrorRef | undefined,
+): { readonly mult: bigint; readonly scaled: PowerDeviceDef; readonly overflowed: boolean } | 'aborted' => {
+  const direct = safeScalePowerDeviceDef(node.device, desired);
+  if (direct !== 'overflow') {
+    return { mult: desired, scaled: direct, overflowed: false };
+  }
+  const cap = maxSafeProducerCopies(node.device);
+  if (cap === 'overflow') {
+    recordPowerOverflow(errorRef, `power:${node.id}`);
+    return 'aborted';
+  }
+  const mult = cap === 'unbounded' || cap > desired ? 1n : cap;
+  const clamped = mult > 1n ? safeScalePowerDeviceDef(node.device, mult) : node.device;
+  return clamped === 'overflow'
+    ? { mult: 1n, scaled: node.device, overflowed: true }
+    : { mult, scaled: clamped, overflowed: true };
+};
+
+const scaleComponentForDemand = (
+  params: PowerComponentEvalParams,
+): {
+  readonly component: readonly PowerNode[];
+  readonly scaledDevices: Map<string, PowerDeviceDef> | undefined;
+  readonly hadScaleOverflow: boolean;
+  readonly aborted: boolean;
+} => {
+  const { registry, component, errorRef } = params;
+  const compDemandUnits = componentDemandUnits(params);
+  if (compDemandUnits === 'overflow') {
+    return { component, scaledDevices: undefined, hadScaleOverflow: false, aborted: true };
   }
   let scaledDevices: Map<string, PowerDeviceDef> | undefined;
   let hadScaleOverflow = false;
@@ -789,41 +833,21 @@ const scaleComponentForDemand = (params: PowerComponentEvalParams): {
       recordPowerOverflow(errorRef, `power:${node.id}`);
       return { component, scaledDevices: undefined, hadScaleOverflow: false, aborted: true };
     }
-    const desired =
-      needed <= 1n
-        ? 1n
-        : node.availableCopies === 'unbounded'
-          ? needed
-          : node.availableCopies < needed
-            ? node.availableCopies
-            : needed;
+    const desired = desiredProducerCopies(node, needed);
     if (desired <= 1n) {
       scaledComponent.push(node);
       continue;
     }
-    let mult = desired;
-    let scaled = safeScalePowerDeviceDef(node.device, mult);
-    if (scaled === 'overflow') {
-      hadScaleOverflow = true;
-      const cap = maxSafeProducerCopies(node.device);
-      if (cap === 'overflow') {
-        recordPowerOverflow(errorRef, `power:${node.id}`);
-        return { component, scaledDevices: undefined, hadScaleOverflow: true, aborted: true };
-      }
-      mult = cap === 'unbounded' || cap > desired ? 1n : cap;
-      scaled = mult > 1n ? safeScalePowerDeviceDef(node.device, mult) : node.device;
-      if (scaled === 'overflow') {
-        mult = 1n;
-        scaled = node.device;
-      }
+    const res = scaleSingleProducerNode(node, desired, errorRef);
+    if (res === 'aborted') {
+      return { component, scaledDevices: undefined, hadScaleOverflow: true, aborted: true };
     }
-    if (mult > 1n) {
-      const scaledId = `${node.deviceId}#x${mult}`;
-      if (!scaledDevices) {
-        scaledDevices = new Map(registry.powerDevices);
-      }
-      scaledDevices.set(scaledId, scaled);
-      scaledComponent.push({ ...node, deviceId: scaledId, device: scaled });
+    hadScaleOverflow = hadScaleOverflow || res.overflowed;
+    if (res.mult > 1n) {
+      const scaledId = `${node.deviceId}#x${res.mult}`;
+      scaledDevices ??= new Map(registry.powerDevices);
+      scaledDevices.set(scaledId, res.scaled);
+      scaledComponent.push({ ...node, deviceId: scaledId, device: res.scaled });
     } else {
       scaledComponent.push(node);
     }
@@ -951,35 +975,28 @@ const neededProducerCopies = (device: PowerDeviceDef, demandUnits: bigint): bigi
   return (demandUnits + unitUnits - 1n) / unitUnits;
 };
 
+interface WorkingAuthoredMeta {
+  readonly dev: WorldBounds['power']['authoredDevices'] extends Map<string, infer V> ? V : never;
+  readonly def: FurnitureDef;
+  readonly power: NonNullable<FurnitureDef['power']>;
+  readonly baseDevice: PowerDeviceDef;
+  readonly count: CountBound;
+}
+
 const collectWorkingAuthoredMeta = (
   registry: Registry,
   bounds: WorldBounds,
 ): {
-  readonly working: {
-    readonly dev: WorldBounds['power']['authoredDevices'] extends Map<string, infer V> ? V : never;
-    readonly def: FurnitureDef;
-    readonly power: NonNullable<FurnitureDef['power']>;
-    readonly baseDevice: PowerDeviceDef;
-    readonly count: CountBound;
-  }[];
+  readonly working: WorkingAuthoredMeta[];
   readonly brokenSwitchGrids: Set<string>;
   readonly authoredCounts: Map<string, CountBound>;
 } => {
-  const working: {
-    readonly dev: WorldBounds['power']['authoredDevices'] extends Map<string, infer V> ? V : never;
-    readonly def: FurnitureDef;
-    readonly power: NonNullable<FurnitureDef['power']>;
-    readonly baseDevice: PowerDeviceDef;
-    readonly count: CountBound;
-  }[] = [];
+  const working: WorkingAuthoredMeta[] = [];
   const brokenSwitchGrids = new Set<string>();
   const authoredCounts = new Map<string, CountBound>();
   for (const dev of bounds.power.authoredDevices.values()) {
     const count = authoredDeviceCount(dev);
-    if (count === 0 || count === 0n) {
-      continue;
-    }
-    const def = registry.furniture.get(dev.furniture);
+    const def = isZeroCount(count) ? undefined : registry.furniture.get(dev.furniture);
     const power = def?.power;
     const baseDevice = power ? registry.powerDevices.get(power.device) : undefined;
     if (!(def && power && baseDevice)) {
@@ -1018,13 +1035,17 @@ const collectBuiltPowerFurnitureIds = (
   return [...built].sort(compareCodeUnits);
 };
 
-const maxSimultaneousConsumerDemandUnits = (
-  registry: Registry,
-  workingAuthored: readonly { readonly dev: { readonly furniture: string }; readonly baseDevice: PowerDeviceDef }[],
-  builtIds: readonly string[],
-  competingEnabled: ReadonlySet<string> | undefined,
-  errorRef: PowerInternalErrorRef | undefined,
-): bigint => {
+const maxSimultaneousConsumerDemandUnits = (params: {
+  readonly registry: Registry;
+  readonly workingAuthored: readonly {
+    readonly dev: { readonly furniture: string };
+    readonly baseDevice: PowerDeviceDef;
+  }[];
+  readonly builtIds: readonly string[];
+  readonly competingEnabled: ReadonlySet<string> | undefined;
+  readonly errorRef: PowerInternalErrorRef | undefined;
+}): bigint => {
+  const { registry, workingAuthored, builtIds, competingEnabled, errorRef } = params;
   let alwaysOn = 0n;
   let maxSwitchable = 0n;
   const account = (furn: string, device: PowerDeviceDef): boolean => {
@@ -1057,20 +1078,22 @@ const maxSimultaneousConsumerDemandUnits = (
   return alwaysOn + maxSwitchable;
 };
 
-const canHavePlacedCountBig = (
-  view: ClosureReadView,
-  furn: string,
-  total: bigint,
-  errorRef: PowerInternalErrorRef | undefined,
-): boolean => {
-  const res = view.queryGoal({
+interface PowerNodeBuildContext {
+  readonly registry: Registry;
+  readonly view: ClosureReadView;
+  readonly housingAvail: (furn: string) => boolean;
+  readonly errorRef: PowerInternalErrorRef | undefined;
+}
+
+const canHavePlacedCountBig = (ctx: PowerNodeBuildContext, furn: string, total: bigint): boolean => {
+  const res = ctx.view.queryGoal({
     directDemands: [{ stock: placedStock(furn), amount: { num: total, den: 1n } }],
     groups: [],
     requiredLevels: {},
   });
   if (res.kind === 'internal') {
-    if (errorRef && !errorRef.error) {
-      errorRef.error = { goalId: `power:built:${furn}`, reason: res.reason };
+    if (ctx.errorRef && !ctx.errorRef.error) {
+      ctx.errorRef.error = { goalId: `power:built:${furn}`, reason: res.reason };
     }
     return false;
   }
@@ -1078,29 +1101,28 @@ const canHavePlacedCountBig = (
 };
 
 const maxExtraBuiltCopiesBig = (
-  view: ClosureReadView,
+  ctx: PowerNodeBuildContext,
   furn: string,
   authoredCount: bigint,
   neededCap: bigint,
-  errorRef: PowerInternalErrorRef | undefined,
 ): bigint => {
   const minExtra = authoredCount === 0n ? 1n : 0n;
   if (neededCap <= 1n) {
-    return authoredCount === 0n || canHavePlacedCountBig(view, furn, authoredCount + 1n, errorRef) ? 1n : 0n;
+    return authoredCount === 0n || canHavePlacedCountBig(ctx, furn, authoredCount + 1n) ? 1n : 0n;
   }
-  if (canHavePlacedCountBig(view, furn, authoredCount + neededCap, errorRef)) {
+  if (canHavePlacedCountBig(ctx, furn, authoredCount + neededCap)) {
     return neededCap;
   }
-  if (errorRef?.error) {
+  if (ctx.errorRef?.error) {
     return 0n;
   }
   let lo = minExtra;
   let hi = neededCap - 1n;
   while (lo < hi) {
     const mid = (lo + hi + 1n) / 2n;
-    if (canHavePlacedCountBig(view, furn, authoredCount + mid, errorRef)) {
+    if (canHavePlacedCountBig(ctx, furn, authoredCount + mid)) {
       lo = mid;
-    } else if (errorRef?.error) {
+    } else if (ctx.errorRef?.error) {
       return 0n;
     } else {
       hi = mid - 1n;
@@ -1109,17 +1131,116 @@ const maxExtraBuiltCopiesBig = (
   return lo;
 };
 
-const collectPowerNodes = (
-  registry: Registry,
-  bounds: WorldBounds,
-  view: ClosureReadView,
-  housingAvailCache: Map<string, boolean>,
-  opts?: {
-    readonly competingEnabled?: ReadonlySet<string> | undefined;
-    readonly errorRef?: PowerInternalErrorRef | undefined;
+const countToAvailableCopies = (count: Exclude<CountBound, 'overflow'>): bigint | 'unbounded' => {
+  if (count === 'unbounded') {
+    return 'unbounded';
+  }
+  return typeof count === 'bigint' ? count : BigInt(count);
+};
+
+const appendAuthoredPowerNodes = (
+  ctx: PowerNodeBuildContext,
+  working: readonly WorkingAuthoredMeta[],
+  nodes: PowerNode[],
+): boolean => {
+  for (const { dev, def, power, baseDevice, count } of working) {
+    if (count === 'overflow') {
+      recordPowerOverflow(ctx.errorRef, `power:${dev.id}`);
+      return false;
+    }
+    const isCableOnly = baseDevice.kind === 'switch' && baseDevice.cableOnly === true;
+    const isHousing = Boolean(power.requires?.length);
+    nodes.push({
+      id: dev.id,
+      furniture: dev.furniture,
+      deviceId: power.device,
+      device: baseDevice,
+      availableCopies: countToAvailableCopies(count),
+      grid: dev.unwired || isCableOnly ? undefined : dev.grid,
+      isAuthored: true,
+      isHousing,
+      canMove: !(dev.fixed || isHousing) && liftableFurniture(def),
+      hasSocket: (power.sockets?.length ?? 0) > 0,
+      available: isHousing ? ctx.housingAvail(dev.furniture) : true,
+      storedShare: dev.stored ?? 0,
+      fuelLitres: power.fuelLitres,
+    });
+  }
+  return true;
+};
+
+const builtPowerNodeForFurniture = (
+  ctx: PowerNodeBuildContext,
+  furn: string,
+  authored: CountBound,
+  demandUnits: bigint,
+): PowerNode | 'skip' | 'abort' => {
+  const power = ctx.registry.furniture.get(furn)!.power!;
+  const baseDevice = ctx.registry.powerDevices.get(power.device);
+  if (!baseDevice || authored === 'unbounded') {
+    return 'skip';
+  }
+  const neededCap = authored === 'overflow' ? 'overflow' : neededProducerCopies(baseDevice, demandUnits);
+  if (neededCap === 'overflow') {
+    recordPowerOverflow(ctx.errorRef, `power:built:${furn}`);
+    return 'abort';
+  }
+  const authoredBig = typeof authored === 'bigint' ? authored : BigInt(authored);
+  const extra = maxExtraBuiltCopiesBig(ctx, furn, authoredBig, neededCap);
+  if (ctx.errorRef?.error) {
+    return 'abort';
+  }
+  if (extra <= 0n) {
+    return 'skip';
+  }
+  const isHousing = Boolean(power.requires?.length);
+  return {
+    id: `built:${furn}`,
+    furniture: furn,
+    deviceId: power.device,
+    device: baseDevice,
+    availableCopies: extra,
+    grid: undefined,
+    isAuthored: false,
+    isHousing,
+    canMove: true,
+    hasSocket: (power.sockets?.length ?? 0) > 0,
+    available: isHousing ? ctx.housingAvail(furn) : true,
+    storedShare: 0,
+    fuelLitres: power.fuelLitres,
+  };
+};
+
+const appendBuiltPowerNodes = (
+  ctx: PowerNodeBuildContext,
+  info: {
+    readonly builtIds: readonly string[];
+    readonly authoredCounts: ReadonlyMap<string, CountBound>;
+    readonly demandUnits: bigint;
   },
-): { readonly nodes: PowerNode[]; readonly brokenSwitchGrids: Set<string> } => {
-  const errorRef = opts?.errorRef;
+  nodes: PowerNode[],
+): boolean => {
+  for (const furn of info.builtIds) {
+    const res = builtPowerNodeForFurniture(ctx, furn, info.authoredCounts.get(furn) ?? 0, info.demandUnits);
+    if (res === 'abort') {
+      return false;
+    }
+    if (res !== 'skip') {
+      nodes.push(res);
+    }
+  }
+  return true;
+};
+
+const collectPowerNodes = (params: {
+  readonly registry: Registry;
+  readonly bounds: WorldBounds;
+  readonly view: ClosureReadView;
+  readonly housingAvailCache: Map<string, boolean>;
+  readonly competingEnabled?: ReadonlySet<string> | undefined;
+  readonly errorRef?: PowerInternalErrorRef | undefined;
+}): { readonly nodes: PowerNode[]; readonly brokenSwitchGrids: Set<string> } => {
+  const { registry, bounds, view, housingAvailCache, competingEnabled, errorRef } = params;
   const housingAvail = (furn: string): boolean => {
     let val = housingAvailCache.get(furn);
     if (val === undefined) {
@@ -1131,86 +1252,21 @@ const collectPowerNodes = (
   const { working, brokenSwitchGrids, authoredCounts } = collectWorkingAuthoredMeta(registry, bounds);
   const authoredFurnitureSet = new Set(working.map((w) => w.dev.furniture));
   const builtIds = collectBuiltPowerFurnitureIds(registry, view, authoredFurnitureSet);
-  const demandUnits = maxSimultaneousConsumerDemandUnits(
+  const demandUnits = maxSimultaneousConsumerDemandUnits({
     registry,
-    working,
+    workingAuthored: working,
     builtIds,
-    opts?.competingEnabled,
+    competingEnabled,
     errorRef,
-  );
-  if (errorRef?.error) {
-    return { nodes: [], brokenSwitchGrids };
-  }
+  });
+  const ctx: PowerNodeBuildContext = { registry, view, housingAvail, errorRef };
   const nodes: PowerNode[] = [];
-  for (const { dev, def, power, baseDevice, count } of working) {
-    if (count === 'overflow') {
-      recordPowerOverflow(errorRef, `power:${dev.id}`);
-      return { nodes: [], brokenSwitchGrids };
-    }
-    const availableCopies: bigint | 'unbounded' =
-      count === 'unbounded' ? 'unbounded' : typeof count === 'bigint' ? count : BigInt(count);
-    const isCableOnly = baseDevice.kind === 'switch' && baseDevice.cableOnly === true;
-    const isHousing = Boolean(power.requires?.length);
-    nodes.push({
-      id: dev.id,
-      furniture: dev.furniture,
-      deviceId: power.device,
-      device: baseDevice,
-      availableCopies,
-      grid: dev.unwired || isCableOnly ? undefined : dev.grid,
-      isAuthored: true,
-      isHousing,
-      canMove: !(dev.fixed || isHousing) && liftableFurniture(def),
-      hasSocket: (power.sockets?.length ?? 0) > 0,
-      available: isHousing ? housingAvail(dev.furniture) : true,
-      storedShare: dev.stored ?? 0,
-      fuelLitres: power.fuelLitres,
-    });
-  }
-  for (const furn of builtIds) {
-    const def = registry.furniture.get(furn)!;
-    const power = def.power!;
-    const baseDevice = registry.powerDevices.get(power.device);
-    if (!baseDevice) {
-      continue;
-    }
-    const authored = authoredCounts.get(furn) ?? 0;
-    if (authored === 'overflow') {
-      recordPowerOverflow(errorRef, `power:built:${furn}`);
-      return { nodes: [], brokenSwitchGrids };
-    }
-    if (authored === 'unbounded') {
-      continue;
-    }
-    const neededCap = neededProducerCopies(baseDevice, demandUnits);
-    if (neededCap === 'overflow') {
-      recordPowerOverflow(errorRef, `power:built:${furn}`);
-      return { nodes: [], brokenSwitchGrids };
-    }
-    const authoredBig = typeof authored === 'bigint' ? authored : BigInt(authored);
-    const extra = maxExtraBuiltCopiesBig(view, furn, authoredBig, neededCap, errorRef);
-    if (errorRef?.error) {
-      return { nodes: [], brokenSwitchGrids };
-    }
-    if (extra <= 0n) {
-      continue;
-    }
-    const isHousing = Boolean(power.requires?.length);
-    nodes.push({
-      id: `built:${furn}`,
-      furniture: furn,
-      deviceId: power.device,
-      device: baseDevice,
-      availableCopies: extra,
-      grid: undefined,
-      isAuthored: false,
-      isHousing,
-      canMove: true,
-      hasSocket: (power.sockets?.length ?? 0) > 0,
-      available: isHousing ? housingAvail(furn) : true,
-      storedShare: 0,
-      fuelLitres: power.fuelLitres,
-    });
+  if (
+    errorRef?.error ||
+    !appendAuthoredPowerNodes(ctx, working, nodes) ||
+    !appendBuiltPowerNodes(ctx, { builtIds, authoredCounts, demandUnits }, nodes)
+  ) {
+    return { nodes: [], brokenSwitchGrids };
   }
   return { nodes, brokenSwitchGrids };
 };
@@ -1378,7 +1434,11 @@ const toolCoversCraftDrain = (
   return false;
 };
 
-const recipeCraftSpan = (registry: Registry, recipe: RecipeDef, view: ClosureReadView): ReturnType<typeof gameSeconds> => {
+const recipeCraftSpan = (
+  registry: Registry,
+  recipe: RecipeDef,
+  view: ClosureReadView,
+): ReturnType<typeof gameSeconds> => {
   const fakeChar: CraftCharacter = {
     skills: Object.fromEntries(view.achievableSkillLevels),
     knownRecipes: new Set([recipe.id]),
@@ -1470,58 +1530,70 @@ const recordServedConsumerEffects = (params: {
   }
 };
 
+const collectRunnableVehicles = (
+  registry: Registry,
+  vehicles: readonly VehicleRuntimeDescriptor[],
+  view: ClosureReadView,
+  cellCharge: Map<string, number>,
+): { readonly runnableVehicles: Set<string>; readonly runnableVehicleFuels: Set<string> } => {
+  const runnableVehicles = new Set<string>();
+  const runnableVehicleFuels = new Set<string>();
+  for (const vehicle of vehicles) {
+    const fuels = evaluateVehicleRunnableFuels(registry, vehicle, view, cellCharge);
+    if (fuels.length > 0) {
+      runnableVehicles.add(vehicle.specKey);
+      for (const fuel of fuels) {
+        runnableVehicleFuels.add(`${vehicle.specKey}:${fuel}`);
+      }
+    }
+  }
+  return { runnableVehicles, runnableVehicleFuels };
+};
+
 export const createPowerHook = (input: PowerHookInput): ClosurePowerHook => {
   const { registry, bounds, vehicles } = input;
   return {
     evaluate(view) {
       const operationalMachines = new Set<string>();
-      const runnableVehicles = new Set<string>();
-      const runnableVehicleFuels = new Set<string>();
       const cellCharge = new Map<string, number>();
       const errorRef: PowerInternalErrorRef = {};
-
-      for (const vehicle of vehicles) {
-        const fuels = evaluateVehicleRunnableFuels(registry, vehicle, view, cellCharge);
-        if (fuels.length > 0) {
-          runnableVehicles.add(vehicle.specKey);
-          for (const fuel of fuels) {
-            runnableVehicleFuels.add(`${vehicle.specKey}:${fuel}`);
+      const { runnableVehicles, runnableVehicleFuels } = collectRunnableVehicles(registry, vehicles, view, cellCharge);
+      const hasCable = [...view.presentItems].some((id) => registry.items.get(id)?.cable !== undefined);
+      const { nodes, brokenSwitchGrids } = collectPowerNodes({
+        registry,
+        bounds,
+        view,
+        housingAvailCache: new Map(),
+        errorRef,
+      });
+      if (!errorRef.error) {
+        for (const furnId of collectCandidateConsumers(registry, nodes)) {
+          if (
+            canServeTarget({
+              registry,
+              bounds,
+              nodes,
+              brokenSwitchGrids,
+              targetFurniture: furnId,
+              view,
+              hasCable,
+              errorRef,
+            })
+          ) {
+            recordServedConsumerEffects({ registry, furnId, view, operationalMachines, cellCharge });
+          }
+          if (errorRef.error) {
+            break;
           }
         }
       }
-
-      const hasCable = [...view.presentItems].some((id) => registry.items.get(id)?.cable !== undefined);
-      const { nodes, brokenSwitchGrids } = collectPowerNodes(registry, bounds, view, new Map(), { errorRef });
-      if (errorRef.error) {
-        return { operationalMachines, runnableVehicles, runnableVehicleFuels, cellCharge, internalError: errorRef.error };
-      }
-      for (const furnId of collectCandidateConsumers(registry, nodes)) {
-        if (
-          canServeTarget({
-            registry,
-            bounds,
-            nodes,
-            brokenSwitchGrids,
-            targetFurniture: furnId,
-            view,
-            hasCable,
-            errorRef,
-          })
-        ) {
-          recordServedConsumerEffects({ registry, furnId, view, operationalMachines, cellCharge });
-        }
-        if (errorRef.error) {
-          return {
-            operationalMachines,
-            runnableVehicles,
-            runnableVehicleFuels,
-            cellCharge,
-            internalError: errorRef.error,
-          };
-        }
-      }
-
-      return { operationalMachines, runnableVehicles, runnableVehicleFuels, cellCharge };
+      return {
+        operationalMachines,
+        runnableVehicles,
+        runnableVehicleFuels,
+        cellCharge,
+        ...(errorRef.error ? { internalError: errorRef.error } : {}),
+      };
     },
     toolFuelCovered(recipe, view) {
       return evaluateToolFuelCovered(registry, recipe, view);
@@ -1545,9 +1617,12 @@ export const evaluateCompetingLoadNotes = (params: {
     return [];
   }
   const hasCable = [...view.presentItems].some((id) => registry.items.get(id)?.cable !== undefined);
-  const housingAvailCache = new Map<string, boolean>();
   const competingSet = new Set(competingLoads);
-  const { nodes, brokenSwitchGrids } = collectPowerNodes(registry, bounds, view, housingAvailCache, {
+  const { nodes, brokenSwitchGrids } = collectPowerNodes({
+    registry,
+    bounds,
+    view,
+    housingAvailCache: new Map(),
     competingEnabled: competingSet,
   });
   const notes: CompetingLoadNote[] = [];

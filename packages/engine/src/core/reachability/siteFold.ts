@@ -1289,7 +1289,7 @@ export const foldCityStartPlacementBounds = (
 ): WorldBounds => {
   const compute = (view: Registry): WorldBounds => {
     const scenario = view.scenarios.get(siteId);
-    if (!scenario || scenario.kind !== 'assembledCity') {
+    if (scenario?.kind !== 'assembledCity') {
       return createWorldBounds();
     }
     return foldBuildingId(view, placement.template, {
@@ -1352,97 +1352,111 @@ interface CellBlockCoverage {
   readonly mayBeUnowned: boolean;
 }
 
-const assemblyBlocksAtLocalCell = (
-  registry: Registry,
+interface AssemblyCellLookupOpts {
+  readonly registry: Registry;
+  readonly style: string | undefined;
+  readonly aftermathOdds: AftermathOdds | undefined;
+  readonly ancestors: readonly string[];
+  readonly memo?: RegistryReadMemo | undefined;
+}
+
+const cellInBox = (cell: Vec3, at: Vec3, size: Vec3): boolean =>
+  cell[0] >= at[0] &&
+  cell[0] < at[0] + size[0] &&
+  cell[1] >= at[1] &&
+  cell[1] < at[1] + size[1] &&
+  cell[2] >= at[2] &&
+  cell[2] < at[2] + size[2];
+
+const recordSolidBlock = (registry: Registry, blockIdx: number, out: Set<string>): void => {
+  const id = blockIdx > 0 ? registry.blocks[blockIdx]?.id : undefined;
+  if (id) {
+    out.add(id);
+  }
+};
+
+const assemblyJoinBlockAtCell = (
   assembly: MapAssemblyDef,
   localCell: Vec3,
-  opts: {
-    readonly style: string | undefined;
-    readonly aftermathOdds: AftermathOdds | undefined;
-    readonly ancestors: readonly string[];
-    readonly memo?: RegistryReadMemo | undefined;
-  },
-): CellBlockCoverage => {
-  const [u, h, v] = localCell;
-  const [sx, sy, sz] = assembly.size;
-  if (u < 0 || u >= sx || h < 0 || h >= sy || v < 0 || v >= sz || opts.ancestors.includes(assembly.id)) {
-    return { blocks: new Set(), mayBeUnowned: true };
-  }
-  const childOdds = innerAftermathOdds(opts.aftermathOdds, assembly.aftermathOdds);
-  const nextAncestors = [...opts.ancestors, assembly.id];
-  const blocksOut = new Set<string>();
-
+  opts: AssemblyCellLookupOpts,
+): CellBlockCoverage | undefined => {
   for (const join of assembly.joins) {
-    const piece = getCompiledMapPiece(registry, join.seam.piece, opts.style, opts.memo);
-    if (!piece) {
-      continue;
-    }
-    const blockIdx = placedBlockAt({ template: piece, origin: join.seam.at, turn: join.seam.turn }, localCell);
+    const piece = getCompiledMapPiece(opts.registry, join.seam.piece, opts.style, opts.memo);
+    const blockIdx = piece
+      ? placedBlockAt({ template: piece, origin: join.seam.at, turn: join.seam.turn }, localCell)
+      : undefined;
     if (blockIdx !== undefined) {
-      if (blockIdx > 0) {
-        const id = registry.blocks[blockIdx]?.id;
-        if (id) {
-          blocksOut.add(id);
-        }
-      }
+      const blocksOut = new Set<string>();
+      recordSolidBlock(opts.registry, blockIdx, blocksOut);
       return { blocks: blocksOut, mayBeUnowned: false };
     }
   }
+  return undefined;
+};
 
+const slotChoiceCoverage = (
+  slot: MapAssemblyDef['slots'][number],
+  choice: ReturnType<typeof kitSlotChoices>[number],
+  localCell: Vec3,
+  opts: AssemblyCellLookupOpts & { readonly blocksOut: Set<string> },
+): boolean => {
+  const childStyle = choice.ref.style ?? opts.style;
+  if (choice.ref.kind === 'piece') {
+    const piece = getCompiledMapPiece(opts.registry, choice.ref.id, childStyle, opts.memo);
+    const blockIdx = piece
+      ? placedBlockAt({ template: piece, origin: slot.at, turn: slot.turn }, localCell)
+      : undefined;
+    if (blockIdx === undefined) {
+      return false;
+    }
+    recordSolidBlock(opts.registry, blockIdx, opts.blocksOut);
+    return true;
+  }
+  const childAsm = opts.registry.mapAssemblies.get(choice.ref.id);
+  if (!childAsm) {
+    return false;
+  }
+  const [cu, cv] = unturned(childAsm.size, slot.turn, localCell[0] - slot.at[0], localCell[2] - slot.at[2]);
+  const childRes = assemblyBlocksAtLocalCell(childAsm, [cu, localCell[1] - slot.at[1], cv], {
+    ...opts,
+    style: childStyle,
+  });
+  for (const id of childRes.blocks) {
+    opts.blocksOut.add(id);
+  }
+  return !childRes.mayBeUnowned;
+};
+
+const assemblyBlocksAtLocalCell = (
+  assembly: MapAssemblyDef,
+  localCell: Vec3,
+  opts: AssemblyCellLookupOpts,
+): CellBlockCoverage => {
+  if (!cellInBox(localCell, [0, 0, 0], assembly.size) || opts.ancestors.includes(assembly.id)) {
+    return { blocks: new Set(), mayBeUnowned: true };
+  }
+  const joinHit = assemblyJoinBlockAtCell(assembly, localCell, opts);
+  if (joinHit) {
+    return joinHit;
+  }
+  const blocksOut = new Set<string>();
+  const childOpts = {
+    registry: opts.registry,
+    style: opts.style,
+    aftermathOdds: innerAftermathOdds(opts.aftermathOdds, assembly.aftermathOdds),
+    ancestors: [...opts.ancestors, assembly.id],
+    memo: opts.memo,
+    blocksOut,
+  };
   let ownedByAll = false;
   for (const slot of assembly.slots) {
-    if (
-      u < slot.at[0] ||
-      u >= slot.at[0] + slot.size[0] ||
-      h < slot.at[1] ||
-      h >= slot.at[1] + slot.size[1] ||
-      v < slot.at[2] ||
-      v >= slot.at[2] + slot.size[2]
-    ) {
+    if (!cellInBox(localCell, slot.at, slot.size)) {
       continue;
     }
-    const choices = kitSlotChoices(registry, slot).filter((c) => aftermathWeight(registry, c, childOdds) > 0);
-    if (choices.length === 0) {
-      continue;
-    }
-    let slotAllOwned = true;
-    for (const choice of choices) {
-      const childStyle = choice.ref.style ?? opts.style;
-      if (choice.ref.kind === 'piece') {
-        const piece = getCompiledMapPiece(registry, choice.ref.id, childStyle, opts.memo);
-        const blockIdx = piece
-          ? placedBlockAt({ template: piece, origin: slot.at, turn: slot.turn }, localCell)
-          : undefined;
-        if (blockIdx === undefined) {
-          slotAllOwned = false;
-        } else if (blockIdx > 0) {
-          const id = registry.blocks[blockIdx]?.id;
-          if (id) {
-            blocksOut.add(id);
-          }
-        }
-      } else {
-        const childAsm = registry.mapAssemblies.get(choice.ref.id);
-        if (!childAsm) {
-          slotAllOwned = false;
-          continue;
-        }
-        const [cu, cv] = unturned(childAsm.size, slot.turn, u - slot.at[0], v - slot.at[2]);
-        const childRes = assemblyBlocksAtLocalCell(registry, childAsm, [cu, h - slot.at[1], cv], {
-          style: childStyle,
-          aftermathOdds: childOdds,
-          ancestors: nextAncestors,
-          memo: opts.memo,
-        });
-        for (const id of childRes.blocks) {
-          blocksOut.add(id);
-        }
-        if (childRes.mayBeUnowned) {
-          slotAllOwned = false;
-        }
-      }
-    }
-    if (slotAllOwned) {
+    const choices = kitSlotChoices(opts.registry, slot).filter(
+      (c) => aftermathWeight(opts.registry, c, childOpts.aftermathOdds) > 0,
+    );
+    if (choices.length > 0 && choices.every((choice) => slotChoiceCoverage(slot, choice, localCell, childOpts))) {
       ownedByAll = true;
     }
   }
@@ -1459,6 +1473,90 @@ type StartCellLayer =
       readonly style: string | undefined;
       readonly aftermathOdds: AftermathOdds | undefined;
     };
+
+const collectStartCellLayers = (registry: Registry, layout: SiteLayoutDef): StartCellLayer[] => {
+  const layers: StartCellLayer[] = [];
+  for (let i = 0; i < layout.buildings.length; i += 1) {
+    const building = layout.buildings[i]!;
+    const source = buildingSource(registry, building);
+    if (!source) {
+      continue;
+    }
+    if (source.kind === 'template') {
+      if (templateResolves(registry, source.definition)) {
+        layers.push({
+          kind: 'template',
+          placement: placementOf(registry, building, layout.lootContext, layoutBuildingSite(0, layout, i)),
+        });
+      }
+      continue;
+    }
+    const origin = blocks(building.position);
+    origin[1] -= templateEnvelope(source.definition).groundLayer ?? 0;
+    layers.push({
+      kind: 'assembly',
+      assembly: source.definition,
+      origin,
+      turn: ((building.rotation / 90) & 3) as Turn,
+      style: building.style,
+      aftermathOdds: innerAftermathOdds(layout.aftermathOdds, building.aftermathOdds),
+    });
+  }
+  const sp = layout.showroom ? slotPlacement(registry, layout) : undefined;
+  if (sp) {
+    layers.push({ kind: 'template', placement: sp });
+  }
+  return layers;
+};
+
+const applyStartCellLayer = (
+  registry: Registry,
+  layer: StartCellLayer,
+  cell: Vec3,
+  opts: { readonly out: Set<string>; readonly memo?: RegistryReadMemo | undefined },
+): boolean => {
+  if (layer.kind === 'template') {
+    const blockIdx = placedBlockAt(layer.placement, cell);
+    if (blockIdx === undefined) {
+      return true;
+    }
+    recordSolidBlock(registry, blockIdx, opts.out);
+    return false;
+  }
+  const [u, v] = unturned(layer.assembly.size, layer.turn, cell[0] - layer.origin[0], cell[2] - layer.origin[2]);
+  const cov = assemblyBlocksAtLocalCell(layer.assembly, [u, cell[1] - layer.origin[1], v], {
+    registry,
+    style: layer.style,
+    aftermathOdds: layer.aftermathOdds,
+    ancestors: [],
+    memo: opts.memo,
+  });
+  for (const id of cov.blocks) {
+    opts.out.add(id);
+  }
+  return cov.mayBeUnowned;
+};
+
+const addTerrainFallbackAtCell = (registry: Registry, layout: SiteLayoutDef, cell: Vec3, out: Set<string>): void => {
+  const groundBlockY = Math.round(layout.ground / TEMPLATE_BLOCK_SIZE);
+  if (cell[1] > groundBlockY || !claimed(registry.siteGeneration, 'authoredSite')) {
+    return;
+  }
+  const grassId = registry.blocks[sitePalette(registry).terrain.grass]?.id;
+  if (grassId) {
+    out.add(grassId);
+  }
+  if (cell[1] !== groundBlockY) {
+    return;
+  }
+  const xm = (cell[0] + 0.5) * TEMPLATE_BLOCK_SIZE;
+  const zm = (cell[2] + 0.5) * TEMPLATE_BLOCK_SIZE;
+  for (const pav of layout.paving ?? []) {
+    if (xm >= pav.rect.x0 && xm <= pav.rect.x1 && zm >= pav.rect.z0 && zm <= pav.rect.z1) {
+      out.add(pav.surface);
+    }
+  }
+};
 
 /**
  * Resolves all attainable authored block ids at a world cell for a start's `fires` or `blockDamage` entries,
@@ -1478,87 +1576,15 @@ export const resolveStartBlockAtCell = (
   if (!layout) {
     return undefined;
   }
-  const layers: StartCellLayer[] = [];
-  for (let i = 0; i < layout.buildings.length; i += 1) {
-    const building = layout.buildings[i]!;
-    const source = buildingSource(registry, building);
-    if (!source) {
-      continue;
-    }
-    if (source.kind === 'template') {
-      if (!templateResolves(registry, source.definition)) {
-        continue;
-      }
-      layers.push({
-        kind: 'template',
-        placement: placementOf(registry, building, layout.lootContext, layoutBuildingSite(0, layout, i)),
-      });
-    } else {
-      const origin = blocks(building.position);
-      origin[1] -= templateEnvelope(source.definition).groundLayer ?? 0;
-      layers.push({
-        kind: 'assembly',
-        assembly: source.definition,
-        origin,
-        turn: ((building.rotation / 90) & 3) as Turn,
-        style: building.style,
-        aftermathOdds: innerAftermathOdds(layout.aftermathOdds, building.aftermathOdds),
-      });
-    }
-  }
-  if (layout.showroom) {
-    const sp = slotPlacement(registry, layout);
-    if (sp) {
-      layers.push({ kind: 'template', placement: sp });
-    }
-  }
-  const groundBlockY = Math.round(layout.ground / TEMPLATE_BLOCK_SIZE);
+  const layers = collectStartCellLayers(registry, layout);
   return (cell: Vec3): readonly string[] => {
     const out = new Set<string>();
     let mayFallThrough = true;
     for (let i = layers.length - 1; i >= 0 && mayFallThrough; i -= 1) {
-      const layer = layers[i]!;
-      if (layer.kind === 'template') {
-        const blockIdx = placedBlockAt(layer.placement, cell);
-        if (blockIdx !== undefined) {
-          if (blockIdx > 0) {
-            const id = registry.blocks[blockIdx]?.id;
-            if (id) {
-              out.add(id);
-            }
-          }
-          mayFallThrough = false;
-        }
-      } else {
-        const [u, v] = unturned(layer.assembly.size, layer.turn, cell[0] - layer.origin[0], cell[2] - layer.origin[2]);
-        const cov = assemblyBlocksAtLocalCell(registry, layer.assembly, [u, cell[1] - layer.origin[1], v], {
-          style: layer.style,
-          aftermathOdds: layer.aftermathOdds,
-          ancestors: [],
-          memo,
-        });
-        for (const id of cov.blocks) {
-          out.add(id);
-        }
-        if (!cov.mayBeUnowned) {
-          mayFallThrough = false;
-        }
-      }
+      mayFallThrough = applyStartCellLayer(registry, layers[i]!, cell, { out, memo });
     }
-    if (mayFallThrough && cell[1] <= groundBlockY && claimed(registry.siteGeneration, 'authoredSite')) {
-      const grassId = registry.blocks[sitePalette(registry).terrain.grass]?.id;
-      if (grassId) {
-        out.add(grassId);
-      }
-      if (cell[1] === groundBlockY) {
-        const xm = (cell[0] + 0.5) * TEMPLATE_BLOCK_SIZE;
-        const zm = (cell[2] + 0.5) * TEMPLATE_BLOCK_SIZE;
-        for (const pav of layout.paving ?? []) {
-          if (xm >= pav.rect.x0 && xm <= pav.rect.x1 && zm >= pav.rect.z0 && zm <= pav.rect.z1) {
-            out.add(pav.surface);
-          }
-        }
-      }
+    if (mayFallThrough) {
+      addTerrainFallbackAtCell(registry, layout, cell, out);
     }
     return [...out];
   };

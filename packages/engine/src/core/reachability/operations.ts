@@ -728,9 +728,7 @@ const buildVesselLiquidOps = (params: {
   if (vessel.pour) {
     const looseReceivers = vessels.filter((o) => vesselAccepts(o.vessel!, liquid)).map((o) => o.id);
     const receivers: AtomicRequirement[] = [
-      ...looseReceivers
-        .filter((id) => id !== item.id)
-        .map((id): AtomicRequirement => ({ kind: 'usable', type: id })),
+      ...looseReceivers.filter((id) => id !== item.id).map((id): AtomicRequirement => ({ kind: 'usable', type: id })),
       { kind: 'mayHaveTwo', type: item.id },
     ];
     ops.push(
@@ -1100,9 +1098,7 @@ const buildGunShotTriggers = (
         requires: gunReq,
         consumes: [roundGroup],
         mints: attEffects.mints,
-        ...(attEffects.unlocksUnbounded.length > 0
-          ? { unlocksUnboundedRepairOpps: attEffects.unlocksUnbounded }
-          : {}),
+        ...(attEffects.unlocksUnbounded.length > 0 ? { unlocksUnboundedRepairOpps: attEffects.unlocksUnbounded } : {}),
       }),
     );
   }
