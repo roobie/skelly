@@ -929,15 +929,21 @@ const partWorkIssues = (registry: Registry, fittings: readonly VehicleFittingDef
     return holder;
   };
   const capabilitiesOf = ({ part }: VehicleFittingDef) => registry.items.get(part)?.vehicle?.capabilities ?? [];
-  // What a wheel rests on is a strut or axle whether or not its item says so, so one that names no kind is refused too.
-  // A part that rests on nothing is the body itself.
-  const carriesWheel = ({ id, supportedBy }: VehicleFittingDef): boolean =>
-    supportedBy.length > 0 &&
-    fittings.some((other) => other.supportedBy.includes(id) && capabilitiesOf(other).includes('wheel'));
+  // The part that provides a wheel's site is its strut or axle whether or not its item says so, so one that names no
+  // kind is refused too.
+  const carriesWheel = ({ id, part }: VehicleFittingDef): boolean =>
+    fittings.some(
+      (other) =>
+        other.supportedBy.includes(id) &&
+        capabilitiesOf(other).includes('wheel') &&
+        other.site !== undefined &&
+        registry.items.get(other.site.provider)?.vehicle !== undefined &&
+        standsIn(registry, other.site, part),
+    );
   return fittings.flatMap((fitting, i): PathIssue[] => {
     const kind =
       capabilitiesOf(fitting).find((capability) => kinds.has(capability)) ??
-      (carriesWheel(fitting) ? 'part a wheel rests on' : undefined);
+      (carriesWheel(fitting) ? 'part that provides a wheel’s place' : undefined);
     if (kind === undefined) {
       return [];
     }

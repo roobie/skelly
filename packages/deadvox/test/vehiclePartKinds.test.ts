@@ -65,7 +65,16 @@ describe('validation of a part of a kind', () => {
     expect(issues.map(({ path }) => path)).toContain(at('.service.mount'));
   });
 
-  it('refuses a part a wheel rests on that names no kind and no work', () => {
+  it('asks no work of another part a wheel also rests on, which provides it no place', () => {
+    expect(
+      issuesOf(changed((fitting) => ({ ...fitting, supportedBy: [...fitting.supportedBy, 'dash_beam'] }))),
+    ).toEqual([]);
+  });
+
+  it.each([
+    { where: 'on the body', root: false },
+    { where: 'on nothing', root: true },
+  ])('refuses the part that provides a wheel’s place $where, naming no kind and no work', ({ root }) => {
     const strut = hatchback.fittings.findIndex(({ id }) => id === 'front_strut_near');
     const { capabilities, ...part } = registry.items.get(hatchback.fittings[strut]!.part)!.vehicle!;
     const bare = { ...registry.items.get(hatchback.fittings[strut]!.part)!, id: 'bare_strut' };
@@ -75,7 +84,7 @@ describe('validation of a part of a kind', () => {
     });
     const fittings = hatchback.fittings.map((fitting, i) => {
       const { service: _service, site: _site, ...rest } = fitting;
-      return i === strut ? { ...rest, part: bare.id } : fitting;
+      return i === strut ? { ...rest, part: bare.id, ...(root && { supportedBy: [] }) } : fitting;
     });
     expect(issuesOf(fittings, { ...registry, items }).map(({ path }) => path)).toContain(`.fittings[${strut}].service`);
   });

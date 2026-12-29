@@ -442,8 +442,10 @@ costs performance, the cost is what gets solved.
   `sharesOf`.
 - **A part on the same mount stands in for the one a place is named by,** so exchanging a box keeps the places that rest
   on it. See `packages/engine/src/core/vehicleBlueprint.ts`, `vehicleSitesIssues`.
-- **A strut or axle is what a wheel rests on,** so validation asks its work even where the item names no kind, and the
-  next vehicle cannot leave one welded on. It comes off by what rests on it, never by what drives it.
+- **The part that provides a wheel's place is its strut or axle,** so validation asks work of it where the wheel rests
+  on it, even where its item names no kind and where it rests on nothing. That is all this check promises: of the other
+  parts a wheel rests on it asks nothing, so a carrier that neither provides the place nor names its kind goes unseen.
+  A strut or axle comes off by what rests on it, never by what drives it.
 - **A part taken off stops doing its job.** A part that brakes or steers through parts of its own names, in content, the
   places it needs filled. A wheel short of a brake part is braked by neither pedal nor handbrake, and the torque of the
   other wheels stays as it was, so nothing missing on one side strengthens the other. A car short of its steering gear
