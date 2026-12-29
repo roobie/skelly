@@ -189,6 +189,11 @@ export const findCountOverflow = (bounds: WorldBounds): string | undefined => {
       return `vehicle:${key}`;
     }
   }
+  for (const [key, dev] of bounds.power.authoredDevices) {
+    if (dev.count === 'overflow') {
+      return `power:${key}`;
+    }
+  }
   return (
     countMapOverflow('liquid', bounds.liquids) ??
     countMapOverflow('block', bounds.blocks) ??
@@ -250,8 +255,33 @@ export interface AuthoredPowerDeviceRecord {
   readonly stored: number | undefined;
   readonly wear?: number | undefined;
   readonly fixed?: boolean | undefined;
+  count?: CountBound | undefined;
   readonly origin: string;
 }
+
+export const authoredDeviceCount = (dev: Pick<AuthoredPowerDeviceRecord, 'count'>): CountBound => dev.count ?? 1;
+
+export const authoredPowerDeviceKey = (
+  dev: Pick<AuthoredPowerDeviceRecord, 'grid' | 'furniture' | 'unwired' | 'fixed' | 'wear' | 'stored'>,
+): string =>
+  `${dev.grid}\0${dev.furniture}\0${dev.unwired ? 'u' : 'w'}\0${dev.fixed ? 'f' : 'm'}\0${(dev.wear ?? 0) >= 1 ? 'b' : 'o'}\0${dev.stored ?? ''}`;
+
+export const addAuthoredPowerDevice = (
+  target: WorldBounds,
+  rec: Omit<AuthoredPowerDeviceRecord, 'id'>,
+): void => {
+  const count = authoredDeviceCount(rec);
+  if (isZeroCount(count)) {
+    return;
+  }
+  const key = authoredPowerDeviceKey(rec);
+  const existing = target.power.authoredDevices.get(key);
+  if (existing) {
+    existing.count = addCount(authoredDeviceCount(existing), count);
+  } else {
+    target.power.authoredDevices.set(key, { ...rec, id: key, count });
+  }
+};
 
 export interface PowerSiteBounds {
   readonly authoredDevices: Map<string, AuthoredPowerDeviceRecord>;
@@ -607,9 +637,6 @@ const mergeAuxiliaryBounds = (dst: WorldBounds, src: WorldBounds): void => {
   addAll(dst.litLights, src.litLights);
   mergeMapMaxNumber(dst.startFireStrengthByBlock, src.startFireStrengthByBlock);
   mergeMapMaxNumber(dst.blockDamagePoints, src.blockDamagePoints);
-  for (const [id, dev] of src.power.authoredDevices) {
-    dst.power.authoredDevices.set(id, dev);
-  }
   addAll(dst.power.wiredGrids, src.power.wiredGrids);
   if (src.power.hasWiredRegion) {
     (dst.power as { hasWiredRegion: boolean }).hasWiredRegion = true;
@@ -652,6 +679,15 @@ export const mergeWorldBounds = (dst: WorldBounds, src: WorldBounds, op: 'add' |
       dst.vehicles.set(key, { spec: entry.spec, count: entry.count });
     }
   }
+  for (const [key, dev] of src.power.authoredDevices) {
+    const srcCount = authoredDeviceCount(dev);
+    const existing = dst.power.authoredDevices.get(key);
+    if (existing) {
+      existing.count = combine(authoredDeviceCount(existing), srcCount);
+    } else if (!isZeroCount(srcCount)) {
+      dst.power.authoredDevices.set(key, { ...dev, count: srcCount });
+    }
+  }
   mergeAuxiliaryBounds(dst, src);
 };
 
@@ -677,6 +713,12 @@ export const scaleWorldBounds = (src: WorldBounds, factor: CountBound): WorldBou
   }
   for (const [key, entry] of src.vehicles) {
     out.vehicles.set(key, { spec: entry.spec, count: mulCount(entry.count, factor) });
+  }
+  for (const [key, dev] of src.power.authoredDevices) {
+    const scaled = mulCount(authoredDeviceCount(dev), factor);
+    if (!isZeroCount(scaled)) {
+      out.power.authoredDevices.set(key, { ...dev, count: scaled });
+    }
   }
   mergeAuxiliaryBounds(out, src);
   return out;
@@ -905,10 +947,12 @@ const collectPoolChoiceKeys = (
   readonly itemKeys: Set<string>;
   readonly placedKeys: Set<string>;
   readonly vehicleKeys: Map<string, VehiclePlacementSpec>;
+  readonly powerDeviceSamples: Map<string, AuthoredPowerDeviceRecord>;
 } => {
   const itemKeys = new Set<string>();
   const placedKeys = new Set<string>();
   const vehicleKeys = new Map<string, VehiclePlacementSpec>();
+  const powerDeviceSamples = new Map<string, AuthoredPowerDeviceRecord>();
   for (const c of active) {
     mergeAuxiliaryBounds(out, c.bounds);
     for (const k of c.bounds.items.keys()) {
@@ -920,8 +964,13 @@ const collectPoolChoiceKeys = (
     for (const [k, v] of c.bounds.vehicles) {
       vehicleKeys.set(k, v.spec);
     }
+    for (const [k, dev] of c.bounds.power.authoredDevices) {
+      if (!powerDeviceSamples.has(k)) {
+        powerDeviceSamples.set(k, dev);
+      }
+    }
   }
-  return { itemKeys, placedKeys, vehicleKeys };
+  return { itemKeys, placedKeys, vehicleKeys, powerDeviceSamples };
 };
 
 export const boundPoolDraws = (choices: readonly PoolChoiceBound[], draws: number): WorldBounds => {
@@ -934,7 +983,7 @@ export const boundPoolDraws = (choices: readonly PoolChoiceBound[], draws: numbe
     return out;
   }
   const remSlots = Math.max(0, draws - active.reduce((sum, c) => sum + c.atLeast, 0));
-  const { itemKeys, placedKeys, vehicleKeys } = collectPoolChoiceKeys(active, out);
+  const { itemKeys, placedKeys, vehicleKeys, powerDeviceSamples } = collectPoolChoiceKeys(active, out);
   const scalar = (getter: (b: WorldBounds) => CountBound): CountBound =>
     poolScalarBound(active, draws, remSlots, getter);
   for (const type of itemKeys) {
@@ -968,6 +1017,15 @@ export const boundPoolDraws = (choices: readonly PoolChoiceBound[], draws: numbe
     const count = scalar((b) => b.vehicles.get(key)?.count ?? 0);
     if (!isZeroCount(count)) {
       out.vehicles.set(key, { spec, count });
+    }
+  }
+  for (const [key, sample] of powerDeviceSamples) {
+    const count = scalar((b) => {
+      const dev = b.power.authoredDevices.get(key);
+      return dev ? authoredDeviceCount(dev) : 0;
+    });
+    if (!isZeroCount(count)) {
+      out.power.authoredDevices.set(key, { ...sample, count });
     }
   }
   return out;

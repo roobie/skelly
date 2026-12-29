@@ -21,7 +21,7 @@ import { recipeSkillRequirements } from '../recipeSkills.ts';
 import type { PartBlueprintDef } from '../schema.ts';
 import { hasSwitch } from '../sitePower.ts';
 import { gameSeconds } from '../time.ts';
-import { type CountBound, isAblated, type WorldBounds } from './bounds.ts';
+import { addCount, authoredDeviceCount, type CountBound, isAblated, type WorldBounds } from './bounds.ts';
 import type { ClosurePowerHook, ClosureReadView } from './closure.ts';
 import { itemRepairOpportunityEffects } from './condition.ts';
 import {
@@ -196,44 +196,56 @@ const repairOpsMeeting = (view: ClosureReadView, itemType: string, minThreshold:
 
 type HousingReqDef = NonNullable<NonNullable<FurnitureDef['power']>['requires']>[number];
 
-interface HousingRestoreAcc {
-  readonly requiredLevels: Record<string, number>;
-  readonly spareGroups: { readonly alternatives: readonly BalanceDemand[] }[];
-  readonly repairConsumeGroups: { readonly alternatives: readonly BalanceDemand[] }[];
+interface SlotRouteChoice {
+  readonly directDemands: readonly BalanceDemand[];
+  readonly groups: readonly { readonly alternatives: readonly BalanceDemand[] }[];
+  readonly requiredLevels: Readonly<Record<string, number>>;
 }
 
-const appendSlotRestoreDemands = (params: {
+interface HousingRestoreAcc {
+  readonly requiredLevels: Record<string, number>;
+  readonly unmetRoutes: SlotRouteChoice[][];
+}
+
+const MAX_HOUSING_ROUTE_COMBOS = 256;
+
+const collectSlotRestoreRoutes = (params: {
   readonly slot: PartBlueprintDef['slots'][number];
   readonly req: HousingReqDef;
   readonly seeded: PartBlueprintDef['slots'][number]['initial'];
   readonly view: ClosureReadView;
-  readonly acc: HousingRestoreAcc;
-}): boolean => {
-  const { slot, req, seeded, view, acc } = params;
+}): SlotRouteChoice[] => {
+  const { slot, req, seeded, view } = params;
   const minThreshold: Threshold = req.minimum === undefined ? ZERO_STRICT : { value: req.minimum, strict: false };
-  const inPlaceRepairs =
-    seeded && req.parts.includes(seeded.item) && slot.accepts.includes(seeded.item)
-      ? repairOpsMeeting(view, seeded.item, minThreshold)
-      : [];
-  const externalSpares = slot.accepts.filter((part) => req.parts.includes(part) && view.mayReach(part, minThreshold));
-  if (inPlaceRepairs.length === 0 && externalSpares.length === 0) {
-    return false;
-  }
-  if (inPlaceRepairs.length > 0 && externalSpares.length === 0) {
-    const best = inPlaceRepairs.find((op) => op.consumes.length === 0) ?? inPlaceRepairs[0]!;
-    for (const g of best.consumes) {
-      acc.repairConsumeGroups.push({
-        alternatives: g.alternatives.map((a) => ({ stock: a.stock, amount: a.amount, requireEmpty: a.requireEmpty })),
-      });
+  const routes: SlotRouteChoice[] = [];
+  if (seeded && req.parts.includes(seeded.item) && slot.accepts.includes(seeded.item)) {
+    for (const repairOp of repairOpsMeeting(view, seeded.item, minThreshold)) {
+      const choice: SlotRouteChoice = {
+        directDemands: [...(repairOp.retainedDemands ?? [])],
+        groups: repairOp.consumes.map((g) => ({
+          alternatives: g.alternatives.map((a) => ({ stock: a.stock, amount: a.amount, requireEmpty: a.requireEmpty })),
+        })),
+        requiredLevels: repairOp.requiredSkills ?? {},
+      };
+      if (
+        choice.directDemands.length === 0 &&
+        choice.groups.length === 0 &&
+        Object.keys(choice.requiredLevels).length === 0
+      ) {
+        return [choice];
+      }
+      routes.push(choice);
     }
-    return true;
   }
-  if (inPlaceRepairs.length === 0 || !inPlaceRepairs.some((op) => op.consumes.length === 0)) {
-    acc.spareGroups.push({
-      alternatives: externalSpares.map((part) => ({ stock: itemStock(part, minThreshold), amount: ONE_RAT })),
+  const externalSpares = slot.accepts.filter((part) => req.parts.includes(part) && view.mayReach(part, minThreshold));
+  if (externalSpares.length > 0) {
+    routes.push({
+      directDemands: [],
+      groups: [{ alternatives: externalSpares.map((part) => ({ stock: itemStock(part, minThreshold), amount: ONE_RAT })) }],
+      requiredLevels: {},
     });
   }
-  return true;
+  return routes;
 };
 
 const evaluateHousingSlotReq = (params: {
@@ -260,7 +272,58 @@ const evaluateHousingSlotReq = (params: {
   for (const { skill, level } of recipeSkillRequirements(registry, { skills: slot.service.skills })) {
     acc.requiredLevels[skill] = Math.max(acc.requiredLevels[skill] ?? 0, level);
   }
-  return appendSlotRestoreDemands({ slot, req, seeded, view, acc });
+  const routes = collectSlotRestoreRoutes({ slot, req, seeded, view });
+  if (routes.length === 0) {
+    return false;
+  }
+  acc.unmetRoutes.push(routes);
+  return true;
+};
+
+const testHousingRouteCombo = (params: {
+  readonly view: ClosureReadView;
+  readonly reservedDemands: readonly BalanceDemand[];
+  readonly baseLevels: Readonly<Record<string, number>>;
+  readonly unmetRoutes: readonly (readonly SlotRouteChoice[])[];
+  readonly slotIndex: number;
+  readonly chosen: SlotRouteChoice[];
+  readonly budget: { count: number };
+}): boolean => {
+  const { view, reservedDemands, baseLevels, unmetRoutes, slotIndex, chosen, budget } = params;
+  if (slotIndex === unmetRoutes.length) {
+    budget.count += 1;
+    const directDemands: BalanceDemand[] = [...reservedDemands];
+    const groups: { readonly alternatives: readonly BalanceDemand[] }[] = [];
+    const requiredLevels: Record<string, number> = { ...baseLevels };
+    for (const c of chosen) {
+      directDemands.push(...c.directDemands);
+      groups.push(...c.groups);
+      for (const [skill, level] of Object.entries(c.requiredLevels)) {
+        requiredLevels[skill] = Math.max(requiredLevels[skill] ?? 0, level);
+      }
+    }
+    return view.queryGoal({ directDemands, groups, requiredLevels }).kind === 'feasible';
+  }
+  for (const route of unmetRoutes[slotIndex]!) {
+    if (budget.count >= MAX_HOUSING_ROUTE_COMBOS) {
+      return false;
+    }
+    chosen.push(route);
+    const ok = testHousingRouteCombo({
+      view,
+      reservedDemands,
+      baseLevels,
+      unmetRoutes,
+      slotIndex: slotIndex + 1,
+      chosen,
+      budget,
+    });
+    chosen.pop();
+    if (ok) {
+      return true;
+    }
+  }
+  return false;
 };
 
 const isHousingStateRestorable = (params: {
@@ -276,22 +339,24 @@ const isHousingStateRestorable = (params: {
     stock: housingPartStock(furnitureId, req.slot),
     amount: ONE_RAT,
   }));
-  const acc: HousingRestoreAcc = { requiredLevels: {}, spareGroups: [], repairConsumeGroups: [] };
+  const acc: HousingRestoreAcc = { requiredLevels: {}, unmetRoutes: [] };
   for (const req of requires) {
     if (!evaluateHousingSlotReq({ registry, blueprint, req, failedSlotId, view, acc })) {
       return false;
     }
   }
-  if (acc.spareGroups.length === 0 && acc.repairConsumeGroups.length === 0) {
+  if (acc.unmetRoutes.length === 0) {
     return true;
   }
-  return (
-    view.queryGoal({
-      directDemands: reservedDemands,
-      groups: [...acc.spareGroups, ...acc.repairConsumeGroups],
-      requiredLevels: acc.requiredLevels,
-    }).kind === 'feasible'
-  );
+  return testHousingRouteCombo({
+    view,
+    reservedDemands,
+    baseLevels: acc.requiredLevels,
+    unmetRoutes: acc.unmetRoutes,
+    slotIndex: 0,
+    chosen: [],
+    budget: { count: 0 },
+  });
 };
 
 /**
@@ -411,7 +476,7 @@ const isTankFuelableForEngine = (
   if (!(tank.accepts === 'any' || tank.accepts.includes(fuel))) {
     return false;
   }
-  if (tank.canStayPresent && tank.initialFuelLiquid === fuel && tank.initialFuelMaxVolume > 0) {
+  if (tank.canStayPresent && tank.initialFuels.some((f) => f.liquid === fuel && f.maxVolume > 0)) {
     return true;
   }
   const fittableLoose =
@@ -456,19 +521,19 @@ const recordVehicleChargedBatteries = (
   }
 };
 
-const evaluateVehicleRunnable = (
+const evaluateVehicleRunnableFuels = (
   registry: Registry,
   vehicle: VehicleRuntimeDescriptor,
   view: ClosureReadView,
   chargedCells: Map<string, number>,
-): boolean => {
+): readonly string[] => {
   const hasSeat = vehicle.seats.some(
     (s) =>
       s.canStayPresent ||
       (s.fittableQualities !== undefined && view.presentItems.has(s.part) && qualitiesMet(view, s.fittableQualities)),
   );
   if (!hasSeat) {
-    return false;
+    return [];
   }
   const usableEngines = vehicle.engines.filter(
     (e) =>
@@ -476,25 +541,39 @@ const evaluateVehicleRunnable = (
       (e.fittableQualities !== undefined && view.presentItems.has(e.part) && qualitiesMet(view, e.fittableQualities)),
   );
   if (usableEngines.length === 0) {
-    return false;
+    return [];
   }
   const { occupied, pooledMicrojoules } = pooledVehicleBatteryEnergy(registry, vehicle, view);
   if (occupied === 0) {
-    return false;
+    return [];
   }
-  const runnable = usableEngines.some(
-    (eng) =>
+  const fuels = new Set<string>();
+  for (const eng of usableEngines) {
+    if (
       pooledMicrojoules >= eng.startMicrojoules &&
       vehicle.tanks.some(
         (tank) =>
           (eng.fittingId !== tank.fittingId || eng.part === tank.part) &&
           isTankFuelableForEngine(registry, tank, eng.fuel, view),
-      ),
-  );
-  if (runnable) {
+      )
+    ) {
+      fuels.add(eng.fuel);
+    }
+  }
+  if (fuels.size > 0) {
     recordVehicleChargedBatteries(registry, vehicle, view, chargedCells);
   }
-  return runnable;
+  return [...fuels];
+};
+
+interface PowerInternalErrorRef {
+  error?: { readonly goalId: string; readonly reason: string } | undefined;
+}
+
+const recordPowerOverflow = (errorRef: PowerInternalErrorRef | undefined, goalId: string): void => {
+  if (errorRef && !errorRef.error) {
+    errorRef.error = { goalId, reason: 'magnitude-limit' };
+  }
 };
 
 interface PowerNode {
@@ -502,7 +581,7 @@ interface PowerNode {
   readonly furniture: string;
   readonly deviceId: string;
   readonly device: PowerDeviceDef;
-  readonly multiplicity: number;
+  readonly availableCopies: bigint | 'unbounded';
   readonly grid: string | undefined;
   readonly isAuthored: boolean;
   readonly isHousing: boolean;
@@ -589,6 +668,7 @@ interface PowerComponentEvalParams {
   readonly targetId: string;
   readonly view: ClosureReadView;
   readonly competingEnabled?: ReadonlySet<string> | undefined;
+  readonly errorRef?: PowerInternalErrorRef | undefined;
 }
 
 const buildPowerStateForComponent = (params: PowerComponentEvalParams): PowerState => {
@@ -636,91 +716,285 @@ const buildPowerStateForComponent = (params: PowerComponentEvalParams): PowerSta
   return { atGameMilliseconds: 0, devices, links };
 };
 
+const maxSafeRateCopies = (watts: number): bigint | 'unbounded' | 'overflow' => {
+  if (watts <= 0) {
+    return 'unbounded';
+  }
+  const base = safeRateUnits(watts);
+  if (base === 'overflow') {
+    return 'overflow';
+  }
+  let cap = MAX_SAFE_BIG / base;
+  while (cap > 1n && safeScaleRateWatts(watts, cap) === 'overflow') {
+    cap -= 1n;
+  }
+  return cap >= 1n ? cap : 'overflow';
+};
+
+const maxSafeProducerCopies = (device: PowerDeviceDef): bigint | 'unbounded' | 'overflow' => {
+  if (device.kind === 'inexhaustible' || device.kind === 'generator') {
+    return maxSafeRateCopies(device.outputWatts);
+  }
+  if (device.kind === 'solar') {
+    let best: bigint | 'unbounded' = 'unbounded';
+    for (const watts of [
+      device.outputWatts.night,
+      device.outputWatts.dawn,
+      device.outputWatts.day,
+      device.outputWatts.dusk,
+    ]) {
+      const cap = maxSafeRateCopies(watts);
+      if (cap === 'overflow') {
+        return 'overflow';
+      }
+      if (cap !== 'unbounded' && (best === 'unbounded' || cap < best)) {
+        best = cap;
+      }
+    }
+    return best;
+  }
+  return 'unbounded';
+};
+
+const scaleComponentForDemand = (params: PowerComponentEvalParams): {
+  readonly component: readonly PowerNode[];
+  readonly scaledDevices: Map<string, PowerDeviceDef> | undefined;
+  readonly hadScaleOverflow: boolean;
+  readonly aborted: boolean;
+} => {
+  const { registry, component, targetId, competingEnabled, errorRef } = params;
+  let compDemandUnits = 0n;
+  for (const node of component) {
+    if (node.device.kind !== 'consumer') {
+      continue;
+    }
+    const enabled =
+      node.id === targetId || !hasSwitch(registry, node.furniture) || Boolean(competingEnabled?.has(node.furniture));
+    if (!enabled) {
+      continue;
+    }
+    const units = safeRateUnits(node.device.demandWatts);
+    if (units === 'overflow') {
+      recordPowerOverflow(errorRef, `power:${targetId}`);
+      return { component, scaledDevices: undefined, hadScaleOverflow: false, aborted: true };
+    }
+    compDemandUnits += units;
+  }
+  let scaledDevices: Map<string, PowerDeviceDef> | undefined;
+  let hadScaleOverflow = false;
+  const scaledComponent: PowerNode[] = [];
+  for (const node of component) {
+    const needed = neededProducerCopies(node.device, compDemandUnits);
+    if (needed === 'overflow') {
+      recordPowerOverflow(errorRef, `power:${node.id}`);
+      return { component, scaledDevices: undefined, hadScaleOverflow: false, aborted: true };
+    }
+    const desired =
+      needed <= 1n
+        ? 1n
+        : node.availableCopies === 'unbounded'
+          ? needed
+          : node.availableCopies < needed
+            ? node.availableCopies
+            : needed;
+    if (desired <= 1n) {
+      scaledComponent.push(node);
+      continue;
+    }
+    let mult = desired;
+    let scaled = safeScalePowerDeviceDef(node.device, mult);
+    if (scaled === 'overflow') {
+      hadScaleOverflow = true;
+      const cap = maxSafeProducerCopies(node.device);
+      if (cap === 'overflow') {
+        recordPowerOverflow(errorRef, `power:${node.id}`);
+        return { component, scaledDevices: undefined, hadScaleOverflow: true, aborted: true };
+      }
+      mult = cap === 'unbounded' || cap > desired ? 1n : cap;
+      scaled = mult > 1n ? safeScalePowerDeviceDef(node.device, mult) : node.device;
+      if (scaled === 'overflow') {
+        mult = 1n;
+        scaled = node.device;
+      }
+    }
+    if (mult > 1n) {
+      const scaledId = `${node.deviceId}#x${mult}`;
+      if (!scaledDevices) {
+        scaledDevices = new Map(registry.powerDevices);
+      }
+      scaledDevices.set(scaledId, scaled);
+      scaledComponent.push({ ...node, deviceId: scaledId, device: scaled });
+    } else {
+      scaledComponent.push(node);
+    }
+  }
+  return { component: scaledComponent, scaledDevices, hadScaleOverflow, aborted: false };
+};
+
 const testComponentWouldServe = (params: PowerComponentEvalParams): boolean => {
-  const { registry, component, targetId } = params;
+  const { registry, targetId, errorRef } = params;
+  const scaled = scaleComponentForDemand(params);
+  if (scaled.aborted) {
+    return false;
+  }
+  const { component, scaledDevices, hadScaleOverflow } = scaled;
   const cycle = registry.dayCycle ?? DEFAULT_DAY_CYCLE;
   const tuning = claimed(registry.powerTuning, 'power') ?? DEFAULT_POWER_TUNING;
   const startSec = pickPeakSolarStart(cycle, component);
-  const state = buildPowerStateForComponent(params);
-  const availableIds = new Set(component.filter((n) => n.available).map((n) => n.id));
-  let evalRegistry = registry;
-  if (component.some((n) => n.multiplicity > 1)) {
-    const scaledDevices = new Map(registry.powerDevices);
-    for (const node of component) {
-      if (node.multiplicity > 1) {
-        scaledDevices.set(node.deviceId, node.device);
-      }
-    }
-    evalRegistry = { ...registry, powerDevices: scaledDevices };
+  let state: PowerState;
+  try {
+    state = buildPowerStateForComponent({ ...params, component });
+  } catch {
+    recordPowerOverflow(errorRef, `power:${targetId}`);
+    return false;
   }
-  const network = new PowerNetwork(
-    {
-      registry: evalRegistry,
-      tuning,
-      cycle,
-      clock: { start: startSec, ratio: 1 },
-      available: (id) => availableIds.has(id),
-    },
-    state,
-  );
-  network.rebalance();
-  return network.wouldServe(targetId);
+  const availableIds = new Set(component.filter((n) => n.available).map((n) => n.id));
+  const evalRegistry = scaledDevices ? { ...registry, powerDevices: scaledDevices } : registry;
+  try {
+    const network = new PowerNetwork(
+      {
+        registry: evalRegistry,
+        tuning,
+        cycle,
+        clock: { start: startSec, ratio: 1 },
+        available: (id) => availableIds.has(id),
+      },
+      state,
+    );
+    network.rebalance();
+    const served = network.wouldServe(targetId);
+    if (!served && hadScaleOverflow) {
+      recordPowerOverflow(errorRef, `power:${targetId}`);
+    }
+    return served;
+  } catch {
+    recordPowerOverflow(errorRef, `power:${targetId}`);
+    return false;
+  }
 };
 
 const isBrokenGridSwitch = (device: PowerDeviceDef, dev: { readonly unwired?: boolean | undefined }): boolean =>
   device.kind === 'switch' && device.cableOnly !== true && !dev.unwired;
 
-const toAuthoredPowerNode = (
-  registry: Registry,
-  dev: WorldBounds['power']['authoredDevices'] extends Map<string, infer V> ? V : never,
-  housingAvail: (furn: string) => boolean,
-  brokenSwitchGrids: Set<string>,
-): PowerNode | undefined => {
-  const def = registry.furniture.get(dev.furniture);
-  const power = def?.power;
-  const device = power ? registry.powerDevices.get(power.device) : undefined;
-  if (!(def && power && device)) {
-    return undefined;
+const MAX_SAFE_BIG = BigInt(Number.MAX_SAFE_INTEGER);
+
+const safeRateUnits = (watts: number): bigint | 'overflow' => {
+  try {
+    return BigInt(exactUnits(watts, POWER_UNITS.rate));
+  } catch {
+    return 'overflow';
   }
-  if ((dev.wear ?? 0) >= 1) {
-    if (isBrokenGridSwitch(device, dev)) {
-      brokenSwitchGrids.add(dev.grid);
-    }
-    return undefined;
-  }
-  const isCableOnly = device.kind === 'switch' && device.cableOnly === true;
-  const isHousing = Boolean(power.requires?.length);
-  return {
-    id: dev.id,
-    furniture: dev.furniture,
-    deviceId: power.device,
-    device,
-    multiplicity: 1,
-    grid: dev.unwired || isCableOnly ? undefined : dev.grid,
-    isAuthored: true,
-    isHousing,
-    canMove: !(dev.fixed || isHousing) && liftableFurniture(def),
-    hasSocket: (power.sockets?.length ?? 0) > 0,
-    available: isHousing ? housingAvail(dev.furniture) : true,
-    storedShare: dev.stored ?? 0,
-    fuelLitres: power.fuelLitres,
-  };
 };
 
-const collectAuthoredPowerNodes = (
+const unitProducerRateUnits = (device: PowerDeviceDef): bigint | 'overflow' => {
+  if (device.kind === 'inexhaustible' || device.kind === 'generator') {
+    return safeRateUnits(device.outputWatts);
+  }
+  if (device.kind === 'solar') {
+    return safeRateUnits(
+      Math.max(device.outputWatts.night, device.outputWatts.dawn, device.outputWatts.day, device.outputWatts.dusk),
+    );
+  }
+  return 0n;
+};
+
+const safeScaleRateWatts = (watts: number, count: bigint): number | 'overflow' => {
+  if (count <= 1n || watts === 0) {
+    return watts;
+  }
+  const base = safeRateUnits(watts);
+  if (base === 'overflow') {
+    return 'overflow';
+  }
+  const scaledUnits = base * count;
+  if (scaledUnits > MAX_SAFE_BIG) {
+    return 'overflow';
+  }
+  const scaledWatts = Number(scaledUnits) / POWER_UNITS.rate;
+  try {
+    exactUnits(scaledWatts, POWER_UNITS.rate);
+    return scaledWatts;
+  } catch {
+    return 'overflow';
+  }
+};
+
+const safeScalePowerDeviceDef = (def: PowerDeviceDef, count: bigint): PowerDeviceDef | 'overflow' => {
+  if (count <= 1n) {
+    return def;
+  }
+  if (def.kind === 'inexhaustible' || def.kind === 'generator') {
+    const out = safeScaleRateWatts(def.outputWatts, count);
+    return out === 'overflow' ? 'overflow' : { ...def, outputWatts: out };
+  }
+  if (def.kind === 'solar') {
+    const night = safeScaleRateWatts(def.outputWatts.night, count);
+    const dawn = safeScaleRateWatts(def.outputWatts.dawn, count);
+    const day = safeScaleRateWatts(def.outputWatts.day, count);
+    const dusk = safeScaleRateWatts(def.outputWatts.dusk, count);
+    if (night === 'overflow' || dawn === 'overflow' || day === 'overflow' || dusk === 'overflow') {
+      return 'overflow';
+    }
+    return { ...def, outputWatts: { night, dawn, day, dusk } };
+  }
+  return def;
+};
+
+const neededProducerCopies = (device: PowerDeviceDef, demandUnits: bigint): bigint | 'overflow' => {
+  const unitUnits = unitProducerRateUnits(device);
+  if (unitUnits === 'overflow') {
+    return 'overflow';
+  }
+  if (unitUnits <= 0n || demandUnits <= 0n) {
+    return 1n;
+  }
+  return (demandUnits + unitUnits - 1n) / unitUnits;
+};
+
+const collectWorkingAuthoredMeta = (
   registry: Registry,
   bounds: WorldBounds,
-  housingAvail: (furn: string) => boolean,
-): { readonly nodes: PowerNode[]; readonly brokenSwitchGrids: Set<string> } => {
-  const nodes: PowerNode[] = [];
+): {
+  readonly working: {
+    readonly dev: WorldBounds['power']['authoredDevices'] extends Map<string, infer V> ? V : never;
+    readonly def: FurnitureDef;
+    readonly power: NonNullable<FurnitureDef['power']>;
+    readonly baseDevice: PowerDeviceDef;
+    readonly count: CountBound;
+  }[];
+  readonly brokenSwitchGrids: Set<string>;
+  readonly authoredCounts: Map<string, CountBound>;
+} => {
+  const working: {
+    readonly dev: WorldBounds['power']['authoredDevices'] extends Map<string, infer V> ? V : never;
+    readonly def: FurnitureDef;
+    readonly power: NonNullable<FurnitureDef['power']>;
+    readonly baseDevice: PowerDeviceDef;
+    readonly count: CountBound;
+  }[] = [];
   const brokenSwitchGrids = new Set<string>();
+  const authoredCounts = new Map<string, CountBound>();
   for (const dev of bounds.power.authoredDevices.values()) {
-    const node = toAuthoredPowerNode(registry, dev, housingAvail, brokenSwitchGrids);
-    if (node) {
-      nodes.push(node);
+    const count = authoredDeviceCount(dev);
+    if (count === 0 || count === 0n) {
+      continue;
     }
+    const def = registry.furniture.get(dev.furniture);
+    const power = def?.power;
+    const baseDevice = power ? registry.powerDevices.get(power.device) : undefined;
+    if (!(def && power && baseDevice)) {
+      continue;
+    }
+    if ((dev.wear ?? 0) >= 1) {
+      if (isBrokenGridSwitch(baseDevice, dev)) {
+        brokenSwitchGrids.add(dev.grid);
+      }
+      continue;
+    }
+    working.push({ dev, def, power, baseDevice, count });
+    authoredCounts.set(dev.furniture, addCount(authoredCounts.get(dev.furniture) ?? 0, count));
   }
-  return { nodes, brokenSwitchGrids };
+  return { working, brokenSwitchGrids, authoredCounts };
 };
 
 const collectBuiltPowerFurnitureIds = (
@@ -744,94 +1018,95 @@ const collectBuiltPowerFurnitureIds = (
   return [...built].sort(compareCodeUnits);
 };
 
-const unitProducerWatts = (device: PowerDeviceDef): number => {
-  if (device.kind === 'inexhaustible' || device.kind === 'generator') {
-    return device.outputWatts;
-  }
-  if (device.kind === 'solar') {
-    return Math.max(device.outputWatts.night, device.outputWatts.dawn, device.outputWatts.day, device.outputWatts.dusk);
-  }
-  return 0;
-};
-
-const scaleRateWatts = (watts: number, count: number): number =>
-  (exactUnits(watts, POWER_UNITS.rate) * count) / POWER_UNITS.rate;
-
-const scalePowerDeviceDef = (def: PowerDeviceDef, count: number): PowerDeviceDef => {
-  if (count <= 1) {
-    return def;
-  }
-  if (def.kind === 'inexhaustible' || def.kind === 'generator') {
-    return { ...def, outputWatts: scaleRateWatts(def.outputWatts, count) };
-  }
-  if (def.kind === 'solar') {
-    return {
-      ...def,
-      outputWatts: {
-        night: scaleRateWatts(def.outputWatts.night, count),
-        dawn: scaleRateWatts(def.outputWatts.dawn, count),
-        day: scaleRateWatts(def.outputWatts.day, count),
-        dusk: scaleRateWatts(def.outputWatts.dusk, count),
-      },
-    };
-  }
-  return def;
-};
-
-const canHavePlacedCount = (view: ClosureReadView, furn: string, total: number): boolean =>
-  view.queryGoal({
-    directDemands: [{ stock: placedStock(furn), amount: { num: BigInt(total), den: 1n } }],
-    groups: [],
-    requiredLevels: {},
-  }).kind === 'feasible';
-
-const maxExtraBuiltCopies = (view: ClosureReadView, furn: string, authoredCount: number, neededCap: number): number => {
-  const minExtra = authoredCount === 0 ? 1 : 0;
-  if (neededCap <= 1) {
-    return authoredCount === 0 || canHavePlacedCount(view, furn, authoredCount + 1) ? 1 : 0;
-  }
-  if (canHavePlacedCount(view, furn, authoredCount + neededCap)) {
-    return neededCap;
-  }
-  let lo = minExtra;
-  let hi = neededCap - 1;
-  while (lo < hi) {
-    const mid = Math.ceil((lo + hi) / 2);
-    if (canHavePlacedCount(view, furn, authoredCount + mid)) {
-      lo = mid;
-    } else {
-      hi = mid - 1;
-    }
-  }
-  return lo;
-};
-
-const totalConsumerDemandWatts = (
+const maxSimultaneousConsumerDemandUnits = (
   registry: Registry,
-  authoredNodes: readonly PowerNode[],
+  workingAuthored: readonly { readonly dev: { readonly furniture: string }; readonly baseDevice: PowerDeviceDef }[],
   builtIds: readonly string[],
-): number => {
-  let total = 0;
-  for (const node of authoredNodes) {
-    if (node.device.kind === 'consumer') {
-      total += node.device.demandWatts;
+  competingEnabled: ReadonlySet<string> | undefined,
+  errorRef: PowerInternalErrorRef | undefined,
+): bigint => {
+  let alwaysOn = 0n;
+  let maxSwitchable = 0n;
+  const account = (furn: string, device: PowerDeviceDef): boolean => {
+    if (device.kind !== 'consumer') {
+      return true;
+    }
+    const units = safeRateUnits(device.demandWatts);
+    if (units === 'overflow') {
+      recordPowerOverflow(errorRef, `power:demand:${furn}`);
+      return false;
+    }
+    if (!hasSwitch(registry, furn) || competingEnabled?.has(furn)) {
+      alwaysOn += units;
+    } else if (units > maxSwitchable) {
+      maxSwitchable = units;
+    }
+    return true;
+  };
+  for (const { dev, baseDevice } of workingAuthored) {
+    if (!account(dev.furniture, baseDevice)) {
+      return 0n;
     }
   }
   for (const furn of builtIds) {
     const device = registry.powerDevices.get(registry.furniture.get(furn)?.power?.device ?? '');
-    if (device?.kind === 'consumer') {
-      total += device.demandWatts;
+    if (device && !account(furn, device)) {
+      return 0n;
     }
   }
-  return total;
+  return alwaysOn + maxSwitchable;
 };
 
-const countWorkingAuthoredByFurniture = (authoredNodes: readonly PowerNode[]): Map<string, number> => {
-  const counts = new Map<string, number>();
-  for (const node of authoredNodes) {
-    counts.set(node.furniture, (counts.get(node.furniture) ?? 0) + 1);
+const canHavePlacedCountBig = (
+  view: ClosureReadView,
+  furn: string,
+  total: bigint,
+  errorRef: PowerInternalErrorRef | undefined,
+): boolean => {
+  const res = view.queryGoal({
+    directDemands: [{ stock: placedStock(furn), amount: { num: total, den: 1n } }],
+    groups: [],
+    requiredLevels: {},
+  });
+  if (res.kind === 'internal') {
+    if (errorRef && !errorRef.error) {
+      errorRef.error = { goalId: `power:built:${furn}`, reason: res.reason };
+    }
+    return false;
   }
-  return counts;
+  return res.kind === 'feasible';
+};
+
+const maxExtraBuiltCopiesBig = (
+  view: ClosureReadView,
+  furn: string,
+  authoredCount: bigint,
+  neededCap: bigint,
+  errorRef: PowerInternalErrorRef | undefined,
+): bigint => {
+  const minExtra = authoredCount === 0n ? 1n : 0n;
+  if (neededCap <= 1n) {
+    return authoredCount === 0n || canHavePlacedCountBig(view, furn, authoredCount + 1n, errorRef) ? 1n : 0n;
+  }
+  if (canHavePlacedCountBig(view, furn, authoredCount + neededCap, errorRef)) {
+    return neededCap;
+  }
+  if (errorRef?.error) {
+    return 0n;
+  }
+  let lo = minExtra;
+  let hi = neededCap - 1n;
+  while (lo < hi) {
+    const mid = (lo + hi + 1n) / 2n;
+    if (canHavePlacedCountBig(view, furn, authoredCount + mid, errorRef)) {
+      lo = mid;
+    } else if (errorRef?.error) {
+      return 0n;
+    } else {
+      hi = mid - 1n;
+    }
+  }
+  return lo;
 };
 
 const collectPowerNodes = (
@@ -839,7 +1114,12 @@ const collectPowerNodes = (
   bounds: WorldBounds,
   view: ClosureReadView,
   housingAvailCache: Map<string, boolean>,
+  opts?: {
+    readonly competingEnabled?: ReadonlySet<string> | undefined;
+    readonly errorRef?: PowerInternalErrorRef | undefined;
+  },
 ): { readonly nodes: PowerNode[]; readonly brokenSwitchGrids: Set<string> } => {
+  const errorRef = opts?.errorRef;
   const housingAvail = (furn: string): boolean => {
     let val = housingAvailCache.get(furn);
     if (val === undefined) {
@@ -848,11 +1128,45 @@ const collectPowerNodes = (
     }
     return val;
   };
-  const { nodes, brokenSwitchGrids } = collectAuthoredPowerNodes(registry, bounds, housingAvail);
-  const authoredFurnitureSet = new Set(nodes.map((n) => n.furniture));
-  const authoredCounts = countWorkingAuthoredByFurniture(nodes);
+  const { working, brokenSwitchGrids, authoredCounts } = collectWorkingAuthoredMeta(registry, bounds);
+  const authoredFurnitureSet = new Set(working.map((w) => w.dev.furniture));
   const builtIds = collectBuiltPowerFurnitureIds(registry, view, authoredFurnitureSet);
-  const demandWatts = totalConsumerDemandWatts(registry, nodes, builtIds);
+  const demandUnits = maxSimultaneousConsumerDemandUnits(
+    registry,
+    working,
+    builtIds,
+    opts?.competingEnabled,
+    errorRef,
+  );
+  if (errorRef?.error) {
+    return { nodes: [], brokenSwitchGrids };
+  }
+  const nodes: PowerNode[] = [];
+  for (const { dev, def, power, baseDevice, count } of working) {
+    if (count === 'overflow') {
+      recordPowerOverflow(errorRef, `power:${dev.id}`);
+      return { nodes: [], brokenSwitchGrids };
+    }
+    const availableCopies: bigint | 'unbounded' =
+      count === 'unbounded' ? 'unbounded' : typeof count === 'bigint' ? count : BigInt(count);
+    const isCableOnly = baseDevice.kind === 'switch' && baseDevice.cableOnly === true;
+    const isHousing = Boolean(power.requires?.length);
+    nodes.push({
+      id: dev.id,
+      furniture: dev.furniture,
+      deviceId: power.device,
+      device: baseDevice,
+      availableCopies,
+      grid: dev.unwired || isCableOnly ? undefined : dev.grid,
+      isAuthored: true,
+      isHousing,
+      canMove: !(dev.fixed || isHousing) && liftableFurniture(def),
+      hasSocket: (power.sockets?.length ?? 0) > 0,
+      available: isHousing ? housingAvail(dev.furniture) : true,
+      storedShare: dev.stored ?? 0,
+      fuelLitres: power.fuelLitres,
+    });
+  }
   for (const furn of builtIds) {
     const def = registry.furniture.get(furn)!;
     const power = def.power!;
@@ -860,20 +1174,34 @@ const collectPowerNodes = (
     if (!baseDevice) {
       continue;
     }
-    const unitW = unitProducerWatts(baseDevice);
-    const neededCap = unitW > 0 && demandWatts > 0 ? Math.max(1, Math.ceil(demandWatts / unitW)) : 1;
-    const extra = maxExtraBuiltCopies(view, furn, authoredCounts.get(furn) ?? 0, neededCap);
-    if (extra <= 0) {
+    const authored = authoredCounts.get(furn) ?? 0;
+    if (authored === 'overflow') {
+      recordPowerOverflow(errorRef, `power:built:${furn}`);
+      return { nodes: [], brokenSwitchGrids };
+    }
+    if (authored === 'unbounded') {
+      continue;
+    }
+    const neededCap = neededProducerCopies(baseDevice, demandUnits);
+    if (neededCap === 'overflow') {
+      recordPowerOverflow(errorRef, `power:built:${furn}`);
+      return { nodes: [], brokenSwitchGrids };
+    }
+    const authoredBig = typeof authored === 'bigint' ? authored : BigInt(authored);
+    const extra = maxExtraBuiltCopiesBig(view, furn, authoredBig, neededCap, errorRef);
+    if (errorRef?.error) {
+      return { nodes: [], brokenSwitchGrids };
+    }
+    if (extra <= 0n) {
       continue;
     }
     const isHousing = Boolean(power.requires?.length);
-    const device = scalePowerDeviceDef(baseDevice, extra);
     nodes.push({
       id: `built:${furn}`,
       furniture: furn,
-      deviceId: extra > 1 ? `${power.device}#x${extra}` : power.device,
-      device,
-      multiplicity: extra,
+      deviceId: power.device,
+      device: baseDevice,
+      availableCopies: extra,
       grid: undefined,
       isAuthored: false,
       isHousing,
@@ -953,8 +1281,10 @@ const canServeTarget = (params: {
   readonly view: ClosureReadView;
   readonly hasCable: boolean;
   readonly competingEnabled?: ReadonlySet<string> | undefined;
+  readonly errorRef?: PowerInternalErrorRef | undefined;
 }): boolean => {
-  const { registry, bounds, nodes, brokenSwitchGrids, targetFurniture, view, hasCable, competingEnabled } = params;
+  const { registry, bounds, nodes, brokenSwitchGrids, targetFurniture, view, hasCable, competingEnabled, errorRef } =
+    params;
   const targets = nodes.filter((n) => n.furniture === targetFurniture && n.device.kind === 'consumer' && n.available);
   for (const target of targets) {
     const candidateGrids: (string | undefined)[] = [];
@@ -968,8 +1298,11 @@ const canServeTarget = (params: {
     }
     for (const targetGrid of candidateGrids) {
       const component = connectedComponentForTarget({ target, targetGrid, nodes, brokenSwitchGrids, hasCable });
-      if (testComponentWouldServe({ registry, component, targetId: target.id, view, competingEnabled })) {
+      if (testComponentWouldServe({ registry, component, targetId: target.id, view, competingEnabled, errorRef })) {
         return true;
+      }
+      if (errorRef?.error) {
+        return false;
       }
     }
   }
@@ -1143,23 +1476,52 @@ export const createPowerHook = (input: PowerHookInput): ClosurePowerHook => {
     evaluate(view) {
       const operationalMachines = new Set<string>();
       const runnableVehicles = new Set<string>();
+      const runnableVehicleFuels = new Set<string>();
       const cellCharge = new Map<string, number>();
+      const errorRef: PowerInternalErrorRef = {};
 
       for (const vehicle of vehicles) {
-        if (evaluateVehicleRunnable(registry, vehicle, view, cellCharge)) {
+        const fuels = evaluateVehicleRunnableFuels(registry, vehicle, view, cellCharge);
+        if (fuels.length > 0) {
           runnableVehicles.add(vehicle.specKey);
+          for (const fuel of fuels) {
+            runnableVehicleFuels.add(`${vehicle.specKey}:${fuel}`);
+          }
         }
       }
 
       const hasCable = [...view.presentItems].some((id) => registry.items.get(id)?.cable !== undefined);
-      const { nodes, brokenSwitchGrids } = collectPowerNodes(registry, bounds, view, new Map());
+      const { nodes, brokenSwitchGrids } = collectPowerNodes(registry, bounds, view, new Map(), { errorRef });
+      if (errorRef.error) {
+        return { operationalMachines, runnableVehicles, runnableVehicleFuels, cellCharge, internalError: errorRef.error };
+      }
       for (const furnId of collectCandidateConsumers(registry, nodes)) {
-        if (canServeTarget({ registry, bounds, nodes, brokenSwitchGrids, targetFurniture: furnId, view, hasCable })) {
+        if (
+          canServeTarget({
+            registry,
+            bounds,
+            nodes,
+            brokenSwitchGrids,
+            targetFurniture: furnId,
+            view,
+            hasCable,
+            errorRef,
+          })
+        ) {
           recordServedConsumerEffects({ registry, furnId, view, operationalMachines, cellCharge });
+        }
+        if (errorRef.error) {
+          return {
+            operationalMachines,
+            runnableVehicles,
+            runnableVehicleFuels,
+            cellCharge,
+            internalError: errorRef.error,
+          };
         }
       }
 
-      return { operationalMachines, runnableVehicles, cellCharge };
+      return { operationalMachines, runnableVehicles, runnableVehicleFuels, cellCharge };
     },
     toolFuelCovered(recipe, view) {
       return evaluateToolFuelCovered(registry, recipe, view);
@@ -1184,8 +1546,10 @@ export const evaluateCompetingLoadNotes = (params: {
   }
   const hasCable = [...view.presentItems].some((id) => registry.items.get(id)?.cable !== undefined);
   const housingAvailCache = new Map<string, boolean>();
-  const { nodes, brokenSwitchGrids } = collectPowerNodes(registry, bounds, view, housingAvailCache);
   const competingSet = new Set(competingLoads);
+  const { nodes, brokenSwitchGrids } = collectPowerNodes(registry, bounds, view, housingAvailCache, {
+    competingEnabled: competingSet,
+  });
   const notes: CompetingLoadNote[] = [];
   for (const target of targets) {
     const aloneOk = canServeTarget({

@@ -41,10 +41,13 @@ import {
 import {
   type AuthoredPowerDeviceRecord,
   addActorToBounds,
+  addAuthoredPowerDevice,
   addBlockToBounds,
   addCount,
   addPlacedToBounds,
   addVehicleToBounds,
+  authoredDeviceCount,
+  authoredPowerDeviceKey,
   boundPoolDraws,
   type CountBound,
   countMeetingThreshold,
@@ -157,12 +160,14 @@ const remapPowerGrid = (bounds: WorldBounds, targetGrid: string): WorldBounds =>
   }
   const wiredGrids = new Set([...bounds.power.wiredGrids].map((g) => (g === GRID_TOKEN ? targetGrid : g)));
   const authoredDevices = new Map<string, AuthoredPowerDeviceRecord>();
-  for (const [id, dev] of bounds.power.authoredDevices) {
-    if (dev.grid === GRID_TOKEN) {
-      const nextId = id.startsWith(GRID_TOKEN) ? `${targetGrid}${id.slice(GRID_TOKEN.length)}` : id;
-      authoredDevices.set(nextId, { ...dev, id: nextId, grid: targetGrid });
+  for (const dev of bounds.power.authoredDevices.values()) {
+    const remapped = dev.grid === GRID_TOKEN ? { ...dev, grid: targetGrid } : dev;
+    const key = authoredPowerDeviceKey(remapped);
+    const prev = authoredDevices.get(key);
+    if (prev) {
+      prev.count = addCount(authoredDeviceCount(prev), authoredDeviceCount(remapped));
     } else {
-      authoredDevices.set(id, dev);
+      authoredDevices.set(key, { ...remapped, id: key, count: authoredDeviceCount(remapped) });
     }
   }
   return { ...bounds, power: { authoredDevices, wiredGrids, hasWiredRegion: bounds.power.hasWiredRegion } };
@@ -236,14 +241,13 @@ const coverRulesHaveTrees = (
 const foldSingleTemplatePiece = (params: {
   readonly view: Registry;
   readonly piece: CompiledTemplate['pieces'][number];
-  readonly pieceIndex: number;
   readonly effectiveGrid: string;
   readonly bounds: WorldBounds;
   readonly walkParams: TemplateWalkParams;
   readonly override: FixedLootOverrideDef | undefined;
   readonly buildingLootContext: LootContext;
 }): void => {
-  const { view, piece, pieceIndex, effectiveGrid, bounds, walkParams, override, buildingLootContext } = params;
+  const { view, piece, effectiveGrid, bounds, walkParams, override, buildingLootContext } = params;
   const lootCtx: LootExtractionContext = {
     registry: view,
     withoutSources: walkParams.withoutSources,
@@ -265,15 +269,14 @@ const foldSingleTemplatePiece = (params: {
       origin: walkParams.origin,
     });
     if (def?.power) {
-      const devId = `${effectiveGrid}:${piece.furniture}:${posKey(piece.pos)}:${pieceIndex}`;
-      bounds.power.authoredDevices.set(devId, {
-        id: devId,
+      addAuthoredPowerDevice(bounds, {
         furniture: piece.furniture,
         grid: effectiveGrid,
         unwired: walkParams.wired === false,
         stored: piece.stored,
         wear: piece.wear ?? 0,
         fixed: piece.fixed === true,
+        count: 1,
         origin: walkParams.origin,
       });
     }
@@ -297,12 +300,10 @@ const foldTemplatePieces = (
   }
   const effectiveGrid = params.grid ?? `template:${compiled.id}`;
   const buildingLootContext = resolveBuildingLootContext(params, compiled.lootContext);
-  for (let i = 0; i < compiled.pieces.length; i += 1) {
-    const piece = compiled.pieces[i]!;
+  for (const piece of compiled.pieces) {
     foldSingleTemplatePiece({
       view,
       piece,
-      pieceIndex: i,
       effectiveGrid,
       bounds,
       walkParams: params,

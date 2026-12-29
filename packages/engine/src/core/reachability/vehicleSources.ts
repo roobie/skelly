@@ -4,6 +4,7 @@ import { compareCodeUnits } from '../codeUnitOrder.ts';
 import { batteryCapacityMicrojoules, consumableCharge, quantizeBatteryFillShare } from '../consumable.ts';
 import type { ItemDef, Registry } from '../content.ts';
 import { ONE_RAT, type Rational } from '../exactLinear.ts';
+import { vesselAccepts } from '../liquids.ts';
 import type { VehicleFittingDef } from '../schema/files.ts';
 import type { VehicleStateDef } from '../schema/items.ts';
 import { startMicrojoules } from '../vehicleBattery.ts';
@@ -22,6 +23,7 @@ import { itemRepairOpportunityEffects } from './condition.ts';
 import {
   type AtomicRequirement,
   itemStock,
+  liquidStock,
   type Operation,
   type OperationMint,
   vehiclePartStock,
@@ -52,8 +54,7 @@ export interface VehicleTankDescriptor {
   readonly part: string;
   readonly accepts: 'any' | readonly string[];
   readonly canStayPresent: boolean;
-  readonly initialFuelLiquid: string | undefined;
-  readonly initialFuelMaxVolume: number;
+  readonly initialFuels: readonly { readonly liquid: string; readonly maxVolume: number }[];
   readonly hasAccessibleFiller: boolean;
   readonly fillerCoverQualities: Readonly<Record<string, number>>;
   readonly fittableQualities: Readonly<Record<string, number>> | undefined;
@@ -633,6 +634,12 @@ const buildPartRemoveOp = (params: {
 
 type VehicleBlueprintDef = NonNullable<ReturnType<Registry['vehicleBlueprints']['get']>>;
 
+interface PlayerFittedTankBurnMount {
+  readonly fittingId: string;
+  readonly cand: FitCandidate;
+  readonly removeQualities: Readonly<Record<string, number>>;
+}
+
 interface VehicleAccumulator {
   readonly specKey: string;
   readonly blueprint: VehicleBlueprintDef;
@@ -646,7 +653,31 @@ interface VehicleAccumulator {
   readonly batteries: VehicleBatteryDescriptor[];
   readonly tanks: VehicleTankDescriptor[];
   readonly mounts: VehicleMountSinkDescriptor[];
+  readonly playerFittedTanks: PlayerFittedTankBurnMount[];
 }
+
+const removalAfterFitInfo = (
+  ctx: VehicleEvalContext,
+  fitting: VehicleFittingDef,
+  part: string,
+  cover: { readonly clearable: boolean; readonly qualities: Record<string, number> },
+): { readonly reusableAfterFit: boolean; readonly removeQualities: Record<string, number> } => {
+  const { registry, analysis } = ctx;
+  const noLiftingGear = !partNeedsLiftingGear(registry, part);
+  const baseService = fitting.service?.qualities ?? registry.items.get(part)?.vehicle?.service?.qualities ?? {};
+  const removeQualities: Record<string, number> = { ...baseService, ...cover.qualities };
+  const depsClearable = [...transitiveDependents(analysis.dependentsById, fitting.id)].every((depId) => {
+    const dp = analyzeFittingRemoval(ctx, depId, new Set());
+    if (dp.removable) {
+      if (!canAbsenceCoexistWithKept(analysis, [depId], [fitting.id])) {
+        mergeQualities(removeQualities, dp.qualities);
+      }
+      return true;
+    }
+    return canAbsenceCoexistWithKept(analysis, [depId], []);
+  });
+  return { reusableAfterFit: noLiftingGear && cover.clearable && depsClearable, removeQualities };
+};
 
 const buildBatteryDescriptor = (
   ctx: VehicleEvalContext,
@@ -660,21 +691,8 @@ const buildBatteryDescriptor = (
     readonly fittableQuals: Record<string, number> | undefined;
   },
 ): VehicleBatteryDescriptor => {
-  const { registry, analysis } = ctx;
   const part = info.part ?? fitting.part;
-  const noLiftingGear = !partNeedsLiftingGear(registry, part);
-  const baseService = fitting.service?.qualities ?? registry.items.get(part)?.vehicle?.service?.qualities ?? {};
-  const removeQuals: Record<string, number> = { ...baseService, ...info.cover.qualities };
-  const depsClearable = [...transitiveDependents(analysis.dependentsById, fitting.id)].every((depId) => {
-    const dp = analyzeFittingRemoval(ctx, depId, new Set());
-    if (dp.removable) {
-      if (!canAbsenceCoexistWithKept(analysis, [depId], [fitting.id])) {
-        mergeQualities(removeQuals, dp.qualities);
-      }
-      return true;
-    }
-    return canAbsenceCoexistWithKept(analysis, [depId], []);
-  });
+  const { reusableAfterFit, removeQualities } = removalAfterFitInfo(ctx, fitting, part, info.cover);
   return {
     fittingId: fitting.id,
     part,
@@ -682,8 +700,8 @@ const buildBatteryDescriptor = (
     initialMicrojoules: info.batteryInit.initialMicrojoules,
     capacityMicrojoules: info.batteryInit.capacityMicrojoules,
     removableOpId: info.removableOpId,
-    reusableAfterFit: noLiftingGear && info.cover.clearable && depsClearable,
-    removeQualities: removeQuals,
+    reusableAfterFit,
+    removeQualities,
     fittableQualities: info.cover.clearable ? info.fittableQuals : undefined,
     coverClearable: info.cover.clearable,
     coverQualities: info.cover.qualities,
@@ -845,8 +863,8 @@ const recordVehicleTank = (
       kind: 'liquidBurn',
       origin: { section: 'vehicleBlueprints', id: acc.blueprint.id, path: `vehicleBlueprints:${acc.blueprint.id}` },
       source: `vehicle:${acc.blueprint.id}`,
-      requires: [{ kind: 'vehicleEngine', vehicle: acc.specKey }],
-      consumes: [{ alternatives: [{ stock: { dim: 'liquid', liquid: entry.liquid }, amount: ONE_RAT }] }],
+      requires: [{ kind: 'vehicleEngine', vehicle: acc.specKey, fuel: entry.liquid }],
+      consumes: [{ alternatives: [{ stock: liquidStock(entry.liquid), amount: ONE_RAT }] }],
       mints: [],
       transitions: [],
       empties: [{ vessel: fitting.part, credit: ONE_RAT }],
@@ -878,8 +896,7 @@ const recordVehicleTank = (
     part: fitting.part,
     accepts: vessel.accepts,
     canStayPresent,
-    initialFuelLiquid: tankFuel.liquid,
-    initialFuelMaxVolume: tankFuel.maxVolume,
+    initialFuels: initialLiquids.map(({ liquid, maxVolume }) => ({ liquid, maxVolume })),
     hasAccessibleFiller: filler.accessible,
     fillerCoverQualities: filler.qualities,
     fittableQualities: fittableQuals,
@@ -1013,8 +1030,7 @@ const recordSingleReplacementCandidate = (params: {
       part: cand.id,
       accepts: cand.def.vessel.accepts,
       canStayPresent: false,
-      initialFuelLiquid: undefined,
-      initialFuelMaxVolume: 0,
+      initialFuels: [],
       hasAccessibleFiller: filler.accessible,
       fillerCoverQualities: filler.qualities,
       fittableQualities: cand.fitQualities,
@@ -1035,11 +1051,62 @@ const recordReplacementCandidates = (params: {
   for (const cand of candidates) {
     const isOrig = cand.id === fitting.part;
     const isCandTank = Boolean(cand.def.vessel && cand.def.vehicle?.capabilities.includes('fuel'));
-    if (isCandTank && !(isOrig && canStayPresent)) {
-      emitPlayerFittedTankHost(acc, fitting.id, cand, filler);
+    if (isCandTank) {
+      if (!(isOrig && canStayPresent)) {
+        emitPlayerFittedTankHost(acc, fitting.id, cand, filler);
+      }
+      const rem = removalAfterFitInfo(ctx, fitting, cand.id, mountCover);
+      if (rem.reusableAfterFit) {
+        acc.playerFittedTanks.push({ fittingId: fitting.id, cand, removeQualities: rem.removeQualities });
+      }
     }
     if (!isOrig) {
       recordSingleReplacementCandidate({ ctx, acc, fitting, cand, mountCover, filler });
+    }
+  }
+};
+
+const emitPlayerFittedTankBurnOps = (acc: VehicleAccumulator): void => {
+  for (const entry of acc.playerFittedTanks) {
+    const { fittingId, cand, removeQualities } = entry;
+    const vessel = cand.def.vessel;
+    if (!vessel) {
+      continue;
+    }
+    const fuels = new Set<string>();
+    for (const eng of acc.engines) {
+      if ((eng.fittingId !== fittingId || eng.part === cand.id) && vesselAccepts(vessel, eng.fuel)) {
+        fuels.add(eng.fuel);
+      }
+    }
+    if (fuels.size === 0) {
+      continue;
+    }
+    const burnQuals: Record<string, number> = { ...cand.fitQualities };
+    mergeQualities(burnQuals, removeQualities);
+    const qualReqs: AtomicRequirement[] = Object.entries(burnQuals).map(([quality, level]) => ({
+      kind: 'quality',
+      quality,
+      level,
+    }));
+    for (const fuel of [...fuels].sort(compareCodeUnits)) {
+      acc.out.operations.push({
+        id: `vehicleEngineBurnFit:${acc.specKey}:${fittingId}:${cand.id}:${fuel}`,
+        kind: 'liquidBurn',
+        origin: { section: 'vehicleBlueprints', id: acc.blueprint.id, path: `vehicleBlueprints:${acc.blueprint.id}` },
+        source: `vehicle:${acc.blueprint.id}`,
+        requires: [
+          { kind: 'vehicleEngine', vehicle: acc.specKey, fuel },
+          { kind: 'present', type: cand.id },
+          ...qualReqs,
+        ],
+        consumes: [{ alternatives: [{ stock: liquidStock(fuel), amount: ONE_RAT }] }],
+        mints: [],
+        transitions: [],
+        empties: [{ vessel: cand.id, credit: ONE_RAT }],
+        awards: [],
+        wholeRunEmptySpec: { vessel: cand.id, liquid: fuel, consumesLiquid: true },
+      });
     }
   }
 };
@@ -1175,10 +1242,12 @@ const extractOneVehicle = (params: {
     batteries: [],
     tanks: [],
     mounts: [],
+    playerFittedTanks: [],
   };
   for (const fitting of blueprint.fittings) {
     extractVehicleFitting(ctx, acc, fitting);
   }
+  emitPlayerFittedTankBurnOps(acc);
   out.vehicleDescriptors.push({
     specKey,
     blueprint: blueprint.id,
