@@ -1887,9 +1887,9 @@ const verifyGroundPickup = async (browserInstance, port, renderOverride) => {
       if (!piece) {
         throw new Error('Could not place the piece to climb');
       }
-      const from = [...r.session.body.pos];
+      const from = /** @type {[number, number, number]} */ ([...r.session.body.pos]);
       r.session.body.pos = [piece.pos[0] - 1, from[1], piece.pos[2] + piece.size[2] / 2];
-      return { uid: piece.uid, from: /** @type {[number, number, number]} */ (from) };
+      return { uid: piece.uid, from };
     });
     await aimAtPiece(page, ledge.uid);
     const releaseRing = await holdAction(page, 'world.interact');
