@@ -196,11 +196,12 @@ const pairBindingIssue = (a: Binding, b: Binding, overrides: BindingMap): string
   );
   return overlap ? `${a.description} conflicts with ${b.description}` : undefined;
 };
-export const bindingConflict = (
-  bindings: readonly Binding[],
-  overrides: BindingMap,
-  debugRun = true,
-): string | undefined => {
+interface Clash {
+  readonly issue: string;
+  /** The actions whose keys make it, in catalogue order. */
+  readonly ids: readonly string[];
+}
+const findClash = (bindings: readonly Binding[], overrides: BindingMap, debugRun: boolean): Clash | undefined => {
   for (let i = 0; i < bindings.length; i++) {
     const a = bindings[i]!;
     if (!debugRun && bindingIsDebugOnly(a)) {
@@ -208,7 +209,7 @@ export const bindingConflict = (
     }
     const issue = ownBindingIssue(a, bindings, overrides);
     if (issue) {
-      return issue;
+      return { issue, ids: a.gate ? [a.gate, a.id] : [a.id] };
     }
     for (const b of bindings.slice(i + 1)) {
       if (!debugRun && bindingIsDebugOnly(b)) {
@@ -216,12 +217,17 @@ export const bindingConflict = (
       }
       const conflict = pairBindingIssue(a, b, overrides);
       if (conflict) {
-        return conflict;
+        return { issue: conflict, ids: [a.id, b.id] };
       }
     }
   }
   return undefined;
 };
+export const bindingConflict = (
+  bindings: readonly Binding[],
+  overrides: BindingMap,
+  debugRun = true,
+): string | undefined => findClash(bindings, overrides, debugRun)?.issue;
 const ACTION_IDS: ReadonlySet<string> = new Set(INPUT_ACTIONS.map(({ id }) => id));
 const defaultChordIssue = (chord: Chord): string | undefined =>
   chordIssue(chord) ??
@@ -341,27 +347,20 @@ interface Accepted {
   readonly refused: readonly { readonly id: string; readonly chords: readonly Chord[]; readonly issue: string }[];
 }
 /**
- * Which stored overrides can stand together. The whole set is tried first: two actions that traded keys conflict
- * one at a time but not together. Only a set that conflicts is taken row by row, to keep what it can.
+ * Which stored overrides can stand together. They are taken whole, since two actions that traded keys conflict one
+ * at a time but not together, and only a row that is part of a clash is dropped from the set.
  */
 const acceptOverrides = (bindings: readonly Binding[], wanted: BindingMap, debugRun: boolean): Accepted => {
-  if (!bindingConflict(bindings, wanted, debugRun)) {
-    return { accepted: new Map(wanted), refused: [] };
-  }
-  let accepted = new Map<string, readonly Chord[]>();
+  const accepted = new Map(wanted);
   const refused: Accepted['refused'][number][] = [];
-  for (const { id } of bindings) {
-    const chords = wanted.get(id);
-    if (!chords) {
-      continue;
+  for (let clash = findClash(bindings, accepted, debugRun); clash; clash = findClash(bindings, accepted, debugRun)) {
+    // The later of the clash's rows that the player changed; defaults alone clashing is not theirs to repair.
+    const id = clash.ids.findLast((candidate) => accepted.has(candidate));
+    if (id === undefined) {
+      break;
     }
-    const candidate = new Map(accepted).set(id, chords);
-    const issue = bindingConflict(bindings, candidate, debugRun);
-    if (issue) {
-      refused.push({ id, chords, issue });
-    } else {
-      accepted = candidate;
-    }
+    refused.push({ id, chords: accepted.get(id)!, issue: clash.issue });
+    accepted.delete(id);
   }
   return { accepted, refused };
 };
@@ -574,6 +573,10 @@ export class BindingRegistry {
       }
     } catch {
       return NOT_STORED;
+    }
+    // With nothing left stored, what was said about stored rows is out of date.
+    if (overrides.size + suspended.size === 0) {
+      this.diagnostics.length = 0;
     }
     this.overrides = overrides;
     this.suspended.clear();

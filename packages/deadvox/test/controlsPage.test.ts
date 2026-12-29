@@ -478,6 +478,39 @@ describe('stored bindings', () => {
     }
   });
 
+  it('sets aside only the row that clashes, keeping a trade made beside it', () => {
+    const rows = [
+      ...two,
+      fixture('fixture.third', 'Third', 'KeyL'),
+      { ...fixture('fixture.tool', 'Tool', 'KeyM'), debug: true },
+    ];
+    const storage = memoryStorage();
+    storage.setItem(
+      BINDINGS_STORAGE_KEY,
+      JSON.stringify({
+        'fixture.first': [{ code: 'KeyK' }],
+        'fixture.second': [{ code: 'KeyJ' }],
+        'fixture.third': [{ code: 'KeyM' }],
+      }),
+    );
+    const registry = new BindingRegistry(rows, storage);
+    registry.setDebugRun();
+
+    expect(registry.chords('fixture.first')).toEqual([{ code: 'KeyK' }]);
+    expect(registry.chords('fixture.second')).toEqual([{ code: 'KeyJ' }]);
+    expect(registry.chords('fixture.third')).toEqual([{ code: 'KeyL' }]);
+  });
+
+  it('drops its warnings about stored keys once a reset has removed them', () => {
+    const storage = memoryStorage();
+    storage.setItem(BINDINGS_STORAGE_KEY, 'not preferences');
+    const registry = new BindingRegistry(two, storage);
+    expect(registry.diagnostics).not.toEqual([]);
+
+    expect(registry.reset()).toBeUndefined();
+    expect(registry.diagnostics).toEqual([]);
+  });
+
   it('reports an ordinary binding that takes a debug-only key when a debug run loads preferences', () => {
     const { ordinary, debug } = debugKeyCollision();
     const storage = memoryStorage();
