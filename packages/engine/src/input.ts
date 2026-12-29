@@ -7,6 +7,7 @@ export {
   contextsForRun,
   DRIVE_GEAR_KEYS,
   debugSpawnActorRow,
+  FIXED_BUTTONS,
   INPUT_ACTIONS,
   INVENTORY_TAB_BINDINGS,
   type InputContext,

@@ -6,6 +6,7 @@ import {
   bindingIsDebugOnly,
   type Chord,
   contextsForRun,
+  FIXED_BUTTONS,
   type InputContext,
   NATIVE_INPUTS,
   POINTER_ACTIONS,
@@ -242,7 +243,9 @@ export interface KeyUse {
 }
 
 const NATIVE_PREFIX = 'browser.';
-const POINTER_CODES: Readonly<Record<string, string>> = { 'hand.use-dominant': 'Mouse0', 'hand.off-instant': 'Mouse4' };
+const POINTER_CODES: Readonly<Record<string, string>> = Object.fromEntries(
+  FIXED_BUTTONS.flatMap(({ code, pointerAction }) => (pointerAction ? [[pointerAction, code]] : [])),
+);
 
 /** What each physical key or mouse button does on one tab. */
 export const controlKeyUses = (

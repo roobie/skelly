@@ -488,6 +488,23 @@ describe('keyboard registry', () => {
     expect(captured).toEqual([{ code: 'ShiftLeft' }]);
     keyboard.capture = undefined;
   });
+  it.each([
+    { why: 'the left button is fixed', action: 'movement.jump', code: 'Mouse0' },
+    { why: 'Mouse 5 is fixed during play', action: 'movement.jump', code: 'Mouse4' },
+    { why: 'the right button also drops a held throw', action: 'movement.jump', code: 'Mouse2' },
+    { why: 'the left button drags rows in the inventory', action: 'inventory.view-item', code: 'Mouse0' },
+    { why: 'a screen action never receives the mouse', action: 'inventory.drop', code: 'Mouse3' },
+  ])('refuses a mouse button where $why', ({ action, code }) => {
+    const bindings = new BindingRegistry(INPUT_BINDINGS, storage());
+    // Free the right button, so only its fixed use can refuse it.
+    expect(bindings.rebind('stance.ready', [{ code: 'KeyJ' }])).toBeUndefined();
+    const before = bindings.chords(action);
+    expect(bindings.rebind(action, [{ code }])).toBeDefined();
+    expect(bindings.chords(action)).toEqual(before);
+  });
+  it.each(['movement.jump', 'inventory.view-item'])('takes a free mouse button for %s', (action) => {
+    expect(new BindingRegistry(INPUT_BINDINGS, storage()).rebind(action, [{ code: 'Mouse3' }])).toBeUndefined();
+  });
   it('rebinds the ADS pointer action to another mouse button or a key', () => {
     const bindings = new BindingRegistry(INPUT_BINDINGS, storage());
     const keyboard = new KeyboardInput(bindings);
@@ -496,14 +513,14 @@ describe('keyboard registry', () => {
     keyboard.command = (command) => commands.push(command);
 
     const shipped = pointerButton(bindings.chords('aim.ads-toggle')[0]!);
-    expect(bindings.rebind('aim.ads-toggle', [{ code: 'Mouse4' }])).toBeUndefined();
-    expect(bindings.label('aim.ads-toggle')).toBe('Mouse 5');
+    expect(bindings.rebind('aim.ads-toggle', [{ code: 'Mouse3' }])).toBeUndefined();
+    expect(bindings.label('aim.ads-toggle')).toBe('Mouse 4');
     expect(keyboard.pressPointer(shipped, { ...NO_MODIFIERS, timeStamp: 1 })).toBe(false);
     expect(
-      keyboard.pressPointer(4, { shiftKey: false, altKey: false, ctrlKey: false, metaKey: false, timeStamp: 2 }),
+      keyboard.pressPointer(3, { shiftKey: false, altKey: false, ctrlKey: false, metaKey: false, timeStamp: 2 }),
     ).toBe(true);
     expect(commands).toEqual([{ action: 'aim.ads-toggle', phase: 'down', at: 2 }]);
-    keyboard.releasePointer(4, 3);
+    keyboard.releasePointer(3, 3);
     commands.length = 0;
 
     expect(bindings.rebind('aim.ads-toggle', [{ code: 'KeyU' }])).toBeUndefined();

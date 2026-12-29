@@ -11,6 +11,9 @@ export const nextMenuCursor = (
   x: Math.max(0, Math.min(viewport.width - 1, position.x + movement.x)),
   y: Math.max(0, Math.min(viewport.height - 1, position.y + movement.y)),
 });
+/** Mouse 4, the side "back" button: its `button` number and its bit in `buttons`. */
+const BACK_BUTTON = 3;
+const BACK_MASK = 8;
 const pendingLocks = new WeakMap<HTMLElement, Promise<void>>();
 const unlockRequests = new WeakMap<Document, { pending: boolean }>();
 const ownUnlockEvents = new WeakSet<Event>();
@@ -118,7 +121,7 @@ export class Input {
       if (mouse.button === 2) {
         controls.pressRightMouse();
       }
-      if (this.locked && !this.menuPointer) {
+      if (mouse.button !== BACK_BUTTON && this.locked && !this.menuPointer) {
         keyboardInput.pressPointer(mouse.button, mouse);
       }
       if (
@@ -147,6 +150,25 @@ export class Input {
         controls.releaseDominantUse();
       }
     });
+    // The play page cancels a side button's pointerdown so it cannot navigate, which suppresses its mouse events,
+    // and beside another held button it arrives as a pointermove: so Mouse 4 is followed through `buttons`.
+    let backHeld = false;
+    const followBackButton = (event: Event) => {
+      const mouse = event as MouseEvent;
+      const held = (mouse.buttons & BACK_MASK) !== 0;
+      if (held === backHeld || !this.viewerInputAllowed()) {
+        return;
+      }
+      backHeld = held;
+      if (!held) {
+        keyboardInput.releasePointer(BACK_BUTTON, mouse.timeStamp);
+      } else if (this.locked && !this.menuPointer) {
+        keyboardInput.pressPointer(BACK_BUTTON, mouse);
+      }
+    };
+    for (const type of ['pointerdown', 'pointermove', 'pointerup', 'mousedown', 'mouseup']) {
+      document.addEventListener(type, followBackButton, true);
+    }
     globalThis.addEventListener('blur', () => {
       if (this.cancelOnBlurAllowed()) {
         controls.cancel();

@@ -38,6 +38,8 @@ export interface Binding {
   readonly text?: boolean;
   readonly plainKey?: boolean;
   readonly holdMs?: number;
+  /** The action's own screen reads the mouse, so a button bound to it works under the menu pointer. */
+  readonly readsMouse?: boolean;
 }
 export const bindingIsDebugOnly = (binding: Binding): boolean =>
   binding.debug === true || binding.contexts.every((context) => DEBUG_ONLY_CONTEXTS.has(context));
@@ -228,7 +230,7 @@ export const INPUT_ACTIONS: readonly Action[] = [
   inventoryGesture('inventory.take', 'Take selected item; hold to take all like it', 'inventory.take-all-like'),
   row('inventory.activate', 'Activate selected item', ['inventory']),
   // Pressed over an item card it views that card; as a key it views the selected item.
-  row('inventory.view-item', 'View an item in 3D', ['inventory'], 'press', { device: 'pointer' }),
+  row('inventory.view-item', 'View an item in 3D', ['inventory'], 'press', { device: 'pointer', readsMouse: true }),
   row('reading.close', 'Put away reading', ['reading']),
   row('reading.line-up', 'Read previous line', ['reading'], 'press', { repeat: true }),
   row('reading.line-down', 'Read next line', ['reading'], 'press', { repeat: true }),
@@ -334,3 +336,33 @@ export const POINTER_ACTIONS = [
   { id: 'pointer.look', description: 'Look' },
   { id: 'inventory.wield-or-pocket', description: 'Wield item if possible, otherwise stow in inventory (inventory)' },
 ] as const;
+
+/** Where mouse buttons reach bindings: the pointer is locked and is not the menu cursor. */
+export const LOCKED_POINTER_CONTEXTS: readonly InputContext[] = [...moving, ...inCar, 'interrupted'];
+/** A mouse button the game works by itself, whatever is bound, so no other action may take it where it does. */
+export interface FixedButton {
+  readonly code: string;
+  /** What it does by itself, in words that follow "already". */
+  readonly does: string;
+  readonly contexts: readonly InputContext[];
+  /** The pointer action above that names this use, if one does. */
+  readonly pointerAction?: (typeof POINTER_ACTIONS)[number]['id'];
+  /** Actions built to give way to the fixed use. */
+  readonly sharedWith?: readonly string[];
+}
+export const FIXED_BUTTONS: readonly FixedButton[] = [
+  {
+    code: 'Mouse0',
+    does: 'uses the dominant hand and clicks and drags on screens',
+    contexts: all,
+    pointerAction: 'hand.use-dominant',
+  },
+  // A held throw or spell is dropped by it, and the two aiming actions then stay idle until it is released.
+  {
+    code: 'Mouse2',
+    does: 'drops a held throw or spell',
+    contexts: moving,
+    sharedWith: ['stance.ready', 'aim.ads-toggle'],
+  },
+  { code: 'Mouse4', does: 'uses the off hand', contexts: LOCKED_POINTER_CONTEXTS, pointerAction: 'hand.off-instant' },
+];

@@ -228,8 +228,7 @@ export class ItemViewer {
   private pointerDown(e: PointerEvent): void {
     // The viewer covers the screen, so no press reaches the inventory beneath it.
     e.stopPropagation();
-    // A left press on the model always turns it, even when the view binding is the left button; the close button
-    // still closes.
+    // A left press on the model turns it; no binding can take that button (`FIXED_BUTTONS`).
     if (e.button === 0 && (e.target as Element).closest('.inv-viewer-canvas')) {
       e.preventDefault();
       this.drag = { pointerId: e.pointerId, x: e.clientX, y: e.clientY };

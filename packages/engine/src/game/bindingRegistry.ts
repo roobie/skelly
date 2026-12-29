@@ -6,7 +6,9 @@ import {
   type Chord,
   debugSpawnActorRow,
   debugSpawnActorType,
+  FIXED_BUTTONS,
   INPUT_ACTIONS,
+  LOCKED_POINTER_CONTEXTS,
   type Modifier,
 } from '../core/inputActions.ts';
 
@@ -129,8 +131,31 @@ export const isHeld = (binding: Binding): boolean => binding.commands.some(({ ki
 /** Whether how long the key stays down picks what the action does, so a tap and a hold of it differ. */
 export const isTimed = ({ commands }: Pick<Binding, 'commands'>): boolean =>
   commands.some(({ kind }) => kind !== 'press' && kind !== 'held-state');
+/** Why a mouse button cannot be `a`'s: it would fire beside a fixed use, or never fire at all. */
+const mouseIssue = (a: Binding, { code }: Chord): string | undefined => {
+  if (!pointerPattern.test(code)) {
+    return undefined;
+  }
+  const fixed = FIXED_BUTTONS.find(
+    (button) =>
+      button.code === code &&
+      !button.sharedWith?.includes(a.id) &&
+      a.contexts.some((context) => button.contexts.includes(context)),
+  );
+  if (fixed) {
+    return `${a.description}: ${codeLabel(code)} already ${fixed.does}`;
+  }
+  if (!(a.readsMouse || a.contexts.some((context) => LOCKED_POINTER_CONTEXTS.includes(context)))) {
+    return `${a.description}: works only on screens, where the mouse moves the cursor`;
+  }
+  return undefined;
+};
 const ownBindingIssue = (a: Binding, bindings: readonly Binding[], overrides: BindingMap): string | undefined => {
   const ac = chordsFor(a, overrides);
+  const unusable = ac.map((chord) => mouseIssue(a, chord)).find(Boolean);
+  if (unusable) {
+    return unusable;
+  }
   if (a.plainKey && ac.some((chord) => chord.modifier || modifierCodes[chord.code])) {
     return `${a.description}: requires an unmodified, non-modifier key`;
   }
