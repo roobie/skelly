@@ -77,9 +77,7 @@ describe('validation of a part of a kind', () => {
       const { service: _service, site: _site, ...rest } = fitting;
       return i === strut ? { ...rest, part: bare.id } : fitting;
     });
-    expect(issuesOf(fittings, { ...registry, items }).map(({ path }) => path)).toContain(
-      `.fittings[${strut}].service`,
-    );
+    expect(issuesOf(fittings, { ...registry, items }).map(({ path }) => path)).toContain(`.fittings[${strut}].service`);
   });
 
   it('refuses a wheel under a part that can never come off', () => {
