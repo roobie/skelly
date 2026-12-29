@@ -2388,7 +2388,7 @@ export class InventoryScreen {
           : {
               label,
               button: false,
-              reason: (option.plan.ok ? recovery!.refusal! : option.plan.reason).toLowerCase(),
+              reason: option.plan.ok ? recovery!.refusal! : option.plan.reason,
             };
       }),
     };

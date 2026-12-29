@@ -4189,7 +4189,7 @@ export const createSession = (options: SessionOptions) => {
     }
     options.onHandlingOutcomes?.(result);
     for (const { job, reason } of result.failed) {
-      (options.refusal ?? options.notice)(`${job.label}: ${reason.toLowerCase()}`);
+      (options.refusal ?? options.notice)(`${job.label}: ${reason}`);
     }
   };
   // Set once the power it measures with exists. After the player's movement, before a queued plug can complete.
