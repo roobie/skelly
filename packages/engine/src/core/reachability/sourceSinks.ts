@@ -36,6 +36,15 @@ export interface SourceSinkLintInput {
   readonly withoutSources?: ReadonlySet<string> | undefined;
 }
 
+const lintInputs = new WeakMap<object, SourceSinkLintInput>();
+
+/** Associates internal closure/bound data with an eager ReachabilityResult without exposing them on the result. */
+export const attachSourceSinkLintInput = (result: object, input: SourceSinkLintInput): void => {
+  lintInputs.set(result, input);
+};
+
+const isDirectLintInput = (value: object): value is SourceSinkLintInput => 'bounds' in value && 'closure' in value;
+
 export interface SourceSinkLintOptions {
   readonly itemIds?: ReadonlySet<string> | undefined;
 }
@@ -296,7 +305,7 @@ const collectDoorForcingAndLockDiagnostics = (params: {
         contract: 'D',
         code: 'lock-unopenable',
         path: `furniture:${furnId}`,
-        message: `locked door "${furnId}" (lock "${lockId}") has neither a reachable key nor a compatible forcing route`,
+        message: `has no reachable use: locked door "${furnId}" (lock "${lockId}") has neither a reachable key nor a compatible forcing route`,
       });
     }
   }
@@ -699,9 +708,20 @@ const collectPassiveExemptions = (
 
 export const checkSourceSinkLints = (
   registry: Registry,
-  input: SourceSinkLintInput,
+  target: object,
   options: SourceSinkLintOptions = {},
 ): CapabilityDiagnostic[] => {
+  const input = isDirectLintInput(target) ? target : lintInputs.get(target);
+  if (!input) {
+    return [
+      {
+        contract: 'internal',
+        code: 'reachability-internal',
+        path: '',
+        message: 'validator could not decide: missing closure evidence for source/sink lints',
+      },
+    ];
+  }
   const { bounds, closure } = input;
   if (closure.internalError) {
     return [
@@ -709,7 +729,7 @@ export const checkSourceSinkLints = (
         contract: 'internal',
         code: 'reachability-internal',
         path: '',
-        message: `validator internal error on goal "${closure.internalError.goalId}": ${closure.internalError.reason}`,
+        message: `validator could not decide: internal error on goal "${closure.internalError.goalId}" (${closure.internalError.reason})`,
       },
     ];
   }
@@ -723,7 +743,7 @@ export const checkSourceSinkLints = (
   collectOperationEvidenceSinks(ctx);
   const { hasSocketedFurniture, lockDiagnostics } = collectHousingAndFurnitureSinks(ctx);
   const descriptors =
-    input.vehicleDescriptors ?? extractVehicleSources(registry, bounds, input.withoutSources).runtimeDescriptors;
+    input.vehicleDescriptors ?? extractVehicleSources(registry, bounds, input.withoutSources).vehicleDescriptors;
   collectVehicleHostSinks(ctx, descriptors);
   collectEquipmentAndVesselSinks(ctx, hasSocketedFurniture);
 
@@ -745,7 +765,7 @@ export const checkSourceSinkLints = (
       contract: 'D',
       code: 'orphan-source',
       path: `items:${itemId}`,
-      message: `reachable item "${itemId}" has no compatible sink in this world`,
+      message: `has no reachable use: item "${itemId}" has no compatible sink in this world`,
     });
   }
   return issues;

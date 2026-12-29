@@ -514,10 +514,14 @@ const waitingConversionAlwaysZero = (registry: Registry): boolean =>
     feed.curve.every((point) => point.factor <= 0),
   );
 
+/** `practiceForNextLevel` returning `Infinity` when a partial fixture registry omits `skillProgression`. */
+export const safePracticeForNextLevel = (registry: Registry, level: number): number =>
+  claimed(registry.skillProgression, 'progression') ? practiceForNextLevel(registry, level) : Number.POSITIVE_INFINITY;
+
 const maxWindowThreshold = (registry: Registry, from: number, tier: number): number | undefined => {
   let maxThreshold = 0;
   for (let level = from; level < tier; level += 1) {
-    const threshold = practiceForNextLevel(registry, level);
+    const threshold = safePracticeForNextLevel(registry, level);
     if (!Number.isFinite(threshold)) {
       return undefined;
     }
@@ -623,17 +627,4 @@ export const boundPracticeGain = (state: PracticeModifierState, award: PracticeA
   const unitSlack = ratCompare(scaledUlp, MIN_VALUE_RAT) > 0n ? scaledUlp : MIN_VALUE_RAT;
   const steps = BigInt(Math.max(0, award.tier - award.from) + 1);
   return { kind: 'ok', gain: ratAdd(gRat, ratMul({ num: steps, den: 1n }, unitSlack)), via };
-};
-
-export const relevantPracticeModifierItems = (registry: Registry): ReadonlySet<string> => {
-  const attrs = new Set(Object.keys(claimed(registry.skillProgression, 'progression')?.attributes?.practice ?? {}));
-  const items = new Set<string>();
-  for (const def of registry.items.values()) {
-    if (
-      def.modifiers?.some((m) => m.effect === 'practice.gain' || (m.attribute !== undefined && attrs.has(m.attribute)))
-    ) {
-      items.add(def.id);
-    }
-  }
-  return items;
 };

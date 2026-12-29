@@ -105,7 +105,7 @@ export interface VehicleExtractionOutput {
   >;
   readonly minVesselFill: Map<string, Rational>;
   readonly vesselsNeedingEmptyRow: Set<string>;
-  readonly runtimeDescriptors: VehicleRuntimeDescriptor[];
+  readonly vehicleDescriptors: VehicleRuntimeDescriptor[];
 }
 
 interface DrawAnalysis {
@@ -876,7 +876,7 @@ const extractOneVehicle = (params: {
   for (const fitting of blueprint.fittings) {
     extractVehicleFitting(ctx, acc, fitting);
   }
-  out.runtimeDescriptors.push({
+  out.vehicleDescriptors.push({
     specKey,
     blueprint: blueprint.id,
     engines: acc.engines,
@@ -898,7 +898,7 @@ export const extractVehicleSources = (
     vehiclePartStocks: new Map(),
     minVesselFill: new Map(),
     vesselsNeedingEmptyRow: new Set(),
-    runtimeDescriptors: [],
+    vehicleDescriptors: [],
   };
   for (const [specKey, entry] of bounds.vehicles) {
     extractOneVehicle({ registry, bounds, specKey, entry, out, withoutSources });

@@ -1459,8 +1459,8 @@ scenario composition. Benchmark city plans do not opt into scenario
 sky work, preserving their stress policy. Demo stock stays outside ordinary
 reachability, while admitted scenario templates and fixed items are world sources.
 See `packages/engine/src/core/site.ts`, `Site`; `packages/presentation/src/presentation/engine.ts`, `createEngine`;
-`packages/engine/src/core/citySite.ts`, `authoredPlacements`; and `packages/engine/src/core/reachabilityWorld.ts`,
-`extractWorldSources`.
+`packages/engine/src/core/citySite.ts`, `authoredPlacements`; and `packages/engine/src/core/reachability/siteFold.ts`,
+`foldSiteBounds`.
 
 ### Points of interest
 

@@ -817,8 +817,7 @@ The Gauntlet's wrecks are not yet these but furniture with a vehicle's look, unt
   `packages/engine/src/core/templates.ts`, `placedVehicles`.
 - **A search for where an item comes from counts a fitted part only where work takes it off,** and a wreck's state may
   leave it on. A part no work takes off, or only lifting gear would, is not a source, on a whole car either. See
-  `packages/engine/src/core/reachabilityIndex.ts`, `vehicleFittingPlan`, and
-  `packages/engine/src/core/reachabilityWorld.ts`, `addVehiclePresence`.
+  `packages/engine/src/core/reachability/vehicleSources.ts`, `extractVehicleSources`.
 
 ### Opening parts
 

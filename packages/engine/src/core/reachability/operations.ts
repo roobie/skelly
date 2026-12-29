@@ -11,7 +11,6 @@ import {
 } from '../disassembly.ts';
 import { ONE_RAT, type Rational, ratFromNumber } from '../exactLinear.ts';
 import { firearmSlotIds, isExportedSingleFit, isLongGun, LIGHT_MOUNT_SLOT, SLING_SLOT } from '../firearmFitting.ts';
-import { repairCeiling } from '../items.ts';
 import { vesselAccepts } from '../liquids.ts';
 import { primaryActionForItemType } from '../primaryAction.ts';
 import { recipeSkillRequirements } from '../recipeSkills.ts';
@@ -25,7 +24,7 @@ import {
   skillActivityPracticeRate,
 } from '../skillTraining.ts';
 import { gameSecondsToMinutes } from '../time.ts';
-import { repairOpportunitiesForGap } from './condition.ts';
+import { repairOpportunitiesForGap, safeRepairCeiling } from './condition.ts';
 import {
   type AtomicRequirement,
   type EmptyingCredit,
@@ -44,6 +43,7 @@ import {
   ZERO_INCLUSIVE,
   ZERO_STRICT,
 } from './contract.ts';
+import { getBooksByRecipe } from './staticIndex.ts';
 
 export interface FittedTankTransferHost {
   readonly id: string;
@@ -102,21 +102,6 @@ const makeOp = (
 const originOf = (section: string, id: string) => ({ section, id, path: `${section}:${id}` });
 const firearmCalibreOf = (registry: Registry, item: ItemDef): string | undefined =>
   item.model === undefined ? undefined : registry.models.get(item.model)?.gun?.calibre;
-
-const buildBookIndex = (registry: Registry): Map<string, string[]> => {
-  const byRecipe = new Map<string, string[]>();
-  for (const item of registry.items.values()) {
-    for (const recipeId of item.book?.recipes ?? []) {
-      const list = byRecipe.get(recipeId) ?? [];
-      list.push(item.id);
-      byRecipe.set(recipeId, list);
-    }
-  }
-  for (const list of byRecipe.values()) {
-    list.sort(compareCodeUnits);
-  }
-  return byRecipe;
-};
 
 const recipeAwards = (registry: Registry, recipe: RecipeDef): OperationAward[] => {
   const raw = gameSecondsToMinutes(recipe.timeGameMinutes);
@@ -223,7 +208,7 @@ const recipeOutputs = (
         ? [
             {
               type: target.type,
-              ceiling: repairCeiling(registry, recipe),
+              ceiling: safeRepairCeiling(registry, recipe),
               opportunity: repairOpportunityStock(target.opp, recipe.id),
             },
           ]
@@ -515,10 +500,6 @@ const buildItemRecoveryAndUnpackOps = (
     );
   }
   if (item.serving) {
-    const mints = [...mintItems(registry, item.serving.empty, 1)];
-    if (registry.items.has(item.serving.food)) {
-      mints.push(...mintItems(registry, item.serving.food, 1));
-    }
     ops.push(
       makeOp({
         id: `serving:${item.id}`,
@@ -526,7 +507,7 @@ const buildItemRecoveryAndUnpackOps = (
         origin,
         source,
         consumes: consumeAny,
-        mints,
+        mints: mintItems(registry, item.serving.empty, 1),
         selfSource: selfStock,
       }),
     );
@@ -889,7 +870,7 @@ const attachmentRepairMintsForShot = (registry: Registry, gun: ItemDef): Operati
     const opps = repairOpportunitiesForGap(
       ratFromNumber(wearPerShot)!,
       Math.min(1, recipe.repair.amount),
-      repairCeiling(registry, recipe),
+      safeRepairCeiling(registry, recipe),
     );
     if (opps !== 'unbounded' && opps > 0n) {
       mints.push({ stock: repairOpportunityStock(recipe.result.item, recipe.id), amount: { num: opps, den: 1n } });
@@ -1183,7 +1164,7 @@ const buildAllLiquidOps = (
 export const buildOperations = (input: OperationBuildInput): Operation[] => {
   const { registry, withoutSources } = input;
   const allowBooks = input.allowBooks ?? true;
-  const booksByRecipe = buildBookIndex(registry);
+  const booksByRecipe = getBooksByRecipe(registry);
   const vessels = [...registry.items.values()].filter((i) => i.vessel !== undefined);
   const allLiquids = [...registry.liquids.keys()].sort(compareCodeUnits);
   const embeddedByItem = collectEmbeddedLiquids(registry, input.embeddedLiquidsByItem);

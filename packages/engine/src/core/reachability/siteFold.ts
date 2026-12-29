@@ -11,7 +11,6 @@ import type { Registry } from '../content.ts';
 import type { Vec3 } from '../coords.ts';
 import type { Rational } from '../exactLinear.ts';
 import { liftableFurniture } from '../furnitureMove.ts';
-import { repairCeiling } from '../items.ts';
 import { type LootContext, type LootDepth, lootDepthOf, withLootDepth } from '../loot.ts';
 import type { RegistryReadMemo } from '../registryReads.ts';
 import type { ComposedSiteDef } from '../schema/scenarios.ts';
@@ -40,6 +39,7 @@ import {
   expandActorSourcesAndCombatFacts,
 } from './actorBounds.ts';
 import {
+  type AuthoredPowerDeviceRecord,
   addActorToBounds,
   addBlockToBounds,
   addCount,
@@ -63,6 +63,7 @@ import {
   entityOrBlockRepairGap,
   itemRepairGap,
   repairOpportunitiesForGap,
+  safeRepairCeiling,
 } from './condition.ts';
 import {
   emptyVesselStock,
@@ -88,7 +89,7 @@ import { createPowerHook, extractHousingPartOps } from './power.ts';
 import {
   getCompiledMapPiece,
   getCompiledTemplate,
-  getFurnitureStaticTable,
+  getGeneratorLiquids,
   isEssentialShelterPiece,
 } from './staticIndex.ts';
 import { extractVehicleSources } from './vehicleSources.ts';
@@ -102,6 +103,26 @@ export interface SiteFoldOptions {
 export interface SiteFoldResult {
   readonly bounds: WorldBounds;
   readonly defaultOutfitMixes: Set<string>;
+}
+
+const GRID_TOKEN = '\0g';
+
+interface SiteFoldCache {
+  readonly folds: Map<string, WorldBounds>;
+  readonly loot: Map<string, WorldBounds>;
+  readonly pieces: Map<string, CompiledTemplate | undefined>;
+  readonly templates: Map<string, CompiledTemplate | undefined>;
+}
+
+const createSiteFoldCache = (): SiteFoldCache => ({
+  folds: new Map(),
+  loot: new Map(),
+  pieces: new Map(),
+  templates: new Map(),
+});
+
+interface SiteFoldInternalOptions extends SiteFoldOptions {
+  readonly cache: SiteFoldCache;
 }
 
 interface TemplateWalkParams {
@@ -119,7 +140,29 @@ interface TemplateWalkParams {
   readonly origin: string;
   readonly withoutSources?: ReadonlySet<string> | undefined;
   readonly memo?: RegistryReadMemo | undefined;
+  readonly cache?: SiteFoldCache | undefined;
 }
+
+const hasGridToken = (bounds: WorldBounds): boolean =>
+  bounds.power.wiredGrids.has(GRID_TOKEN) ||
+  [...bounds.power.authoredDevices.values()].some((dev) => dev.grid === GRID_TOKEN);
+
+const remapPowerGrid = (bounds: WorldBounds, targetGrid: string): WorldBounds => {
+  if (targetGrid === GRID_TOKEN || !hasGridToken(bounds)) {
+    return bounds;
+  }
+  const wiredGrids = new Set([...bounds.power.wiredGrids].map((g) => (g === GRID_TOKEN ? targetGrid : g)));
+  const authoredDevices = new Map<string, AuthoredPowerDeviceRecord>();
+  for (const [id, dev] of bounds.power.authoredDevices) {
+    if (dev.grid === GRID_TOKEN) {
+      const nextId = id.startsWith(GRID_TOKEN) ? `${targetGrid}${id.slice(GRID_TOKEN.length)}` : id;
+      authoredDevices.set(nextId, { ...dev, id: nextId, grid: targetGrid });
+    } else {
+      authoredDevices.set(id, dev);
+    }
+  }
+  return { ...bounds, power: { authoredDevices, wiredGrids, hasWiredRegion: bounds.power.hasWiredRegion } };
+};
 
 const resolveBuildingLootContext = (params: TemplateWalkParams, rootCtx: LootContext): LootContext =>
   params.lootContext ?? (params.siteTier === undefined ? rootCtx : { usage: rootCtx.usage, tier: params.siteTier });
@@ -197,7 +240,11 @@ const foldSingleTemplatePiece = (params: {
   readonly buildingLootContext: LootContext;
 }): void => {
   const { view, piece, pieceIndex, effectiveGrid, bounds, walkParams, override, buildingLootContext } = params;
-  const lootCtx: LootExtractionContext = { registry: view, withoutSources: walkParams.withoutSources };
+  const lootCtx: LootExtractionContext = {
+    registry: view,
+    withoutSources: walkParams.withoutSources,
+    lootCache: walkParams.cache?.loot,
+  };
   const def = view.furniture.get(piece.furniture);
   if (!isAblated(walkParams.withoutSources, 'furniture', piece.furniture)) {
     const removable = def !== undefined && (def.takeApart !== undefined || (!piece.fixed && liftableFurniture(def)));
@@ -287,7 +334,11 @@ const foldTemplateBlocks = (
 
 const foldCompiledTemplate = (view: Registry, compiled: CompiledTemplate, params: TemplateWalkParams): WorldBounds => {
   const bounds = createWorldBounds();
-  const lootCtx: LootExtractionContext = { registry: view, withoutSources: params.withoutSources };
+  const lootCtx: LootExtractionContext = {
+    registry: view,
+    withoutSources: params.withoutSources,
+    lootCache: params.cache?.loot,
+  };
   const effectiveGrid = params.grid ?? `template:${compiled.id}`;
   if (params.wired !== false) {
     bounds.power.wiredGrids.add(effectiveGrid);
@@ -327,7 +378,11 @@ const addAssemblyFixedLoot = (
   if (!params.fixedLoot?.length) {
     return;
   }
-  const lootCtx: LootExtractionContext = { registry: view, withoutSources: params.withoutSources };
+  const lootCtx: LootExtractionContext = {
+    registry: view,
+    withoutSources: params.withoutSources,
+    lootCache: params.cache?.loot,
+  };
   for (const ov of params.fixedLoot) {
     const usage = ov.lootUsage ?? resolvedContext.usage;
     const ovContext = withLootDepth({ ...resolvedContext, usage }, childDepth, ov.lootTier);
@@ -344,9 +399,10 @@ const foldMapAssembly = (
     readonly effectiveStyle: string | undefined;
     readonly params: TemplateWalkParams;
     readonly ancestors: readonly string[];
+    readonly cycle?: { hit: boolean } | undefined;
   },
 ): WorldBounds => {
-  const { effectiveStyle, params, ancestors } = opts;
+  const { effectiveStyle, params, ancestors, cycle } = opts;
   const out = createWorldBounds();
   const effectiveGrid = params.grid ?? `assembly:${assembly.id}`;
   if (params.wired !== false) {
@@ -379,7 +435,7 @@ const foldMapAssembly = (
           fixedLoot: undefined,
           origin: `mapAssemblies:${assembly.id}:${slot.id}`,
         },
-        nextAncestors,
+        { ancestors: nextAncestors, cycle },
       );
       mergeWorldBounds(slotBounds, branch, 'max');
     }
@@ -400,7 +456,7 @@ const foldMapAssembly = (
         fixedLoot: undefined,
         origin: `mapAssemblies:${assembly.id}:seam_${join.id}`,
       },
-      nextAncestors,
+      { ancestors: nextAncestors, cycle },
     );
     mergeWorldBounds(out, seam, 'add');
   }
@@ -408,48 +464,119 @@ const foldMapAssembly = (
   return out;
 };
 
+const cachedCompiledPiece = (
+  view: Registry,
+  pieceId: string,
+  styleId: string | undefined,
+  params: TemplateWalkParams,
+): CompiledTemplate | undefined => {
+  const key = `${pieceId}@${styleId ?? ''}`;
+  if (params.cache?.pieces.has(key)) {
+    return params.cache.pieces.get(key);
+  }
+  const compiled = getCompiledMapPiece(view, pieceId, styleId, params.memo);
+  params.cache?.pieces.set(key, compiled);
+  return compiled;
+};
+
+const cachedCompiledTemplate = (
+  view: Registry,
+  templateId: string,
+  params: TemplateWalkParams,
+): CompiledTemplate | undefined => {
+  if (params.cache?.templates.has(templateId)) {
+    return params.cache.templates.get(templateId);
+  }
+  const compiled = getCompiledTemplate(view, templateId, params.memo);
+  params.cache?.templates.set(templateId, compiled);
+  return compiled;
+};
+
+interface AssemblyWalkState {
+  readonly ancestors: readonly string[];
+  readonly cycle?: { hit: boolean } | undefined;
+}
+
+const foldCacheKey = (
+  ref: { readonly kind: 'template' | 'assembly' | 'piece'; readonly id: string; readonly style?: string | undefined },
+  params: TemplateWalkParams,
+): string | undefined => {
+  if (!params.cache || params.fixedLoot?.length) {
+    return undefined;
+  }
+  const style = ref.style ?? params.style ?? '';
+  const wired = params.wired === false ? '0' : '1';
+  const markers = params.includeAuthoredMarkers ? '1' : '0';
+  const hasGrid = params.grid === undefined ? '0' : '1';
+  return `${ref.kind}:${ref.id}:${style}:${params.storeys ?? 1}:${hasGrid}:${wired}:${markers}:${params.outfitMix ?? ''}:${serializeKeyPart(params.lootContext)}:${params.siteTier ?? ''}:${serializeKeyPart(params.inheritedDepth)}:${serializeKeyPart(params.aftermathOdds)}`;
+};
+
+const foldResolvedTemplate = (view: Registry, id: string, params: TemplateWalkParams): WorldBounds | undefined => {
+  const tplDef = view.templates.get(id);
+  if (!(tplDef && templateResolves(view, tplDef))) {
+    return undefined;
+  }
+  const base = cachedCompiledTemplate(view, id, params);
+  const storeys = Math.max(1, params.storeys ?? 1);
+  return base
+    ? foldCompiledTemplate(view, storeys > 1 ? stackTemplate(base, storeys) : base, params)
+    : createWorldBounds();
+};
+
 const computeTemplateOrAssembly = (
   view: Registry,
   ref: { readonly kind: 'template' | 'assembly' | 'piece'; readonly id: string; readonly style?: string | undefined },
   params: TemplateWalkParams,
-  ancestors: readonly string[],
+  state: AssemblyWalkState,
 ): WorldBounds => {
   const effectiveStyle = ref.style ?? params.style;
   if (ref.kind === 'piece') {
-    const compiled = getCompiledMapPiece(view, ref.id, effectiveStyle, params.memo);
+    const compiled = cachedCompiledPiece(view, ref.id, effectiveStyle, params);
     return compiled ? foldCompiledTemplate(view, compiled, params) : createWorldBounds();
   }
-  const tplDef = ref.kind === 'template' ? view.templates.get(ref.id) : undefined;
-  if (tplDef && templateResolves(view, tplDef)) {
-    const base = getCompiledTemplate(view, ref.id, params.memo);
-    if (!base) {
-      return createWorldBounds();
+  if (ref.kind === 'template') {
+    const resolved = foldResolvedTemplate(view, ref.id, params);
+    if (resolved) {
+      return resolved;
     }
-    const storeys = Math.max(1, params.storeys ?? 1);
-    return foldCompiledTemplate(view, storeys > 1 ? stackTemplate(base, storeys) : base, params);
   }
   const assembly = view.mapAssemblies.get(ref.id);
-  if (!assembly || ancestors.includes(assembly.id)) {
+  if (!assembly) {
     return createWorldBounds();
   }
-  return foldMapAssembly(view, assembly, { effectiveStyle, params, ancestors });
+  if (state.ancestors.includes(assembly.id)) {
+    if (state.cycle) {
+      state.cycle.hit = true;
+    }
+    return createWorldBounds();
+  }
+  return foldMapAssembly(view, assembly, { effectiveStyle, params, ancestors: state.ancestors, cycle: state.cycle });
 };
 
 const foldTemplateOrAssembly = (
   registry: Registry,
   ref: { readonly kind: 'template' | 'assembly' | 'piece'; readonly id: string; readonly style?: string | undefined },
   params: TemplateWalkParams,
-  ancestors: readonly string[] = [],
+  state: AssemblyWalkState = { ancestors: [] },
 ): WorldBounds => {
-  const effectiveStyle = ref.style ?? params.style;
-  const memoKey = params.fixedLoot?.length
-    ? undefined
-    : `reachability:fold:${ref.kind}:${ref.id}:${effectiveStyle ?? ''}:${params.storeys ?? 1}:${params.grid ?? ''}:${params.wired !== false}:${params.includeAuthoredMarkers}:${params.outfitMix ?? ''}:${serializeKeyPart(params.lootContext)}:${params.siteTier ?? ''}:${serializeKeyPart(params.inheritedDepth)}:${serializeKeyPart(params.aftermathOdds)}:${withoutKey(params.withoutSources)}`;
-
-  if (params.memo && memoKey && (ancestors.length === 0 || ref.kind !== 'assembly')) {
-    return params.memo.run(registry, memoKey, (view) => computeTemplateOrAssembly(view, ref, params, ancestors));
+  const cacheKey = foldCacheKey(ref, params);
+  const remap = cacheKey !== undefined && params.grid !== undefined;
+  const cached = cacheKey ? params.cache!.folds.get(cacheKey) : undefined;
+  if (cached) {
+    return remap ? remapPowerGrid(cached, params.grid!) : cached;
   }
-  return computeTemplateOrAssembly(registry, ref, params, ancestors);
+  const canonicalParams = remap ? { ...params, grid: GRID_TOKEN } : params;
+  const childCycle = { hit: false };
+  const result = computeTemplateOrAssembly(registry, ref, canonicalParams, {
+    ancestors: state.ancestors,
+    cycle: childCycle,
+  });
+  if (childCycle.hit && state.cycle) {
+    state.cycle.hit = true;
+  } else if (!childCycle.hit && cacheKey) {
+    params.cache!.folds.set(cacheKey, result);
+  }
+  return remap ? remapPowerGrid(result, params.grid!) : result;
 };
 
 const buildingKind = (view: Registry, id: string): 'template' | 'assembly' | undefined => {
@@ -471,7 +598,7 @@ const foldLayoutShowroom = (
   view: Registry,
   layout: SiteLayoutDef,
   bounds: WorldBounds,
-  opts: SiteFoldOptions,
+  opts: SiteFoldInternalOptions,
 ): void => {
   if (!layout.showroom) {
     return;
@@ -487,6 +614,7 @@ const foldLayoutShowroom = (
       origin: `${origin}:showroom`,
       withoutSources: opts.withoutSources,
       memo: opts.memo,
+      cache: opts.cache,
     });
     mergeWorldBounds(bounds, part, 'add');
   }
@@ -529,7 +657,7 @@ const foldLayoutActorsAndVehicles = (view: Registry, layout: SiteLayoutDef, boun
   }
 };
 
-const foldLayoutSite = (view: Registry, layout: SiteLayoutDef, opts: SiteFoldOptions): SiteFoldResult => {
+const foldLayoutSite = (view: Registry, layout: SiteLayoutDef, opts: SiteFoldInternalOptions): SiteFoldResult => {
   const bounds = createWorldBounds();
   const defaultOutfitMixes = new Set<string>();
   const origin = `siteLayouts:${layout.id}`;
@@ -569,6 +697,7 @@ const foldLayoutSite = (view: Registry, layout: SiteLayoutDef, opts: SiteFoldOpt
       origin: `${origin}:building[${i}]`,
       withoutSources: opts.withoutSources,
       memo: opts.memo,
+      cache: opts.cache,
     });
     mergeWorldBounds(bounds, part, 'add');
   }
@@ -745,7 +874,7 @@ const foldComposedAsk = (
   }
 };
 
-const foldComposedSite = (view: Registry, site: ComposedSiteDef, opts: SiteFoldOptions): SiteFoldResult => {
+const foldComposedSite = (view: Registry, site: ComposedSiteDef, opts: SiteFoldInternalOptions): SiteFoldResult => {
   const bounds = createWorldBounds();
   const defaultOutfitMixes = new Set<string>();
   const origin = `scenarios:${site.id}`;
@@ -765,6 +894,7 @@ const foldComposedSite = (view: Registry, site: ComposedSiteDef, opts: SiteFoldO
     origin: subOrigin,
     withoutSources: opts.withoutSources,
     memo: opts.memo,
+    cache: opts.cache,
   });
 
   for (const ask of site.asks) {
@@ -1035,7 +1165,7 @@ const foldCityPopulation = (
   }
 };
 
-const foldCityScenario = (view: Registry, scenario: CityScenarioDef, opts: SiteFoldOptions): SiteFoldResult => {
+const foldCityScenario = (view: Registry, scenario: CityScenarioDef, opts: SiteFoldInternalOptions): SiteFoldResult => {
   const bounds = createWorldBounds();
   const defaultOutfitMixes = new Set<string>();
   const origin = `scenarios:${scenario.id}`;
@@ -1062,6 +1192,7 @@ const foldCityScenario = (view: Registry, scenario: CityScenarioDef, opts: SiteF
     origin: subOrigin,
     withoutSources: opts.withoutSources,
     memo: opts.memo,
+    cache: opts.cache,
     ...extra,
   });
 
@@ -1103,7 +1234,7 @@ const foldCityScenario = (view: Registry, scenario: CityScenarioDef, opts: SiteF
   return { bounds, defaultOutfitMixes };
 };
 
-const foldGeneratedCity = (view: Registry, bounds: WorldBounds, opts: SiteFoldOptions): void => {
+const foldGeneratedCity = (view: Registry, bounds: WorldBounds, opts: SiteFoldInternalOptions): void => {
   if (view.cityBenchmarks.size === 1) {
     const grid = benchmarkCityGrid(view);
     const cells = cityCellsCount(grid);
@@ -1122,6 +1253,7 @@ const foldGeneratedCity = (view: Registry, bounds: WorldBounds, opts: SiteFoldOp
           origin: 'generated:city',
           withoutSources: opts.withoutSources,
           memo: opts.memo,
+          cache: opts.cache,
           maxStoreys: 4,
         }),
         'add',
@@ -1136,7 +1268,7 @@ const foldGeneratedCity = (view: Registry, bounds: WorldBounds, opts: SiteFoldOp
   });
 };
 
-const foldGeneratedSite = (view: Registry, siteId: string, opts: SiteFoldOptions): SiteFoldResult => {
+const foldGeneratedSite = (view: Registry, siteId: string, opts: SiteFoldInternalOptions): SiteFoldResult => {
   const bounds = createWorldBounds();
   const defaultOutfitMixes = new Set<string>();
   if (siteId === 'city') {
@@ -1166,17 +1298,18 @@ const foldGeneratedSite = (view: Registry, siteId: string, opts: SiteFoldOptions
 
 export const foldSiteBounds = (registry: Registry, siteId: string, opts: SiteFoldOptions = {}): SiteFoldResult => {
   const compute = (view: Registry): SiteFoldResult => {
+    const internalOpts: SiteFoldInternalOptions = { ...opts, cache: createSiteFoldCache() };
     const layout = view.layouts.get(siteId);
     if (layout) {
-      return foldLayoutSite(view, layout, opts);
+      return foldLayoutSite(view, layout, internalOpts);
     }
     const scenario = view.scenarios.get(siteId);
     if (scenario) {
       return scenario.kind === 'composedSite'
-        ? foldComposedSite(view, scenario, opts)
-        : foldCityScenario(view, scenario, opts);
+        ? foldComposedSite(view, scenario, internalOpts)
+        : foldCityScenario(view, scenario, internalOpts);
     }
-    return foldGeneratedSite(view, siteId, opts);
+    return foldGeneratedSite(view, siteId, internalOpts);
   };
   if (opts.memo && !opts.includeStartPlacement) {
     const key = `reachability:site:${siteId}:${withoutKey(opts.withoutSources)}`;
@@ -1357,7 +1490,7 @@ const addBlockRepairOpp = (
   if (dmg === undefined || dmg <= 0 || durability === undefined) {
     return;
   }
-  const ceiling = repairCeiling(registry, recipe);
+  const ceiling = safeRepairCeiling(registry, recipe);
   const opps = repairOpportunitiesForGap(entityOrBlockRepairGap(dmg, ceiling, durability), repair.amount, durability);
   addFiniteStock(
     stockMaps.finiteStocks,
@@ -1377,7 +1510,7 @@ const addRepairOppForRecipe = (
   if (!repair) {
     return;
   }
-  const ceiling = repairCeiling(registry, recipe);
+  const ceiling = safeRepairCeiling(registry, recipe);
   if (repair.entity) {
     const placed = bounds.placed.get(repair.entity);
     const durability = registry.furniture.get(repair.entity)?.breach.durability;
@@ -1448,6 +1581,7 @@ export interface BuildWorldClosureParams {
   readonly limits?: ClosureInput['limits'];
   readonly memo?: RegistryReadMemo | undefined;
   readonly destructibleMode?: 'all' | 'nonEssentialRemovable' | undefined;
+  readonly expandedBounds?: ((bounds: WorldBounds) => void) | undefined;
 }
 
 const augmentHousingCraftMints = (
@@ -1639,8 +1773,7 @@ export const buildWorldClosureInput = (params: BuildWorldClosureParams): Closure
   });
   const vehicleOut = extractVehicleSources(registry, workingBounds, withoutSources);
   const housingOut = extractHousingPartOps(registry, workingBounds, withoutSources);
-  const furnTable = getFurnitureStaticTable(registry, memo);
-  const generatorAcceptedLiquids = new Set<string>(furnTable.generatorLiquidsByFurniture.values());
+  const generatorAcceptedLiquids = getGeneratorLiquids(registry, memo);
 
   const hasStrikablePiece =
     workingBounds.placed.size > 0 || [...registry.recipes.values()].some((r) => 'entity' in r.result);
@@ -1692,6 +1825,7 @@ export const buildWorldClosureInput = (params: BuildWorldClosureParams): Closure
     addFiniteStock(finiteStocks, finiteStockBounds, stock, count);
   }
   addInitialRepairOpportunities(registry, workingBounds, finiteStocks, finiteStockBounds);
+  params.expandedBounds?.(workingBounds);
 
   return {
     registry,
@@ -1715,7 +1849,7 @@ export const buildWorldClosureInput = (params: BuildWorldClosureParams): Closure
     hasStrikablePiece,
     hasBashableTerrain,
     retainedPolicy: params.retainedPolicy,
-    powerHook: createPowerHook({ registry, bounds: workingBounds, vehicles: vehicleOut.runtimeDescriptors }),
+    powerHook: createPowerHook({ registry, bounds: workingBounds, vehicles: vehicleOut.vehicleDescriptors }),
     limits: params.limits,
   };
 };

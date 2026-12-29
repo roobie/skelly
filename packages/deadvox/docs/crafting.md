@@ -88,5 +88,5 @@ being synthesized by game logic. See `docs/test-house.md`, "Garage".
 
 `checkReachability` skips demo layouts because evaluation stock must not make a recipe
 look reachable in ordinary play. Fixed-stock checks protect admission and authored item
-state, not completeness against the recipe catalogue. See `packages/engine/src/core/reachability.ts`,
+state, not completeness against the recipe catalogue. See `packages/engine/src/core/reachability/index.ts`,
 `checkReachability`, and `test/debugScenarioMod.test.ts`.

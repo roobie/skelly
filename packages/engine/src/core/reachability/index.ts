@@ -5,14 +5,16 @@
 import { compareCodeUnits } from '../codeUnitOrder.ts';
 import type { Registry } from '../content.ts';
 import { defaultFittedEntries } from '../items.ts';
+import { isMachine } from '../machineWork.ts';
 import type { StartDef } from '../schema/starts.ts';
 import { startSkills } from '../startState.ts';
 import { addItemToBounds, createWorldBounds, isAblated, mergeWorldBounds, type WorldBounds } from './bounds.ts';
-import { type ClosureResult, collectCraftedOutputs, computeClosure } from './closure.ts';
+import { collectCraftedOutputs, computeClosure } from './closure.ts';
 import type { CapabilityDiagnostic, ReachabilityScope } from './contract.ts';
 import { diagnoseRecipes, type RecipeDiagnostic } from './diagnostics.ts';
 import { addStartKitBounds } from './lootBounds.ts';
 import { buildWorldClosureInput, foldSiteBounds, resolveStartBlockAtCell } from './siteFold.ts';
+import { attachSourceSinkLintInput } from './sourceSinks.ts';
 
 export type {
   CapabilityDiagnostic,
@@ -27,11 +29,14 @@ export type { SourceSinkLintInput, SourceSinkLintOptions } from './sourceSinks.t
 
 export interface ReachabilityResult {
   readonly found: ReadonlySet<string>;
+  readonly placed: ReadonlySet<string>;
+  readonly rolled: ReadonlySet<string>;
   readonly components: ReadonlySet<string>;
   readonly toolReachable: ReadonlySet<string>;
   readonly presentItems: ReadonlySet<string>;
   readonly usableItems: ReadonlySet<string>;
   readonly placedTypes: ReadonlySet<string>;
+  readonly workstations: ReadonlySet<string>;
   readonly drawableLiquids: ReadonlySet<string>;
   readonly craftableEntities: ReadonlySet<string>;
   readonly craftableBlocks: ReadonlySet<string>;
@@ -40,11 +45,10 @@ export interface ReachabilityResult {
   readonly operationalMachines: ReadonlySet<string>;
   readonly runnableVehicles: ReadonlySet<string>;
   readonly achievableSkillLevels: ReadonlyMap<string, number>;
+  readonly defined: number;
+  readonly unreachable: readonly string[];
   readonly issues: readonly RecipeDiagnostic[];
   readonly internalErrors: readonly CapabilityDiagnostic[];
-  readonly bounds: WorldBounds;
-  readonly closure: ClosureResult;
-  readonly withoutSources?: ReadonlySet<string> | undefined;
 }
 
 const defaultPlayableSiteIds = (registry: Registry): string[] => {
@@ -125,15 +129,41 @@ const resolveDiagnosedRecipeIds = (registry: Registry, scope: ReachabilityScope)
   return [...registry.recipes.keys()].sort(compareCodeUnits);
 };
 
-const runReachabilityCore = (
+const classifyFoundItems = (expandedBounds: WorldBounds) => {
+  const found = new Set<string>(expandedBounds.items.keys());
+  const placed = new Set<string>();
+  const rolled = new Set<string>();
+  for (const [itemId, entry] of expandedBounds.items) {
+    for (const origin of entry.origins) {
+      (origin.endsWith(':rolled') ? rolled : placed).add(itemId);
+    }
+  }
+  return { found, placed, rolled };
+};
+
+const collectReachableWorkstations = (
+  registry: Registry,
+  placedTypes: ReadonlySet<string>,
+  operationalMachines: ReadonlySet<string>,
+): Set<string> => {
+  const workstations = new Set<string>();
+  for (const furnId of placedTypes) {
+    const def = registry.furniture.get(furnId);
+    if (def?.workstation && (!isMachine(def) || operationalMachines.has(furnId))) {
+      workstations.add(def.workstation.id);
+    }
+  }
+  return workstations;
+};
+
+const foldScopeBounds = (
   registry: Registry,
   starts: readonly StartDef[],
   scope: ReachabilityScope,
-): ReachabilityResult => {
+): { readonly bounds: WorldBounds; readonly defaultOutfitMixes: Set<string> } => {
   const siteIds = scope.siteIds ? [...scope.siteIds] : defaultPlayableSiteIds(registry);
   const bounds = createWorldBounds();
   const defaultOutfitMixes = new Set<string>();
-
   for (const siteId of siteIds) {
     const startPlacement = starts.find((s) => s.site === siteId && s.placement)?.placement;
     const folded = foldSiteBounds(registry, siteId, {
@@ -155,8 +185,17 @@ const runReachabilityCore = (
     );
   }
   addSeedItemIds(registry, bounds, scope.itemIds, scope.withoutSources);
+  return { bounds, defaultOutfitMixes };
+};
 
+const runReachabilityCore = (
+  registry: Registry,
+  starts: readonly StartDef[],
+  scope: ReachabilityScope,
+): ReachabilityResult => {
+  const { bounds, defaultOutfitMixes } = foldScopeBounds(registry, starts, scope);
   const allowBooks = scope.allowBooks !== false;
+  let expandedBounds = bounds;
   const closureInput = buildWorldClosureInput({
     registry,
     bounds,
@@ -169,26 +208,29 @@ const runReachabilityCore = (
     startAttributes: scope.startAttributes,
     limits: scope.limits,
     memo: scope.memo,
+    expandedBounds: (expanded) => {
+      expandedBounds = expanded;
+    },
   });
   const closure = computeClosure(closureInput);
-
   const diagnosedIds = resolveDiagnosedRecipeIds(registry, scope);
-
-  const issues = diagnoseRecipes({
-    registry,
-    mode: scope.mode,
-    closureInput,
-    closure,
-    diagnosedRecipeIds: diagnosedIds,
-    allowBooks,
-  });
+  const issues = closure.internalError
+    ? []
+    : diagnoseRecipes({
+        registry,
+        mode: scope.mode,
+        closureInput,
+        closure,
+        diagnosedRecipeIds: diagnosedIds,
+        allowBooks,
+      });
   const internalErrors: CapabilityDiagnostic[] = closure.internalError
     ? [
         {
           contract: 'internal',
           code: 'reachability-internal',
-          path: '',
-          message: `validator internal error on goal "${closure.internalError.goalId}": ${closure.internalError.reason}`,
+          path: closure.internalError.goalId,
+          message: `validator could not decide: internal error on goal "${closure.internalError.goalId}" (${closure.internalError.reason})`,
         },
       ]
     : [];
@@ -198,15 +240,21 @@ const runReachabilityCore = (
     blocks: craftableBlocks,
     entities: craftableEntities,
   } = collectCraftedOutputs(registry, closure);
-  const found = new Set<string>(bounds.items.keys());
+  const { found, placed, rolled } = classifyFoundItems(expandedBounds);
+  const workstations = collectReachableWorkstations(registry, closure.placedTypes, closure.operationalMachines);
+  const eligible = [...registry.itemEconomy.values()].filter((row) => !row.notLoot).map((row) => row.id);
+  const unreachable = eligible.filter((id) => !closure.presentItems.has(id)).sort(compareCodeUnits);
 
-  return {
+  const result: ReachabilityResult = {
     found,
+    placed,
+    rolled,
     components: closure.presentItems,
     toolReachable: closure.presentItems,
     presentItems: closure.presentItems,
     usableItems: closure.usableItems,
     placedTypes: closure.placedTypes,
+    workstations,
     drawableLiquids: closure.drawableLiquids,
     craftableEntities,
     craftableBlocks,
@@ -215,12 +263,13 @@ const runReachabilityCore = (
     operationalMachines: closure.operationalMachines,
     runnableVehicles: closure.runnableVehicles,
     achievableSkillLevels: closure.achievableSkillLevels,
+    defined: eligible.length,
+    unreachable,
     issues,
     internalErrors,
-    bounds,
-    closure,
-    withoutSources: scope.withoutSources,
   };
+  attachSourceSinkLintInput(result, { bounds, closure, withoutSources: scope.withoutSources });
+  return result;
 };
 
 export const checkReachability = (registry: Registry, scope: ReachabilityScope): ReachabilityResult => {

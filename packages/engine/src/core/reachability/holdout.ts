@@ -37,9 +37,21 @@ export interface PolicyCheckOptions {
 
 export interface PolicyCheckResult {
   readonly issues: readonly CapabilityDiagnostic[];
-  readonly closure: ClosureResult;
-  readonly bounds: WorldBounds;
 }
+
+const contractCIssue = (code: string, path: string, detail: string): CapabilityDiagnostic => ({
+  contract: 'C',
+  code,
+  path,
+  message: `not guaranteed by the authored site: ${detail}`,
+});
+
+const internalIssue = (path: string, detail: string): CapabilityDiagnostic => ({
+  contract: 'internal',
+  code: 'reachability-internal',
+  path,
+  message: `validator could not decide: ${detail}`,
+});
 
 const matchesStationAblation = (
   ws: { readonly id: string; readonly qualities: Readonly<Record<string, number>> },
@@ -147,12 +159,11 @@ const checkFloorUsableItem = (
   }
   const qualNote = req.quality ? ` (${req.quality}>=${req.level ?? 1})` : '';
   return [
-    {
-      contract: 'C',
-      code: req.id,
-      path: '.asks',
-      message: `guaranteed structural floor lacks a usable "${itemId}"${qualNote} without random loot`,
-    },
+    contractCIssue(
+      req.id,
+      '.asks',
+      `guaranteed structural floor lacks a usable "${itemId}"${qualNote} without random loot`,
+    ),
   ];
 };
 
@@ -170,12 +181,11 @@ const checkFloorQuality = (
     return [];
   }
   return [
-    {
-      contract: 'C',
-      code: req.id,
-      path: '.asks',
-      message: `guaranteed structural floor lacks a usable handheld "${quality}>=${level}" tool without random loot`,
-    },
+    contractCIssue(
+      req.id,
+      '.asks',
+      `guaranteed structural floor lacks a usable handheld "${quality}>=${level}" tool without random loot`,
+    ),
   ];
 };
 
@@ -196,12 +206,11 @@ const checkFloorPlankYield = (
     return [];
   }
   return [
-    {
-      contract: 'C',
-      code: req.id,
-      path: '.asks',
-      message: `guaranteed structural floor has no eligible non-essential furniture take-apart yielding positive "${yieldItem}" without random loot`,
-    },
+    contractCIssue(
+      req.id,
+      '.asks',
+      `guaranteed structural floor has no eligible non-essential furniture take-apart yielding positive "${yieldItem}" without random loot`,
+    ),
   ];
 };
 
@@ -244,14 +253,7 @@ const checkFloorCraftedWithRetained = (params: {
     }),
   );
   if (benchClosure.internalError) {
-    return [
-      {
-        contract: 'internal',
-        code: 'reachability-internal',
-        path: '.asks',
-        message: `validator internal error during floor station check "${req.id}": ${benchClosure.internalError.reason}`,
-      },
-    ];
+    return [internalIssue('.asks', `floor station check "${req.id}" (${benchClosure.internalError.reason})`)];
   }
   const ok =
     req.stationId !== undefined &&
@@ -266,12 +268,11 @@ const checkFloorCraftedWithRetained = (params: {
   }
   const retainNote = req.retainedItem ? ` while retaining usable "${req.retainedItem}"` : '';
   return [
-    {
-      contract: 'C',
-      code: req.id,
-      path: '.asks',
-      message: `guaranteed structural floor cannot independently craft "${req.stationId}"${retainNote} without pre-existing sources or random loot`,
-    },
+    contractCIssue(
+      req.id,
+      '.asks',
+      `guaranteed structural floor cannot independently craft "${req.stationId}"${retainNote} without pre-existing sources or random loot`,
+    ),
   ];
 };
 
@@ -325,13 +326,8 @@ export const checkHoldoutStructuralFloor = (
   );
   const issues: CapabilityDiagnostic[] = [];
   if (closure.internalError) {
-    issues.push({
-      contract: 'internal',
-      code: 'reachability-internal',
-      path: '.asks',
-      message: `validator internal error on goal "${closure.internalError.goalId}": ${closure.internalError.reason}`,
-    });
-    return { issues, closure, bounds };
+    issues.push(internalIssue('.asks', `goal "${closure.internalError.goalId}" (${closure.internalError.reason})`));
+    return { issues };
   }
   for (const req of policy.floor) {
     issues.push(
@@ -348,7 +344,7 @@ export const checkHoldoutStructuralFloor = (
       }),
     );
   }
-  return { issues, closure, bounds };
+  return { issues };
 };
 
 const collectCoreStageIssues = (
@@ -366,22 +362,20 @@ const collectCoreStageIssues = (
       bucket.push(recipe);
     }
     if (!recipe.skillUnlock) {
-      issues.push({
-        contract: 'C',
-        code: 'zero-book-core-missing-unlock',
-        path: `recipes:${recipe.id}.skillUnlock`,
-        message: `coreStage ${recipe.coreStage} recipe "${recipe.id}" must declare an explicit skillUnlock for zero-book progression`,
-      });
+      issues.push(
+        contractCIssue(
+          'zero-book-core-missing-unlock',
+          `recipes:${recipe.id}.skillUnlock`,
+          `coreStage ${recipe.coreStage} recipe "${recipe.id}" must declare an explicit skillUnlock for zero-book progression`,
+        ),
+      );
     }
   }
   for (const [stage, list] of byStage) {
     if (list.length === 0) {
-      issues.push({
-        contract: 'C',
-        code: 'zero-book-empty-stage',
-        path: '.recipes',
-        message: `zero-book progression has no coreStage ${stage} recipes`,
-      });
+      issues.push(
+        contractCIssue('zero-book-empty-stage', '.recipes', `zero-book progression has no coreStage ${stage} recipes`),
+      );
     }
   }
   const coreIds = [...byStage.values()]
@@ -409,12 +403,13 @@ const checkFurniturePowerParts = (
     if (!(req.critical || failureSlots.has(req.slot)) || req.parts.some((part) => craftedItems.has(part))) {
       continue;
     }
-    issues.push({
-      contract: 'C',
-      code: milestoneId,
-      path: `furniture:${furnId}.power.requires`,
-      message: `zero-book witness: required power-plant slot "${req.slot}" on "${furnId}" has no zero-book craftable replacement part`,
-    });
+    issues.push(
+      contractCIssue(
+        milestoneId,
+        `furniture:${furnId}.power.requires`,
+        `zero-book witness: required power-plant slot "${req.slot}" on "${furnId}" has no zero-book craftable replacement part`,
+      ),
+    );
   }
   return issues;
 };
@@ -492,29 +487,32 @@ const checkPoweredMachinesMilestone = (params: {
       continue;
     }
     if (!craftedEntities.has(furnId)) {
-      issues.push({
-        contract: 'C',
-        code: 'zero-book-witness-machine-craft',
-        path: `furniture:${furnId}`,
-        message: `zero-book witness: powered machine "${furnId}" is not craftable without books`,
-      });
+      issues.push(
+        contractCIssue(
+          'zero-book-witness-machine-craft',
+          `furniture:${furnId}`,
+          `zero-book witness: powered machine "${furnId}" is not craftable without books`,
+        ),
+      );
       continue;
     }
     if (!closure.operationalMachines.has(furnId)) {
-      issues.push({
-        contract: 'C',
-        code: 'zero-book-witness-machine-power',
-        path: `furniture:${furnId}.power`,
-        message: `zero-book witness: powered machine "${furnId}" has no operational power supply without books`,
-      });
+      issues.push(
+        contractCIssue(
+          'zero-book-witness-machine-power',
+          `furniture:${furnId}.power`,
+          `zero-book witness: powered machine "${furnId}" has no operational power supply without books`,
+        ),
+      );
     }
     if (!machineHasOwnRunnableRecipe({ registry, closure, bounds, furnId, stationId: def.workstation!.id })) {
-      issues.push({
-        contract: 'C',
-        code: 'zero-book-witness-machine-recipe',
-        path: `furniture:${furnId}.workstation`,
-        message: `zero-book witness: powered machine "${furnId}" has no runnable zero-book recipe`,
-      });
+      issues.push(
+        contractCIssue(
+          'zero-book-witness-machine-recipe',
+          `furniture:${furnId}.workstation`,
+          `zero-book witness: powered machine "${furnId}" has no runnable zero-book recipe`,
+        ),
+      );
     }
   }
   return issues;
@@ -552,14 +550,7 @@ const checkIndependentStationMilestone = (params: {
     }),
   );
   if (benchClosure.internalError) {
-    return [
-      {
-        contract: 'internal',
-        code: 'reachability-internal',
-        path: `.${stationId}`,
-        message: `validator internal error during zero-book station witness: ${benchClosure.internalError.reason}`,
-      },
-    ];
+    return [internalIssue(`.${stationId}`, `zero-book station witness (${benchClosure.internalError.reason})`)];
   }
   return hasQualifyingCraftedStation({
     registry,
@@ -569,12 +560,11 @@ const checkIndependentStationMilestone = (params: {
   })
     ? []
     : [
-        {
-          contract: 'C',
-          code: milestone.id,
-          path: `.${stationId}`,
-          message: `zero-book witness: "${stationId}" is not independently craftable from skill 0 without books or pre-existing sources`,
-        },
+        contractCIssue(
+          milestone.id,
+          `.${stationId}`,
+          `zero-book witness: "${stationId}" is not independently craftable from skill 0 without books or pre-existing sources`,
+        ),
       ];
 };
 
@@ -587,24 +577,22 @@ const checkCraftedOutputMilestone = (
     return !(milestone.item && registry.items.has(milestone.item)) || crafted.items.has(milestone.item)
       ? []
       : [
-          {
-            contract: 'C',
-            code: milestone.id,
-            path: '.recipes',
-            message: `zero-book witness: "${milestone.item}" is not craftable from skill 0 without books`,
-          },
+          contractCIssue(
+            milestone.id,
+            '.recipes',
+            `zero-book witness: "${milestone.item}" is not craftable from skill 0 without books`,
+          ),
         ];
   }
   if (milestone.kind === 'craftedBlock') {
     return !(milestone.block && registry.blockIds.has(milestone.block)) || crafted.blocks.has(milestone.block)
       ? []
       : [
-          {
-            contract: 'C',
-            code: milestone.id,
-            path: '.recipes',
-            message: `zero-book witness: block "${milestone.block}" is not craftable from skill 0 without books`,
-          },
+          contractCIssue(
+            milestone.id,
+            '.recipes',
+            `zero-book witness: block "${milestone.block}" is not craftable from skill 0 without books`,
+          ),
         ];
   }
   const hasAny = [...registry.items.values()].some((def) => def.light !== undefined);
@@ -612,12 +600,11 @@ const checkCraftedOutputMilestone = (
   return !hasAny || craftedAny
     ? []
     : [
-        {
-          contract: 'C',
-          code: milestone.id,
-          path: '.recipes',
-          message: 'zero-book witness: craftable light source is not craftable from skill 0 without books',
-        },
+        contractCIssue(
+          milestone.id,
+          '.recipes',
+          'zero-book witness: craftable light source is not craftable from skill 0 without books',
+        ),
       ];
 };
 
@@ -645,12 +632,11 @@ const evaluateZeroBookMilestone = (params: {
       return !provider || (closure.achievableSkillLevels.get(provider.id) ?? 0) >= targetLevel
         ? []
         : [
-            {
-              contract: 'C',
-              code: milestone.id,
-              path: `.skills.${role}`,
-              message: `zero-book witness: "${role}" skill cannot reach level ${targetLevel} from 0 without books`,
-            },
+            contractCIssue(
+              milestone.id,
+              `.skills.${role}`,
+              `zero-book witness: "${role}" skill cannot reach level ${targetLevel} from 0 without books`,
+            ),
           ];
     }
     case 'powerParts':
@@ -696,13 +682,8 @@ export const checkHoldoutZeroBook = (
   const closure = computeClosure(closureInput);
   const issues: CapabilityDiagnostic[] = [];
   if (closure.internalError) {
-    issues.push({
-      contract: 'internal',
-      code: 'reachability-internal',
-      path: '.recipes',
-      message: `validator internal error on goal "${closure.internalError.goalId}": ${closure.internalError.reason}`,
-    });
-    return { issues, closure, bounds };
+    issues.push(internalIssue('.recipes', `goal "${closure.internalError.goalId}" (${closure.internalError.reason})`));
+    return { issues };
   }
   const scopedRecipes = options.recipeIds
     ? [...options.recipeIds].flatMap((id) => {
@@ -720,16 +701,19 @@ export const checkHoldoutZeroBook = (
     diagnosedRecipeIds: coreIds,
     allowBooks: false,
   })) {
-    issues.push({
-      contract: 'C',
-      code: diag.code === 'reachability-internal' ? 'reachability-internal' : 'zero-book-core-recipe',
-      path: `recipes:${diag.recipe}${diag.path}`,
-      message: `zero-book core recipe failure: ${diag.message}`,
-    });
+    issues.push(
+      diag.code === 'reachability-internal'
+        ? internalIssue(`recipes:${diag.recipe}${diag.path}`, diag.message)
+        : contractCIssue(
+            'zero-book-core-recipe',
+            `recipes:${diag.recipe}${diag.path}`,
+            `zero-book core recipe failure (${diag.message})`,
+          ),
+    );
   }
   const crafted = collectCraftedOutputs(registry, closure);
   for (const milestone of policy.mandatoryMilestones) {
     issues.push(...evaluateZeroBookMilestone({ registry, start, milestone, bounds, closure, crafted, options }));
   }
-  return { issues, closure, bounds };
+  return { issues };
 };

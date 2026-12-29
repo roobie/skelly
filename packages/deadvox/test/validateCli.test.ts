@@ -3,21 +3,33 @@ import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import process from 'node:process';
+import type { ReachabilityScope } from '@skelly/engine/content';
 import { CONTENT_CAPABILITIES } from '@skelly/engine/internal/core/capabilities.ts';
+import { DEFAULT_BALANCE_LIMITS } from '@skelly/engine/internal/core/reachability/balance.ts';
 import { describe, expect, it } from 'vitest';
 import { validate as runValidation } from '../src/cli/validate.ts';
-import { FIXTURE_MATERIAL, fixtureBreach, fixtureMaterialContent } from './economyFixtures.ts';
 import { fixtureReentry } from './fixtures/debugStarts.ts';
 
 const COMBINATION_CAP =
   /FAIL {2}test\/fixtures\/content\/recipe-too-many-combinations\.json recipes\[0\]\.components: (\d+) component combinations exceeds maximum (\d+)/;
-const PROV_CONSTRUCTIVE_RECIPE = /fixture\.prov\/prov\.json recipes\[0\]: Start "start_prov_c5":.*fixture_prov_crepair/;
-const PROV_SKILL_TRUNCATION = /fixture\.prov\/starts\.json starts\[1\]\.skills\.crafting: Start "start_prov_s5":/;
-const PROV_ORPHAN_ITEM = /fixture\.prov\/prov\.json items\[7\]: Catalogue:.*fixture_prov_orphan/;
+const PROV_MISSING_SOURCE =
+  /fixture\.prov\/prov\.json recipes\[0\]\.components\[0\]\[0\]\.item: Start "start_prov": cannot be done from this start:.*fixture_prov_missing/;
+const PROV_STOCK_SHORTFALL =
+  /fixture\.prov\/prov\.json recipes\[1\]\.components: Start "start_prov": cannot be done from this start:.*fixture_prov_scarce/;
+const PROV_ORPHAN_ITEM = /fixture\.prov\/prov\.json items\[4\]: Catalogue: has no reachable use:.*fixture_prov_orphan/;
+const PROV_INTERNAL_RECIPE = /fixture\.prov\/prov\.json recipes\[0\]: Start "start_prov": validator could not decide:/;
+const PROV_INTERNAL_FALLBACK =
+  /fixture\.prov\/starts\.json starts\[1\]\.mayHaveTwo\.fixture_prov_blade: Start "start_fallback": validator could not decide:/;
 
 const validateAt = (root: string, ...files: string[]) => {
   const output: string[] = [];
   const status = runValidation(files, (line) => output.push(line), root);
+  return { status, stdout: output.join('\n') };
+};
+
+const validateWithLimits = (root: string, limits: ReachabilityScope['limits'], ...files: string[]) => {
+  const output: string[] = [];
+  const status = runValidation(files, (line) => output.push(line), root, { limits });
   return { status, stdout: output.join('\n') };
 };
 
@@ -106,7 +118,7 @@ describe('validate CLI', () => {
     const root = makeMinimalPack('content');
     try {
       const fixture = 'test/fixtures/content/reachability-unfound.json';
-      expect(validateAt(root, fixture).stdout).not.toContain('neither found nor craftable');
+      expect(validateAt(root, fixture).stdout).not.toContain('has no reachable source');
       writeFileSync(
         join(root, 'start.json'),
         JSON.stringify({
@@ -126,7 +138,7 @@ describe('validate CLI', () => {
       const run = validateAt(root, fixture, 'start.json');
       expect(run.status).toBe(1);
       expect(run.stdout).toContain(
-        'recipes[0].components[0][0].item: Start "fixture_start": item "fixture_unfound" is neither found nor craftable',
+        'recipes[0].components[0][0].item: Start "fixture_start": cannot be done from this start: item "fixture_unfound" has no reachable source',
       );
     } finally {
       rmSync(root, { recursive: true, force: true });
@@ -242,10 +254,10 @@ describe('validate CLI', () => {
       );
       const run = validateAt(root, '--pack', 'skelly.fixture-opt');
       expect(run.stdout).not.toContain(
-        'Start "fixture_base_start": recipe "fixture_opt_recipe" has no knowledge source',
+        'Start "fixture_base_start": cannot be done from this start: recipe "fixture_opt_recipe"',
       );
       expect(run.stdout).toContain(
-        'Start "fixture_opt_start": item "fixture_opt_stock" is neither found nor craftable',
+        'Start "fixture_opt_start": cannot be done from this start: item "fixture_opt_stock" has no reachable source',
       );
     } finally {
       rmSync(root, { recursive: true, force: true });
@@ -639,8 +651,8 @@ describe('validate CLI', () => {
         },
       );
       const run = validateAt(root, '--pack', 'skelly.fixture-debug-override');
-      expect(run.stdout).toContain('Catalogue: reachable item "fixture_unrelated_orphan" has no compatible sink');
-      expect(run.stdout).not.toContain('Catalogue: reachable item "fixture_clean" has no compatible sink');
+      expect(run.stdout).toContain('Catalogue: has no reachable use: item "fixture_unrelated_orphan"');
+      expect(run.stdout).not.toContain('Catalogue: has no reachable use: item "fixture_clean"');
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
@@ -949,9 +961,9 @@ describe('validate CLI', () => {
       expect(multi.status).toBe(1);
       const firstLines = optInOutput(multi.stdout, 'skelly.fixture-debug-no-site').join('\n');
       const secondLines = optInOutput(multi.stdout, 'skelly.fixture-debug-breaks-prod').join('\n');
-      expect(firstLines).toContain('Catalogue: reachable item "fixture_extra_item" has no compatible sink');
-      expect(secondLines).toContain('Catalogue: reachable item "fixture_extra_item" has no compatible sink');
-      expect(secondLines).not.toContain('Catalogue: reachable item "fixture_site_only_item" has no compatible sink');
+      expect(firstLines).toContain('Catalogue: has no reachable use: item "fixture_extra_item"');
+      expect(secondLines).toContain('Catalogue: has no reachable use: item "fixture_extra_item"');
+      expect(secondLines).not.toContain('Catalogue: has no reachable use: item "fixture_site_only_item"');
 
       const repairRun = validateAt(root, '--pack', 'skelly.fixture-broken-repair');
       expect(repairRun.status).toBe(1);
@@ -960,9 +972,11 @@ describe('validate CLI', () => {
       const sharedRepairRun = validateAt(root, '--pack', 'skelly.fixture-shared-repair-sites');
       expect(sharedRepairRun.status).toBe(1);
       expect(sharedRepairRun.stdout).toContain(
-        'Start "start_missing_gear": repair recipe "fixture_shared_repair" has no reachable repair target',
+        'Start "start_missing_gear": cannot be done from this start: repair recipe "fixture_shared_repair" has no reachable repair target',
       );
-      expect(sharedRepairRun.stdout).not.toContain('Start "start_has_gear": repair recipe "fixture_shared_repair"');
+      expect(sharedRepairRun.stdout).not.toContain(
+        'Start "start_has_gear": cannot be done from this start: repair recipe "fixture_shared_repair"',
+      );
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
@@ -970,6 +984,14 @@ describe('validate CLI', () => {
 
   it('resolves capability diagnostic provenance to authored content sections and formats fallback paths cleanly', () => {
     const root = makeMinimalPack();
+    const item = (id: string, name: string) => ({
+      id,
+      name,
+      category: 'material',
+      size: [1, 1],
+      weight: 1,
+      workInProgress: false,
+    });
     const pack = (dir: string, manifest: object, files: Record<string, object>, listed: object[] = []) => {
       mkdirSync(join(root, 'mods', dir, 'pack'), { recursive: true });
       for (const [path, data] of Object.entries(files)) {
@@ -985,38 +1007,6 @@ describe('validate CLI', () => {
         }),
       );
     };
-    const cellIds = Array.from({ length: 5 }, (_, i) => `fixture_prov_c${i}`);
-    const cellItems = cellIds.map((id) => ({
-      id,
-      name: id,
-      category: 'material',
-      size: [1, 1],
-      weight: 1,
-      workInProgress: false,
-      consumable: { capacity: 100 },
-    }));
-    const slots = cellIds.map((item, idx) => ({
-      id: `s${idx}`,
-      name: `s${idx}`,
-      accepts: [item],
-      service: { timeGameMinutes: 1, qualities: {}, skills: {} },
-    }));
-    const kitFor = (c0HighCond: number, extra: object[] = []) => [
-      { id: 'mat', item: 'fixture_prov_mat', destination: { kind: 'pile', pos: [1, 0, 1] } },
-      { id: 'c0_lo', item: cellIds[0], destination: { kind: 'pile', pos: [1, 0, 1] }, condition: 0.5, fill: 0.1 },
-      {
-        id: 'c0_hi',
-        item: cellIds[0],
-        destination: { kind: 'pile', pos: [1, 0, 1] },
-        condition: c0HighCond,
-        fill: 0.9,
-      },
-      ...cellIds.slice(1).flatMap((item, idx) => [
-        { id: `lo_${idx}`, item, destination: { kind: 'pile', pos: [1, 0, 1] }, condition: 1, fill: 0.1 },
-        { id: `hi_${idx}`, item, destination: { kind: 'pile', pos: [1, 0, 1] }, condition: 0.5, fill: 0.9 },
-      ]),
-      ...extra,
-    ];
     try {
       pack(
         'fixture.pack',
@@ -1024,20 +1014,6 @@ describe('validate CLI', () => {
         {
           'sounds.json': { sounds: [] },
           'world.json': {
-            ...fixtureMaterialContent(),
-            skills: [{ id: 'crafting', capability: 'crafting', name: 'Crafting', training: { craftingTierOffset: 1 } }],
-            skillProgression: [
-              {
-                id: 'fixture_prog',
-                capability: 'progression',
-                practicePerLevel: 10,
-                recoveryConditions: [],
-              },
-            ],
-            powerDevices: [
-              { id: 'fixture_prov_gdev', kind: 'inexhaustible', priority: 0, outputWatts: 200 },
-              { id: 'fixture_prov_mdev', kind: 'consumer', priority: 1, demandWatts: 100 },
-            ],
             recipeCategories: [{ id: 'fixture_cat', label: 'Fixture', order: 0 }],
           },
         },
@@ -1055,74 +1031,15 @@ describe('validate CLI', () => {
         {
           'prov.json': {
             items: [
-              ...cellItems,
+              item('fixture_prov_missing', 'Prov Missing'),
+              item('fixture_prov_scarce', 'Prov Scarce'),
+              item('fixture_prov_out_a', 'Prov Alpha'),
+              item('fixture_prov_out_b', 'Prov Beta'),
+              item('fixture_prov_orphan', 'Prov Orphan'),
               {
-                id: 'fixture_prov_mat',
-                name: 'Prov mat',
-                category: 'material',
-                size: [1, 1],
-                weight: 1,
-                workInProgress: false,
-              },
-              {
-                id: 'fixture_prov_out',
-                name: 'Prov out',
-                category: 'material',
-                size: [1, 1],
-                weight: 1,
-                workInProgress: false,
-              },
-              {
-                id: 'fixture_prov_orphan',
-                name: 'Prov orphan',
-                category: 'material',
-                size: [1, 1],
-                weight: 1,
-                workInProgress: false,
-              },
-            ],
-            partBlueprints: [{ id: 'fixture_prov_gen_bp', slots }],
-            furniture: [
-              {
-                id: 'fixture_prov_gen',
-                name: 'Prov gen',
-                size: [1, 1, 1],
-                color: '#888888',
-                material: FIXTURE_MATERIAL,
-                massKg: 100,
-                breach: fixtureBreach(),
-                takeApart: { parts: 'fixture_prov_gen_bp' },
-                power: {
-                  device: 'fixture_prov_gdev',
-                  fuelLitres: 0,
-                  enabled: true,
-                  requires: slots.map((s, idx) => ({
-                    slot: s.id,
-                    parts: [cellIds[idx]],
-                    minimum: 0.5,
-                    critical: true,
-                  })),
-                },
-              },
-              {
-                id: 'fixture_prov_mill',
-                name: 'Prov mill',
-                size: [1, 1, 1],
-                color: '#888888',
-                material: FIXTURE_MATERIAL,
-                massKg: 100,
-                breach: fixtureBreach(),
-                workstation: { id: 'fixture_prov_ws', qualities: {}, workFactorBonus: 0 },
-                power: { device: 'fixture_prov_mdev', fuelLitres: 0, enabled: false },
-              },
-            ],
-            templates: [
-              {
-                id: 'fixture_prov_tpl',
-                lootContext: { usage: ['Residential'], tier: 'Tier1' },
-                size: [2, 1, 1],
-                layers: [['GM']],
-                palette: { G: { furniture: 'fixture_prov_gen' }, M: { furniture: 'fixture_prov_mill' } },
+                ...item('fixture_prov_blade', 'Prov Blade'),
+                tool: { qualities: { cutting: 1 } },
+                unpack: { item: 'fixture_prov_scarce', count: 1, simSeconds: 1, qualities: { cutting: 1 } },
               },
             ],
             layouts: [
@@ -1133,8 +1050,8 @@ describe('validate CLI', () => {
                 bounds: { x0: 0, z0: 0, x1: 8, z1: 8 },
                 ground: 0,
                 terrain: [],
-                buildings: [{ template: 'fixture_prov_tpl', position: [1, 0, 1], rotation: 0 }],
-                player: { position: [6, 0.5, 6], bearing: 0 },
+                buildings: [],
+                player: { position: [4, 0.5, 4], bearing: 0 },
                 actors: [],
                 woodlands: [],
                 tracks: [],
@@ -1142,54 +1059,51 @@ describe('validate CLI', () => {
             ],
             recipes: [
               {
-                id: 'fixture_prov_crepair',
+                id: 'fixture_prov_need_missing',
                 category: 'fixture_cat',
                 tags: [],
                 searchTerms: [],
-                kind: 'repair',
-                repair: { amount: 0.05, perSkill: 0, skill: 'crafting' },
-                result: { item: cellIds[0], count: 1 },
-                timeGameMinutes: 5,
-                skills: { crafting: 0 },
+                result: { item: 'fixture_prov_out_a', count: 1 },
+                timeGameMinutes: 1,
+                skills: {},
                 qualities: {},
-                workstation: 'fixture_prov_ws',
-                components: [],
+                components: [[{ item: 'fixture_prov_missing', count: 1 }]],
               },
               {
-                id: 'fixture_prov_cjob1',
+                id: 'fixture_prov_need_two',
                 category: 'fixture_cat',
                 tags: [],
                 searchTerms: [],
-                result: { item: 'fixture_prov_out', count: 1 },
+                result: { item: 'fixture_prov_out_b', count: 1 },
                 timeGameMinutes: 1,
-                skills: { crafting: 1 },
+                skills: {},
                 qualities: {},
-                workstation: 'fixture_prov_ws',
-                components: [[{ item: 'fixture_prov_mat', count: 1 }]],
+                components: [[{ item: 'fixture_prov_scarce', count: 1 }], [{ item: 'fixture_prov_scarce', count: 1 }]],
               },
             ],
           },
           'starts.json': {
             starts: [
               {
-                id: 'start_prov_c5',
+                id: 'start_prov',
                 reentry: fixtureReentry(),
                 site: 'site_prov',
-                kit: kitFor(1, [
+                kit: [
+                  { id: 'scarce', item: 'fixture_prov_scarce', destination: { kind: 'pile', pos: [1, 0, 1] } },
                   { id: 'orph', item: 'fixture_prov_orphan', destination: { kind: 'pile', pos: [1, 0, 1] } },
-                ]),
+                ],
                 wounds: [],
                 skills: {},
-                recipes: ['fixture_prov_crepair', 'fixture_prov_cjob1'],
+                recipes: ['fixture_prov_need_missing', 'fixture_prov_need_two'],
               },
               {
-                id: 'start_prov_s5',
+                id: 'start_fallback',
                 reentry: fixtureReentry(),
                 site: 'site_prov',
-                kit: kitFor(0.98),
+                kit: [{ id: 'blade', item: 'fixture_prov_blade', destination: { kind: 'pile', pos: [1, 0, 1] } }],
                 wounds: [],
                 skills: {},
-                recipes: ['fixture_prov_crepair', 'fixture_prov_cjob1'],
+                recipes: [],
               },
             ],
           },
@@ -1197,14 +1111,444 @@ describe('validate CLI', () => {
       );
       const run = validateAt(root, '--pack', 'skelly.fixture-prov');
       expect(run.status).toBe(1);
-      // Constructive truncation emits `recipe:fixture_prov_crepair` and must resolve to `prov.json recipes[0]`.
-      expect(run.stdout).toMatch(PROV_CONSTRUCTIVE_RECIPE);
+      // Missing source resolves to `prov.json recipes[0].components[0][0].item`.
+      expect(run.stdout).toMatch(PROV_MISSING_SOURCE);
       expect(run.stdout).not.toContain('starts[0]recipe:');
-      // Skill-search truncation emits `.skills.crafting` and must format cleanly onto the start's own origin.
-      expect(run.stdout).toMatch(PROV_SKILL_TRUNCATION);
-      // Orphan-source lint emits `items:fixture_prov_orphan` and must resolve to `prov.json items[6]`.
+      // Joint stock shortfall resolves to `prov.json recipes[1].components`.
+      expect(run.stdout).toMatch(PROV_STOCK_SHORTFALL);
+      // Orphan-source lint resolves to `prov.json items[4]`.
       expect(run.stdout).toMatch(PROV_ORPHAN_ITEM);
       expect(run.stdout).not.toContain('starts[0]items:');
+
+      // An internal validator error fails validation with exit 1, resolves recipe provenance, and formats fallback paths cleanly.
+      const internalRun = validateWithLimits(
+        root,
+        { ...DEFAULT_BALANCE_LIMITS, testTamper: 'dual', testSkipFastPath: true },
+        '--pack',
+        'skelly.fixture-prov',
+      );
+      expect(internalRun.status).toBe(1);
+      expect(internalRun.stdout).toMatch(PROV_INTERNAL_RECIPE);
+      expect(internalRun.stdout).toMatch(PROV_INTERNAL_FALLBACK);
+      expect(internalRun.stdout).not.toContain('starts[1]mayHaveTwo:');
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it('routes dead alternatives to Catalogue without failing Start, skips selections without starts, and scopes opt-in extra recipes', () => {
+    const root = makeMinimalPack();
+    const item = (id: string, name: string) => ({
+      id,
+      name,
+      category: 'material',
+      size: [1, 1],
+      weight: 1,
+      workInProgress: false,
+    });
+    const layout = (id: string, demo = false) => ({
+      id,
+      lootContext: { usage: ['Residential'], tier: 'Tier1' },
+      demo,
+      bounds: { x0: 0, z0: 0, x1: 8, z1: 8 },
+      ground: 0,
+      terrain: [],
+      buildings: [],
+      player: { position: [1, 0.5, 1], bearing: 0 },
+      actors: [],
+      woodlands: [],
+      tracks: [],
+    });
+    const start = (id: string, site: string, kitItems: readonly string[], recipes: readonly string[]) => ({
+      id,
+      reentry: fixtureReentry(),
+      site,
+      kit: kitItems.map((itemId, idx) => ({
+        id: `k_${idx}_${itemId}`,
+        item: itemId,
+        destination: { kind: 'pile', pos: [1, 0, 1] },
+      })),
+      wounds: [],
+      skills: {},
+      recipes: [...recipes],
+    });
+    const pack = (dir: string, manifest: object, files: Record<string, object>, listed: object[] = []) => {
+      mkdirSync(join(root, 'mods', dir, 'pack'), { recursive: true });
+      for (const [path, data] of Object.entries(files)) {
+        writeFileSync(join(root, 'mods', dir, path), JSON.stringify(data));
+      }
+      writeFileSync(
+        join(root, 'mods', dir, 'pack/manifest.json'),
+        JSON.stringify({
+          version: '1',
+          overrides: [],
+          ...manifest,
+          files: [...Object.keys(files).map((path) => ({ path, kind: 'content' })), ...listed],
+        }),
+      );
+    };
+    try {
+      // Base selection has NO starts at all: neither Start nor Catalogue should emit reachability failures.
+      pack(
+        'fixture.pack',
+        { id: 'skelly.deadvox', tier: 'product', product: true, dependencies: [] },
+        {
+          'sounds.json': { sounds: [] },
+          'world.json': {
+            items: [item('fixture_no_start_missing', 'No Start Miss'), item('fixture_no_start_out', 'No Start Out')],
+            recipeCategories: [{ id: 'fixture_cat', label: 'Fixture', order: 0 }],
+            recipes: [
+              {
+                id: 'fixture_no_start_recipe',
+                category: 'fixture_cat',
+                tags: [],
+                searchTerms: [],
+                result: { item: 'fixture_no_start_out', count: 1 },
+                timeGameMinutes: 1,
+                skills: {},
+                qualities: {},
+                components: [[{ item: 'fixture_no_start_missing', count: 1 }]],
+              },
+            ],
+          },
+        },
+        [{ path: 'assets/manifest.json', kind: 'json' }],
+      );
+      const noStarts = validateAt(root);
+      expect(noStarts.stdout).not.toContain('Start "');
+      expect(noStarts.stdout).not.toContain('Catalogue:');
+
+      // Production pack with a recipe having one live and one dead alternative, plus a shared intermediate recipe.
+      pack(
+        'fixture.prod',
+        {
+          id: 'skelly.fixture-prod',
+          tier: 'scenario',
+          product: false,
+          optIn: true,
+          dependencies: ['skelly.deadvox'],
+        },
+        {
+          'prod.json': {
+            items: [
+              item('fixture_live_in', 'Live In'),
+              item('fixture_dead_in', 'Dead In'),
+              item('fixture_alt_out', 'Alt Out'),
+              item('fixture_shared_mid', 'Shared Mid'),
+            ],
+            layouts: [layout('site_prod')],
+            recipes: [
+              {
+                id: 'fixture_one_dead_alt',
+                category: 'fixture_cat',
+                tags: [],
+                searchTerms: [],
+                result: { item: 'fixture_alt_out', count: 1 },
+                timeGameMinutes: 1,
+                skills: {},
+                qualities: {},
+                components: [
+                  [
+                    { item: 'fixture_live_in', count: 1 },
+                    { item: 'fixture_dead_in', count: 1 },
+                  ],
+                ],
+              },
+              {
+                id: 'fixture_shared_prereq',
+                category: 'fixture_cat',
+                tags: [],
+                searchTerms: [],
+                result: { item: 'fixture_shared_mid', count: 1 },
+                timeGameMinutes: 1,
+                skills: {},
+                qualities: {},
+                components: [[{ item: 'fixture_live_in', count: 1 }]],
+              },
+            ],
+            starts: [
+              start('start_prod', 'site_prod', ['fixture_live_in'], ['fixture_one_dead_alt', 'fixture_shared_prereq']),
+            ],
+          },
+        },
+      );
+      const deadAltRun = validateAt(root, '--pack', 'skelly.fixture-prod');
+      expect(deadAltRun.status).toBe(1);
+      expect(deadAltRun.stdout).not.toContain('prod.json recipes[0].components[0][1].item: Start "start_prod":');
+      expect(deadAltRun.stdout).not.toContain(
+        'Start "start_prod": cannot be done from this start: item "fixture_dead_in"',
+      );
+      expect(deadAltRun.stdout).toContain(
+        'prod.json recipes[0].components[0][1].item: Catalogue: authored alternative has no source: item "fixture_dead_in" has no reachable source',
+      );
+
+      // Opt-in demo pack adds an extra recipe consuming the shared production intermediate; no red on the extra recipe
+      // and the shared recipe with a dead alternative is not duplicated under the opt-in start.
+      pack(
+        'fixture.opt-extra',
+        {
+          id: 'skelly.fixture-opt-extra',
+          tier: 'scenario',
+          product: false,
+          optIn: true,
+          dependencies: ['skelly.deadvox', 'skelly.fixture-prod'],
+        },
+        {
+          'extra.json': {
+            items: [item('fixture_opt_final', 'Opt Final')],
+            layouts: [layout('site_demo', true)],
+            recipes: [
+              {
+                id: 'fixture_opt_extra_recipe',
+                category: 'fixture_cat',
+                tags: [],
+                searchTerms: [],
+                result: { item: 'fixture_opt_final', count: 1 },
+                timeGameMinutes: 1,
+                skills: {},
+                qualities: {},
+                components: [[{ item: 'fixture_shared_mid', count: 1 }]],
+              },
+            ],
+            starts: [
+              start(
+                'start_demo',
+                'site_demo',
+                [],
+                ['fixture_one_dead_alt', 'fixture_shared_prereq', 'fixture_opt_extra_recipe'],
+              ),
+            ],
+          },
+        },
+      );
+      const optExtraRun = validateAt(root, '--pack', 'skelly.fixture-opt-extra');
+      const deadAltMatches = optExtraRun.stdout
+        .split('\n')
+        .filter((line) => line.includes('prod.json recipes[0].components[0][1].item: Catalogue:'));
+      expect(deadAltMatches).toHaveLength(1);
+      expect(optExtraRun.stdout).not.toContain('fixture_opt_extra_recipe');
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it('suppresses debug-override dead alternatives for unchanged recipes, including when every production site is overridden, but reports changed recipes', () => {
+    const root = makeMinimalPack();
+    const item = (id: string, name: string) => ({
+      id,
+      name,
+      category: 'material',
+      size: [1, 1],
+      weight: 1,
+      workInProgress: false,
+    });
+    const layout = (id: string) => ({
+      id,
+      lootContext: { usage: ['Residential'], tier: 'Tier1' },
+      demo: false,
+      bounds: { x0: 0, z0: 0, x1: 8, z1: 8 },
+      ground: 0,
+      terrain: [],
+      buildings: [],
+      player: { position: [1, 0.5, 1], bearing: 0 },
+      actors: [],
+      woodlands: [],
+      tracks: [],
+    });
+    const start = (id: string, site: string, kitItems: readonly string[], recipes: readonly string[]) => ({
+      id,
+      reentry: fixtureReentry(),
+      site,
+      kit: kitItems.map((itemId, idx) => ({
+        id: `k_${idx}_${itemId}`,
+        item: itemId,
+        destination: { kind: 'pile', pos: [1, 0, 1] },
+      })),
+      wounds: [],
+      skills: {},
+      recipes: [...recipes],
+    });
+    const pack = (dir: string, manifest: object, files: Record<string, object>, listed: object[] = []) => {
+      mkdirSync(join(root, 'mods', dir, 'pack'), { recursive: true });
+      for (const [path, data] of Object.entries(files)) {
+        writeFileSync(join(root, 'mods', dir, path), JSON.stringify(data));
+      }
+      writeFileSync(
+        join(root, 'mods', dir, 'pack/manifest.json'),
+        JSON.stringify({
+          version: '1',
+          overrides: [],
+          ...manifest,
+          files: [...Object.keys(files).map((path) => ({ path, kind: 'content' })), ...listed],
+        }),
+      );
+    };
+    try {
+      pack(
+        'fixture.pack',
+        { id: 'skelly.deadvox', tier: 'product', product: true, dependencies: [] },
+        {
+          'sounds.json': { sounds: [] },
+          'world.json': {
+            items: [
+              item('fixture_alt_a', 'Alt Alpha'),
+              item('fixture_alt_b', 'Alt Beta'),
+              item('fixture_alt_result', 'Alt Result'),
+              item('fixture_bogus', 'Alt Bogus'),
+            ],
+            recipeCategories: [{ id: 'fixture_cat', label: 'Fixture', order: 0 }],
+            recipes: [
+              {
+                id: 'fixture_dual_alt',
+                category: 'fixture_cat',
+                tags: [],
+                searchTerms: [],
+                result: { item: 'fixture_alt_result', count: 1 },
+                timeGameMinutes: 1,
+                skills: {},
+                qualities: {},
+                components: [
+                  [
+                    { item: 'fixture_alt_a', count: 1 },
+                    { item: 'fixture_alt_b', count: 1 },
+                  ],
+                ],
+              },
+            ],
+            layouts: [layout('site_a'), layout('site_b')],
+            starts: [
+              start('start_a', 'site_a', ['fixture_alt_a'], ['fixture_dual_alt']),
+              start('start_b', 'site_b', ['fixture_alt_b'], ['fixture_dual_alt']),
+            ],
+          },
+        },
+        [{ path: 'assets/manifest.json', kind: 'json' }],
+      );
+      // Debug override 1 overrides one site (site_b), making fixture_alt_b unavailable while leaving fixture_dual_alt unchanged.
+      pack(
+        'fixture.dbg-one-unchanged',
+        {
+          id: 'skelly.fixture-dbg-one-unchanged',
+          tier: 'scenario',
+          product: false,
+          optIn: true,
+          debugOnly: true,
+          dependencies: ['skelly.deadvox'],
+          overrides: [{ pack: 'skelly.deadvox', entry: 'layouts:site_b' }],
+        },
+        { 'override.json': { layouts: [layout('site_b')] } },
+      );
+      // Debug override 2 overrides site_b AND changes fixture_dual_alt to cite fixture_bogus -> MUST be reported.
+      pack(
+        'fixture.dbg-one-changed',
+        {
+          id: 'skelly.fixture-dbg-one-changed',
+          tier: 'scenario',
+          product: false,
+          optIn: true,
+          debugOnly: true,
+          dependencies: ['skelly.deadvox'],
+          overrides: [
+            { pack: 'skelly.deadvox', entry: 'layouts:site_b' },
+            { pack: 'skelly.deadvox', entry: 'recipes:fixture_dual_alt' },
+          ],
+        },
+        {
+          'override.json': {
+            layouts: [layout('site_b')],
+            recipes: [
+              {
+                id: 'fixture_dual_alt',
+                category: 'fixture_cat',
+                tags: [],
+                searchTerms: [],
+                result: { item: 'fixture_alt_result', count: 1 },
+                timeGameMinutes: 1,
+                skills: {},
+                qualities: {},
+                components: [
+                  [
+                    { item: 'fixture_alt_a', count: 1 },
+                    { item: 'fixture_bogus', count: 1 },
+                  ],
+                ],
+              },
+            ],
+          },
+        },
+      );
+      // Debug override 3 overrides EVERY production site (site_a and site_b) -> unchanged recipe losses suppressed.
+      pack(
+        'fixture.dbg-all-unchanged',
+        {
+          id: 'skelly.fixture-dbg-all-unchanged',
+          tier: 'scenario',
+          product: false,
+          optIn: true,
+          debugOnly: true,
+          dependencies: ['skelly.deadvox'],
+          overrides: [
+            { pack: 'skelly.deadvox', entry: 'layouts:site_a' },
+            { pack: 'skelly.deadvox', entry: 'layouts:site_b' },
+          ],
+        },
+        { 'override.json': { layouts: [layout('site_a'), layout('site_b')] } },
+      );
+      // Debug override 4 overrides EVERY production site AND changes fixture_dual_alt -> dead alt MUST be reported.
+      pack(
+        'fixture.dbg-all-changed',
+        {
+          id: 'skelly.fixture-dbg-all-changed',
+          tier: 'scenario',
+          product: false,
+          optIn: true,
+          debugOnly: true,
+          dependencies: ['skelly.deadvox'],
+          overrides: [
+            { pack: 'skelly.deadvox', entry: 'layouts:site_a' },
+            { pack: 'skelly.deadvox', entry: 'layouts:site_b' },
+            { pack: 'skelly.deadvox', entry: 'recipes:fixture_dual_alt' },
+          ],
+        },
+        {
+          'override.json': {
+            layouts: [layout('site_a'), layout('site_b')],
+            recipes: [
+              {
+                id: 'fixture_dual_alt',
+                category: 'fixture_cat',
+                tags: [],
+                searchTerms: [],
+                result: { item: 'fixture_alt_result', count: 1 },
+                timeGameMinutes: 1,
+                skills: {},
+                qualities: {},
+                components: [
+                  [
+                    { item: 'fixture_alt_a', count: 1 },
+                    { item: 'fixture_bogus', count: 1 },
+                  ],
+                ],
+              },
+            ],
+          },
+        },
+      );
+
+      const oneUnchanged = validateAt(root, '--pack', 'skelly.fixture-dbg-one-unchanged');
+      expect(oneUnchanged.stdout).not.toContain('Catalogue: authored alternative has no source:');
+
+      const oneChanged = validateAt(root, '--pack', 'skelly.fixture-dbg-one-changed');
+      expect(oneChanged.status).toBe(1);
+      expect(oneChanged.stdout).toContain('Catalogue: authored alternative has no source: item "fixture_bogus"');
+
+      const allUnchanged = validateAt(root, '--pack', 'skelly.fixture-dbg-all-unchanged');
+      expect(allUnchanged.stdout).not.toContain('Catalogue: authored alternative has no source:');
+      expect(allUnchanged.stdout).not.toContain('Catalogue: has no reachable use:');
+
+      const allChanged = validateAt(root, '--pack', 'skelly.fixture-dbg-all-changed');
+      expect(allChanged.status).toBe(1);
+      expect(allChanged.stdout).toContain('Catalogue: authored alternative has no source: item "fixture_bogus"');
     } finally {
       rmSync(root, { recursive: true, force: true });
     }

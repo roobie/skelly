@@ -52,28 +52,27 @@ export {
 } from './core/content.ts';
 export type { HandlingFact } from './core/guidanceFacts.ts';
 export { modelPresentationAssetIssues } from './core/itemPresentation.ts';
-export type { FloorRequirement, GuaranteePolicy, Milestone } from './core/reachability/contract.ts';
+export type {
+  CapabilityDiagnostic,
+  FloorRequirement,
+  GuaranteePolicy,
+  Milestone,
+  ReachabilityScope,
+} from './core/reachability/contract.ts';
+export type { RecipeDiagnostic } from './core/reachability/diagnostics.ts';
 export {
-  type CapabilityDiagnostic,
-  type ClosureStats,
-  checkCatalogueReachability,
   checkHoldoutStructuralFloor,
   checkHoldoutZeroBook,
-  checkReachability,
-  checkSourceSinkLints,
-  checkStartReachability,
-  type ReachabilityScope,
-  type ReachabilityWitnessContext,
-  type RecipeDiagnostic,
-} from './core/reachability.ts';
+  type PolicyCheckOptions,
+  type PolicyCheckResult,
+} from './core/reachability/holdout.ts';
 export {
-  buildStaticIndex,
-  reachabilityStaticKey,
-  recordReachabilityStaticReads,
-  type StaticReachabilityIndex,
-  touchStaticIndexSections,
-  withIndexRegistry,
-} from './core/reachabilityIndex.ts';
+  checkCatalogueReachability,
+  checkReachability,
+  checkStartReachability,
+  type ReachabilityResult,
+} from './core/reachability/index.ts';
+export { checkSourceSinkLints, type SourceSinkLintOptions } from './core/reachability/sourceSinks.ts';
 export type { AbilityDef } from './core/schema/abilities.ts';
 export {
   type ActorBody,

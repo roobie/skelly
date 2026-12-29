@@ -2,10 +2,14 @@
 
 import { damageResponse } from '../body.ts';
 import { claimed } from '../capabilities.ts';
-import type { Registry } from '../content.ts';
+import type { RecipeDef, Registry } from '../content.ts';
 import { bitLength, type Rational, rat, ratCompare, ratDiv, ratFromNumber, ratMul, ZERO_RAT } from '../exactLinear.ts';
 import { damageAtCondition, repairCeiling } from '../items.ts';
 import { compareThreshold, type Threshold, ZERO_INCLUSIVE, ZERO_STRICT } from './contract.ts';
+
+/** `repairCeiling` with a safe `1` fallback when a partial fixture registry omits `inventory.player`. */
+export const safeRepairCeiling = (registry: Registry, recipe?: RecipeDef): number =>
+  claimed(registry.inventory, 'player') ? repairCeiling(registry, recipe) : 1;
 
 const ratSub = (left: Rational, right: Rational): Rational => {
   const num = left.num * right.den - right.num * left.den;
@@ -119,7 +123,7 @@ export const collectItemThresholds = (
     if (recipe.repair && 'item' in recipe.result) {
       const target = recipe.result.item;
       addThreshold(map, target, ZERO_STRICT);
-      addThreshold(map, target, { value: repairCeiling(registry, recipe), strict: false });
+      addThreshold(map, target, { value: safeRepairCeiling(registry, recipe), strict: false });
       addThreshold(map, target, { value: 1, strict: false });
     }
   }

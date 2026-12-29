@@ -11,7 +11,7 @@ import { DAY_PHASES, type DayCycle, type DayPhase, dayPhaseAt } from '../dayPhas
 import { ONE_RAT } from '../exactLinear.ts';
 import { liftableFurniture } from '../furnitureMove.ts';
 import { housingBlueprint, partFailure } from '../housing.ts';
-import { type Item, repairCeiling } from '../items.ts';
+import type { Item } from '../items.ts';
 import { vesselAccepts } from '../liquids.ts';
 import { isMachine } from '../machineWork.ts';
 import { type PowerDeviceState, type PowerLink, PowerNetwork, type PowerState } from '../power.ts';
@@ -23,7 +23,7 @@ import { hasSwitch } from '../sitePower.ts';
 import { gameSeconds } from '../time.ts';
 import { type CountBound, isAblated, type WorldBounds } from './bounds.ts';
 import type { ClosurePowerHook, ClosureReadView } from './closure.ts';
-import { itemRepairGap, repairOpportunitiesForGap } from './condition.ts';
+import { itemRepairGap, repairOpportunitiesForGap, safeRepairCeiling } from './condition.ts';
 import {
   type AtomicRequirement,
   type BalanceDemand,
@@ -65,7 +65,7 @@ const housingRepairMintOpps = (registry: Registry, itemId: string, minCondition:
     if (recipe.result.item !== itemId) {
       continue;
     }
-    const ceiling = repairCeiling(registry, recipe);
+    const ceiling = safeRepairCeiling(registry, recipe);
     if (minCondition >= ceiling) {
       continue;
     }

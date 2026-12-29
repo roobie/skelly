@@ -1,7 +1,6 @@
 // Monotone least-fixpoint capability closure, worklist admission, mayHaveTwo, and sink evidence.
 
 import { claimed } from '../capabilities.ts';
-import { practiceForNextLevel } from '../character.ts';
 import { compareCodeUnits } from '../codeUnitOrder.ts';
 import { consumableFits } from '../consumable.ts';
 import type { RecipeDef, Registry } from '../content.ts';
@@ -53,7 +52,7 @@ import {
   computeItemLiquidRecoveryMints,
   computePieceTakeApartMints,
 } from './operations.ts';
-import { boundPracticeGain } from './practice.ts';
+import { boundPracticeGain, safePracticeForNextLevel } from './practice.ts';
 
 export interface ClosureReadView {
   readonly presentItems: ReadonlySet<string>;
@@ -421,7 +420,7 @@ class ClosureState {
       itemThresholds: this.itemThresholds,
       vesselsNeedingEmptyRow: this.vesselsNeedingEmptyRow,
       startingSkills: this.startingSkills,
-      skillThreshold: (_skill, level) => practiceForNextLevel(this.registry, level),
+      skillThreshold: (_skill, level) => safePracticeForNextLevel(this.registry, level),
       retainedPolicy: this.input.retainedPolicy,
       limits: this.limits,
     };
@@ -461,9 +460,9 @@ class ClosureState {
     return result;
   }
 
-  queryGoal(goal: BalanceGoal, excludeOpId?: string): BalanceResult {
+  queryGoal(goal: BalanceGoal, excludeOpId?: string, goalId = excludeOpId ?? 'goal'): BalanceResult {
     if (this.limits.testTamper || this.limits.testSkipFastPath) {
-      return this.recordInternalError(solveBalance(this.balanceContext(excludeOpId), goal), excludeOpId ?? 'goal');
+      return this.recordInternalError(solveBalance(this.balanceContext(excludeOpId), goal), goalId);
     }
     this.ensureCacheCurrent();
     const key = balanceGoalKey(goal);
@@ -471,7 +470,7 @@ class ClosureState {
     if (!base) {
       base = solveBalanceTracked(this.balanceContext(undefined), goal);
       if (base.result.kind === 'internal') {
-        return this.recordInternalError(base.result, excludeOpId ?? 'goal');
+        return this.recordInternalError(base.result, goalId);
       }
       this.goalCache.set(key, base);
     }
@@ -487,7 +486,7 @@ class ClosureState {
     if (cachedEx) {
       return cachedEx;
     }
-    const res = this.recordInternalError(solveBalance(this.balanceContext(excludeOpId), goal), excludeOpId);
+    const res = this.recordInternalError(solveBalance(this.balanceContext(excludeOpId), goal), goalId);
     if (res.kind !== 'internal') {
       this.excludedGoalCache.set(exKey, res);
     }
@@ -510,11 +509,15 @@ class ClosureState {
       return true;
     }
     const ok =
-      this.queryGoal({
-        directDemands: [{ stock: itemStock(type, ZERO_INCLUSIVE), amount: { num: 2n, den: 1n } }],
-        groups: [],
-        requiredLevels: {},
-      }).kind === 'feasible';
+      this.queryGoal(
+        {
+          directDemands: [{ stock: itemStock(type, ZERO_INCLUSIVE), amount: { num: 2n, den: 1n } }],
+          groups: [],
+          requiredLevels: {},
+        },
+        undefined,
+        `mayHaveTwo:${type}`,
+      ).kind === 'feasible';
     this.mayHaveTwoCache.set(type, ok);
     return ok;
   }
@@ -1004,7 +1007,7 @@ class ClosureState {
       return false;
     }
     for (const goal of this.goalVariantsForOp(op)) {
-      const res = this.queryGoal(goal);
+      const res = this.queryGoal(goal, undefined, op.id);
       if (this.internalError) {
         return false;
       }
@@ -1107,7 +1110,11 @@ class ClosureState {
       }
       let current = this.achievableSkillLevels.get(skill) ?? 0;
       while (current < SKILL_LEVEL_LEGENDARY) {
-        const res = this.queryGoal({ directDemands: [], groups: [], requiredLevels: { [skill]: current + 1 } });
+        const res = this.queryGoal(
+          { directDemands: [], groups: [], requiredLevels: { [skill]: current + 1 } },
+          undefined,
+          `skill:${skill}`,
+        );
         if (this.internalError || res.kind !== 'feasible') {
           this.skillFailVersion.set(skill, skillVersion);
           break;

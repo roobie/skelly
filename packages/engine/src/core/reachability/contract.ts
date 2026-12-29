@@ -108,25 +108,6 @@ export type DamageSource =
   | 'pieceStrike'
   | 'terrainStrike';
 
-export type Fact =
-  | { readonly kind: 'present' | 'usable'; readonly type: string }
-  | { readonly kind: 'condition'; readonly type: string; readonly atLeast: Threshold }
-  | { readonly kind: 'damageable'; readonly target: string; readonly by: DamageSource }
-  | {
-      readonly kind: 'quality';
-      readonly quality: string;
-      readonly level: number;
-      readonly via: 'handheld' | 'station';
-      readonly provider: string;
-    }
-  | { readonly kind: 'station' | 'processor'; readonly type: string }
-  | { readonly kind: 'knows'; readonly recipe: string }
-  | { readonly kind: 'level'; readonly skill: string; readonly level: number }
-  | { readonly kind: 'liquid'; readonly liquid: string; readonly as: 'drawable' | 'transferable' }
-  | { readonly kind: 'charge'; readonly carrier: string; readonly microjoules: number }
-  | { readonly kind: 'service'; readonly machine: string }
-  | { readonly kind: 'heat'; readonly level: number; readonly source: 'fuelled' | 'structural' };
-
 export type AtomicRequirement =
   | { readonly kind: 'present' | 'usable'; readonly type: string }
   | { readonly kind: 'condition'; readonly type: string; readonly atLeast: Threshold }

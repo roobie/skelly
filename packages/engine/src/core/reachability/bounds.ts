@@ -9,8 +9,6 @@ import { meetsThreshold } from './contract.ts';
 /** Non-negative integer upper/lower count, or `'unbounded'` ("none established", never defaulted to 1). */
 export type CountBound = number | 'unbounded';
 
-export const isUnbounded = (value: CountBound): value is 'unbounded' => value === 'unbounded';
-
 export const addCount = (a: CountBound, b: CountBound): CountBound => {
   if (a === 'unbounded' || b === 'unbounded') {
     return 'unbounded';
@@ -46,8 +44,6 @@ export const mulCount = (value: CountBound, factor: CountBound): CountBound => {
   const product = value * factor;
   return Number.isSafeInteger(product) ? product : 'unbounded';
 };
-
-export const capCount = (value: CountBound, cap: CountBound): CountBound => minCount(value, cap);
 
 export const countToRational = (value: CountBound): Rational | undefined =>
   value === 'unbounded' ? undefined : { num: BigInt(Math.round(value)), den: 1n };
@@ -132,7 +128,6 @@ export interface WorldBounds {
   readonly startFireStrengthByBlock: Map<string, number>;
   readonly blockDamagePoints: Map<string, number>;
   readonly power: PowerSiteBounds;
-  readonly unboundedReasons: Map<string, string>;
 }
 
 export const createWorldBounds = (): WorldBounds => ({
@@ -149,7 +144,6 @@ export const createWorldBounds = (): WorldBounds => ({
   startFireStrengthByBlock: new Map(),
   blockDamagePoints: new Map(),
   power: { authoredDevices: new Map(), wiredGrids: new Set(), hasWiredRegion: false },
-  unboundedReasons: new Map(),
 });
 
 export interface ItemAddition {
@@ -228,9 +222,6 @@ export const addItemToBounds = (target: WorldBounds, add: ItemAddition): void =>
   mergeConditionBand(entry.conditionBands, maxCond, add.count, 'add');
   entry.origins.add(add.origin);
   applyFilledLiquidAddition(target, entry, add);
-  if (add.count === 'unbounded') {
-    target.unboundedReasons.set(`item:${add.type}`, add.origin);
-  }
 };
 
 export const countMeetingThreshold = (entry: ItemSourceBound, threshold: Threshold): CountBound => {
@@ -322,15 +313,11 @@ export const addPlacedToBounds = (
   entry.origins.add(input.origin);
 };
 
-export const addBlockToBounds = (target: WorldBounds, blockId: string, count: CountBound, origin: string): void => {
+export const addBlockToBounds = (target: WorldBounds, blockId: string, count: CountBound, _origin: string): void => {
   if (count === 0) {
     return;
   }
-  const next = addCount(target.blocks.get(blockId) ?? 0, count);
-  target.blocks.set(blockId, next);
-  if (next === 'unbounded') {
-    target.unboundedReasons.set(`block:${blockId}`, origin);
-  }
+  target.blocks.set(blockId, addCount(target.blocks.get(blockId) ?? 0, count));
 };
 
 export const addActorToBounds = (
@@ -374,6 +361,12 @@ export const addVehicleToBounds = (target: WorldBounds, spec: VehiclePlacementSp
   }
 };
 
+const addAll = <T>(dst: Set<T>, src: Iterable<T>): void => {
+  for (const item of src) {
+    dst.add(item);
+  }
+};
+
 const combineItemBound = (dst: ItemSourceBound, src: ItemSourceBound, op: 'add' | 'max'): void => {
   const combine = op === 'add' ? addCount : maxCount;
   dst.count = combine(dst.count, src.count);
@@ -392,9 +385,7 @@ const combineItemBound = (dst: ItemSourceBound, src: ItemSourceBound, op: 'add' 
   for (const [cond, cnt] of src.conditionBands) {
     mergeConditionBand(dst.conditionBands, cond, cnt, op);
   }
-  for (const o of src.origins) {
-    dst.origins.add(o);
-  }
+  addAll(dst.origins, src.origins);
 };
 
 const cloneItemBound = (src: ItemSourceBound, factor: CountBound): ItemSourceBound => ({
@@ -416,21 +407,13 @@ const combinePlacedBound = (dst: PlacedPieceBound, src: PlacedPieceBound, op: 'a
   dst.removableCount = combine(dst.removableCount, src.removableCount);
   dst.nonEssentialCount = combine(dst.nonEssentialCount, src.nonEssentialCount);
   dst.maxWear = Math.max(dst.maxWear, src.maxWear);
-  for (const l of src.locks) {
-    dst.locks.add(l);
-  }
-  for (const l of src.lockedLocks) {
-    dst.lockedLocks.add(l);
-  }
+  addAll(dst.locks, src.locks);
+  addAll(dst.lockedLocks, src.lockedLocks);
   for (const [b, cnt] of src.boardings) {
     dst.boardings.set(b, combine(dst.boardings.get(b) ?? 0, cnt));
   }
-  for (const k of src.spillDamageKinds) {
-    dst.spillDamageKinds.add(k);
-  }
-  for (const o of src.origins) {
-    dst.origins.add(o);
-  }
+  addAll(dst.spillDamageKinds, src.spillDamageKinds);
+  addAll(dst.origins, src.origins);
 };
 
 const clonePlacedBound = (src: PlacedPieceBound, factor: CountBound): PlacedPieceBound => ({
@@ -454,41 +437,28 @@ const mergeMapMaxNumber = (dst: Map<string, number>, src: ReadonlyMap<string, nu
 const mergeSetMap = (dst: Map<string, Set<string>>, src: ReadonlyMap<string, ReadonlySet<string>>): void => {
   for (const [k, set] of src) {
     const existing = dst.get(k) ?? new Set<string>();
-    for (const v of set) {
-      existing.add(v);
-    }
+    addAll(existing, set);
     dst.set(k, existing);
   }
 };
 
 const mergeAuxiliaryBounds = (dst: WorldBounds, src: WorldBounds): void => {
-  for (const liq of src.drawableLiquids) {
-    dst.drawableLiquids.add(liq);
-  }
+  addAll(dst.drawableLiquids, src.drawableLiquids);
   for (const [item, list] of src.embeddedLiquids) {
     for (const entry of list) {
       addEmbeddedLiquidToBounds(dst, item, entry);
     }
   }
   mergeSetMap(dst.actorOutfitMixes, src.actorOutfitMixes);
-  for (const light of src.litLights) {
-    dst.litLights.add(light);
-  }
+  addAll(dst.litLights, src.litLights);
   mergeMapMaxNumber(dst.startFireStrengthByBlock, src.startFireStrengthByBlock);
   mergeMapMaxNumber(dst.blockDamagePoints, src.blockDamagePoints);
   for (const [id, dev] of src.power.authoredDevices) {
     dst.power.authoredDevices.set(id, dev);
   }
-  for (const grid of src.power.wiredGrids) {
-    dst.power.wiredGrids.add(grid);
-  }
+  addAll(dst.power.wiredGrids, src.power.wiredGrids);
   if (src.power.hasWiredRegion) {
     (dst.power as { hasWiredRegion: boolean }).hasWiredRegion = true;
-  }
-  for (const [k, reason] of src.unboundedReasons) {
-    if (!dst.unboundedReasons.has(k)) {
-      dst.unboundedReasons.set(k, reason);
-    }
   }
 };
 
@@ -670,12 +640,8 @@ const foldPoolItemMetadata = (
     const prev = acc.minFillByLiquid.get(l);
     acc.minFillByLiquid.set(l, prev === undefined ? v : Math.min(prev, v));
   }
-  for (const cond of it.conditionBands.keys()) {
-    acc.condKeys.add(cond);
-  }
-  for (const o of it.origins) {
-    acc.origins.add(o);
-  }
+  addAll(acc.condKeys, it.conditionBands.keys());
+  addAll(acc.origins, it.origins);
 };
 
 const aggregatePoolItem = (
@@ -743,21 +709,11 @@ const aggregatePoolPlaced = (
       continue;
     }
     maxWear = Math.max(maxWear, p.maxWear);
-    for (const l of p.locks) {
-      locks.add(l);
-    }
-    for (const l of p.lockedLocks) {
-      lockedLocks.add(l);
-    }
-    for (const bk of p.boardings.keys()) {
-      boardingKeys.add(bk);
-    }
-    for (const sk of p.spillDamageKinds) {
-      spillDamageKinds.add(sk);
-    }
-    for (const o of p.origins) {
-      origins.add(o);
-    }
+    addAll(locks, p.locks);
+    addAll(lockedLocks, p.lockedLocks);
+    addAll(boardingKeys, p.boardings.keys());
+    addAll(spillDamageKinds, p.spillDamageKinds);
+    addAll(origins, p.origins);
   }
   const boardings = new Map<string, CountBound>();
   for (const bk of boardingKeys) {

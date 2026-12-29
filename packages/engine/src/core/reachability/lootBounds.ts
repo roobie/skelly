@@ -26,6 +26,7 @@ export interface LootExtractionContext {
   readonly registry: Registry;
   readonly withoutSources?: ReadonlySet<string> | undefined;
   readonly fixture?: boolean | undefined;
+  readonly lootCache?: Map<string, WorldBounds> | undefined;
 }
 
 const defaultChargeOf = (def: ItemDef): number | undefined => def.igniter?.capacity ?? def.consumable?.capacity;
@@ -275,6 +276,7 @@ const extractRolledEntryBounds = (
     readonly odds?: readonly { readonly item: string; readonly weight: number }[] | undefined;
     readonly origin: string;
     readonly visiting: ReadonlySet<string>;
+    readonly cycle?: { hit: boolean } | undefined;
   },
 ): WorldBounds => {
   if (entry.nothing || entry.weight <= 0) {
@@ -287,6 +289,7 @@ const extractRolledEntryBounds = (
       topLevel: false,
       origin: opts.origin,
       visiting: opts.visiting,
+      cycle: opts.cycle,
     });
   }
   if (entry.item === undefined || isAblated(ctx.withoutSources, 'item', entry.item)) {
@@ -334,6 +337,43 @@ const extractRolledEntryBounds = (
   return branch;
 };
 
+const resolveRolledOrigin = (tableId: string, origin: string, cached: boolean): string => {
+  if (cached) {
+    return `loot:${tableId}:rolled`;
+  }
+  return origin.endsWith(':rolled') ? origin : `${origin}:rolled`;
+};
+
+const computeLootTableBounds = (
+  ctx: LootExtractionContext,
+  table: NonNullable<ReturnType<Registry['loot']['get']>>,
+  opts: {
+    readonly context: LootContext;
+    readonly rolledOrigin: string;
+    readonly visiting: ReadonlySet<string>;
+    readonly cycle: { hit: boolean };
+  },
+): WorldBounds => {
+  const perRoll = createWorldBounds();
+  for (const entry of table.entries) {
+    const branch = extractRolledEntryBounds(ctx, entry, {
+      context: opts.context,
+      odds: table.cartridgeOdds,
+      origin: opts.rolledOrigin,
+      visiting: opts.visiting,
+      cycle: opts.cycle,
+    });
+    mergeWorldBounds(perRoll, branch, 'max');
+  }
+  return scaleWorldBounds(perRoll, table.rolls[1]);
+};
+
+const lootTableSkipped = (opts: {
+  readonly topLevel: boolean;
+  readonly required: boolean;
+  readonly context: LootContext;
+}): boolean => opts.topLevel && !opts.required && (opts.context.abundance ?? 1) <= 0;
+
 export const extractLootTableBounds = (
   ctx: LootExtractionContext,
   tableId: string,
@@ -343,13 +383,22 @@ export const extractLootTableBounds = (
     readonly topLevel: boolean;
     readonly origin: string;
     readonly visiting?: ReadonlySet<string> | undefined;
+    readonly cycle?: { hit: boolean } | undefined;
   },
 ): WorldBounds => {
-  if (opts.topLevel && !opts.required && (opts.context.abundance ?? 1) <= 0) {
+  if (lootTableSkipped(opts)) {
     return createWorldBounds();
   }
   if (opts.visiting?.has(tableId)) {
+    if (opts.cycle) {
+      opts.cycle.hit = true;
+    }
     return createWorldBounds();
+  }
+  const cacheKey = ctx.lootCache ? `${tableId}|${JSON.stringify(opts.context)}` : undefined;
+  const cached = cacheKey ? ctx.lootCache!.get(cacheKey) : undefined;
+  if (cached) {
+    return cached;
   }
   const table = ctx.registry.loot.get(tableId);
   if (!table || table.rolls[1] <= 0) {
@@ -357,17 +406,19 @@ export const extractLootTableBounds = (
   }
   const nextVisiting = new Set(opts.visiting ?? []);
   nextVisiting.add(tableId);
-  const perRoll = createWorldBounds();
-  for (const entry of table.entries) {
-    const branch = extractRolledEntryBounds(ctx, entry, {
-      context: opts.context,
-      odds: table.cartridgeOdds,
-      origin: opts.origin,
-      visiting: nextVisiting,
-    });
-    mergeWorldBounds(perRoll, branch, 'max');
+  const childCycle = { hit: false };
+  const result = computeLootTableBounds(ctx, table, {
+    context: opts.context,
+    rolledOrigin: resolveRolledOrigin(tableId, opts.origin, Boolean(cacheKey)),
+    visiting: nextVisiting,
+    cycle: childCycle,
+  });
+  if (childCycle.hit && opts.cycle) {
+    opts.cycle.hit = true;
+  } else if (!childCycle.hit && cacheKey) {
+    ctx.lootCache!.set(cacheKey, result);
   }
-  return scaleWorldBounds(perRoll, table.rolls[1]);
+  return result;
 };
 
 export const addGroundSupplyBounds = (

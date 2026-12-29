@@ -16,7 +16,7 @@ import {
   stockKey,
   ZERO_INCLUSIVE,
 } from './contract.ts';
-import { getItemStaticTable } from './staticIndex.ts';
+import { getBooksByRecipe } from './staticIndex.ts';
 
 export interface RecipeDiagnostic {
   readonly recipe: string;
@@ -491,51 +491,78 @@ const jointShortfallDiagnostic = (params: {
   };
 };
 
-export const diagnoseRecipes = (input: DiagnoseRecipesInput): RecipeDiagnostic[] => {
-  const { registry, mode, closureInput, closure, diagnosedRecipeIds, allowBooks } = input;
-  const issues: RecipeDiagnostic[] = [];
-  if (closure.internalError) {
-    const fallbackRecipe = diagnosedRecipeIds[0] ?? '';
-    issues.push({
-      recipe: fallbackRecipe,
-      path: '',
-      code: 'reachability-internal',
-      message: `validator internal error on goal "${closure.internalError.goalId}": ${closure.internalError.reason}`,
+const diagnoseSingleRecipe = (
+  input: DiagnoseRecipesInput,
+  recipe: RecipeDef,
+  ctx: {
+    readonly booksByRecipe: ReadonlyMap<string, readonly string[]>;
+    readonly mintedBy: ReadonlyMap<string, readonly Operation[]>;
+    readonly startingKnown: ReadonlySet<string>;
+  },
+): RecipeDiagnostic[] => {
+  const { registry, mode, closureInput, closure, allowBooks } = input;
+  const perRecipe: RecipeDiagnostic[] = [];
+  if (
+    !recipeHasUnlockRoute({
+      registry,
+      recipe,
+      closure,
+      startingKnown: ctx.startingKnown,
+      booksByRecipe: ctx.booksByRecipe,
+      allowBooks,
+    })
+  ) {
+    const unlockDetail = recipe.skillUnlock
+      ? `recipe "${recipe.id}" has no reachable knowledge source (skill "${recipe.skillUnlock.skill}" level ${recipe.skillUnlock.level} or book)`
+      : `recipe "${recipe.id}" has no reachable knowledge source`;
+    perRecipe.push({
+      recipe: recipe.id,
+      path: recipe.skillUnlock ? '.skillUnlock' : '.knowledge',
+      code: 'unlock-unavailable',
+      message: unlockDetail,
     });
-    return issues;
   }
-  const { booksByRecipe } = getItemStaticTable(registry);
-  const mintedBy = indexMintedStocks(closureInput.operations);
-  const startingKnown = closureInput.startingKnownRecipes ?? new Set<string>();
+  perRecipe.push(
+    ...recipeComponentDiagnostics({ recipe, mode, closureInput, closure, mintedBy: ctx.mintedBy }),
+    ...recipeSkillDiagnostics(registry, recipe, closure),
+    ...recipeQualityDiagnostics(registry, recipe, closureInput, closure),
+    ...recipeStationDiagnostics(registry, recipe, closure),
+    ...repairTargetDiagnostics(recipe, closureInput, closure, ctx.mintedBy),
+  );
+  if (perRecipe.length === 0 && !closure.admittedRecipes.has(recipe.id)) {
+    perRecipe.push(jointShortfallDiagnostic({ registry, recipe, closureInput, closure, mintedBy: ctx.mintedBy }));
+  }
+  return perRecipe;
+};
 
+export const diagnoseRecipes = (input: DiagnoseRecipesInput): RecipeDiagnostic[] => {
+  const { registry, mode, closureInput, closure, diagnosedRecipeIds } = input;
+  if (closure.internalError) {
+    return [
+      {
+        recipe: diagnosedRecipeIds[0] ?? '',
+        path: '',
+        code: 'reachability-internal',
+        message: `validator could not decide: internal error on goal "${closure.internalError.goalId}" (${closure.internalError.reason})`,
+      },
+    ];
+  }
+  const ctx = {
+    booksByRecipe: getBooksByRecipe(registry),
+    mintedBy: indexMintedStocks(closureInput.operations),
+    startingKnown: closureInput.startingKnownRecipes ?? new Set<string>(),
+  };
+  const prefix =
+    mode === 'all-alternatives' ? 'authored alternative has no source: ' : 'cannot be done from this start: ';
+  const issues: RecipeDiagnostic[] = [];
   for (const recipeId of diagnosedRecipeIds) {
     const recipe = registry.recipes.get(recipeId);
-    if (!recipe) {
+    if (!recipe || (mode === 'any-alternative' && closure.admittedRecipes.has(recipeId))) {
       continue;
     }
-    if (mode === 'any-alternative' && closure.admittedRecipes.has(recipeId)) {
-      continue;
+    for (const diag of diagnoseSingleRecipe(input, recipe, ctx)) {
+      issues.push({ ...diag, message: `${prefix}${diag.message}` });
     }
-    const perRecipe: RecipeDiagnostic[] = [];
-    if (!recipeHasUnlockRoute({ registry, recipe, closure, startingKnown, booksByRecipe, allowBooks })) {
-      perRecipe.push({
-        recipe: recipeId,
-        path: '.skillUnlock',
-        code: 'unlock-unavailable',
-        message: `recipe "${recipeId}" has no reachable unlock route (starting knowledge, skillUnlock, or book)`,
-      });
-    }
-    perRecipe.push(
-      ...recipeComponentDiagnostics({ recipe, mode, closureInput, closure, mintedBy }),
-      ...recipeSkillDiagnostics(registry, recipe, closure),
-      ...recipeQualityDiagnostics(registry, recipe, closureInput, closure),
-      ...recipeStationDiagnostics(registry, recipe, closure),
-      ...repairTargetDiagnostics(recipe, closureInput, closure, mintedBy),
-    );
-    if (perRecipe.length === 0 && !closure.admittedRecipes.has(recipeId)) {
-      perRecipe.push(jointShortfallDiagnostic({ registry, recipe, closureInput, closure, mintedBy }));
-    }
-    issues.push(...perRecipe);
   }
   return issues;
 };
