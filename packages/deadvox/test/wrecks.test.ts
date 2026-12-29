@@ -659,6 +659,64 @@ describe('a wreck in the world', () => {
       expect(found(there, true, ground)).not.toEqual([]);
     });
 
+    it('reports a car whose door, opened by hand, reaches into another car standing clear of it shut', () => {
+      const [, , doorZ] = besideTheOpen(car0, door!);
+      const { z0, z1 } = parkedOutline(registry, parkedHigh);
+      const side = Math.sign(doorZ - parkedHigh.position[2]);
+      // Their reserved outlines are a hand's width apart, which the door swings well past.
+      const gap = (z1 - z0 + 0.1) * side;
+      const other = {
+        ...parkedHigh,
+        placementKey: 'wreck.other',
+        position: [parkedHigh.position[0], parkedHigh.position[1], parkedHigh.position[2] + gap] as Vec3,
+      };
+      const issues = (open: boolean) => {
+        const vehicles = [open ? { ...parkedHigh, open: [door!] } : parkedHigh, other];
+        const site = bare({ vehicles });
+        const space = new ScenarioRouteSpace(site);
+        return cityVehicleIssues(site, {
+          built: () => true,
+          groundAt,
+          vehicleBoxes: (key) => space.vehicleBoxes(key),
+        });
+      };
+      expect(issues(false)).toEqual([]);
+      expect(issues(true)).not.toEqual([]);
+    });
+
+    it('takes two cars whose boxes only touch as clear of each other, and not two that share room', () => {
+      const apart = {
+        ...car0,
+        placementKey: 'wreck.other',
+        position: [car0.position[0], car0.position[1], car0.position[2] + 6] as Vec3,
+      };
+      // A cube a metre across for each, the second's `from` metres along from the first's.
+      const cubes = (from: number) => ({
+        ...floored,
+        vehicleBoxes: (key: string) => {
+          const [west, under, north] = car0.position;
+          const at = north + (key === apart.placementKey ? from : 0);
+          return [{ min: [west, under, at] as Vec3, max: [west + 1, under + 1, at + 1] as Vec3 }];
+        },
+      });
+      const two: Stood = { ...clear, vehicles: [car0, apart] };
+      expect(cityVehicleIssues(two, cubes(1))).toEqual([]);
+      expect(cityVehicleIssues(two, cubes(0.99))).not.toEqual([]);
+    });
+
+    it('reports a car whose door, opened by hand, reaches out of the city', () => {
+      const { x0, z0, x1, z1 } = parkedOutline(registry, parkedHigh);
+      const [west, north, east, south] = [x0, z0, x1, z1].map((value) => value / scale.blockSize) as [
+        number,
+        number,
+        number,
+        number,
+      ];
+      const bounds = { x0: west, z0: north, x1: east, z1: south };
+      expect(found({ bounds }, false)).toEqual([]);
+      expect(found({ bounds }, true)).not.toEqual([]);
+    });
+
     it('reports a car whose door, opened by hand, reaches into a wall', () => {
       const { z0, z1 } = parkedOutline(registry, parkedHigh);
       const sides = [Math.floor(z0 / scale.blockSize) - 1, Math.ceil(z1 / scale.blockSize)];

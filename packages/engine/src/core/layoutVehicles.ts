@@ -120,6 +120,22 @@ const meet = (one: ModelBox, other: ModelBox): boolean =>
   one.min[2] <= other.max[2] &&
   one.max[2] >= other.min[2];
 
+/** Whether two boxes share room; faces that only touch share none. */
+const overlap = (one: ModelBox, other: ModelBox): boolean =>
+  ([0, 1, 2] as const).every((axis) => one.min[axis] < other.max[axis] && one.max[axis] > other.min[axis]);
+
+/** The box about all of `boxes`; none where there are none. */
+const boxAbout = (boxes: readonly ModelBox[]): ModelBox | undefined => {
+  if (boxes.length === 0) {
+    return undefined;
+  }
+  const axes = [0, 1, 2] as const;
+  return {
+    min: axes.map((axis) => Math.min(...boxes.map((box) => box.min[axis]))) as Vec3,
+    max: axes.map((axis) => Math.max(...boxes.map((box) => box.max[axis]))) as Vec3,
+  };
+};
+
 /** Whether any box blocks one of `cells`. A site of wrecks has many boxes near a part, so each is met with first. */
 const blocksAny = (boxes: readonly ModelBox[], cells: readonly Vec3[], blockSize: number): boolean => {
   if (cells.length === 0) {
@@ -235,18 +251,17 @@ const parkShut = (inventory: Inventory, vehicle: Placed, { blockSize, seed }: Pa
 };
 
 const envelopeOf = ({ shut, opened }: Standing, vehicleId: number, blockSize: number): SkyBounds[] => {
-  const boxes = [
+  const about = boxAbout([
     ...shut.boxesOf(vehicleId),
     ...opened.filter((part) => part.vehicleId === vehicleId).map(({ box }) => box),
-  ];
-  if (boxes.length === 0) {
+  ]);
+  if (!about) {
     return [];
   }
-  const axes = [0, 1, 2] as const;
   return [
     {
-      min: axes.map((axis) => Math.floor(Math.min(...boxes.map((box) => box.min[axis])) / blockSize)) as Vec3,
-      max: axes.map((axis) => Math.ceil(Math.max(...boxes.map((box) => box.max[axis])) / blockSize)) as Vec3,
+      min: about.min.map((value) => Math.floor(value / blockSize)) as Vec3,
+      max: about.max.map((value) => Math.ceil(value / blockSize)) as Vec3,
     },
   ];
 };
@@ -373,6 +388,12 @@ export const cityVehicleIssues = (
   const { registry, bounds } = site;
   const walls = siteWalls(registry, site);
   const spawns = startingBodies(registry, site, { blockSize: TEMPLATE_BLOCK_SIZE, groundAt: space.groundAt });
+  const city: ModelBox = {
+    min: [bounds.x0 * TEMPLATE_BLOCK_SIZE, Number.NEGATIVE_INFINITY, bounds.z0 * TEMPLATE_BLOCK_SIZE],
+    max: [bounds.x1 * TEMPLATE_BLOCK_SIZE, Number.POSITIVE_INFINITY, bounds.z1 * TEMPLATE_BLOCK_SIZE],
+  };
+  /** The vehicles already asked after, as they block, each with the box about all of its boxes. */
+  const stood: { readonly name: string; readonly boxes: readonly ModelBox[]; readonly about: ModelBox }[] = [];
   return parkedClearanceIssues(
     registry,
     site.vehicles.map((vehicle) => ({
@@ -394,7 +415,23 @@ export const cityVehicleIssues = (
       const boxes = space.vehicleBoxes(placementKey);
       // As in the swing, what is under the floor the vehicle was parked on is its own footing.
       const cut = solidCellOf(boxes, (cx, cy, cz) => cy >= Math.floor(y) && walls(cx, cy, cz));
+      // The shut blueprints reserve room apart, but a part opened by hand can leave it.
+      const about = boxAbout(boxes);
+      const struck = stood.filter(
+        (other) =>
+          about !== undefined &&
+          overlap(about, other.about) &&
+          boxes.some((box) => other.boxes.some((there) => overlap(box, there))),
+      );
+      if (about) {
+        stood.push({ name: `the vehicle ${placementKey}`, boxes, about });
+      }
+      const outside =
+        about !== undefined &&
+        [0, 2].some((axis) => about.min[axis]! < city.min[axis]! || about.max[axis]! > city.max[axis]!);
       return [
+        ...struck.map(({ name }): [string, string] => [path, `as it stands, overlaps ${name}`]),
+        ...(outside ? [[`${path}.position`, 'as it stands, reaches outside site bounds'] as [string, string]] : []),
         ...(space.built(Math.floor(x), Math.round(y) - 1, Math.floor(z))
           ? []
           : [[`${path}.position`, 'vehicle must stand on a supported surface'] as [string, string]]),
