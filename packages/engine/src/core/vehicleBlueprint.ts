@@ -930,8 +930,10 @@ const partWorkIssues = (registry: Registry, fittings: readonly VehicleFittingDef
   };
   const capabilitiesOf = ({ part }: VehicleFittingDef) => registry.items.get(part)?.vehicle?.capabilities ?? [];
   // The part that provides a wheel's site is its strut or axle whether or not its item says so, so one that names no
-  // kind is refused too.
-  const carriesWheel = ({ id, part }: VehicleFittingDef): boolean =>
+  // kind is refused too. The one part that rests on nothing is the body itself, which may carry its own wheels.
+  const onlyRoot = fittings.filter(({ supportedBy }) => supportedBy.length === 0).length === 1;
+  const carriesWheel = ({ id, part, supportedBy }: VehicleFittingDef): boolean =>
+    !(onlyRoot && supportedBy.length === 0) &&
     fittings.some(
       (other) =>
         other.supportedBy.includes(id) &&
