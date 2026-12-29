@@ -23,6 +23,7 @@ import { baseRegistry } from './baseRegistry.ts';
 import { FIXTURE_MATERIAL, fixtureBreach, fixtureEconomy, fixtureLootContext } from './economyFixtures.ts';
 import { fixtureReentry } from './fixtures/debugStarts.ts';
 import { defaultStartOf } from './fixtures/scenario.ts';
+import { sweepGroup } from './sweeps.ts';
 
 const baseline = baseRegistry();
 const mutableSections = [
@@ -187,7 +188,7 @@ describe('static reachability', () => {
 
   type City = CityScenarioDef['city'];
 
-  /** The content's own city with what `dressed` names in place of its own, as content and the planner admit it. */
+  /** The content's own city with what `dressed` names in place of its own, as content admits it. */
   const inACity =
     (dressed: (city: City, registry: ReturnType<typeof knowledgeFixture>) => Partial<City>) =>
     (registry: ReturnType<typeof knowledgeFixture>): string => {
@@ -199,10 +200,6 @@ describe('static reachability', () => {
       if (issues.length > 0) {
         throw new Error(JSON.stringify(issues));
       }
-      // Planning refuses what only the placed city shows, such as something underground running into a building.
-      const grid = cityGridOf(registry, scenario.city);
-      const start = defaultStartOf(registry, scenario);
-      buildCityPlan({ seed: 1, registry, floor: 64, grid, scenario, start });
       return scenario.id;
     };
 
@@ -315,10 +312,10 @@ describe('static reachability', () => {
   ): MapAssemblyDef => {
     const whole = { blueprint: 'hatchback', facing: 'e' } as const;
     const { size } = parkedRoom(registry, whole, 0.5);
-    parkingRun(registry, parksIn, { mark: { size, palette: { V: { vehicle: whole } } }, host });
-    const issues = [...mapKitIssues(registry), ...mapKitFitIssues(registry)].filter(({ id }) =>
-      id.startsWith('fixture_'),
-    );
+    const run = parkingRun(registry, parksIn, { mark: { size, palette: { V: { vehicle: whole } } }, host });
+    // The checks compile every assembly of a kit, and the content's own are proven elsewhere.
+    const kit = { ...registry, mapAssemblies: new Map([[run.id, run]]) };
+    const issues = [...mapKitIssues(kit), ...mapKitFitIssues(kit)].filter(({ id }) => id.startsWith('fixture_'));
     if (issues.length > 0) {
       throw new Error(JSON.stringify(issues));
     }
@@ -364,7 +361,7 @@ describe('static reachability', () => {
     expect(foundOnWreck({ unworked: 'fixed', stands }).placed.has('fixture_apart')).toBe(false);
   });
 
-  it.each([
+  const cityRoles: [role: string, stands: ReturnType<typeof inACity>][] = [
     ['a street prop', inACity(() => ({ streetProps: ['fixture_parking'] }))],
     [
       "a street prop's pool",
@@ -381,8 +378,25 @@ describe('static reachability', () => {
     ['a perimeter gate', gated],
     ['an underground assembly', buried('slot')],
     ["an underground assembly's seam", buried('seam')],
-  ])('finds a part of a wreck that stands only in %s', (_name, stands) => {
+  ];
+  it.each(cityRoles)('finds a part of a wreck that stands only in %s', (_role, stands) => {
     expect(foundOnWreck({ unworked: 'fixed', stands }).placed.has('fixture_apart')).toBe(true);
+  });
+
+  // Planning refuses what only the placed city shows, such as something underground running into a building.
+  sweepGroup('cities that hold a wreck', () => {
+    it.each(cityRoles)('are planned with one in %s', (_role, stands) => {
+      const planned = (registry: ReturnType<typeof knowledgeFixture>): string => {
+        const id = stands(registry);
+        const scenario = registry.scenarios.get(id) as CityScenarioDef;
+        const grid = cityGridOf(registry, scenario.city);
+        const start = defaultStartOf(registry, scenario);
+        expect(() => buildCityPlan({ seed: 1, registry, floor: 64, grid, scenario, start })).not.toThrow();
+        return id;
+      };
+      foundOnWreck({ unworked: 'fixed', stands: planned });
+      expect.assertions(1);
+    });
   });
 
   it('finds a part of a wreck a building parks, and not one no work takes off or what that rests on', () => {
