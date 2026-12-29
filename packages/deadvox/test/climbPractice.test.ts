@@ -13,13 +13,13 @@ const rested = { calories: 100, hydration: 100, fatigue: 50 };
 const sleptOff = (character: Character, fatigue: number) =>
   character.convertSleepingRecovery(rested, { ...rested, fatigue: rested.fatigue - fatigue });
 
-const climber = (character = new Character(registry)) => {
+const climber = (character = new Character(registry), content = registry) => {
   const gained = () => [character.skills.athletics!, character.practice.athletics!];
   /** Climbs to a landing `metres` along the level, and says whether it taught. */
-  const climb = (metres: number, riseMetres = HIGH, down = false): boolean => {
+  const climb = (metres: number, riseMetres = HIGH, paid = 1): boolean => {
     const before = gained();
-    practiseClimb({ registry, tuning, blockSize: BLOCK_METRES }, character, {
-      down,
+    practiseClimb({ registry: content, tuning, blockSize: BLOCK_METRES }, character, {
+      paid,
       riseMetres,
       landing: [metres / BLOCK_METRES, 4, 0],
     });
@@ -29,11 +29,17 @@ const climber = (character = new Character(registry)) => {
 };
 
 describe('practice from climbing', () => {
-  it('teaches a climb up that costs something, not a free one or a way down', () => {
-    const { climb } = climber();
-    expect(climb(0, tuning.effort.freeRise)).toBe(false);
-    expect(climb(0, HIGH, true)).toBe(false);
+  it('neither claims a place nor restarts the sleep count for an activity that awards nothing', () => {
+    const content = baseRegistry();
+    content.skills.get('athletics')!.training!.activities!.climb!.practice = 0;
+    const { character, climb } = climber(new Character(content), content);
     expect(climb(0)).toBe(true);
+    sleptOff(character, tuning.practice.sleepFatigue / 2);
+    const elsewhere = 2 * tuning.practice.spacingMetres;
+    expect(climb(elsewhere, LOW)).toBe(false);
+    sleptOff(character, tuning.practice.sleepFatigue / 2);
+    expect(climb(0)).toBe(true);
+    expect(climb(elsewhere)).toBe(true);
   });
 
   it('teaches a place once, and another only once it is far enough from every one before', () => {
@@ -70,7 +76,7 @@ describe('practice from climbing', () => {
   it('stops the lower climbs teaching at their tier, without using a place up', () => {
     const { character, climb } = climber();
     const tier = registry.skills.get('athletics')!.training!.activities!.climb!.tier!;
-    character.skills.athletics = tier;
+    character.initializeProgression({ athletics: tier }, []);
     expect(climb(0, LOW)).toBe(false);
     expect(climb(0, HIGH)).toBe(true);
   });

@@ -60,8 +60,8 @@ export interface LedgePorts {
   /** Starts the change to crouching and returns how long it takes, in sim seconds. */
   readonly crouch: () => number;
   readonly grip: () => void;
-  /** A climb arrived, at the end of `route`. */
-  readonly settle: (route: LedgeRoute) => void;
+  /** A climb arrived, at the end of `route`, for which `paid` stamina was spent. */
+  readonly settle: (route: LedgeRoute, paid: number) => void;
   readonly refused: (reason: LedgeRefusal) => void;
 }
 
@@ -69,7 +69,7 @@ type State =
   | { readonly kind: 'ready' }
   | { readonly kind: 'consumed' }
   | { readonly kind: 'deciding'; readonly found: LedgeFound; readonly toward: readonly [number, number]; ticks: number }
-  | { readonly kind: 'traversing'; readonly traversal: LedgeTraversal }
+  | { readonly kind: 'traversing'; readonly traversal: LedgeTraversal; readonly paid: number }
   | { readonly kind: 'released'; readonly route: LedgeRoute; readonly from: Vec3; ticks: number };
 
 export interface LedgeTick {
@@ -210,7 +210,8 @@ export class LedgeInput {
     }
     const { route } = now;
     const quote = this.quote(route);
-    if (quote.stamina > 0 && this.ports.spend(quote.stamina) < quote.stamina) {
+    const paid = quote.stamina > 0 ? this.ports.spend(quote.stamina) : 0;
+    if (paid < quote.stamina) {
       this.ports.refused('tooTired');
       return { kind: 'consumed' };
     }
@@ -221,6 +222,7 @@ export class LedgeInput {
     return {
       kind: 'traversing',
       traversal: new LedgeTraversal(route, quote.simSeconds, stanceSeconds, this.ports.tuning()),
+      paid,
     };
   }
 
@@ -257,7 +259,7 @@ export class LedgeInput {
     dt: number,
     gesture: JumpGesture,
     standing: LedgeStanding,
-    { traversal }: Extract<State, { kind: 'traversing' }>,
+    { traversal, paid }: Extract<State, { kind: 'traversing' }>,
   ): LedgeTick {
     const body = this.ports.body();
     if (gesture.cancelled) {
@@ -282,7 +284,7 @@ export class LedgeInput {
     body.vel = [0, 0, 0];
     body.onGround = traversal.done || !traversal.underWay;
     if (traversal.done) {
-      this.ports.settle(traversal.route);
+      this.ports.settle(traversal.route, paid);
       this.state = { kind: gesture.held ? 'consumed' : 'ready' };
     }
     return { jump: false, moved: true };

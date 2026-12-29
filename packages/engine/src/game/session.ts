@@ -2073,9 +2073,9 @@ export const createSession = (options: SessionOptions) => {
       controls.gripTaken?.();
       playLedgeNoise(Player.ledge.noise.grip);
     },
-    settle: (route) => {
+    settle: (route, paid) => {
       playLedgeNoise(Player.ledge.noise.settle);
-      practiseClimb({ registry, tuning: Player.ledge, blockSize: s }, character, route);
+      practiseClimb({ registry, tuning: Player.ledge, blockSize: s }, character, { ...route, paid });
     },
     refused: (reason) => (options.refusal ?? options.notice)(text.climb.refused[reason]),
   });

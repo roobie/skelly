@@ -550,23 +550,65 @@ describe('athletics', () => {
     expect(trained.height).toBe(novice.height);
   });
 
-  it('gives practice for a climb that arrives, and none for one let go of or pushed off', () => {
-    const practised = ({ session }: ReturnType<typeof makeRuntime>) => session.character.snapshotState().practice;
+  const practised = ({ session }: ReturnType<typeof makeRuntime>) => {
+    const { practice, climbed: places } = session.character.snapshotState();
+    return { practice, places };
+  };
 
-    const cut = makeRuntime();
-    const before = practised(cut);
-    cut.grip();
-    cut.advance(30);
-    cut.release();
-    cut.advance();
-    cut.press();
-    cut.advance(5);
-    expect(practised(cut)).toEqual(before);
+  it('gives practice for a climb that arrives', () => {
+    const runtime = makeRuntime();
+    const before = practised(runtime);
+    expect(runtime.grip()).toBe(true);
+    expect(runtime.finish()).toBe(true);
+    expect(practised(runtime)).not.toEqual(before);
+  });
 
-    const arrived = makeRuntime();
-    arrived.grip();
-    arrived.finish();
-    expect(practised(arrived)).not.toEqual(before);
+  it('gives none for a climb let go of part way, or then pushed off', () => {
+    const runtime = makeRuntime();
+    const { session, advance, stamina } = runtime;
+    const before = practised(runtime);
+    expect(runtime.grip()).toBe(true);
+    advance(30);
+    runtime.release();
+    advance();
+    expect(session.ledge.climbing).toBe(false);
+    expect(practised(runtime)).toEqual(before);
+    const [held, height] = [stamina(), session.body.pos[2]];
+    runtime.press();
+    advance(5);
+    // The push off was paid for and carried the body out from the face.
+    expect(stamina()).toBeLessThan(held);
+    expect(session.body.pos[2]).toBeGreaterThan(height);
+    advance(PHYSICS_RATE);
+    expect(practised(runtime)).toEqual(before);
+  });
+
+  it('takes no stamina and teaches nothing for a rise of exactly the free height, at any elevation', () => {
+    const free = tuning.ledge.effort.freeRise / BLOCK_METRES;
+    // Two resting heights this far up subtract to a hair more than the two blocks between their floors.
+    const floorTop = 30;
+    const runtime = makeRuntime({
+      isSolid: (_x, y, z) => y === floorTop - 1 || (y >= floorTop && y < floorTop + free && z < -1),
+      spawn: [0, floorTop, 0],
+    });
+    const { session, stamina } = runtime;
+    const standing = { yaw: 0, pitch: 0, stance: 'standing', mayClimb: true } as const;
+    expect(session.ledge.look(standing)?.route?.riseMetres).toBeGreaterThan(tuning.ledge.effort.freeRise);
+    const before = { ...practised(runtime), stamina: stamina() };
+    expect(runtime.grip()).toBe(true);
+    expect(runtime.finish()).toBe(true);
+    expect({ ...practised(runtime), stamina: stamina() }).toEqual(before);
+  });
+
+  it('teaches nothing for a high climb that content prices at nothing', () => {
+    const content = baseRegistry();
+    content.player.get('player')!.ledge.effort.staminaPerMetre = 0;
+    const runtime = makeRuntime({ content });
+    const before = practised(runtime);
+    expect(runtime.grip()).toBe(true);
+    expect(runtime.finish()).toBe(true);
+    expect(runtime.session.body.pos[1]).toBeGreaterThan(HIGH);
+    expect(practised(runtime)).toEqual(before);
   });
 
   it('replays a climb that taught to the same practice and places', () => {

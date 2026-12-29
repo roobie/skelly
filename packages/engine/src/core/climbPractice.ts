@@ -62,27 +62,29 @@ export class ClimbedPlaces {
 
 /** A climb that has arrived, as far as practice reads it. */
 export interface CompletedClimb {
-  readonly down: boolean;
+  /** The stamina it took when it started. */
+  readonly paid: number;
   readonly riseMetres: number;
   readonly landing: Vec3;
 }
 
 /**
- * Practice for a climb up that was high enough to cost something, in whichever skill content gives the athletics role.
+ * Practice for a climb that was paid for, in whichever skill content gives the athletics role.
  */
 export const practiseClimb = (
   { registry, tuning, blockSize }: { registry: Registry; tuning: LedgeDef; blockSize: number },
   character: Character,
-  { down, riseMetres, landing }: CompletedClimb,
+  { paid, riseMetres, landing }: CompletedClimb,
 ): void => {
   const skill = character.skillForCapability('athletics');
-  if (!skill || down || riseMetres <= tuning.effort.freeRise) {
+  if (!skill || paid <= 0) {
     return;
   }
   const activity = riseMetres > tuning.practice.highRiseMetres ? 'high_climb' : 'climb';
   const { practice, tier = SKILL_LEVEL_MAX } = skillActivityPractice(registry, skill, activity);
   // A climb that can teach nothing more does not use its place up.
   if (
+    practice > 0 &&
     character.skills[skill]! < tier &&
     character.climbed.credit([landing[0] * blockSize, landing[2] * blockSize], tuning.practice)
   ) {

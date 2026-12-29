@@ -19,6 +19,12 @@ export interface LedgeQuote {
   readonly stamina: number;
 }
 
+/**
+ * A rise is the difference of two resting heights, which rounding can leave a hair past the free one at some
+ * elevations.
+ */
+const RISE_SLACK_METRES = 0.001;
+
 export const ledgeQuote = (
   { riseMetres, down }: { readonly riseMetres: number; readonly down: boolean },
   { carriedKg, bodyMassKg, loadPace, injuryPace, speedFactor = 1, effortFactor = 1 }: LedgeEffortActor,
@@ -28,7 +34,8 @@ export const ledgeQuote = (
   if (down) {
     return { simSeconds: up * time.descentFactor, stamina: 0 };
   }
-  const high = Math.max(0, riseMetres - effort.freeRise) * effort.staminaPerMetre;
+  const paidRise = riseMetres - effort.freeRise;
+  const high = paidRise > RISE_SLACK_METRES ? paidRise * effort.staminaPerMetre : 0;
   const load = 1 + (carriedKg / effort.loadKg) ** 2;
   return { simSeconds: up, stamina: high * (bodyMassKg / effort.bodyMassKg) * load * effortFactor };
 };
