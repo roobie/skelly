@@ -20,6 +20,8 @@
           "sound": true
         },
         "sites": {
+          "engine": "Engine",
+          "exhaust": "Exhaust",
           "front_axle": "Front axle",
           "rear_axle": "Rear axle"
         }
@@ -11957,6 +11959,18 @@
           "finish": "paint-red",
           "id": "engine",
           "part": "engine_i6_heavy_diesel",
+          "service": {
+            "mount": "engine_heavy_six",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 30
+          },
+          "site": {
+            "key": "engine",
+            "provider": "fire_engine_chassis"
+          },
           "supportedBy": ["chassis"]
         },
         {
@@ -12000,6 +12014,17 @@
           "finish": "paint-red",
           "id": "exhaust",
           "part": "exhaust_long",
+          "service": {
+            "mount": "exhaust_long",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 5
+          },
+          "site": {
+            "key": "exhaust",
+            "provider": "fire_engine_chassis"
+          },
           "supportedBy": ["engine", "chassis"]
         },
         {

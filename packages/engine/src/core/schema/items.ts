@@ -109,6 +109,10 @@ const VEHICLE_CAPABILITIES = [
   'suspension',
   /** Makes the drive: an engine. */
   'power',
+  /** What bolts onto an engine and comes off it, such as an alternator or a radiator hose. */
+  'engine_accessory',
+  /** A section of the run that carries an engine's fumes away. */
+  'exhaust',
   'fuel',
   'battery',
   /** A lid over the engine bay, which may hide what lies under it. */

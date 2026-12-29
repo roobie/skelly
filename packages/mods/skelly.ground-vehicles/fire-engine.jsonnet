@@ -104,7 +104,7 @@ local fireEngineStowed = {
     import 'packages/skelly-assets/built/skelly.ground-vehicles/things/fire_engine_locker_shutter_aft.model.json',
   ] + [stowageModels[locker] for locker in lockers],
   items: [
-    part('fire_engine_chassis', 'Fire engine chassis', pileSize, ['structure']) + { vehicle+: { sites+: { front_axle: 'Front axle', rear_axle: 'Rear axle' } } },
+    part('fire_engine_chassis', 'Fire engine chassis', pileSize, ['structure']) + { vehicle+: { sites+: { front_axle: 'Front axle', rear_axle: 'Rear axle', engine: 'Engine', exhaust: 'Exhaust' } } },
     part('fire_engine_cab', 'Fire engine crew cab', pileSize, ['structure', 'protection']),
     part('fire_engine_windscreen', 'Fire engine windscreen', pileSize, ['glazing']),
     part('fire_engine_dashboard', 'Fire engine dashboard', pileSize, ['structure']),
@@ -156,6 +156,8 @@ local fireEngineStowed = {
       gearbox: vehicles.kindWork('transmission', 'gearbox_heavy', 'engine_i6_heavy_diesel', 'gearbox'),
       prop_shaft_0: vehicles.kindWork('shaft', 'prop_shaft_long', 'gearbox_heavy_automatic', 'front_prop_shaft'),
       prop_shaft_1: vehicles.kindWork('shaft', 'prop_shaft_long', 'gearbox_heavy_automatic', 'rear_prop_shaft'),
+      engine: vehicles.kindWork('power', 'engine_heavy_six', 'fire_engine_chassis', 'engine'),
+      exhaust: vehicles.kindWork('exhaust', 'exhaust_long', 'fire_engine_chassis', 'exhaust'),
     }) },
   ],
 }))

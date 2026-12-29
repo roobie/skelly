@@ -87,6 +87,8 @@ local cargoTruck = { id: 'military_cargo_truck', name: 'Military cargo truck', f
   front_shaft: vehicles.kindWork('shaft', 'shaft_military_front', 'military_truck_transfer_case', 'front_shaft'),
   prop_shaft: vehicles.kindWork('shaft', 'prop_shaft_long', 'military_truck_transfer_case', 'prop_shaft'),
   inter_axle_shaft: vehicles.kindWork('shaft', 'prop_shaft_short', 'military_truck_axle', 'inter_axle_shaft'),
+  engine: vehicles.kindWork('power', 'engine_military', 'military_truck_chassis', 'engine', 'bonnet'),
+  exhaust: vehicles.kindWork('exhaust', 'exhaust_side_high', 'military_truck_chassis', 'exhaust'),
 }) };
 // The bogie twin hangs its two rear axles from a tandem bogie, whose walking beams share the load between them about a
 // trunnion midway between the axles, where the truck's own axles each hang on their own springs. It weighs one bogie
@@ -155,8 +157,9 @@ local bogieTruck = cargoTruck + {
     { id: 'tandem_bogie', name: 'tandem bogie mount', capability: 'suspension' },
   ],
   items: [
-    part('engine_v8_diesel', 'V8 diesel engine', pileSize, ['power'], engineVoice=vehicles.voices.engines.dieselV8) + {
+    part('engine_v8_diesel', 'V8 diesel engine', pileSize, ['power'], engineVoice=vehicles.voices.engines.dieselV8) + vehicles.bulky + {
       vehicle+: {
+        mount: 'engine_military',
         engine: vehicles.engineElectrics {
           idleRevs: 700,
           redlineRevs: 3000,
@@ -170,13 +173,15 @@ local bogieTruck = cargoTruck + {
         sites: { gearbox: 'Gearbox' },
       },
     },
-    part('exhaust_side_high', 'High side exhaust', [8, 3], []),
+    part('exhaust_side_high', 'High side exhaust', [8, 3], ['exhaust']) + vehicles.bulky + { vehicle+: { mount: 'exhaust_side_high' } },
     part('military_truck_chassis', 'Military truck chassis', pileSize, ['structure']) + { vehicle+: { sites+: {
       transfer_case: 'Transfer case',
       front_axle: 'Front axle',
       rear_axle_0: 'Middle axle',
       rear_axle_1: 'Rear axle',
       bogie: 'Tandem bogie',
+      engine: 'Engine',
+      exhaust: 'Exhaust',
     } } },
     part('military_truck_cab', 'Military truck cab', pileSize, ['structure', 'protection']) + { vehicle+: { sites+: { bonnet: 'Bonnet' } } },
     part('military_truck_windscreen', 'Military truck windscreen', pileSize, ['glazing']),
