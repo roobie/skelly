@@ -645,6 +645,46 @@
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.city/starts.json"
     },
     {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.climbing-look/items.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.climbing-look/items.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.climbing-look/layouts.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.climbing-look/layouts.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.climbing-look/pack/manifest.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.climbing-look/pack/manifest.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.climbing-look/starts.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.climbing-look/starts.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.climbing-look/templates.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.climbing-look/templates.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.climbing-skilled-look/items.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.climbing-skilled-look/items.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.climbing-skilled-look/layouts.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.climbing-skilled-look/layouts.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.climbing-skilled-look/pack/manifest.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.climbing-skilled-look/pack/manifest.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.climbing-skilled-look/starts.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.climbing-skilled-look/starts.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.climbing-skilled-look/templates.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.climbing-skilled-look/templates.json"
+    },
+    {
       "source": "packages/deadvox/mods/skelly.deadvox.scenario.crisis-hq/pack/manifest.content.ts",
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.crisis-hq/pack/manifest.json"
     },

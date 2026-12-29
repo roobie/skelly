@@ -1299,13 +1299,52 @@ export const assembledVehicle = (
   };
 };
 
+/** Everything `placeFitting` reads of a fitting, so two that agree on it place alike. */
+const placingKey = ({ id, part, at, mirror, supportedBy, drive, cargo }: VehicleFittingDef): string =>
+  JSON.stringify([id, part, at, mirror === true, supportedBy, drive ?? null, cargo ?? null]);
+
+/**
+ * What a registry's blueprints have been placed as. A world parks the same few blueprints many times over, and
+ * validating, resolving and registering each one asks for the same geometry, which is costly to place.
+ */
+interface FactoryShapes {
+  readonly blueprints: WeakMap<object, LoadedVehicle>;
+  readonly fittings: Map<string, PlacedFitting>;
+}
+
+const factoryShapes = new WeakMap<Registry, FactoryShapes>();
+
 export const loadVehicleBlueprint = (registry: Registry, id: string): LoadedVehicle => {
   const blueprint = registry.vehicleBlueprints.get(id);
   if (!blueprint) {
     throw new Error(`No vehicle blueprint ${id}`);
   }
-  return { id, fittings: blueprint.fittings.map((fitting) => placeFitting(registry, fitting)) };
+  let shapes = factoryShapes.get(registry);
+  if (!shapes) {
+    shapes = { blueprints: new WeakMap(), fittings: new Map() };
+    factoryShapes.set(registry, shapes);
+  }
+  let loaded = shapes.blueprints.get(blueprint);
+  if (!loaded) {
+    loaded = {
+      id,
+      fittings: blueprint.fittings.map((fitting) => {
+        const placed = placeFitting(registry, fitting);
+        shapes.fittings.set(placingKey(fitting), placed);
+        return placed;
+      }),
+    };
+    shapes.blueprints.set(blueprint, loaded);
+  }
+  return loaded;
 };
+
+/**
+ * `placeFitting` for a fitting of a live build: one still as a blueprint has it shares that blueprint's placed
+ * geometry, and a refitted or changed one is placed afresh and not kept.
+ */
+export const placedAsBuilt = (registry: Registry, fitting: VehicleFittingDef): PlacedFitting =>
+  factoryShapes.get(registry)?.fittings.get(placingKey(fitting)) ?? placeFitting(registry, fitting);
 
 /** A part rolls on its lowest point, so its axle's height above it is the radius at which the rim keeps ground speed. */
 export const rollingRadius = (at: VehicleFittingDef['at'], collision: PlacedFitting['collision']): number =>

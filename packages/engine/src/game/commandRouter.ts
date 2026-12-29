@@ -1323,6 +1323,8 @@ export function createCommandRouter(ports: CommandRouterPorts): CommandRouter {
       liveGestures.quickbar.keyUp(slot, at);
     }
   };
+  /** A committed climb takes no new action until it ends; moving keys and jump keep their own meaning. */
+  const refusedByClimb = (action: string): boolean => !action.startsWith('movement.') && ports.session().ledge.climbing;
   const rejectRefusedInput = (): boolean => {
     const refusal = ports.sim().body.actionRefusal;
     if (!refusal) {
@@ -1355,7 +1357,7 @@ export function createCommandRouter(ports: CommandRouterPorts): CommandRouter {
     if (presentation.debugCommand(action, at)) {
       return;
     }
-    if (rejectRefusedInput()) {
+    if (rejectRefusedInput() || refusedByClimb(action)) {
       return;
     }
     if (presentation.hintCommand(action, 'down', at)) {
@@ -1371,14 +1373,20 @@ export function createCommandRouter(ports: CommandRouterPorts): CommandRouter {
       gameplayCommand(action, at, slot);
     }
   };
-  const trackOffUseHeld = (action: string, phase: InputCommand['phase']): void => {
-    if (action !== 'hand.use-off') {
-      return;
-    }
-    if (phase === 'down') {
-      controls.holdOffUse();
-    } else {
-      controls.releaseOffUse();
+  /** The held edges a tick reads that its held state alone would lose. A replay's sample carries them itself. */
+  const trackHeldEdges = (action: string, phase: InputCommand['phase']): void => {
+    if (action === 'hand.use-off') {
+      if (phase === 'down') {
+        controls.holdOffUse();
+      } else {
+        controls.releaseOffUse();
+      }
+    } else if (action === 'movement.jump') {
+      if (phase === 'down') {
+        controls.pressJump();
+      } else {
+        controls.releaseJump();
+      }
     }
   };
   const recordInputCommand = (action: string, phase: InputCommand['phase'], context: InputContext): void => {
@@ -1405,7 +1413,7 @@ export function createCommandRouter(ports: CommandRouterPorts): CommandRouter {
     const context = ports.inputContext();
     if (!fromReplay) {
       recordInputCommand(action, phase, context);
-      trackOffUseHeld(action, phase);
+      trackHeldEdges(action, phase);
     }
     const slot = quickbarSlotFor(action);
     if (context === 'inventory' && presentation.screenInputCommand({ action, phase, at })) {
@@ -1733,6 +1741,7 @@ export function createCommandRouter(ports: CommandRouterPorts): CommandRouter {
     consumeDominantUse: () => controls.consumeDominantUse(),
     consumeOffUse: () => controls.consumeOffUse(),
     consumeStanceToggle: () => controls.consumeStanceToggle(),
+    consumeJumpEdges: () => controls.consumeJumpEdges(),
     useDominant: () =>
       routeDominantUse(throwingStance && selectPrimaryAction(ports.inventory()).kind !== 'cast', beginItemThrow, () => {
         // Build-mode canvas clicks belong exclusively to the block editor, not the held-item action.

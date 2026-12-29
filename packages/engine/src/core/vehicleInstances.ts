@@ -13,7 +13,7 @@ import type { Facing } from './templates.ts';
 import {
   type PlacedFitting,
   partMoves,
-  placeFitting,
+  placedAsBuilt,
   supportProblems,
   vehicleSitesIssues,
 } from './vehicleBlueprint.ts';
@@ -564,7 +564,7 @@ export const keepFactory = (inputs: VehicleFactory, build: VehicleInstance): Kep
 /** Geometry is a projection of the owned item, never a saved second part type or cargo size. */
 const projectVehicleFitting = (registry: Registry, fitting: VehicleInstance['fittings'][number]) => {
   const { service: _service, ...placement } = copyVehiclePlacement(fitting);
-  return placeFitting(registry, {
+  return placedAsBuilt(registry, {
     ...placement,
     part: fitting.item.type,
     ...(fitting.item.cargo ? { cargo: [...fitting.item.cargo] } : {}),

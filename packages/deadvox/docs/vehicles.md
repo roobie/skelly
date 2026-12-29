@@ -17,6 +17,7 @@ read_if:
   - you park a vehicle in a layout, change the ground a parked vehicle stands on or park one with parts open
   - you change how a vehicle's stowed kit is drawn, where it sits in its slot, what it blocks or how it is picked
   - you change how the player gets in, rides in or gets out of a vehicle
+  - you change a hull, a roof or what stands on them, where a player climbs and reaches a hatch from above
   - you change the physics of a moving vehicle, or the terrain colliders under it
   - you change what taking a car's wheels off or putting them on does to where it stands
   - you change what a wreck is missing or how worn it is, add a vehicle state or a part group
@@ -39,6 +40,10 @@ holds the reasons behind the content rules, and the lessons the vehicle slice pr
 The content model is the only vehicle model, and no vehicle is authored in code. Two code paths that model one concept
 drift apart, and a vehicle written in code is a second copy of a look the assets release already holds. Features
 content lacks, such as part noise and a rider point, are added to content when a reader needs them.
+
+Everything that looks like a vehicle is one, and no furniture draws or blocks as one. Scenery that only looked like a
+car would be a second model of it with its own drawing, collision and removal, and a player who saw a wheel on it could
+not take it off. Whatever this costs to draw is met by drawing vehicles more cheaply, not by exceptions.
 
 A build owns its fitting state, so a build can omit or change fittings without a second model, and two vehicles of one
 blueprint change independently. A part type is an item, so a removed part stays the same type across vehicles. See
@@ -169,8 +174,7 @@ or is carried takes its kit with it. A far twin's kit stands at the reflected sl
 because an item is a real thing rather than a mirrored part. Where kit sits is the engine's, so whatever later places or
 reaches kit by its slot reads the same pose (`packages/engine/src/core/stowage.ts`, `seatedPose` and `stowedKit`). Kit
 behind a shut closure is drawn too, as a swing keeps the drawing: leaving it out would mean changing the drawing as
-each swing starts and ends. The cost is the draws the closure hides. A vehicle prop draws its blueprint's load-out the same way, or a prop of a stowing vehicle would stand with its
-slots empty (`packages/presentation/src/render/workshopVehicle.ts`, `contentDisplay`). See `test/stowedKit.test.ts`.
+each swing starts and ends. The cost is the draws the closure hides. See `test/stowedKit.test.ts`.
 
 Kit in a slot weighs where it is seated, with everything it holds at its own mass centre, in the build's mass, centre
 of mass and inertia, because a loaded locker or a stowed spare is real weight out on the body
@@ -460,6 +464,14 @@ sunk in a wall or parked on a spawn is caught before anyone plays it. A parked v
 so one nosed into a building must stand level with that building's lot, or one end would float or sink. See
 `packages/engine/src/core/authoredLayout.ts`, `vehicleClearanceIssues`.
 
+A generated city is judged by the same clearance rule, on its own placements, structures and spawns. It is a phase of the
+scenario certificate, because a city exists only once a seed has drawn it, so content validation cannot see it; see
+`packages/engine/src/core/layoutVehicles.ts`, `cityVehicleIssues`. It asks twice: of the whole blueprint shut, which is
+the room the vehicle reserves, and of the vehicle as it was built, since a door swung open reaches past that room. A part
+a state would open into someone who starts there stays shut; one a placement opens by hand stands, and is reported if it
+reaches them or a wall. The certificate's route space counts each parked vehicle as solid, or a route could be proven
+through a car; see `packages/engine/src/core/scenarioRoute.ts`.
+
 A parked vehicle may stand with parts open, such as a locker's shutters up, so a site or a look fixture can show what a
 closure hides without a play step. Validation refuses a fitting its blueprint lacks or a part that does not open; see
 `packages/engine/src/core/parkedVehicles.ts`, `parkedVehicleIssues`.
@@ -538,6 +550,17 @@ for a body to leave, so a load has a solid build solid at once and a passable on
 simpler, but a build that stood around a body when saved would then come back passable, and a resumed game must go on
 exactly as the saved one would have; see `docs/decisions/0002-saves.md`, "Decision". The seat is saved, so a load seats
 the player in their build where it stands.
+
+### Climbing onto a build
+
+A build is climbed by the pieces it stands solid with, the same ones walking meets, so no vehicle is named and a
+refit changes where one can climb. A route on or off is checked again every tick, so a build that drives off or loses
+the part gripped drops the climber. A moving build is not solid and is climbed by nobody. Why the rules are these:
+`DESIGN.md`, "Climbing".
+
+A hatch in a roof is reached from the roof: the way in is judged from a standing eye, but reach starts at the chest,
+so a survivor beside a low seat may have to crouch. A gun or turret over a deck can close the way along it, and the
+climb is then from the other side.
 
 ### Openings and the way to a seat
 
@@ -776,9 +799,6 @@ car they can do to it. The state is a content row that holds the chances, and th
 world's seed and the placement's key; see `packages/engine/src/core/vehicleState.ts`, `drawVehicleState`. The sites'
 states are rows of `packages/mods/skelly.ground-vehicles/vehicles.jsonnet`, `vehicleStates`.
 
-The Gauntlet's wrecks are not yet these but furniture with a vehicle's look, until #2732 replaces them; see
-`packages/deadvox/mods/skelly.deadvox.scenario.gauntlet.city/gauntlet-city.libsonnet`, `cars`.
-
 - **The save holds the state's name, not the parts,** so a site full of wrecks costs a save next to nothing until the
   player changes one.
 - **Each number has a stream of its own,** so a part added to a blueprint does not redraw the rest of every wreck.
@@ -807,10 +827,10 @@ The Gauntlet's wrecks are not yet these but furniture with a vehicle's look, unt
   world loaded. It is taken to stand on a flat floor.
 - **World setup decides once which parts stand open,** and the sky, the session and the benchmarks read that answer, so
   none can disagree about where a vehicle stands. A part the state opens stays open only where its whole swing is clear
-  of walls, fixtures, rising ground and the vehicles as they stand by then, and where it does not reach under the floor
+  of every building, fixture and structure the site stands, rising ground and the vehicles as they stand by then, and where it does not reach under the floor
   it was parked on or the ground. A part carried by one the state opens stays shut, since two motions are not composed
   for it. A part the placement opens by hand is the author's word: it stays open and the vehicle rests on it. See
-  `packages/engine/src/game/layoutVehicles.ts`, `resolveLayoutVehicles`.
+  `packages/engine/src/core/layoutVehicles.ts`, `resolveLayoutVehicles`.
 - **A building plan parks a vehicle as it places a piece,** drawn as the room for the whole vehicle, so a yard of wrecks
   is authored with the walls around it and turns with them. The plan writes no placement key: it comes from the world
   cell, so like vehicles side by side differ and the same world gives the same ones. See

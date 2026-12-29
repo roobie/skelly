@@ -18,6 +18,7 @@ import {
   reachTuning,
   Simulation,
   standingChestMetres,
+  terrainFloorOf,
   worldGravity,
 } from '@skelly/engine/sim';
 import { skyAt } from '@skelly/engine/sky';
@@ -168,7 +169,7 @@ export const startShamblerBench = (
       isOpaque: parked.isOpaque,
       blockSize: s,
       tuning: claimed(engine.registry.senses, 'player')!,
-      terrainFloor: (x, z) => engine.groundAt(x * s, z * s) / s,
+      terrainFloor: terrainFloorOf(engine.groundAt, s),
       physics: physicsFor(scale, Player),
       player: () => ({
         pos: [...playerBody.pos] as [number, number, number],

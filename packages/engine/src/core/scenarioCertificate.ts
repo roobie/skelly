@@ -4,6 +4,7 @@ import type { CitySite } from './citySite.ts';
 import type { Underground } from './cityUnderground.ts';
 import { type ClimbLink, climbCertificate } from './climbCertificate.ts';
 import { toChunk, type Vec3 } from './coords.ts';
+import { cityVehicleIssues } from './layoutVehicles.ts';
 import type { ScenarioComposition, ScenarioResource } from './scenarioComposition.ts';
 import { ScenarioRouteSpace } from './scenarioRoute.ts';
 import type { StartDescent } from './scenarioStart.ts';
@@ -15,6 +16,7 @@ export interface ScenarioCertificate {
 }
 
 export type CertificatePhase =
+  | 'vehicles'
   | 'start'
   | 'lots'
   | 'service'
@@ -37,6 +39,7 @@ export type CertificatePhase =
  * player takes.
  */
 const CITY_PHASES: readonly CertificatePhase[] = Object.freeze([
+  'vehicles',
   'portalApproach',
   'floors',
   'seals',
@@ -486,6 +489,7 @@ class Certificate {
       return reached;
     };
     const phases: readonly (readonly [CertificatePhase, () => void])[] = [
+      ['vehicles', () => this.issues.push(...cityVehicleIssues(this.site, this.space))],
       ['start', () => this.start()],
       ['lots', () => this.issues.push(...cityLotRouteIssues(this.site.plan.lots ?? [], this.space, this.startFeet))],
       ['service', () => this.serviceRoutes()],

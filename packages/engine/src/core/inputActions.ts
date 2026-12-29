@@ -205,7 +205,13 @@ export const INPUT_ACTIONS: readonly Action[] = [
     'tap-or-hold',
     listed('fight', 'Throw', 'Throw', 'Tap: throwing stance · Hold: drop'),
   ),
-  row('movement.jump', 'Jump', ['play', 'carrying', 'picking', 'build'], 'held-state', listed('move', 'Jump', 'Jump')),
+  row(
+    'movement.jump',
+    'Jump / climb',
+    ['play', 'carrying', 'picking', 'build'],
+    'held-state',
+    listed('move', 'Jump / climb', 'Jump', 'Tap: jump · Hold: climb'),
+  ),
   row('carry.tip', 'Tip the carried piece over', ['carrying'], 'press', listed('use', 'Tip carried piece', 'Tip')),
   row(
     'carry.turn',

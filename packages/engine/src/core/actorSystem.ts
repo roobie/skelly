@@ -17,7 +17,6 @@ import {
   steer,
   sub,
   type TerrainFloorAt,
-  terrainStance,
   unit,
   wrapAngle,
 } from './actorMotion.ts';
@@ -102,7 +101,7 @@ import { carveAround, centralCell, fleshHit, type MissingFlesh, missingFlesh } f
 import { FUSED_MASS_FIGURE_SEED, type FusedMassFigure } from './fusedMassFigure.ts';
 import { FusedMassShape } from './fusedMassShape.ts';
 import { copyGlassMemory, emptyGlassMemory } from './glassHearing.ts';
-import { type HordeKind, hordeSpread } from './hordeSpread.ts';
+import { type HordeKind, hordeSpread, hordeStance } from './hordeSpread.ts';
 import { HUMANOID_REGION_NAMES } from './humanoidRegionNames.ts';
 import { restoreItem } from './items.ts';
 import { copySpentLights, lightSpotOf } from './lightMemory.ts';
@@ -1617,8 +1616,9 @@ export class ActorSystem {
     };
     const rng = Rng.stream(this.options.seed ?? 0, `horde:${id}`);
     this.agentHorde.hordes.set(id, { state, rng });
-    for (const offset of offsets) {
-      const position = this.onGeneratedFloor(type, center, offset);
+    const positions = hordeStance(type, center, offsets, this.options);
+    for (const [index, offset] of offsets.entries()) {
+      const position = positions[index]!;
       const memberId = this.add(type, position, [center[0] - position[0], 0, center[2] - position[2]], outfitMix);
       const member = this.store.get(memberId)!;
       member.agent!.hordeId = id;
@@ -1628,23 +1628,6 @@ export class ActorSystem {
       member.awaitsGround = true;
       this.agentHorde.join(memberId, member);
     }
-  }
-
-  /**
-   * Where a member of a release is placed: over the generator's floor under its body, keeping the centre's height
-   * over its own, such as a storey's. It reads no blocks, so it can't follow what is loaded.
-   */
-  private onGeneratedFloor(type: ActorDef, center: Vec3, [dx, , dz]: Vec3): Vec3 {
-    const { terrainFloor: floor, blockSize } = this.options;
-    const [x, z] = [center[0] + dx, center[2] + dz];
-    if (!floor) {
-      return [x, center[1], z];
-    }
-    const { halfWidth, halfDepth = halfWidth } = actorBodyDimensions(type, blockSize);
-    const rise =
-      terrainStance(x, z, floor, { halfWidth, halfDepth }) -
-      Math.round(floor(Math.floor(center[0]), Math.floor(center[2])));
-    return [x, center[1] + rise, z];
   }
 
   /**

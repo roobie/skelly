@@ -3,6 +3,7 @@
 // Everything is a pure function of the seed and position, so chunks can generate in
 // any order.
 
+import type { PlacedActorSpawn } from './authoredSite.ts';
 import { rectDistance as cellDistance } from './authoredTerrain.mjs';
 import type { EntitySpec } from './blockEntities.ts';
 import type { SpawnTimeWindowField } from './clock.ts';
@@ -134,6 +135,10 @@ export interface Site {
   actorsIn: (cx: number, cz: number) => ActorSpawn[];
   /** Optional group spawns anchored in a single column, deterministic for the site seed. */
   hordesIn?: ((cx: number, cz: number) => HordeSpawn[]) | undefined;
+  /** Every actor `actorsIn` hands out, for a check that has no column to ask by; absent on a site that starts none. */
+  readonly actorSpawns?: readonly PlacedActorSpawn[];
+  /** Every horde `hordesIn` hands out, likewise. */
+  readonly hordeSpawns?: readonly HordeSpawn[];
   /** Resolves a population outfit mix at the point an event creates an actor group. */
   outfitMixAt?: ((position: Vec3, explicit?: string | undefined) => string | undefined) | undefined;
 }

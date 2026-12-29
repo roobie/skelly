@@ -10,6 +10,8 @@ import type { VehicleOccupancy } from './vehicleOccupancy.ts';
 
 /** The first piece a moving box meets, as a share of the displacement, with the piece's outward normal at the contact. */
 export interface VehicleContact {
+  /** The build the piece is a part of. */
+  readonly build: number;
   readonly fraction: number;
   readonly normal: Readonly<Vec3>;
   /** The piece's faces are too steep to stand on, whatever their slope reads. */
@@ -76,7 +78,15 @@ export const vehicleSolids = (
         displacement.map((value) => value * blockSize) as Vec3,
         except,
       );
-      return hit && { fraction: hit.fraction, normal: hit.normal, steep: hit.steep, away: hit.away };
+      return (
+        hit && {
+          build: hit.id.vehicleId,
+          fraction: hit.fraction,
+          normal: hit.normal,
+          steep: hit.steep,
+          away: hit.away,
+        }
+      );
     },
     overlaps: (min, max, except) => occupancy.overlappingHulls(boxInMetres(min, max, blockSize), except).length > 0,
     overlapping: (min, max) => occupancy.overlappingPieces(boxInMetres(min, max, blockSize)),

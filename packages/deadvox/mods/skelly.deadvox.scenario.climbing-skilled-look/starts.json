@@ -1,0 +1,286 @@
+{
+  "starts": [
+    {
+      "allSkills": null,
+      "debugOnly": true,
+      "density": null,
+      "id": "climbingskilledlook",
+      "kit": [
+        {
+          "condition": 0.69999999999999996,
+          "count": 1,
+          "destination": {
+            "kind": "worn"
+          },
+          "id": "jeans",
+          "item": "jeans"
+        },
+        {
+          "condition": 0.80000000000000004,
+          "count": 1,
+          "destination": {
+            "kind": "worn"
+          },
+          "id": "sneakers",
+          "item": "sneakers"
+        },
+        {
+          "condition": 0.80000000000000004,
+          "count": 1,
+          "destination": {
+            "kind": "worn"
+          },
+          "id": "hoodie",
+          "item": "hoodie"
+        },
+        {
+          "destination": {
+            "kind": "pocket",
+            "parent": "hoodie",
+            "pocket": 0
+          },
+          "id": "matches",
+          "item": "matches"
+        },
+        {
+          "count": 2,
+          "destination": {
+            "kind": "pocket",
+            "parent": "jeans",
+            "pocket": 2
+          },
+          "id": "bandages",
+          "item": "bandage"
+        },
+        {
+          "destination": {
+            "kind": "hand",
+            "role": "dominant"
+          },
+          "id": "revolver",
+          "item": "revolver_357"
+        },
+        {
+          "destination": {
+            "kind": "pile",
+            "pos": [-8, 42, 0]
+          },
+          "id": "hammer",
+          "item": "sledgehammer"
+        },
+        {
+          "destination": {
+            "kind": "pile",
+            "pos": [8, 42, 0]
+          },
+          "id": "moderate_pack",
+          "item": "hiking_backpack"
+        },
+        {
+          "destination": {
+            "kind": "pocket",
+            "parent": "moderate_pack",
+            "pocket": 0
+          },
+          "id": "moderate_pack_ballast1",
+          "item": "climbing_ballast"
+        },
+        {
+          "destination": {
+            "kind": "pocket",
+            "parent": "moderate_pack",
+            "pocket": 0
+          },
+          "id": "moderate_pack_ballast2",
+          "item": "climbing_ballast"
+        },
+        {
+          "destination": {
+            "kind": "pile",
+            "pos": [16, 42, 0]
+          },
+          "id": "heavy_pack",
+          "item": "hiking_backpack"
+        },
+        {
+          "destination": {
+            "kind": "pocket",
+            "parent": "heavy_pack",
+            "pocket": 0
+          },
+          "id": "heavy_pack_ballast1",
+          "item": "climbing_ballast"
+        },
+        {
+          "destination": {
+            "kind": "pocket",
+            "parent": "heavy_pack",
+            "pocket": 0
+          },
+          "id": "heavy_pack_ballast2",
+          "item": "climbing_ballast"
+        },
+        {
+          "destination": {
+            "kind": "pocket",
+            "parent": "heavy_pack",
+            "pocket": 0
+          },
+          "id": "heavy_pack_ballast3",
+          "item": "climbing_ballast"
+        },
+        {
+          "destination": {
+            "kind": "pocket",
+            "parent": "heavy_pack",
+            "pocket": 0
+          },
+          "id": "heavy_pack_ballast4",
+          "item": "climbing_ballast"
+        }
+      ],
+      "recipes": [
+        "torch",
+        "candle",
+        "repair_kit",
+        "repair_crowbar",
+        "repair_brick",
+        "repair_planks",
+        "door_bar",
+        "build_sawhorse",
+        "make_rope",
+        "assemble_fastener_pack",
+        "rag_to_cloth_strip",
+        "build_plank_wall",
+        "build_plank_floor",
+        "build_timber_beam",
+        "build_wood_door",
+        "build_wood_shelf",
+        "build_workbench",
+        "board_up_door",
+        "board_up_window",
+        "panel_window",
+        "hang_window_curtain",
+        "repair_plank_wall",
+        "repair_plank_floor",
+        "repair_improvised_wood_door",
+        "repair_wood_shelf",
+        "cut_sheet_steel_torch",
+        "cut_sheet_steel_saw",
+        "cut_small_sheet_steel_torch",
+        "cut_small_sheet_steel_saw",
+        "grind_kitchen_knife",
+        "hone_kitchen_knife",
+        "grind_kabar",
+        "hone_kabar",
+        "grind_machete",
+        "hone_machete"
+      ],
+      "reentry": {
+        "abilities": [],
+        "allSkills": 10,
+        "attributes": {},
+        "blockedSpawnRadiusMetres": 100,
+        "id": "debug_reentry",
+        "kit": [
+          {
+            "condition": 0.69999999999999996,
+            "count": 1,
+            "destination": {
+              "kind": "worn"
+            },
+            "id": "jeans",
+            "item": "jeans"
+          },
+          {
+            "condition": 0.80000000000000004,
+            "count": 1,
+            "destination": {
+              "kind": "worn"
+            },
+            "id": "sneakers",
+            "item": "sneakers"
+          },
+          {
+            "condition": 0.80000000000000004,
+            "count": 1,
+            "destination": {
+              "kind": "worn"
+            },
+            "id": "hoodie",
+            "item": "hoodie"
+          },
+          {
+            "destination": {
+              "kind": "pocket",
+              "parent": "hoodie",
+              "pocket": 0
+            },
+            "id": "matches",
+            "item": "matches"
+          },
+          {
+            "count": 2,
+            "destination": {
+              "kind": "pocket",
+              "parent": "jeans",
+              "pocket": 2
+            },
+            "id": "bandages",
+            "item": "bandage"
+          }
+        ],
+        "pools": [],
+        "recipes": [
+          "torch",
+          "candle",
+          "repair_kit",
+          "repair_crowbar",
+          "repair_brick",
+          "repair_planks",
+          "door_bar",
+          "build_sawhorse",
+          "make_rope",
+          "assemble_fastener_pack",
+          "rag_to_cloth_strip",
+          "build_plank_wall",
+          "build_plank_floor",
+          "build_timber_beam",
+          "build_wood_door",
+          "build_wood_shelf",
+          "build_workbench",
+          "board_up_door",
+          "board_up_window",
+          "panel_window",
+          "hang_window_curtain",
+          "repair_plank_wall",
+          "repair_plank_floor",
+          "repair_improvised_wood_door",
+          "repair_wood_shelf",
+          "cut_sheet_steel_torch",
+          "cut_sheet_steel_saw",
+          "cut_small_sheet_steel_torch",
+          "cut_small_sheet_steel_saw",
+          "grind_kitchen_knife",
+          "hone_kitchen_knife",
+          "grind_kabar",
+          "hone_kabar",
+          "grind_machete",
+          "hone_machete"
+        ],
+        "skills": {},
+        "spawnAttemptsPerFrame": 16,
+        "wounds": []
+      },
+      "seed": 1,
+      "site": "climbingLook",
+      "skills": {
+        "athletics": 10
+      },
+      "startTimeGameTimeOfDay": "12:00",
+      "storeys": 1,
+      "viewRadiusM": 64,
+      "wounds": []
+    }
+  ]
+}

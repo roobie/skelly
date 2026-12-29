@@ -65,6 +65,12 @@ export { type CableParts, socketOf } from './core/furniturePick.ts';
 export { GENERATED_SITES } from './core/generatedSites.ts';
 export { climb, LadderHold } from './core/ladders.ts';
 export { type LampReach, LampReachCache, type LampReachTuning } from './core/lampReach.ts';
+export {
+  layoutVehicleQueries,
+  type ResolvedVehicle,
+  registerLayoutVehicles,
+  resolveLayoutVehicles,
+} from './core/layoutVehicles.ts';
 export type { LootContext, LootPointSource } from './core/loot.ts';
 export { rotatedSize, rotationOf } from './core/orientation.ts';
 export { type PaperMapCoverage, paperMapBounds } from './core/paperMap.ts';
@@ -166,12 +172,6 @@ export {
   worldGroundAt,
 } from './core/worldgen.ts';
 export { columnArrival } from './game/columnArrival.ts';
-export {
-  layoutVehicleQueries,
-  type ResolvedVehicle,
-  registerLayoutVehicles,
-  resolveLayoutVehicles,
-} from './game/layoutVehicles.ts';
 export type { MeshSource, TerrainEditSource } from './game/meshSources.ts';
 export { type OutwardProbe, OutwardSearch } from './game/outwardSearch.ts';
 export type { StreamerStats } from './game/streamer.ts';

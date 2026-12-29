@@ -1552,7 +1552,7 @@ describe('lying prone', () => {
     expect(runtime.refusals).toEqual([]);
   });
 
-  it('refuses a jump while prone, and the same jump lifts the body once it rises to a crouch', () => {
+  it('refuses a jump while prone and holds no press over for the crouch, where a fresh press lifts', () => {
     const runtime = makeRuntime();
     const { session } = runtime;
     runtime.toggleProne();
@@ -1566,6 +1566,11 @@ describe('lying prone', () => {
     runtime.toggleCrouch();
     runtime.advance(10);
     expect(session.stance).toBe('crouching');
+    expect(session.body.onGround).toBe(true);
+    runtime.setIntent({ ...IDLE });
+    runtime.advance(1);
+    runtime.setIntent({ ...IDLE, jump: true });
+    runtime.advance(1);
     expect(session.body.onGround).toBe(false);
   });
 
@@ -2109,6 +2114,11 @@ describe('timed stance session', () => {
     expect(pace).toBeLessThan(tuning.jog);
     runtime.advance(frames(content.player.get('player')!.stanceChange.standing.crouching));
     expect(session.stanceTransition).toBeNull();
+    expect(session.body.onGround).toBe(true);
+    runtime.setIntent({ ...IDLE, forward: 1 });
+    runtime.advance(1);
+    runtime.setIntent({ ...IDLE, forward: 1, jump: true });
+    runtime.advance(1);
     expect(session.body.onGround).toBe(false);
     runtime.setIntent({ ...IDLE, forward: 1, sprint: true });
     runtime.toggleCrouch();

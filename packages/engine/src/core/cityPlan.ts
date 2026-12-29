@@ -15,6 +15,7 @@ import {
   cityRowDepth,
   eligibilityExclusion,
   lotAdmissionFit,
+  streetPropRows,
 } from './settlementPools.ts';
 import { type Rect, rectsOverlap } from './site.ts';
 import { freezeSnapshot } from './snapshotData.ts';
@@ -221,20 +222,15 @@ export const perimeterGaps = (
 
 /**
  * A street prop names a template, or a map pool of templates whose procedural variant each placement draws
- * from the world seed. An unknown name has no choices.
+ * from the world seed.
  */
-const streetPropChoices = (registry: Registry, id: string): { id: string; weight: number }[] => {
-  const pool = registry.mapPools.get(id);
-  if (!pool) {
-    return registry.templates.has(id) ? [{ id, weight: 1 }] : [];
-  }
-  return pool.choices.map(({ ref, weight }) => {
+const streetPropChoices = (registry: Registry, id: string): { id: string; weight: number }[] =>
+  streetPropRows(registry, id).map(({ ref, weight }) => {
     if (ref.kind !== 'template') {
       throw new Error(`street prop pool "${id}" needs template refs, not ${ref.kind} ${ref.id}`);
     }
     return { id: ref.id, weight };
   });
-};
 
 const cityDecorationIssues = (registry: Registry, scenario: CityScenarioDef): [string, string][] => {
   const { city } = scenario;

@@ -1,5 +1,6 @@
 import { check, ltValue, maxValue, optional, pipe, strictObject } from 'valibot';
 import { effectFeeds } from './effectFeeds.ts';
+import { LedgeSchema } from './ledge.ts';
 import {
   Fraction,
   Id,
@@ -88,6 +89,7 @@ export const PlayerSchema = strictObject({
     }),
     check(({ light, heavy }) => heavy > light, 'heavy load must exceed light load'),
   ),
+  ledge: LedgeSchema,
   /** The most net pull down, in grams, of carried gear a swimmer can still keep their head up against. */
   swim: strictObject({ pullLimitGrams: Positive }),
   /**

@@ -5,13 +5,10 @@ import type { ContentFile } from '@skelly/engine/internal/core/schema.ts';
 import { BlockEntities, type BlockEntity, makeScale, rotationOf, stepBody, type Vec3 } from '@skelly/engine/world';
 import { expect, it } from 'vitest';
 import { baseSources } from '../src/product/content.ts';
-import { baseRegistry } from './baseRegistry.ts';
 import { FIXTURE_MATERIAL, fixtureBreach, fixtureMaterials, fixtureSounds } from './economyFixtures.ts';
 import { createPlayerBody, physicsFor, steer } from './playerFixture.ts';
 
 const half = makeScale(0.5);
-const base = baseRegistry();
-const intact = [...base.furniture.values()].find((def) => def.vehicle?.removed.length === 0)!;
 
 // A loading frame on three thin legs under a roof, open beneath the roof wide and tall enough for a player. The
 // missing fourth leg leaves it no mirror symmetry.
@@ -31,23 +28,12 @@ const frame = {
 const fixtures: ContentFile = {
   furnitureMaterials: fixtureMaterials(),
   sounds: fixtureSounds(),
-  furniture: [
-    {
-      id: 'fixture_car',
-      name: 'Car',
-      size: [...intact.size] as Vec3,
-      color: '#5b605c',
-      vehicle: { ...intact.vehicle! },
-      breach: fixtureBreach(),
-      material: FIXTURE_MATERIAL,
-    },
-    frame,
-  ],
+  furniture: [frame],
 };
-// The fixture cars' look names a content blueprint, so the fixtures load over the base content that holds it.
-const built = buildRegistry([...baseSources, { source: 'fixture-cars.json', data: fixtures }]);
+// The fixture's material names damage kinds, so the fixtures load over the base content that holds them.
+const built = buildRegistry([...baseSources, { source: 'fixture-frame.json', data: fixtures }]);
 const { registry } = built;
-const issues = built.issues.filter(({ source }) => source === 'fixture-cars.json');
+const issues = built.issues.filter(({ source }) => source === 'fixture-frame.json');
 
 const place = (entities: BlockEntities, type: string, pose: Pose): BlockEntity =>
   entities.add({
@@ -90,34 +76,15 @@ const facings = ['n', 'e', 's', 'w'] as const;
 const tips = ['back', 'front', 'left', 'right', 'top'] as const;
 const poses: Pose[] = facings.flatMap((facing) => [{ facing }, ...tips.map((tip) => ({ facing, tip }))]);
 
-it('stands a player dropped on the bonnet below the box top', () => {
-  const entities = new BlockEntities(base);
-  const car = entities.add({ type: intact.id, pos: [0, 0, 0], size: [...intact.size], facing: 'n' })!;
-  const solid = (x: number, y: number, z: number) => y < 0 || entities.isSolid(x, y, z);
-  const [width, height, depth] = car.size;
-  const physics = physicsFor(half);
-
-  // A north-facing piece's front, the bonnet, is its low-z face, and a car's bonnet lies in its front third.
-  // Dropping onto it, rather than jumping at it, keeps the test free of run and jump tuning.
-  const front = createPlayerBody(half, width / 2, height + 1, depth / 6);
-  for (let step = 0; step < 600 && !front.onGround; step++) {
-    stepBody(front, 1 / 60, solid, physics);
-  }
-  const under = front.pos.map((at, axis) => Math.floor(axis === 1 ? at - 0.01 : at)) as Vec3;
-  expect(front.onGround).toBe(true);
-  expect(entities.at(...under)).toBe(car);
-  expect(front.pos[1]).toBeLessThan(car.pos[1] + height);
-});
-
 const placedOffsets = (type: string, pose: Pose) => {
   const entities = new BlockEntities(registry);
   return solidOffsets(entities, place(entities, type, pose));
 };
 
-it.each(['fixture_car', frame.id])('turns and tips the solid cells of %s with the piece', (type) => {
+it('turns and tips the solid cells of a shaped piece with the piece', () => {
   expect(issues).toEqual([]);
-  const upright = placedOffsets(type, { facing: 'n' }).solid;
-  // Neither fixture has mirror symmetry, so no axis can be read the wrong way round unseen.
+  const upright = placedOffsets(frame.id, { facing: 'n' }).solid;
+  // The frame has no mirror symmetry, so no axis can be read the wrong way round unseen.
   for (const axis of [0, 1, 2]) {
     const mirrored = [...upright].map((key) =>
       key
@@ -128,7 +95,7 @@ it.each(['fixture_car', frame.id])('turns and tips the solid cells of %s with th
     expect(mirrored.every((cell) => upright.has(cell))).toBe(false);
   }
   for (const pose of poses) {
-    const { solid, boxes } = placedOffsets(type, pose);
+    const { solid, boxes } = placedOffsets(frame.id, pose);
     expect({ pose, solid: [...solid].sort() }).toEqual({ pose, solid: [...turned(upright, pose)].sort() });
     expect([...boxes].sort()).toEqual([...solid].sort());
   }

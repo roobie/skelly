@@ -20,7 +20,7 @@ const registry = baseRegistry();
 const defs = [...registry.furniture.values()];
 /** A breakable doorway leaf wider than one cell, so it can straddle a column seam. */
 const doorDef = defs.find((def) => def.door && !def.door.hatch && !isBodyDoor(def) && def.size[0] > 1);
-const blockDef = defs.find((def) => !(def.door || def.container || def.vehicle || def.climbable));
+const blockDef = defs.find((def) => !(def.door || def.container || def.climbable));
 if (!(doorDef && blockDef)) {
   throw new Error('Base content has no wide breakable door or plain piece for the index fixture');
 }
