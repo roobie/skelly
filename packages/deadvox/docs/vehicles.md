@@ -426,11 +426,13 @@ costs performance, the cost is what gets solved.
 - **Work belongs to the kind of part.** One table holds what every part of a kind asks; a blueprint adds only the mount
   and the place's name. A kind lands on every blueprint of every pack in one change, and content validation keeps it so:
   a part of a listed kind needs its work, and so does whatever rests on it and a cover over it that does not open, none
-  of them waiting on the part itself, or it could never come off. See
-  `packages/mods/skelly.ground-vehicles/vehicles.libsonnet`, `partKinds`, and
+  of them waiting on the part itself, or it could never come off. A part of the drive that no listed kind names is
+  refused too. See `packages/mods/skelly.ground-vehicles/vehicles.libsonnet`, `partKinds`, and
   `packages/engine/src/core/vehicleBlueprint.ts`, `partWorkIssues`.
-- **A hub is a real fit.** Two vehicles share one only where either's wheel would bolt to the other and take the same
-  room there.
+- **A mount is a real fit.** Two vehicles share one only where either's part would bolt to the other and do the same job
+  there, so look-alikes with another output or fuel do not share one.
+- **A lid is the way in only where it works.** What lies under a bonnet that opens is behind it; on a build without one,
+  and for an exhaust, the work is done from below or the side and nothing else comes off first for its sake.
 - **Every place in a build has its own name,** so a player and a refusal can say which of eight wheels is meant.
 - **A part too heavy by hand keeps its work and is refused,** saying it takes lifting gear. The work is true of it
   whoever lifts, so what changes with the gear is the refusal alone. The same limit holds for fitting one. See
@@ -452,12 +454,15 @@ costs performance, the cost is what gets solved.
   other wheels stays as it was, so nothing missing on one side strengthens the other. A car short of its steering gear
   holds its wheels straight. A part that draws no such parts names none. "Work on" names the empty places, as it does for
   a car that cannot drive. See `packages/engine/src/core/vehicleNeeds.ts`, `unfilledPlaces`.
+- **No effect is invented for a part.** An engine accessory or exhaust section that nothing in the simulation depends on
+  comes off and goes back with no effect, until the simulation gains something that depends on it.
 - **A bulky part takes both hands,** as nobody carries a gearbox or an axle with one. See
   `packages/mods/skelly.ground-vehicles/vehicles.libsonnet`, `bulky`.
-- **Drive work waits for a stopped engine.** A player does not undo a drive that is turning, and the job never stops the
-  engine for them. A running engine whose drive is lost some other way goes on idling. A box taken out takes the chosen
-  gear with it, so another box starts in neutral. See `packages/engine/src/core/vehiclePartJob.ts`,
-  `partServiceRefusal`, and `packages/engine/src/core/vehicleInstances.ts`, `forgetGearState`.
+- **Drive work waits for a stopped engine.** A player does not undo a drive that is turning, nor work on a running
+  engine, what bolts onto it or its exhaust, and the job never stops the engine for them. A running engine whose drive
+  is lost some other way goes on idling. A changed engine starts stopped. A box taken out takes the chosen gear with it,
+  so another box starts in neutral. See `packages/engine/src/core/vehiclePartJob.ts`, `partServiceRefusal`, and
+  `packages/engine/src/core/vehicleInstances.ts`, `forgetEngineState` and `forgetGearState`.
 
 ### Parked vehicles hold level ground
 
