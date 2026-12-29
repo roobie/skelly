@@ -421,6 +421,19 @@ describe('a capture and another page', () => {
     expect(registry.chords('fixture.first')).toEqual([{ code: 'KeyL' }]);
   });
 
+  it('ends the capture when a refused key finds the action changed before the page heard of it', () => {
+    const { registry, elsewhere, heard, press, capturing, change, notice } = shared();
+    change('fixture.first');
+    expect(elsewhere.rebind('fixture.first', [{ code: 'KeyL' }])).toBeUndefined();
+    press('KeyK');
+    heard();
+    expect(capturing()).toBe(false);
+    expect(notice('fixture.first')).not.toBe('');
+
+    press('KeyM');
+    expect(registry.chords('fixture.first')).toEqual([{ code: 'KeyL' }]);
+  });
+
   it('ends the capture of an action another page reset', () => {
     const { keyboard, elsewhere, heard, capturing, change } = shared();
     expect(elsewhere.rebind('fixture.first', [{ code: 'KeyL' }])).toBeUndefined();

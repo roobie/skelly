@@ -254,6 +254,9 @@ body {
   border-radius: var(--control-corner-rem);
   text-align: center;
 }
+.control-use .control-capture + .control-notice {
+  margin-top: 0.35rem;
+}
 .control-free {
   color: var(--muted);
 }

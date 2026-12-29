@@ -1,6 +1,7 @@
 /** The controls page: a drawn keyboard, the action list and the chosen key, over the player's bindings. */
 
 import type { ScreenText } from '@skelly/engine/content';
+import type { Refusal } from '@skelly/engine/input';
 import { fillText } from '@skelly/engine/text';
 import { html, nothing, render, type TemplateResult } from 'lit-html';
 import {
@@ -169,6 +170,16 @@ export const mountControlsPage = ({ root, text, keyboard, address }: ControlsPag
     release = undefined;
     draw();
   };
+  /** Says why a key was not taken. The capture stays only while the keys it is changing are still the same. */
+  const refuse = (id: string, refusal: Refusal) => {
+    notice = { id, said: refusalSentence(refusal, text, rows()), refused: true };
+    // An edit first takes in the store, so it can find another page's change to these keys before the event does.
+    if (JSON.stringify(registry.chords(id)) === capturedKeys) {
+      draw();
+    } else {
+      stop();
+    }
+  };
   const tabFor = (row: ControlRow): ControlTab =>
     onControlTab(row, tab) ? tab : (CONTROL_TABS.find((candidate) => onControlTab(row, candidate)) ?? tab);
   const start = (id: string, alternative: number) => {
@@ -190,8 +201,7 @@ export const mountControlsPage = ({ root, text, keyboard, address }: ControlsPag
         return;
       }
       if ('why' in chord) {
-        notice = { id, said: refusalSentence(chord, text, rows()), refused: true };
-        draw();
+        refuse(id, chord);
         return;
       }
       spent = chord.code;
@@ -199,8 +209,7 @@ export const mountControlsPage = ({ root, text, keyboard, address }: ControlsPag
       const issue = registry.rebindAlternative(id, alternative, chord, debug);
       committing = false;
       if (issue) {
-        notice = { id, said: refusalSentence(issue, text, rows()), refused: true };
-        draw();
+        refuse(id, issue);
         return;
       }
       notice = { id, said: text.saved, refused: false };
