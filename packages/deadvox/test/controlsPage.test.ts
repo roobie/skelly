@@ -322,6 +322,63 @@ describe('controls page', () => {
   });
 });
 
+describe('a capture and another page', () => {
+  const two = [fixture('fixture.first', 'First', 'KeyJ'), fixture('fixture.second', 'Second', 'KeyK')];
+  /** The page over the browser's store, and another page writing to the same store. */
+  const shared = () => {
+    dom.localStorage.clear();
+    const elsewhere = new BindingRegistry(two, dom.localStorage);
+    const page = open({ registry: createKeyboardInput(two).registry });
+    const heard = () => dom.dispatchEvent(new dom.StorageEvent('storage', { key: BINDINGS_STORAGE_KEY }));
+    const press = (code: string) => dom.dispatchEvent(new dom.KeyboardEvent('keydown', { code }));
+    const capturing = () => page.root.querySelector('[data-capture-target]') !== null;
+    return { ...page, elsewhere, heard, press, capturing };
+  };
+
+  it('ends the capture of an action another page changed, so the next key changes nothing', () => {
+    const { registry, keyboard, elsewhere, heard, press, capturing, change } = shared();
+    change('fixture.first');
+    expect(elsewhere.rebind('fixture.first', [{ code: 'KeyL' }])).toBeUndefined();
+    heard();
+    expect(capturing()).toBe(false);
+    expect(keyboard.capture).toBeUndefined();
+
+    press('KeyM');
+    expect(registry.chords('fixture.first')).toEqual([{ code: 'KeyL' }]);
+  });
+
+  it('ends the capture of an action another page reset', () => {
+    const { keyboard, elsewhere, heard, capturing, change } = shared();
+    expect(elsewhere.rebind('fixture.first', [{ code: 'KeyL' }])).toBeUndefined();
+    heard();
+    change('fixture.first');
+    expect(capturing()).toBe(true);
+    expect(elsewhere.reset()).toBeUndefined();
+    heard();
+
+    expect(keyboard.capture).toBeUndefined();
+  });
+
+  it("keeps a capture through a redraw and another action's change, and drops the old notice", () => {
+    const { registry, elsewhere, heard, press, capturing, change, notice } = shared();
+    change('fixture.first');
+    press('KeyK');
+    expect(notice('fixture.first')).not.toBe('');
+
+    registry.setLayout(new Map([['KeyJ', 'y']]));
+    expect(capturing()).toBe(true);
+    expect(notice('fixture.first')).not.toBe('');
+    expect(elsewhere.rebind('fixture.second', [{ code: 'KeyL' }])).toBeUndefined();
+    heard();
+    expect(capturing()).toBe(true);
+    expect(notice('fixture.first')).toBe('');
+
+    press('KeyM');
+    expect(registry.chords('fixture.first')).toEqual([{ code: 'KeyM' }]);
+    expect(notice('fixture.first')).not.toBe('');
+  });
+});
+
 describe('stored bindings', () => {
   const two = [fixture('fixture.first', 'First', 'KeyJ'), fixture('fixture.second', 'Second', 'KeyK')];
 

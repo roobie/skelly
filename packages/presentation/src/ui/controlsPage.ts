@@ -148,6 +148,10 @@ export const mountControlsPage = ({ root, text, keyboard, address }: ControlsPag
   /** A row just changed stays listed, so focus has somewhere to stay when the search no longer finds it. */
   let pinned: string | undefined;
   let confirming = false;
+  /** The page's own change of keys is being made, which ends nothing. */
+  let committing = false;
+  /** The captured action's keys as the capture began. */
+  let capturedKeys = '';
   /** The key or button that just made a chord, whose release must not act on the page. */
   let spent: string | undefined;
 
@@ -176,6 +180,7 @@ export const mountControlsPage = ({ root, text, keyboard, address }: ControlsPag
     selected = registry.chords(id)[alternative]!.code;
     tab = tabFor(row);
     capture = { id, alternative };
+    capturedKeys = JSON.stringify(registry.chords(id));
     release = keyboard.install();
     keyboard.capture = (chord) => {
       if (!capture) {
@@ -191,7 +196,9 @@ export const mountControlsPage = ({ root, text, keyboard, address }: ControlsPag
         return;
       }
       spent = chord.code;
+      committing = true;
       const issue = registry.rebindAlternative(id, alternative, chord, debug);
+      committing = false;
       if (issue) {
         notice = { id, said: shortRefusal(issue, rows()), refused: true };
         draw();
@@ -232,7 +239,9 @@ export const mountControlsPage = ({ root, text, keyboard, address }: ControlsPag
   };
   const reset = () => {
     confirming = false;
+    committing = true;
     const issue = registry.reset();
+    committing = false;
     notice = { said: issue ?? text.restored, refused: issue !== undefined };
     draw();
   };
@@ -465,7 +474,17 @@ export const mountControlsPage = ({ root, text, keyboard, address }: ControlsPag
       leave();
     }
   });
-  registry.subscribe(draw);
+  registry.subscribe((bindingsChanged) => {
+    // Keys changed elsewhere outdate what the page said, and a capture of an action whose keys they changed.
+    if (bindingsChanged && !committing) {
+      notice = undefined;
+      if (capture && JSON.stringify(registry.chords(capture.id)) !== capturedKeys) {
+        stop();
+        return;
+      }
+    }
+    draw();
+  });
   draw();
   if (topic.length > 0) {
     root.querySelector<HTMLInputElement>('#controls-search')!.focus({ preventScroll: true });
