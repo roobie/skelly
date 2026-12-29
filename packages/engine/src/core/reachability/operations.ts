@@ -850,7 +850,7 @@ const triggerAward = (params: {
   via: params.registry.skills.get(params.skillId)?.waitingRecovery ? 'waiting' : 'awake',
 });
 
-const compatibleAttachmentsForGun = (registry: Registry, gun: ItemDef): string[] => {
+export const compatibleAttachmentsForGun = (registry: Registry, gun: ItemDef): string[] => {
   const model = gun.model === undefined ? undefined : registry.models.get(gun.model);
   const slotIds = firearmSlotIds(registry, gun);
   const out: string[] = [];

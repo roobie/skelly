@@ -1,0 +1,541 @@
+// Contract A (any-alternative) and Contract B (all-alternatives) recipe diagnostics with verified stock wording.
+
+import { claimed } from '../capabilities.ts';
+import type { RecipeDef, Registry } from '../content.ts';
+import { ONE_RAT } from '../exactLinear.ts';
+import { isMachine } from '../machineWork.ts';
+import { recipeSkillRequirements } from '../recipeSkills.ts';
+import type { ClosureInput, ClosureResult } from './closure.ts';
+import {
+  type BalanceDemand,
+  type BalanceGoal,
+  itemStock,
+  liquidStock,
+  type Operation,
+  type Stock,
+  stockKey,
+  ZERO_INCLUSIVE,
+} from './contract.ts';
+import { getItemStaticTable } from './staticIndex.ts';
+
+export interface RecipeDiagnostic {
+  readonly recipe: string;
+  readonly path: string;
+  readonly message: string;
+  readonly code: string;
+}
+
+export interface DiagnoseRecipesInput {
+  readonly registry: Registry;
+  readonly mode: 'any-alternative' | 'all-alternatives';
+  readonly closureInput: ClosureInput;
+  readonly closure: ClosureResult;
+  readonly diagnosedRecipeIds: readonly string[];
+  readonly allowBooks: boolean;
+}
+
+const stockLabel = (stock: Stock): string => {
+  if (stock.dim === 'item') {
+    return `item "${stock.type}"`;
+  }
+  if (stock.dim === 'liquid') {
+    return `liquid "${stock.liquid}"`;
+  }
+  if (stock.dim === 'placed') {
+    return `placed "${stock.type}"`;
+  }
+  return stockKey(stock);
+};
+
+const stockShortName = (stock: Stock): string => {
+  if (stock.dim === 'item') {
+    return stock.type;
+  }
+  if (stock.dim === 'liquid') {
+    return stock.liquid;
+  }
+  return stockKey(stock);
+};
+
+const repairOpportunityTarget = (recipe: RecipeDef): string | undefined => {
+  if (recipe.repair?.entity) {
+    return `entity:${recipe.repair.entity}`;
+  }
+  if (recipe.repair?.block) {
+    return `block:${recipe.repair.block}`;
+  }
+  if ('item' in recipe.result) {
+    return recipe.result.item;
+  }
+  return undefined;
+};
+
+const formatScarceStock = (
+  stock: Stock,
+  closureInput: ClosureInput,
+  mintedBy: ReadonlyMap<string, readonly Operation[]>,
+): string => {
+  if (stock.dim === 'emptyVessel') {
+    return `vessel "${stock.type}" cannot be emptied`;
+  }
+  const key = stockKey(stock);
+  const bound = closureInput.finiteStockBounds.get(key);
+  const label = stockLabel(stock);
+  if (bound && bound.num > 0n) {
+    return `not enough ${label}`;
+  }
+  const producers = mintedBy.get(key) ?? [];
+  if (producers.length === 0) {
+    return `no source for ${label}`;
+  }
+  const inputs = [
+    ...new Set(
+      producers.flatMap((op) => op.consumes.flatMap((g) => g.alternatives.map((a) => stockShortName(a.stock)))),
+    ),
+  ].slice(0, 4);
+  return `insufficient production chain for ${label}${inputs.length > 0 ? ` (inputs: ${inputs.join(', ')})` : ''}`;
+};
+
+const indexMintedStocks = (ops: readonly Operation[]): Map<string, Operation[]> => {
+  const out = new Map<string, Operation[]>();
+  for (const op of ops) {
+    for (const m of op.mints) {
+      if (m.amount.num <= 0n) {
+        continue;
+      }
+      const key = stockKey(m.stock);
+      const list = out.get(key) ?? [];
+      list.push(op);
+      out.set(key, list);
+    }
+  }
+  return out;
+};
+
+const recipeHasUnlockRoute = (params: {
+  readonly registry: Registry;
+  readonly recipe: RecipeDef;
+  readonly closure: ClosureResult;
+  readonly startingKnown: ReadonlySet<string>;
+  readonly booksByRecipe: ReadonlyMap<string, readonly string[]>;
+  readonly allowBooks: boolean;
+}): boolean => {
+  const { registry, recipe, closure, startingKnown, booksByRecipe, allowBooks } = params;
+  if (startingKnown.has(recipe.id)) {
+    return true;
+  }
+  if (recipe.skillUnlock) {
+    const provider = claimed(registry.skills, recipe.skillUnlock.skill);
+    if (!provider || (closure.achievableSkillLevels.get(provider.id) ?? 0) >= recipe.skillUnlock.level) {
+      return true;
+    }
+  }
+  if (allowBooks) {
+    const books = booksByRecipe.get(recipe.id) ?? [];
+    if (books.some((b) => closure.presentItems.has(b))) {
+      return true;
+    }
+  }
+  return false;
+};
+
+const recipeSkillDiagnostics = (registry: Registry, recipe: RecipeDef, closure: ClosureResult): RecipeDiagnostic[] => {
+  const out: RecipeDiagnostic[] = [];
+  for (const [role, level] of Object.entries(recipe.skills)) {
+    const provider = claimed(registry.skills, role);
+    if (provider && (closure.achievableSkillLevels.get(provider.id) ?? 0) < level) {
+      out.push({
+        recipe: recipe.id,
+        path: `.skills.${role}`,
+        code: 'skill-unavailable',
+        message: `no reachable practice source can raise "${role}" to level ${level}`,
+      });
+    }
+  }
+  return out;
+};
+
+const stationProvidesQuality = (
+  registry: Registry,
+  closure: ClosureResult,
+  quality: string,
+  level: number,
+): boolean => {
+  for (const placedId of closure.placedTypes) {
+    const def = registry.furniture.get(placedId);
+    if (def?.workstation && !isMachine(def) && (def.workstation.qualities[quality] ?? 0) >= level) {
+      return true;
+    }
+  }
+  return false;
+};
+
+const handheldProvidesQuality = (params: {
+  readonly registry: Registry;
+  readonly closure: ClosureResult;
+  readonly quality: string;
+  readonly level: number;
+  readonly excludeItem?: string | undefined;
+}): boolean => {
+  const { registry, closure, quality, level, excludeItem } = params;
+  for (const itemId of closure.usableItems) {
+    if (itemId === excludeItem && !closure.mayHaveTwo(itemId)) {
+      continue;
+    }
+    if ((registry.items.get(itemId)?.tool?.qualities[quality] ?? 0) >= level) {
+      return true;
+    }
+  }
+  return false;
+};
+
+const recipeQualityDiagnostics = (
+  registry: Registry,
+  recipe: RecipeDef,
+  closureInput: ClosureInput,
+  closure: ClosureResult,
+): RecipeDiagnostic[] => {
+  if (recipe.activation === 'sharpen' && recipe.workstation) {
+    // Sharpening wheel qualities are checked on the single wheel piece under workstation diagnostics.
+    return [];
+  }
+  const out: RecipeDiagnostic[] = [];
+  const excludeBlade = recipe.activation === 'sharpen' && 'item' in recipe.result ? recipe.result.item : undefined;
+  for (const [quality, level] of Object.entries(recipe.qualities)) {
+    const viaStation = recipe.activation !== 'sharpen' && stationProvidesQuality(registry, closure, quality, level);
+    const viaHandheld = handheldProvidesQuality({ registry, closure, quality, level, excludeItem: excludeBlade });
+    if (!(viaStation || viaHandheld)) {
+      out.push({
+        recipe: recipe.id,
+        path: `.qualities.${quality}`,
+        code: 'quality-unavailable',
+        message: `no reachable tool or workstation provides "${quality}" level ${level}`,
+      });
+    }
+  }
+  if (
+    out.length === 0 &&
+    recipe.activation !== 'sharpen' &&
+    closureInput.powerHook?.toolFuelCovered &&
+    !closureInput.powerHook.toolFuelCovered(recipe, closure.readView)
+  ) {
+    const firstQ = Object.keys(recipe.qualities)[0] ?? 'tool';
+    out.push({
+      recipe: recipe.id,
+      path: `.qualities.${firstQ}`,
+      code: 'quality-unavailable',
+      message: `no reachable tool providing "${firstQ}" has sufficient compatible consumable charge for this craft`,
+    });
+  }
+  return out;
+};
+
+const recipeStationDiagnostics = (
+  registry: Registry,
+  recipe: RecipeDef,
+  closure: ClosureResult,
+): RecipeDiagnostic[] => {
+  if (typeof recipe.workstation !== 'string') {
+    return [];
+  }
+  const stationId = recipe.workstation;
+  if (recipe.activation === 'sharpen') {
+    const hasWheel = [...closure.placedTypes].some((id) => {
+      const ws = registry.furniture.get(id)?.workstation;
+      return (
+        ws?.id === stationId && Object.entries(recipe.qualities).every(([q, lvl]) => (ws.qualities[q] ?? 0) >= lvl)
+      );
+    });
+    return hasWheel
+      ? []
+      : [
+          {
+            recipe: recipe.id,
+            path: '.workstation',
+            code: 'station-unavailable',
+            message: `no reachable sharpening wheel "${stationId}" supplies the required qualities`,
+          },
+        ];
+  }
+  let sawUnservedMachine = false;
+  for (const id of closure.placedTypes) {
+    const def = registry.furniture.get(id);
+    if (def?.workstation?.id !== stationId) {
+      continue;
+    }
+    if (!isMachine(def) || closure.operationalMachines.has(id)) {
+      return [];
+    }
+    sawUnservedMachine = true;
+  }
+  return [
+    {
+      recipe: recipe.id,
+      path: '.workstation',
+      code: 'station-unavailable',
+      message: sawUnservedMachine
+        ? `powered workstation "${stationId}" has no operational power supply`
+        : `workstation "${stationId}" is neither placed nor craftable in this world`,
+    },
+  ];
+};
+
+const repairTargetDiagnostics = (
+  recipe: RecipeDef,
+  closureInput: ClosureInput,
+  closure: ClosureResult,
+  mintedBy: ReadonlyMap<string, readonly Operation[]>,
+): RecipeDiagnostic[] => {
+  if (!recipe.repair) {
+    return [];
+  }
+  let targetKey: string;
+  let oppTarget: string;
+  let reachable: boolean;
+  if (recipe.repair.entity) {
+    targetKey = `entity:${recipe.repair.entity}`;
+    oppTarget = targetKey;
+    reachable = closure.placedTypes.has(recipe.repair.entity);
+  } else if (recipe.repair.block) {
+    targetKey = `block:${recipe.repair.block}`;
+    oppTarget = targetKey;
+    reachable = closure.placedTypes.has(targetKey);
+  } else if ('item' in recipe.result) {
+    targetKey = recipe.result.item;
+    oppTarget = targetKey;
+    reachable = closure.presentItems.has(targetKey);
+  } else {
+    return [];
+  }
+  if (!reachable) {
+    return [
+      {
+        recipe: recipe.id,
+        path: '.repair',
+        code: 'repair-target-missing',
+        message: `repair recipe "${recipe.id}" has no reachable repair target in this world`,
+      },
+    ];
+  }
+  const oppStock = { dim: 'repairOpportunity' as const, target: oppTarget, recipe: recipe.id };
+  const oppKey = stockKey(oppStock);
+  const initBound = closureInput.finiteStockBounds.get(oppKey);
+  const hasDamage =
+    (closure.damageableBy.get(targetKey)?.size ?? 0) > 0 ||
+    (initBound === undefined && !closureInput.finiteStocks.has(oppKey) && (mintedBy.get(oppKey)?.length ?? 0) > 0) ||
+    (initBound !== undefined && initBound.num > 0n) ||
+    (mintedBy.get(oppKey) ?? []).some((op) => closure.admittedOps.has(op.id));
+  if (!hasDamage) {
+    return [
+      {
+        recipe: recipe.id,
+        path: '.repair',
+        code: 'repair-no-damage-path',
+        message: `repair recipe "${recipe.id}" has no reachable damage or wear path below its repair ceiling`,
+      },
+    ];
+  }
+  return [];
+};
+
+const checkSingleAlternative = (
+  alt: RecipeDef['components'][number][number],
+  closureInput: ClosureInput,
+  closure: ClosureResult,
+  mintedBy: ReadonlyMap<string, readonly Operation[]>,
+): string | undefined => {
+  if ('item' in alt) {
+    if (!closure.presentItems.has(alt.item)) {
+      return `item "${alt.item}" has no reachable source`;
+    }
+    const demand: BalanceDemand = {
+      stock: itemStock(alt.item, ZERO_INCLUSIVE),
+      amount: { num: BigInt(alt.count), den: 1n },
+      requireEmpty: true,
+    };
+    const res = closure.queryGoal({ directDemands: [demand], groups: [], requiredLevels: {} });
+    if (res.kind === 'shortfall') {
+      const reasons = res.scarce.map((s) => formatScarceStock(s, closureInput, mintedBy));
+      return reasons.length > 0 ? reasons.join('; ') : `not enough item "${alt.item}"`;
+    }
+    return undefined;
+  }
+  if (!closure.drawableLiquids.has(alt.liquid)) {
+    return `liquid "${alt.liquid}" has no reachable drawable source`;
+  }
+  const demand: BalanceDemand = {
+    stock: liquidStock(alt.liquid),
+    amount: { num: BigInt(Math.round(alt.volumeMicrolitres)), den: 1n },
+  };
+  const res = closure.queryGoal({ directDemands: [demand], groups: [], requiredLevels: {} });
+  if (res.kind === 'shortfall') {
+    const reasons = res.scarce.map((s) => formatScarceStock(s, closureInput, mintedBy));
+    return reasons.length > 0 ? reasons.join('; ') : `not enough liquid "${alt.liquid}"`;
+  }
+  return undefined;
+};
+
+const diagnoseComponentAlternative = (params: {
+  readonly part: RecipeDef['components'][number][number];
+  readonly evEntry: { readonly eligible: boolean } | undefined;
+  readonly closureInput: ClosureInput;
+  readonly closure: ClosureResult;
+  readonly mintedBy: ReadonlyMap<string, readonly Operation[]>;
+}): { readonly kind: 'item' | 'liquid'; readonly reason: string } | undefined => {
+  const { part, evEntry, closureInput, closure, mintedBy } = params;
+  if (evEntry?.eligible) {
+    return undefined;
+  }
+  const kind = 'item' in part ? 'item' : 'liquid';
+  const name = 'item' in part ? part.item : part.liquid;
+  const singleReason = checkSingleAlternative(part, closureInput, closure, mintedBy);
+  if (singleReason !== undefined) {
+    return { kind, reason: singleReason };
+  }
+  if (evEntry && !evEntry.eligible) {
+    return { kind, reason: `${kind} "${name}" cannot be jointly funded for this recipe` };
+  }
+  return undefined;
+};
+
+const diagnoseComponentGroup = (params: {
+  readonly recipe: RecipeDef;
+  readonly groupIndex: number;
+  readonly mode: 'any-alternative' | 'all-alternatives';
+  readonly ev: ReturnType<ClosureResult['evidenceOf']> | undefined;
+  readonly closureInput: ClosureInput;
+  readonly closure: ClosureResult;
+  readonly mintedBy: ReadonlyMap<string, readonly Operation[]>;
+}): RecipeDiagnostic[] => {
+  const { recipe, groupIndex, mode, ev, closureInput, closure, mintedBy } = params;
+  const group = recipe.components[groupIndex]!;
+  const altFailures: { idx: number; kind: 'item' | 'liquid'; reason: string }[] = [];
+  for (let a = 0; a < group.length; a += 1) {
+    const evEntry = ev?.alternatives.find((e) => e.group === groupIndex && e.index === a);
+    const fail = diagnoseComponentAlternative({ part: group[a]!, evEntry, closureInput, closure, mintedBy });
+    if (fail) {
+      altFailures.push({ idx: a, ...fail });
+    }
+  }
+  if (mode === 'any-alternative' && altFailures.length < group.length) {
+    return [];
+  }
+  const code = mode === 'all-alternatives' ? 'alternative-unavailable' : 'component-unavailable';
+  return altFailures.map((fail) => ({
+    recipe: recipe.id,
+    path: `.components[${groupIndex}][${fail.idx}].${fail.kind}`,
+    code,
+    message: fail.reason,
+  }));
+};
+
+const recipeComponentDiagnostics = (params: {
+  readonly recipe: RecipeDef;
+  readonly mode: 'any-alternative' | 'all-alternatives';
+  readonly closureInput: ClosureInput;
+  readonly closure: ClosureResult;
+  readonly mintedBy: ReadonlyMap<string, readonly Operation[]>;
+}): RecipeDiagnostic[] => {
+  const { recipe, mode, closureInput, closure, mintedBy } = params;
+  const ev = closure.admittedRecipes.has(recipe.id) ? closure.evidenceOf(`recipe:${recipe.id}`) : undefined;
+  const out: RecipeDiagnostic[] = [];
+  for (let g = 0; g < recipe.components.length; g += 1) {
+    out.push(...diagnoseComponentGroup({ recipe, groupIndex: g, mode, ev, closureInput, closure, mintedBy }));
+  }
+  return out;
+};
+
+const jointShortfallDiagnostic = (params: {
+  readonly registry: Registry;
+  readonly recipe: RecipeDef;
+  readonly closureInput: ClosureInput;
+  readonly closure: ClosureResult;
+  readonly mintedBy: ReadonlyMap<string, readonly Operation[]>;
+}): RecipeDiagnostic => {
+  const { registry, recipe, closureInput, closure, mintedBy } = params;
+  const requiredLevels: Record<string, number> = {};
+  for (const { skill, level } of recipeSkillRequirements(registry, recipe)) {
+    requiredLevels[skill] = Math.max(requiredLevels[skill] ?? 0, level);
+  }
+  const groups = recipe.components.map((group) => ({
+    alternatives: group.map(
+      (part): BalanceDemand =>
+        'item' in part
+          ? {
+              stock: itemStock(part.item, ZERO_INCLUSIVE),
+              amount: { num: BigInt(part.count), den: 1n },
+              requireEmpty: true,
+            }
+          : { stock: liquidStock(part.liquid), amount: { num: BigInt(Math.round(part.volumeMicrolitres)), den: 1n } },
+    ),
+  }));
+  const directDemands: BalanceDemand[] = [];
+  const oppTarget = recipe.repair ? repairOpportunityTarget(recipe) : undefined;
+  if (oppTarget) {
+    directDemands.push({
+      stock: { dim: 'repairOpportunity', target: oppTarget, recipe: recipe.id },
+      amount: ONE_RAT,
+    });
+  }
+  const goal: BalanceGoal = { directDemands, groups, requiredLevels };
+  const res = closure.queryGoal(goal);
+  const scarceText =
+    res.kind === 'shortfall' && res.scarce.length > 0
+      ? res.scarce.map((s) => formatScarceStock(s, closureInput, mintedBy)).join('; ')
+      : `insufficient combined stock for recipe "${recipe.id}"`;
+  return {
+    recipe: recipe.id,
+    path: '.components',
+    code: 'stock-shortfall',
+    message: `recipe "${recipe.id}" shortfall: ${scarceText}`,
+  };
+};
+
+export const diagnoseRecipes = (input: DiagnoseRecipesInput): RecipeDiagnostic[] => {
+  const { registry, mode, closureInput, closure, diagnosedRecipeIds, allowBooks } = input;
+  const issues: RecipeDiagnostic[] = [];
+  if (closure.internalError) {
+    const fallbackRecipe = diagnosedRecipeIds[0] ?? '';
+    issues.push({
+      recipe: fallbackRecipe,
+      path: '',
+      code: 'reachability-internal',
+      message: `validator internal error on goal "${closure.internalError.goalId}": ${closure.internalError.reason}`,
+    });
+    return issues;
+  }
+  const { booksByRecipe } = getItemStaticTable(registry);
+  const mintedBy = indexMintedStocks(closureInput.operations);
+  const startingKnown = closureInput.startingKnownRecipes ?? new Set<string>();
+
+  for (const recipeId of diagnosedRecipeIds) {
+    const recipe = registry.recipes.get(recipeId);
+    if (!recipe) {
+      continue;
+    }
+    if (mode === 'any-alternative' && closure.admittedRecipes.has(recipeId)) {
+      continue;
+    }
+    const perRecipe: RecipeDiagnostic[] = [];
+    if (!recipeHasUnlockRoute({ registry, recipe, closure, startingKnown, booksByRecipe, allowBooks })) {
+      perRecipe.push({
+        recipe: recipeId,
+        path: '.skillUnlock',
+        code: 'unlock-unavailable',
+        message: `recipe "${recipeId}" has no reachable unlock route (starting knowledge, skillUnlock, or book)`,
+      });
+    }
+    perRecipe.push(
+      ...recipeComponentDiagnostics({ recipe, mode, closureInput, closure, mintedBy }),
+      ...recipeSkillDiagnostics(registry, recipe, closure),
+      ...recipeQualityDiagnostics(registry, recipe, closureInput, closure),
+      ...recipeStationDiagnostics(registry, recipe, closure),
+      ...repairTargetDiagnostics(recipe, closureInput, closure, mintedBy),
+    );
+    if (perRecipe.length === 0 && !closure.admittedRecipes.has(recipeId)) {
+      perRecipe.push(jointShortfallDiagnostic({ registry, recipe, closureInput, closure, mintedBy }));
+    }
+    issues.push(...perRecipe);
+  }
+  return issues;
+};

@@ -1,6 +1,7 @@
 // Core typed contracts for static capability validation (ADR 0017).
 
 import type { Rational } from '../exactLinear.ts';
+import type { RegistryReadMemo } from '../registryReads.ts';
 
 export interface Threshold {
   readonly value: number;
@@ -311,17 +312,19 @@ export interface Milestone {
   readonly id: string;
   readonly kind:
     | 'craftedItem'
-    | 'craftedCategory'
-    | 'craftedFurniture'
+    | 'craftedBlock'
+    | 'craftedWithCapability'
+    | 'independentStation'
     | 'skillLevel'
     | 'powerParts'
     | 'poweredMachine';
   readonly item?: string | undefined;
-  readonly items?: readonly string[] | undefined;
-  readonly furniture?: string | undefined;
+  readonly block?: string | undefined;
+  readonly itemField?: 'light' | undefined;
+  readonly stationId?: string | undefined;
+  readonly requiredStationQuality?: string | undefined;
   readonly skill?: string | undefined;
   readonly level?: number | undefined;
-  readonly tag?: string | undefined;
 }
 
 export interface GuaranteePolicy {
@@ -346,6 +349,9 @@ export interface ReachabilityScope {
   readonly itemIds?: ReadonlySet<string> | undefined;
   readonly startingSkills?: Readonly<Record<string, number>> | undefined;
   readonly startingKnownRecipes?: ReadonlySet<string> | undefined;
+  readonly startAttributes?: Readonly<Record<string, number>> | undefined;
   readonly allowBooks?: boolean | undefined;
   readonly withoutSources?: ReadonlySet<string> | undefined;
+  readonly memo?: RegistryReadMemo | undefined;
+  readonly limits?: BalanceLimits | undefined;
 }

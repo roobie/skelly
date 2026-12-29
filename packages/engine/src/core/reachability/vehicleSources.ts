@@ -74,6 +74,18 @@ export interface VehicleSeatSiteDescriptor {
   readonly fittableQualities: Readonly<Record<string, number>> | undefined;
 }
 
+export interface VehicleMountSinkDescriptor {
+  readonly fittingId: string;
+  readonly mount: string;
+  readonly canBeAbsentWithSupports: boolean;
+  readonly supportsCanStay: boolean;
+  readonly siteProviderAvailable: boolean;
+  readonly removable: boolean;
+  readonly removeQualities: Readonly<Record<string, number>>;
+  readonly fitQualities: Readonly<Record<string, number>>;
+  readonly coverClearable: boolean;
+}
+
 export interface VehicleRuntimeDescriptor {
   readonly specKey: string;
   readonly blueprint: string;
@@ -81,6 +93,7 @@ export interface VehicleRuntimeDescriptor {
   readonly seats: readonly VehicleSeatSiteDescriptor[];
   readonly batteries: readonly VehicleBatteryDescriptor[];
   readonly tanks: readonly VehicleTankDescriptor[];
+  readonly mounts: readonly VehicleMountSinkDescriptor[];
 }
 
 export interface VehicleExtractionOutput {
@@ -279,12 +292,14 @@ const resolveCoverRequirement = (
   ctx: VehicleEvalContext,
   state: {
     readonly targetId: string;
+    readonly mustKeep?: readonly string[] | undefined;
     readonly visiting: Set<string>;
     readonly quals: Record<string, number>;
     readonly mustBeAbsent: string[];
   },
 ): boolean => {
   const { registry, analysis, spec } = ctx;
+  const keep = state.mustKeep ?? [state.targetId];
   const coverId = analysis.byId.get(state.targetId)?.behind;
   if (!coverId || spec.open?.includes(coverId) || analysis.handRemoved.has(coverId)) {
     return true;
@@ -297,24 +312,25 @@ const resolveCoverRequirement = (
   if (!supports.has(coverId)) {
     const coverPlan = analyzeFittingRemoval(ctx, coverId, state.visiting);
     if (coverPlan.removable) {
-      if (!canAbsenceCoexistWithKept(analysis, [coverId], [state.targetId])) {
+      if (!canAbsenceCoexistWithKept(analysis, [coverId], keep)) {
         mergeQualities(state.quals, coverPlan.qualities);
       }
       return true;
     }
   }
   state.mustBeAbsent.push(coverId);
-  return canAbsenceCoexistWithKept(analysis, state.mustBeAbsent, [state.targetId]);
+  return canAbsenceCoexistWithKept(analysis, state.mustBeAbsent, keep);
 };
 
 const coverClearanceForAccess = (
   ctx: VehicleEvalContext,
   fittingId: string,
+  mustKeep: readonly string[] = [fittingId],
 ): { readonly clearable: boolean; readonly qualities: Record<string, number> } => {
   const quals: Record<string, number> = {};
   const mustBeAbsent: string[] = [];
-  const ok = resolveCoverRequirement(ctx, { targetId: fittingId, visiting: new Set(), quals, mustBeAbsent });
-  return { clearable: ok && canAbsenceCoexistWithKept(ctx.analysis, mustBeAbsent, [fittingId]), qualities: quals };
+  const ok = resolveCoverRequirement(ctx, { targetId: fittingId, mustKeep, visiting: new Set(), quals, mustBeAbsent });
+  return { clearable: ok && canAbsenceCoexistWithKept(ctx.analysis, mustBeAbsent, mustKeep), qualities: quals };
 };
 
 const fittingMaxCondition = (
@@ -539,6 +555,7 @@ interface VehicleAccumulator {
   readonly seats: VehicleSeatSiteDescriptor[];
   readonly batteries: VehicleBatteryDescriptor[];
   readonly tanks: VehicleTankDescriptor[];
+  readonly mounts: VehicleMountSinkDescriptor[];
 }
 
 const buildBatteryDescriptor = (
@@ -680,6 +697,37 @@ const maybeEmitPartRemoveOp = (
   return op.id;
 };
 
+const buildMountSinkDescriptor = (
+  analysis: VehicleEvalContext['analysis'],
+  fitting: VehicleFittingDef,
+  removal: { readonly removable: boolean; readonly qualities: Record<string, number> },
+  cover: { readonly clearable: boolean; readonly qualities: Record<string, number> },
+): VehicleMountSinkDescriptor | undefined => {
+  if (!fitting.service?.mount) {
+    return undefined;
+  }
+  const supportsCanStay =
+    fitting.supportedBy.length === 0 || canAbsenceCoexistWithKept(analysis, [], fitting.supportedBy);
+  const canBeAbsentWithSupports =
+    analysis.handRemoved.has(fitting.id) || canAbsenceCoexistWithKept(analysis, [fitting.id], fitting.supportedBy);
+  const siteProviderAvailable =
+    !fitting.site ||
+    analysis.fittings.some(
+      (other) => other.part === fitting.site!.provider && canAbsenceCoexistWithKept(analysis, [], [other.id]),
+    );
+  return {
+    fittingId: fitting.id,
+    mount: fitting.service.mount,
+    canBeAbsentWithSupports,
+    supportsCanStay,
+    siteProviderAvailable,
+    removable: removal.removable,
+    removeQualities: removal.qualities,
+    fitQualities: { ...fitting.service.qualities, ...cover.qualities },
+    coverClearable: cover.clearable,
+  };
+};
+
 const extractVehicleFitting = (ctx: VehicleEvalContext, acc: VehicleAccumulator, fitting: VehicleFittingDef): void => {
   const { registry, analysis } = ctx;
   const def = registry.items.get(fitting.part);
@@ -688,13 +736,14 @@ const extractVehicleFitting = (ctx: VehicleEvalContext, acc: VehicleAccumulator,
   }
   const canStayPresent = canAbsenceCoexistWithKept(analysis, [], [fitting.id]);
   const removal = analyzeFittingRemoval(ctx, fitting.id, new Set());
-  const cover = coverClearanceForAccess(ctx, fitting.id);
+  const presentCover = coverClearanceForAccess(ctx, fitting.id);
+  const mountCover = coverClearanceForAccess(ctx, fitting.id, fitting.supportedBy);
   const fittableQuals = partNeedsLiftingGear(registry, fitting.part)
     ? undefined
-    : { ...serviceQualitiesOf(registry, fitting), ...cover.qualities };
-  const clearableFitQuals = cover.clearable ? fittableQuals : undefined;
+    : { ...serviceQualitiesOf(registry, fitting), ...mountCover.qualities };
+  const clearableFitQuals = mountCover.clearable ? fittableQuals : undefined;
 
-  if (canStayPresent && cover.clearable) {
+  if (canStayPresent && presentCover.clearable) {
     addStowedCargo(registry, acc.bounds, fitting, {
       count: acc.count,
       state: analysis.state,
@@ -709,6 +758,11 @@ const extractVehicleFitting = (ctx: VehicleEvalContext, acc: VehicleAccumulator,
     ? fittingBatteryInitialMicrojoules(ctx, fitting)
     : undefined;
   const removableOpId = maybeEmitPartRemoveOp(ctx, acc, fitting, { def, removal, isTank, tankFuel, batteryInit });
+
+  const mountDesc = buildMountSinkDescriptor(analysis, fitting, removal, mountCover);
+  if (mountDesc) {
+    acc.mounts.push(mountDesc);
+  }
 
   if (def.vehicle?.engine) {
     acc.engines.push({
@@ -725,7 +779,13 @@ const extractVehicleFitting = (ctx: VehicleEvalContext, acc: VehicleAccumulator,
   }
   if (batteryInit) {
     acc.batteries.push(
-      buildBatteryDescriptor(ctx, fitting, { canStayPresent, batteryInit, removableOpId, cover, fittableQuals }),
+      buildBatteryDescriptor(ctx, fitting, {
+        canStayPresent,
+        batteryInit,
+        removableOpId,
+        cover: mountCover,
+        fittableQuals,
+      }),
     );
   }
   if (isTank && def.vessel && tankFuel) {
@@ -792,6 +852,7 @@ const extractOneVehicle = (params: {
     seats: [],
     batteries: [],
     tanks: [],
+    mounts: [],
   };
   for (const fitting of blueprint.fittings) {
     extractVehicleFitting(ctx, acc, fitting);
@@ -803,6 +864,7 @@ const extractOneVehicle = (params: {
     seats: acc.seats,
     batteries: acc.batteries,
     tanks: acc.tanks,
+    mounts: acc.mounts,
   });
 };
 

@@ -21,7 +21,17 @@ import { admittedChoices, cityRowDepth, frontFacingTurn } from '../settlementPoo
 import { HORDE_MEMBERS, ordinarySpawnWeights } from '../settlementSpawns.ts';
 import { slotPlacement } from '../showroom.ts';
 import { sitePalette } from '../sitePalette.ts';
-import { type CompiledTemplate, footprint, kitSlotChoices, stackTemplate, templateResolves } from '../templates.ts';
+import {
+  type CompiledTemplate,
+  compileAssembly,
+  compileTemplate,
+  footprint,
+  kitSlotChoices,
+  placedBlockAt,
+  stackTemplate,
+  type Turn,
+  templateResolves,
+} from '../templates.ts';
 import {
   addEventRuleActorBounds,
   addOccupantDrawActorBounds,
@@ -42,6 +52,7 @@ import {
   createWorldBounds,
   isAblated,
   mergeWorldBounds,
+  minCount,
   type PoolChoiceBound,
   scaleWorldBounds,
   type WorldBounds,
@@ -174,53 +185,77 @@ const coverRulesHaveTrees = (
   return cover.rules.some((rule) => rule.classes.some((cls) => (gen.vegetation.regionProfiles[cls]?.density ?? 0) > 0));
 };
 
+const foldSingleTemplatePiece = (params: {
+  readonly view: Registry;
+  readonly piece: CompiledTemplate['pieces'][number];
+  readonly pieceIndex: number;
+  readonly effectiveGrid: string;
+  readonly bounds: WorldBounds;
+  readonly walkParams: TemplateWalkParams;
+  readonly override: FixedLootOverrideDef | undefined;
+  readonly buildingLootContext: LootContext;
+}): void => {
+  const { view, piece, pieceIndex, effectiveGrid, bounds, walkParams, override, buildingLootContext } = params;
+  const lootCtx: LootExtractionContext = { registry: view, withoutSources: walkParams.withoutSources };
+  const def = view.furniture.get(piece.furniture);
+  if (!isAblated(walkParams.withoutSources, 'furniture', piece.furniture)) {
+    const removable = def !== undefined && (def.takeApart !== undefined || (!piece.fixed && liftableFurniture(def)));
+    addPlacedToBounds(bounds, {
+      furniture: piece.furniture,
+      count: 1,
+      removable,
+      nonEssential: !isEssentialShelterPiece(view, piece),
+      wear: piece.wear,
+      lockId: piece.lock?.id,
+      lockedLockId: piece.lock?.locked ? piece.lock.id : undefined,
+      boardingType: piece.boarding?.type,
+      spillDamageKind: piece.spill?.damageKind,
+      origin: walkParams.origin,
+    });
+    if (def?.power) {
+      const devId = `${effectiveGrid}:${piece.furniture}:${posKey(piece.pos)}:${pieceIndex}`;
+      bounds.power.authoredDevices.set(devId, {
+        id: devId,
+        furniture: piece.furniture,
+        grid: effectiveGrid,
+        unwired: walkParams.wired === false,
+        stored: piece.stored,
+        wear: piece.wear ?? 0,
+        fixed: piece.fixed === true,
+        origin: walkParams.origin,
+      });
+    }
+  }
+  addPieceLootBounds(lootCtx, bounds, withInheritedDepth(piece, walkParams.inheritedDepth), {
+    baseContext: buildingLootContext,
+    override,
+    origin: walkParams.origin,
+  });
+};
+
 const foldTemplatePieces = (
   view: Registry,
   compiled: CompiledTemplate,
   bounds: WorldBounds,
   params: TemplateWalkParams,
 ): void => {
-  const lootCtx: LootExtractionContext = { registry: view, withoutSources: params.withoutSources };
   const overrideByPos = new Map<string, FixedLootOverrideDef>();
   for (const ov of params.fixedLoot ?? []) {
     overrideByPos.set(posKey(ov.at), ov);
   }
   const effectiveGrid = params.grid ?? `template:${compiled.id}`;
+  const buildingLootContext = resolveBuildingLootContext(params, compiled.lootContext);
   for (let i = 0; i < compiled.pieces.length; i += 1) {
     const piece = compiled.pieces[i]!;
-    const override = overrideByPos.get(posKey(piece.pos));
-    const def = view.furniture.get(piece.furniture);
-    if (!isAblated(params.withoutSources, 'furniture', piece.furniture)) {
-      const removable = def !== undefined && (def.takeApart !== undefined || (!piece.fixed && liftableFurniture(def)));
-      addPlacedToBounds(bounds, {
-        furniture: piece.furniture,
-        count: 1,
-        removable,
-        nonEssential: !isEssentialShelterPiece(view, piece),
-        wear: piece.wear,
-        lockId: piece.lock?.id,
-        boardingType: piece.boarding?.type,
-        spillDamageKind: piece.spill?.damageKind,
-        origin: params.origin,
-      });
-      if (def?.power) {
-        const devId = `${effectiveGrid}:${piece.furniture}:${posKey(piece.pos)}:${i}`;
-        bounds.power.authoredDevices.set(devId, {
-          id: devId,
-          furniture: piece.furniture,
-          grid: effectiveGrid,
-          unwired: params.wired === false,
-          stored: piece.stored,
-          wear: piece.wear ?? 0,
-          fixed: piece.fixed === true,
-          origin: params.origin,
-        });
-      }
-    }
-    addPieceLootBounds(lootCtx, bounds, withInheritedDepth(piece, params.inheritedDepth), {
-      baseContext: resolveBuildingLootContext(params, compiled.lootContext),
-      override,
-      origin: params.origin,
+    foldSingleTemplatePiece({
+      view,
+      piece,
+      pieceIndex: i,
+      effectiveGrid,
+      bounds,
+      walkParams: params,
+      override: overrideByPos.get(posKey(piece.pos)),
+      buildingLootContext,
     });
   }
 };
@@ -1144,6 +1179,76 @@ export const foldSiteBounds = (registry: Registry, siteId: string, opts: SiteFol
   return compute(registry);
 };
 
+const layoutBuildingTemplate = (
+  registry: Registry,
+  building: SiteLayoutDef['buildings'][number],
+  layout: SiteLayoutDef,
+): CompiledTemplate | undefined => {
+  const tpl = registry.templates.get(building.template);
+  if (tpl && templateResolves(registry, tpl)) {
+    const compiled = compileTemplate(registry, tpl);
+    return (building.storeys ?? 1) > 1 ? stackTemplate(compiled, building.storeys ?? 1) : compiled;
+  }
+  const asm = registry.mapAssemblies.get(building.template);
+  if (asm) {
+    const aftermathOdds = innerAftermathOdds(layout.aftermathOdds, building.aftermathOdds);
+    const compiled = compileAssembly(registry, asm, {
+      siteId: layout.id,
+      seed: 0,
+      ...(building.style === undefined ? {} : { style: building.style }),
+      ...(aftermathOdds === undefined ? {} : { aftermathOdds }),
+    });
+    return (building.storeys ?? 1) > 1 ? stackTemplate(compiled, building.storeys ?? 1) : compiled;
+  }
+  return undefined;
+};
+
+/**
+ * Resolves the authored block id at a world cell for a start's `fires` or `blockDamage` entries.
+ * Returns `undefined` when the start authors neither, avoiding any compilation overhead on normal starts.
+ */
+export const resolveStartBlockAtCell = (
+  registry: Registry,
+  start: StartDef,
+): ((cell: Vec3) => string | undefined) | undefined => {
+  if ((start.fires?.length ?? 0) === 0 && (start.blockDamage?.length ?? 0) === 0) {
+    return undefined;
+  }
+  const layout = registry.layouts.get(start.site);
+  if (!layout) {
+    return undefined;
+  }
+  const placements: { readonly template: CompiledTemplate; readonly origin: Vec3; readonly turn: Turn }[] = [];
+  for (const building of layout.buildings) {
+    const template = layoutBuildingTemplate(registry, building, layout);
+    if (template) {
+      placements.push({
+        template,
+        origin: building.position,
+        turn: ((building.rotation / 90) & 3) as Turn,
+      });
+    }
+  }
+  if (layout.showroom) {
+    const sp = slotPlacement(registry, layout);
+    if (sp) {
+      placements.push(sp);
+    }
+  }
+  return (cell: Vec3): string | undefined => {
+    for (let i = placements.length - 1; i >= 0; i -= 1) {
+      const blockIdx = placedBlockAt(placements[i]!, cell);
+      if (blockIdx !== undefined) {
+        return blockIdx > 0 ? registry.blocks[blockIdx]?.id : undefined;
+      }
+    }
+    if (cell[1] <= layout.ground) {
+      return registry.blocks[sitePalette(registry).terrain.grass]?.id;
+    }
+    return undefined;
+  };
+};
+
 export const foldSitesAndStartBounds = (params: {
   readonly registry: Registry;
   readonly siteIds: readonly string[];
@@ -1167,7 +1272,12 @@ export const foldSitesAndStartBounds = (params: {
     }
   }
   if (start) {
-    addStartKitBounds({ registry, withoutSources }, bounds, start, blockAtCell);
+    addStartKitBounds(
+      { registry, withoutSources },
+      bounds,
+      start,
+      blockAtCell ?? resolveStartBlockAtCell(registry, start),
+    );
   }
   return { bounds, defaultOutfitMixes };
 };
@@ -1308,6 +1418,7 @@ export interface BuildWorldClosureParams {
   readonly retainedPolicy?: ClosureInput['retainedPolicy'];
   readonly limits?: ClosureInput['limits'];
   readonly memo?: RegistryReadMemo | undefined;
+  readonly destructibleMode?: 'all' | 'nonEssentialRemovable' | undefined;
 }
 
 const augmentHousingCraftMints = (
@@ -1448,12 +1559,14 @@ const seedBlockAndBoardingStocks = (
   }
 };
 
-const seedPlacedAndWorldStocks = (
-  registry: Registry,
-  workingBounds: WorldBounds,
-  finiteStocks: Map<string, Stock>,
-  finiteStockBounds: Map<string, Rational>,
-): Set<string> => {
+const seedPlacedAndWorldStocks = (params: {
+  readonly registry: Registry;
+  readonly workingBounds: WorldBounds;
+  readonly finiteStocks: Map<string, Stock>;
+  readonly finiteStockBounds: Map<string, Rational>;
+  readonly destructibleMode?: 'all' | 'nonEssentialRemovable' | undefined;
+}): Set<string> => {
+  const { registry, workingBounds, finiteStocks, finiteStockBounds, destructibleMode = 'all' } = params;
   for (const liquidId of registry.liquids.keys()) {
     addFiniteStock(finiteStocks, finiteStockBounds, liquidStock(liquidId), workingBounds.liquids.get(liquidId) ?? 0);
   }
@@ -1465,7 +1578,11 @@ const seedPlacedAndWorldStocks = (
     if (cnt !== 0) {
       initialPlacedTypes.add(furn.id);
     }
-    addFiniteStock(finiteStocks, finiteStockBounds, placedStock(furn.id), cnt);
+    const takeApartCnt =
+      destructibleMode === 'nonEssentialRemovable' && entry
+        ? minCount(entry.removableCount, entry.nonEssentialCount)
+        : cnt;
+    addFiniteStock(finiteStocks, finiteStockBounds, placedStock(furn.id), takeApartCnt);
     for (const [bType, bCnt] of entry?.boardings ?? []) {
       boardingsFound.set(bType, addCount(boardingsFound.get(bType) ?? 0, bCnt));
     }
@@ -1535,7 +1652,13 @@ export const buildWorldClosureInput = (params: BuildWorldClosureParams): Closure
     minVesselFill: initialMinVesselFill,
     vesselsWithFilledSource: initialVesselsWithFilledSource,
   });
-  const initialPlacedTypes = seedPlacedAndWorldStocks(registry, workingBounds, finiteStocks, finiteStockBounds);
+  const initialPlacedTypes = seedPlacedAndWorldStocks({
+    registry,
+    workingBounds,
+    finiteStocks,
+    finiteStockBounds,
+    destructibleMode: params.destructibleMode ?? 'all',
+  });
   for (const { stock, count } of [...vehicleOut.vehiclePartStocks.values(), ...housingOut.housingPartStocks.values()]) {
     addFiniteStock(finiteStocks, finiteStockBounds, stock, count);
   }

@@ -17,6 +17,7 @@ import { isMachine } from '../machineWork.ts';
 import { type PowerDeviceState, type PowerLink, PowerNetwork, type PowerState } from '../power.ts';
 import { exactUnits, POWER_UNITS, type PowerDeviceDef, type PowerTuningDef } from '../powerContent.ts';
 import { primaryActionForItemType } from '../primaryAction.ts';
+import { recipeSkillRequirements } from '../recipeSkills.ts';
 import type { PartBlueprintDef } from '../schema.ts';
 import { hasSwitch } from '../sitePower.ts';
 import { gameSeconds } from '../time.ts';
@@ -107,14 +108,17 @@ const extractHousingSlotOps = (params: {
   if (slot.failed && among.includes(slot.id)) {
     candidates.push({ tag: 'failed', item: slot.failed.item, cond: slot.failed.condition });
   }
+  const resolvedSkills = recipeSkillRequirements(registry, { skills: slot.service.skills });
+  const requiredSkills: Record<string, number> = {};
+  for (const { skill, level } of resolvedSkills) {
+    requiredSkills[skill] = Math.max(requiredSkills[skill] ?? 0, level);
+  }
   const requires: AtomicRequirement[] = [
     { kind: 'placed', type: def.id },
     ...Object.entries(slot.service.qualities).map(
       ([quality, level]): AtomicRequirement => ({ kind: 'quality', quality, level }),
     ),
-    ...Object.entries(slot.service.skills).map(
-      ([skill, level]): AtomicRequirement => ({ kind: 'level', skill, level }),
-    ),
+    ...Object.entries(requiredSkills).map(([skill, level]): AtomicRequirement => ({ kind: 'level', skill, level })),
   ];
   for (const cand of candidates) {
     if (isAblated(withoutSources, 'item', cand.item)) {
@@ -140,7 +144,7 @@ const extractHousingSlotOps = (params: {
       transitions: [],
       empties: [],
       awards: [],
-      requiredSkills: slot.service.skills,
+      requiredSkills,
       outputItems: [cand.item],
     });
   }
@@ -194,8 +198,10 @@ const qualitiesMet = (view: ClosureReadView, qualities: Readonly<Record<string, 
     ([q, lvl]) => Math.max(view.handheldToolLevel(q), view.stationQualityLevel(q)) >= lvl,
   );
 
-const skillsMet = (view: ClosureReadView, skills: Readonly<Record<string, number>>): boolean =>
-  Object.entries(skills).every(([s, lvl]) => (view.achievableSkillLevels.get(s) ?? 0) >= lvl);
+const skillsMet = (registry: Registry, view: ClosureReadView, skills: Readonly<Record<string, number>>): boolean =>
+  recipeSkillRequirements(registry, { skills }).every(
+    ({ skill, level }) => (view.achievableSkillLevels.get(skill) ?? 0) >= level,
+  );
 
 const repairOpsMeeting = (view: ClosureReadView, itemType: string, minThreshold: Threshold): Operation[] => {
   const ops: Operation[] = [];
@@ -253,13 +259,14 @@ const appendSlotRestoreDemands = (params: {
 };
 
 const evaluateHousingSlotReq = (params: {
+  readonly registry: Registry;
   readonly blueprint: PartBlueprintDef;
   readonly req: HousingReqDef;
   readonly failedSlotId: string | undefined;
   readonly view: ClosureReadView;
   readonly acc: HousingRestoreAcc;
 }): boolean => {
-  const { blueprint, req, failedSlotId, view, acc } = params;
+  const { registry, blueprint, req, failedSlotId, view, acc } = params;
   const slot = blueprint.slots.find((s) => s.id === req.slot);
   if (!slot) {
     return false;
@@ -269,30 +276,31 @@ const evaluateHousingSlotReq = (params: {
   if (partFailure(req, baseline) === undefined) {
     return true;
   }
-  if (!(qualitiesMet(view, slot.service.qualities) && skillsMet(view, slot.service.skills))) {
+  if (!(qualitiesMet(view, slot.service.qualities) && skillsMet(registry, view, slot.service.skills))) {
     return false;
   }
-  for (const [skill, lvl] of Object.entries(slot.service.skills)) {
-    acc.requiredLevels[skill] = Math.max(acc.requiredLevels[skill] ?? 0, lvl);
+  for (const { skill, level } of recipeSkillRequirements(registry, { skills: slot.service.skills })) {
+    acc.requiredLevels[skill] = Math.max(acc.requiredLevels[skill] ?? 0, level);
   }
   return appendSlotRestoreDemands({ slot, req, seeded, view, acc });
 };
 
 const isHousingStateRestorable = (params: {
+  readonly registry: Registry;
   readonly furnitureId: string;
   readonly blueprint: PartBlueprintDef;
   readonly requires: readonly HousingReqDef[];
   readonly failedSlotId: string | undefined;
   readonly view: ClosureReadView;
 }): boolean => {
-  const { furnitureId, blueprint, requires, failedSlotId, view } = params;
+  const { registry, furnitureId, blueprint, requires, failedSlotId, view } = params;
   const reservedDemands: BalanceDemand[] = requires.map((req) => ({
     stock: housingPartStock(furnitureId, req.slot),
     amount: ONE_RAT,
   }));
   const acc: HousingRestoreAcc = { requiredLevels: {}, spareGroups: [], repairConsumeGroups: [] };
   for (const req of requires) {
-    if (!evaluateHousingSlotReq({ blueprint, req, failedSlotId, view, acc })) {
+    if (!evaluateHousingSlotReq({ registry, blueprint, req, failedSlotId, view, acc })) {
       return false;
     }
   }
@@ -325,7 +333,7 @@ export const isHousingAvailable = (registry: Registry, furnitureId: string, view
   }
   const states: (string | undefined)[] = blueprint.failure?.among.length ? blueprint.failure.among : [undefined];
   return states.some((failedSlotId) =>
-    isHousingStateRestorable({ furnitureId, blueprint, requires: reqs, failedSlotId, view }),
+    isHousingStateRestorable({ registry, furnitureId, blueprint, requires: reqs, failedSlotId, view }),
   );
 };
 

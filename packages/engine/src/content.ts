@@ -52,6 +52,7 @@ export {
 } from './core/content.ts';
 export type { HandlingFact } from './core/guidanceFacts.ts';
 export { modelPresentationAssetIssues } from './core/itemPresentation.ts';
+export type { FloorRequirement, GuaranteePolicy, Milestone } from './core/reachability/contract.ts';
 export {
   type CapabilityDiagnostic,
   type ClosureStats,

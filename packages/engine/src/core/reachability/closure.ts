@@ -119,8 +119,39 @@ export interface ClosureResult {
   readonly mayReach: (itemType: string, atLeast: Threshold) => boolean;
   readonly queryGoal: (goal: BalanceGoal) => BalanceResult;
   readonly evidenceOf: (opId: string) => OperationEvidence;
+  readonly readView: ClosureReadView;
   readonly internalError?: { readonly goalId: string; readonly reason: string } | undefined;
 }
+
+export const collectCraftedOutputs = (
+  registry: Registry,
+  closure: ClosureResult,
+): { readonly items: Set<string>; readonly blocks: Set<string>; readonly entities: Set<string> } => {
+  const items = new Set<string>();
+  const blocks = new Set<string>();
+  const entities = new Set<string>();
+  for (const op of closure.admittedOps.values()) {
+    if (op.kind !== 'craft' || !op.recipeId) {
+      continue;
+    }
+    const recipe = registry.recipes.get(op.recipeId);
+    if (!recipe) {
+      continue;
+    }
+    if ('item' in recipe.result) {
+      items.add(recipe.result.item);
+    } else if ('entity' in recipe.result) {
+      entities.add(recipe.result.entity);
+    } else if ('block' in recipe.result) {
+      blocks.add(recipe.result.block);
+      if (recipe.facingBlocks) {
+        blocks.add(recipe.facingBlocks.x);
+        blocks.add(recipe.facingBlocks.z);
+      }
+    }
+  }
+  return { items, blocks, entities };
+};
 
 const BOARDING_PREFIX = /^boarding:/;
 const ZERO_STOCK_DAMAGE: ReadonlySet<DamageSource> = new Set([
@@ -1105,6 +1136,7 @@ export const computeClosure = (input: ClosureInput): ClosureResult => {
     mayReach: (type, atLeast) => state.mayReach(type, atLeast),
     queryGoal: (goal) => state.queryGoal(goal),
     evidenceOf: (opId) => state.evidenceOf(opId),
+    readView: state.readView(),
     internalError: state.internalError,
   };
 };

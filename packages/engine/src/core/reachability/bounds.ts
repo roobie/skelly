@@ -85,6 +85,7 @@ export interface PlacedPieceBound {
   nonEssentialCount: CountBound;
   maxWear: number;
   readonly locks: Set<string>;
+  readonly lockedLocks: Set<string>;
   readonly boardings: Map<string, CountBound>;
   readonly spillDamageKinds: Set<string>;
   readonly origins: Set<string>;
@@ -272,6 +273,7 @@ export const addPlacedToBounds = (
     readonly nonEssential: boolean;
     readonly wear?: number | undefined;
     readonly lockId?: string | undefined;
+    readonly lockedLockId?: string | undefined;
     readonly boardingType?: string | undefined;
     readonly spillDamageKind?: string | undefined;
     readonly origin: string;
@@ -288,6 +290,7 @@ export const addPlacedToBounds = (
       nonEssentialCount: 0,
       maxWear: 0,
       locks: new Set(),
+      lockedLocks: new Set(),
       boardings: new Map(),
       spillDamageKinds: new Set(),
       origins: new Set(),
@@ -306,6 +309,9 @@ export const addPlacedToBounds = (
   }
   if (input.lockId) {
     entry.locks.add(input.lockId);
+  }
+  if (input.lockedLockId) {
+    entry.lockedLocks.add(input.lockedLockId);
   }
   if (input.boardingType) {
     entry.boardings.set(input.boardingType, addCount(entry.boardings.get(input.boardingType) ?? 0, input.count));
@@ -413,6 +419,9 @@ const combinePlacedBound = (dst: PlacedPieceBound, src: PlacedPieceBound, op: 'a
   for (const l of src.locks) {
     dst.locks.add(l);
   }
+  for (const l of src.lockedLocks) {
+    dst.lockedLocks.add(l);
+  }
   for (const [b, cnt] of src.boardings) {
     dst.boardings.set(b, combine(dst.boardings.get(b) ?? 0, cnt));
   }
@@ -430,6 +439,7 @@ const clonePlacedBound = (src: PlacedPieceBound, factor: CountBound): PlacedPiec
   nonEssentialCount: mulCount(src.nonEssentialCount, factor),
   maxWear: src.maxWear,
   locks: new Set(src.locks),
+  lockedLocks: new Set(src.lockedLocks),
   boardings: new Map([...src.boardings].map(([b, n]) => [b, mulCount(n, factor)])),
   spillDamageKinds: new Set(src.spillDamageKinds),
   origins: new Set(src.origins),
@@ -723,6 +733,7 @@ const aggregatePoolPlaced = (
   }
   let maxWear = 0;
   const locks = new Set<string>();
+  const lockedLocks = new Set<string>();
   const boardingKeys = new Set<string>();
   const spillDamageKinds = new Set<string>();
   const origins = new Set<string>();
@@ -734,6 +745,9 @@ const aggregatePoolPlaced = (
     maxWear = Math.max(maxWear, p.maxWear);
     for (const l of p.locks) {
       locks.add(l);
+    }
+    for (const l of p.lockedLocks) {
+      lockedLocks.add(l);
     }
     for (const bk of p.boardings.keys()) {
       boardingKeys.add(bk);
@@ -758,6 +772,7 @@ const aggregatePoolPlaced = (
     nonEssentialCount: scalar((b) => b.placed.get(furn)?.nonEssentialCount ?? 0),
     maxWear,
     locks,
+    lockedLocks,
     boardings,
     spillDamageKinds,
     origins,
