@@ -18,7 +18,7 @@ export {
   POINTER_ACTIONS,
 } from './core/inputActions.ts';
 export { isForwardButton, PressDedupe } from './core/sideButton.ts';
-export type { Refusal } from './game/bindingRefusal.ts';
+export { MODIFIER_NAMES, type Refusal } from './game/bindingRefusal.ts';
 export {
   BINDINGS_STORAGE_KEY,
   type BindingMap,

@@ -3,12 +3,11 @@
 /** Why the controls page was refused, worded from content and naming actions as its rows do. */
 
 import type { ScreenText } from '@skelly/engine/content';
-import type { Refusal } from '@skelly/engine/input';
+import { MODIFIER_NAMES, type Refusal } from '@skelly/engine/input';
 import { fillText } from '@skelly/engine/text';
 import type { ControlRow } from '../presentation/controls.ts';
 
 const FIXED_USE = { Mouse0: 'fixedMouse0', Mouse2: 'fixedMouse2', Mouse4: 'fixedMouse4' } as const;
-const MODIFIERS = { ctrl: 'Ctrl', meta: 'Cmd/Meta', alt: 'Alt', shift: 'Shift' } as const;
 
 export const refusalSentence = (
   refusal: Refusal,
@@ -38,7 +37,7 @@ export const refusalSentence = (
     case 'storedInvalid':
       return fillText(text.refusedStoredInvalid, { action: named(refusal.action) });
     case 'browserModifier':
-      return fillText(text.refusedBrowserModifier, { modifier: MODIFIERS[refusal.modifier] });
+      return fillText(text.refusedBrowserModifier, { modifier: MODIFIER_NAMES[refusal.modifier] });
     case 'browserKey':
       return fillText(text.refusedBrowserKey, { use: refusal.use });
     case 'unknownKey':
