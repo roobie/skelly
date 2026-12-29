@@ -1,7 +1,7 @@
 {
   "starts": [
     {
-      "allSkills": 10,
+      "allSkills": null,
       "debugOnly": true,
       "density": null,
       "id": "climbinglook",
@@ -274,9 +274,7 @@
       },
       "seed": 1,
       "site": "climbingLook",
-      "skills": {
-        "athletics": 0
-      },
+      "skills": {},
       "startTimeGameTimeOfDay": "12:00",
       "storeys": 1,
       "viewRadiusM": 64,

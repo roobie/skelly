@@ -1,7 +1,7 @@
 {
   "starts": [
     {
-      "allSkills": 10,
+      "allSkills": null,
       "debugOnly": true,
       "density": null,
       "id": "climbingskilledlook",
