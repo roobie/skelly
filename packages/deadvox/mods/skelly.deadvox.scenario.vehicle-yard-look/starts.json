@@ -55,7 +55,7 @@
         {
           "destination": {
             "kind": "pile",
-            "pos": [14, 42, -21]
+            "pos": [12, 42, -21]
           },
           "id": "wrench",
           "item": "wrench"
@@ -63,7 +63,7 @@
         {
           "destination": {
             "kind": "pile",
-            "pos": [14, 42, -21]
+            "pos": [12, 42, -21]
           },
           "id": "scissor_jack",
           "item": "scissor_jack"

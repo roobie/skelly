@@ -30,7 +30,6 @@ import { listedVehicle } from './vehicleSitesSupport.ts';
 const mount = 'held_mount';
 const jobSeconds = 2;
 const worked = [
-  'front_strut_near',
   'front_wheel_near',
   'rear_wheel_near',
   'front_door_near',
@@ -352,7 +351,8 @@ it('keeps a paused job, its progress and its spare while another starts elsewher
 it('refuses to remove a part the others rest on', () => {
   const { runtime, id } = stage();
 
-  expect(start(runtime, id, 'front_strut_near')).toBe(coreMessage(registry, 'partSupportsOthers'));
+  // Its mirror rests on it.
+  expect(start(runtime, id, 'front_door_near')).toBe(coreMessage(registry, 'partSupportsOthers'));
   expect(jobOn(runtime, id)).toBeUndefined();
 });
 

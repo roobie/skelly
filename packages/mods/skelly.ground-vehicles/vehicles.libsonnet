@@ -215,6 +215,11 @@ local siteName(id) =
     transmission: { timeGameMinutes: 20, qualities: { wrenching: 1, jacking: 1 }, handKilograms: 60 },
     shaft: { timeGameMinutes: 6, qualities: { wrenching: 1, jacking: 1 }, handKilograms: 60 },
     sprocket: { timeGameMinutes: 12, qualities: { wrenching: 1, jacking: 1 }, handKilograms: 60 },
+    strut: { timeGameMinutes: 4, qualities: { wrenching: 1, jacking: 1 }, handKilograms: 60 },
+    axle: { timeGameMinutes: 10, qualities: { wrenching: 1, jacking: 1 }, handKilograms: 60 },
+    brake: { timeGameMinutes: 4, qualities: { wrenching: 1 }, handKilograms: 60 },
+    // Links, springs, steering linkage and the gear that holds them.
+    suspension: { timeGameMinutes: 6, qualities: { wrenching: 1, jacking: 1 }, handKilograms: 60 },
   },
   otherHandKilograms:: 120,
   // The rows content validation and part jobs read.

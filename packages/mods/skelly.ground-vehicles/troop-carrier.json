@@ -723,6 +723,18 @@
           "finish": "paint-olive",
           "id": "axle_0",
           "part": "apc_axle_steered",
+          "service": {
+            "mount": "apc_axle_steered",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 10
+          },
+          "site": {
+            "key": "axle_0",
+            "provider": "apc_hull_belly"
+          },
           "supportedBy": ["belly"]
         },
         {
@@ -730,6 +742,18 @@
           "finish": "paint-olive",
           "id": "axle_1",
           "part": "apc_axle_steered",
+          "service": {
+            "mount": "apc_axle_steered",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 10
+          },
+          "site": {
+            "key": "axle_1",
+            "provider": "apc_hull_belly"
+          },
           "supportedBy": ["belly"]
         },
         {
@@ -741,6 +765,18 @@
           "finish": "paint-olive",
           "id": "axle_2",
           "part": "apc_axle_driven",
+          "service": {
+            "mount": "apc_axle_driven",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 10
+          },
+          "site": {
+            "key": "axle_2",
+            "provider": "apc_hull_belly"
+          },
           "supportedBy": ["belly"]
         },
         {
@@ -752,6 +788,18 @@
           "finish": "paint-olive",
           "id": "axle_3",
           "part": "apc_axle_driven",
+          "service": {
+            "mount": "apc_axle_driven",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 10
+          },
+          "site": {
+            "key": "axle_3",
+            "provider": "apc_hull_belly"
+          },
           "supportedBy": ["belly"]
         },
         {

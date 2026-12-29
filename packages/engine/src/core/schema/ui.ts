@@ -100,6 +100,11 @@ const UiScreenTextSchema = strictObject({
     /** The marks on the empty places that line names: one needed whatever else is chosen, or any one of several. */
     missingForDrive: [],
     driveOption: [],
+    /** The lines naming the empty places that cost a build braking or steering, and the marks on those places. */
+    noBrakes: ['parts'],
+    noSteering: ['parts'],
+    missingForBrakes: [],
+    missingForSteering: [],
     noPart: [],
     /** An empty place named as missing that offers no work. */
     noWork: [],
