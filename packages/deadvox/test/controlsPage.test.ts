@@ -11,6 +11,7 @@ import {
 } from '@skelly/engine/input';
 import { DEBUG_ONLY_CONTEXTS } from '@skelly/engine/internal/core/inputActions.ts';
 import { bindingConflict } from '@skelly/engine/internal/game/bindingRegistry.ts';
+import { compareCodeUnits } from '@skelly/engine/packs';
 import {
   controlKeyUses,
   controlRows,
@@ -278,7 +279,7 @@ describe('controls page', () => {
     const rows = rowsOf(registry);
 
     expect(rows.length).toBeGreaterThan(0);
-    expect(listed().toSorted()).toEqual(rows.map(({ id }) => id).toSorted());
+    expect(listed().toSorted(compareCodeUnits)).toEqual(rows.map(({ id }) => id).toSorted(compareCodeUnits));
     for (const { id, name, keys } of rows) {
       expect(row(id)!.querySelector('.control-name')!.textContent!.trim().startsWith(name), id).toBe(true);
       expect(
