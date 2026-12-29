@@ -156,6 +156,7 @@ export interface OperationAlternative {
   readonly requireEmpty?: boolean | undefined;
   readonly empties?: readonly EmptyingCredit[] | undefined;
   readonly liquidDraw?: { readonly liquid: string; readonly volumeMicrolitres: Rational } | undefined;
+  readonly sourceIndex?: number | undefined;
 }
 
 export interface OperationGroup {

@@ -214,7 +214,7 @@ const runReachabilityCore = (
   });
   const closure = computeClosure(closureInput);
   const diagnosedIds = resolveDiagnosedRecipeIds(registry, scope);
-  const issues = closure.internalError
+  const rawIssues = closure.getInternalError()
     ? []
     : diagnoseRecipes({
         registry,
@@ -224,13 +224,15 @@ const runReachabilityCore = (
         diagnosedRecipeIds: diagnosedIds,
         allowBooks,
       });
-  const internalErrors: CapabilityDiagnostic[] = closure.internalError
+  const lateInternal = closure.getInternalError();
+  const issues = lateInternal ? [] : rawIssues;
+  const internalErrors: CapabilityDiagnostic[] = lateInternal
     ? [
         {
           contract: 'internal',
           code: 'reachability-internal',
-          path: closure.internalError.goalId,
-          message: `validator could not decide: internal error on goal "${closure.internalError.goalId}" (${closure.internalError.reason})`,
+          path: lateInternal.goalId,
+          message: `validator could not decide: internal error on goal "${lateInternal.goalId}" (${lateInternal.reason})`,
         },
       ]
     : [];

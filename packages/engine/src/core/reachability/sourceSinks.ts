@@ -198,7 +198,8 @@ const creditEligibleAlternatives = (
   alternatives: readonly { readonly group: number; readonly index: number; readonly eligible: boolean }[],
 ): void => {
   for (const altEv of alternatives) {
-    const alt = altEv.eligible ? op.consumes[altEv.group]?.alternatives[altEv.index] : undefined;
+    const group = altEv.eligible ? op.consumes[altEv.group] : undefined;
+    const alt = group?.alternatives.find((candidate, idx) => (candidate.sourceIndex ?? idx) === altEv.index);
     if (!alt) {
       continue;
     }
@@ -723,15 +724,17 @@ export const checkSourceSinkLints = (
     ];
   }
   const { bounds, closure } = input;
-  if (closure.internalError) {
-    return [
-      {
-        contract: 'internal',
-        code: 'reachability-internal',
-        path: '',
-        message: `validator could not decide: internal error on goal "${closure.internalError.goalId}" (${closure.internalError.reason})`,
-      },
-    ];
+  const internalDiagnostic = (err: { readonly goalId: string; readonly reason: string }): CapabilityDiagnostic[] => [
+    {
+      contract: 'internal',
+      code: 'reachability-internal',
+      path: err.goalId,
+      message: `validator could not decide: internal error on goal "${err.goalId}" (${err.reason})`,
+    },
+  ];
+  const initErr = closure.getInternalError();
+  if (initErr) {
+    return internalDiagnostic(initErr);
   }
   const ctx: SinkContext = {
     registry,
@@ -741,11 +744,19 @@ export const checkSourceSinkLints = (
     consumedLiquids: new Set<string>(),
   };
   collectOperationEvidenceSinks(ctx);
+  const postOpErr = closure.getInternalError();
+  if (postOpErr) {
+    return internalDiagnostic(postOpErr);
+  }
   const { hasSocketedFurniture, lockDiagnostics } = collectHousingAndFurnitureSinks(ctx);
   const descriptors =
     input.vehicleDescriptors ?? extractVehicleSources(registry, bounds, input.withoutSources).vehicleDescriptors;
   collectVehicleHostSinks(ctx, descriptors);
   collectEquipmentAndVesselSinks(ctx, hasSocketedFurniture);
+  const lateErr = closure.getInternalError();
+  if (lateErr) {
+    return internalDiagnostic(lateErr);
+  }
 
   const { spentCases, unrolledEmissions } = collectPassiveExemptions(registry, bounds, closure);
   const candidates = options.itemIds ?? closure.presentItems;

@@ -40,6 +40,7 @@ import {
   type OperationEvidence,
   type OperationGroup,
   type OperationMint,
+  placedStock,
   type Requirement,
   type Stock,
   stockKey,
@@ -130,6 +131,7 @@ export interface ClosureResult {
   readonly evidenceOf: (opId: string) => OperationEvidence;
   readonly readView: ClosureReadView;
   readonly internalError?: { readonly goalId: string; readonly reason: string } | undefined;
+  readonly getInternalError: () => { readonly goalId: string; readonly reason: string } | undefined;
 }
 
 export const collectCraftedOutputs = (
@@ -271,6 +273,7 @@ class ClosureState {
   readonly itemMaxCondition = new Map<string, number>();
 
   private readonly mayHaveTwoCache = new Map<string, boolean>();
+  private readonly mayHaveTwoPlacedCache = new Map<string, boolean>();
   private readonly distinctLooseCache = new Map<string, boolean>();
   private readonly goalCache = new Map<string, TrackedBalanceResult>();
   private readonly excludedGoalCache = new Map<string, BalanceResult>();
@@ -337,6 +340,7 @@ class ClosureState {
   private ensureCacheCurrent(): void {
     if (this.cacheAdmittedVersion !== this.admittedVersion || this.cacheDamageableVersion !== this.damageableVersion) {
       this.mayHaveTwoCache.clear();
+      this.mayHaveTwoPlacedCache.clear();
       this.distinctLooseCache.clear();
       this.goalCache.clear();
       this.excludedGoalCache.clear();
@@ -508,17 +512,50 @@ class ClosureState {
       this.mayHaveTwoCache.set(type, true);
       return true;
     }
-    const ok =
-      this.queryGoal(
-        {
-          directDemands: [{ stock: itemStock(type, ZERO_INCLUSIVE), amount: { num: 2n, den: 1n } }],
-          groups: [],
-          requiredLevels: {},
-        },
-        undefined,
-        `mayHaveTwo:${type}`,
-      ).kind === 'feasible';
-    this.mayHaveTwoCache.set(type, ok);
+    const res = this.queryGoal(
+      {
+        directDemands: [{ stock: itemStock(type, ZERO_INCLUSIVE), amount: { num: 2n, den: 1n } }],
+        groups: [],
+        requiredLevels: {},
+      },
+      undefined,
+      `mayHaveTwo:${type}`,
+    );
+    const ok = res.kind === 'feasible';
+    if (!this.internalError) {
+      this.mayHaveTwoCache.set(type, ok);
+    }
+    return ok;
+  }
+
+  mayHaveTwoPlaced(type: string): boolean {
+    if (!this.placedTypes.has(type)) {
+      return false;
+    }
+    this.ensureCacheCurrent();
+    const cached = this.mayHaveTwoPlacedCache.get(type);
+    if (cached !== undefined) {
+      return cached;
+    }
+    const bound = this.input.finiteStockBounds.get(stockKey(placedStock(type)));
+    const hasPolicy = (this.input.retainedPolicy?.length ?? 0) > 0;
+    if (!hasPolicy && (bound === undefined || ratCompare(bound, { num: 2n, den: 1n }) >= 0n)) {
+      this.mayHaveTwoPlacedCache.set(type, true);
+      return true;
+    }
+    const res = this.queryGoal(
+      {
+        directDemands: [{ stock: placedStock(type), amount: { num: 2n, den: 1n } }],
+        groups: [],
+        requiredLevels: {},
+      },
+      undefined,
+      `mayHaveTwoPlaced:${type}`,
+    );
+    const ok = res.kind === 'feasible';
+    if (!this.internalError) {
+      this.mayHaveTwoPlacedCache.set(type, ok);
+    }
     return ok;
   }
 
@@ -543,16 +580,18 @@ class ClosureState {
         excludeFullOp = excludeRemovalOp;
       }
     }
-    const ok =
-      this.queryGoal(
-        {
-          directDemands: [{ stock: itemStock(type, ZERO_INCLUSIVE), amount: ONE_RAT }, ...extraDemands],
-          groups: [],
-          requiredLevels: {},
-        },
-        excludeFullOp,
-      ).kind === 'feasible';
-    this.distinctLooseCache.set(key, ok);
+    const res = this.queryGoal(
+      {
+        directDemands: [{ stock: itemStock(type, ZERO_INCLUSIVE), amount: ONE_RAT }, ...extraDemands],
+        groups: [],
+        requiredLevels: {},
+      },
+      excludeFullOp,
+    );
+    const ok = res.kind === 'feasible';
+    if (!this.internalError) {
+      this.distinctLooseCache.set(key, ok);
+    }
     return ok;
   }
 
@@ -570,7 +609,10 @@ class ClosureState {
   stationQualityLevel(quality: string, excludeStation?: string): number {
     let best = 0;
     for (const placedId of this.placedTypes) {
-      const def = placedId === excludeStation ? undefined : this.registry.furniture.get(placedId);
+      if (placedId === excludeStation && !this.mayHaveTwoPlaced(placedId)) {
+        continue;
+      }
+      const def = this.registry.furniture.get(placedId);
       if (def?.workstation && !isMachine(def)) {
         best = Math.max(best, def.workstation.qualities[quality] ?? 0);
       }
@@ -845,6 +887,7 @@ class ClosureState {
     }
     return op.consumes.map((group) => ({
       alternatives: group.alternatives
+        .map((alt, idx): OperationAlternative => ({ ...alt, sourceIndex: alt.sourceIndex ?? idx }))
         .filter((alt) => !alt.liquidDraw || this.drawableLiquids.has(alt.liquidDraw.liquid))
         .map((alt): OperationAlternative => {
           if (!alt.liquidDraw) {
@@ -906,26 +949,74 @@ class ClosureState {
     };
   }
 
+  private hasOtherStationWithQuality(selfId: string, quality: string, level: number): boolean {
+    for (const id of this.placedTypes) {
+      if (id === selfId) {
+        continue;
+      }
+      const def = this.registry.furniture.get(id);
+      if (def?.workstation && !isMachine(def) && (def.workstation.qualities[quality] ?? 0) >= level) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  private retainedDemandForQualityReq(
+    req: Extract<AtomicRequirement, { kind: 'quality' }>,
+    consumedItems: ReadonlySet<string>,
+    consumedPlaced: ReadonlySet<string>,
+    retained: { readonly items: Set<string>; readonly placed: Set<string> },
+  ): BalanceDemand | undefined {
+    if (req.via !== 'handheld' && this.stationQualityLevel(req.quality, req.excludeStation) >= req.level) {
+      const selfId = req.excludeStation;
+      if (
+        selfId &&
+        consumedPlaced.has(selfId) &&
+        !retained.placed.has(selfId) &&
+        this.handheldToolLevel(req.quality, req.excludeItem) < req.level &&
+        !this.hasOtherStationWithQuality(selfId, req.quality, req.level)
+      ) {
+        retained.placed.add(selfId);
+        return { stock: placedStock(selfId), amount: ONE_RAT };
+      }
+      return undefined;
+    }
+    const providers = [...this.usableItems].filter(
+      (id) => (this.registry.items.get(id)?.tool?.qualities[req.quality] ?? 0) >= req.level,
+    );
+    if (providers.length === 1 && consumedItems.has(providers[0]!) && !retained.items.has(providers[0]!)) {
+      retained.items.add(providers[0]!);
+      return { stock: itemStock(providers[0]!, ZERO_STRICT), amount: ONE_RAT };
+    }
+    return undefined;
+  }
+
   private retainedToolDemands(op: Operation): BalanceDemand[] {
     const out: BalanceDemand[] = [...(op.retainedDemands ?? [])];
-    const consumedTypes = new Set(
-      op.consumes.flatMap((g) => g.alternatives.flatMap((a) => (a.stock.dim === 'item' ? [a.stock.type] : []))),
-    );
-    if (consumedTypes.size === 0) {
+    const consumedItems = new Set<string>();
+    const consumedPlaced = new Set<string>();
+    for (const a of op.consumes.flatMap((g) => g.alternatives)) {
+      if (a.stock.dim === 'item') {
+        consumedItems.add(a.stock.type);
+      } else if (a.stock.dim === 'placed') {
+        consumedPlaced.add(a.stock.type);
+      }
+    }
+    if (consumedItems.size === 0 && consumedPlaced.size === 0) {
       return out;
     }
+    const retained = {
+      items: new Set<string>(out.flatMap((d) => (d.stock.dim === 'item' ? [d.stock.type] : []))),
+      placed: new Set<string>(out.flatMap((d) => (d.stock.dim === 'placed' ? [d.stock.type] : []))),
+    };
     for (const req of op.requires) {
       if ('anyOf' in req || req.kind !== 'quality') {
         continue;
       }
-      if (req.via !== 'handheld' && this.stationQualityLevel(req.quality, req.excludeStation) >= req.level) {
-        continue;
-      }
-      const providers = [...this.usableItems].filter(
-        (id) => (this.registry.items.get(id)?.tool?.qualities[req.quality] ?? 0) >= req.level,
-      );
-      if (providers.length === 1 && consumedTypes.has(providers[0]!)) {
-        out.push({ stock: itemStock(providers[0]!, ZERO_STRICT), amount: ONE_RAT });
+      const demand = this.retainedDemandForQualityReq(req, consumedItems, consumedPlaced, retained);
+      if (demand) {
+        out.push(demand);
       }
     }
     return out;
@@ -1121,6 +1212,7 @@ class ClosureState {
         }
         current += 1;
         this.achievableSkillLevels.set(skill, current);
+        this.derivedVersion += 1;
         changed = true;
       }
     }
@@ -1157,7 +1249,10 @@ class ClosureState {
     providers: ProviderEntry[],
   ): void {
     for (const placedId of this.placedTypes) {
-      const def = placedId === req.excludeStation ? undefined : this.registry.furniture.get(placedId);
+      if (placedId === req.excludeStation && !this.mayHaveTwoPlaced(placedId)) {
+        continue;
+      }
+      const def = this.registry.furniture.get(placedId);
       if (def?.workstation && !isMachine(def) && (def.workstation.qualities[req.quality] ?? 0) >= req.level) {
         providers.push({ role: 'stationQuality', type: placedId });
       }
@@ -1212,6 +1307,9 @@ class ClosureState {
         const eligible = this.goalVariantsForOp(admittedOp, pinned).some(
           (goal) => this.queryGoal(goal, admittedOp.id).kind === 'feasible',
         );
+        if (this.internalError) {
+          return [];
+        }
         alternatives.push({ group: g, index: a, eligible });
       }
     }
@@ -1219,6 +1317,9 @@ class ClosureState {
   }
 
   evidenceOf(opId: string): OperationEvidence {
+    if (this.internalError) {
+      return { operation: opId, alternatives: [], providers: [] };
+    }
     const op = this.admittedOps.get(opId);
     if (!op) {
       return { operation: opId, alternatives: [], providers: [] };
@@ -1273,6 +1374,9 @@ export const computeClosure = (input: ClosureInput): ClosureResult => {
     queryGoal: (goal) => state.queryGoal(goal),
     evidenceOf: (opId) => state.evidenceOf(opId),
     readView: state.readView(),
-    internalError: state.internalError,
+    get internalError() {
+      return state.internalError;
+    },
+    getInternalError: () => state.internalError,
   };
 };

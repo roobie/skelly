@@ -338,61 +338,78 @@ const repairTargetDiagnostics = (
   return [];
 };
 
-const checkSingleAlternative = (
-  alt: RecipeDef['components'][number][number],
-  closureInput: ClosureInput,
-  closure: ClosureResult,
-  mintedBy: ReadonlyMap<string, readonly Operation[]>,
-): string | undefined => {
+const shortfallReason = (params: {
+  readonly demand: BalanceDemand;
+  readonly fallback: string;
+  readonly closureInput: ClosureInput;
+  readonly closure: ClosureResult;
+  readonly mintedBy: ReadonlyMap<string, readonly Operation[]>;
+}): string | undefined => {
+  const { demand, fallback, closureInput, closure, mintedBy } = params;
+  const res = closure.queryGoal({ directDemands: [demand], groups: [], requiredLevels: {} });
+  if (res.kind !== 'shortfall') {
+    return undefined;
+  }
+  const reasons = res.scarce.map((s) => formatScarceStock(s, closureInput, mintedBy));
+  return reasons.length > 0 ? reasons.join('; ') : fallback;
+};
+
+const checkSingleAlternative = (params: {
+  readonly alt: RecipeDef['components'][number][number];
+  readonly mode: 'any-alternative' | 'all-alternatives';
+  readonly closureInput: ClosureInput;
+  readonly closure: ClosureResult;
+  readonly mintedBy: ReadonlyMap<string, readonly Operation[]>;
+}): string | undefined => {
+  const { alt, mode, closureInput, closure, mintedBy } = params;
   if ('item' in alt) {
     if (!closure.presentItems.has(alt.item)) {
       return `item "${alt.item}" has no reachable source`;
     }
+    // Contract B asks whether each authored option has a usable source in the universe (not a joint/quantity stock
+    // shortfall, which belongs to Contract A and Contract D). Still check that a vessel can be emptied as a component.
     const demand: BalanceDemand = {
       stock: itemStock(alt.item, ZERO_INCLUSIVE),
-      amount: { num: BigInt(alt.count), den: 1n },
+      amount: mode === 'all-alternatives' ? ONE_RAT : { num: BigInt(alt.count), den: 1n },
       requireEmpty: true,
     };
-    const res = closure.queryGoal({ directDemands: [demand], groups: [], requiredLevels: {} });
-    if (res.kind === 'shortfall') {
-      const reasons = res.scarce.map((s) => formatScarceStock(s, closureInput, mintedBy));
-      return reasons.length > 0 ? reasons.join('; ') : `not enough item "${alt.item}"`;
-    }
-    return undefined;
+    return shortfallReason({ demand, fallback: `not enough item "${alt.item}"`, closureInput, closure, mintedBy });
   }
   if (!closure.drawableLiquids.has(alt.liquid)) {
     return `liquid "${alt.liquid}" has no reachable drawable source`;
+  }
+  if (mode === 'all-alternatives') {
+    return undefined;
   }
   const demand: BalanceDemand = {
     stock: liquidStock(alt.liquid),
     amount: { num: BigInt(Math.round(alt.volumeMicrolitres)), den: 1n },
   };
-  const res = closure.queryGoal({ directDemands: [demand], groups: [], requiredLevels: {} });
-  if (res.kind === 'shortfall') {
-    const reasons = res.scarce.map((s) => formatScarceStock(s, closureInput, mintedBy));
-    return reasons.length > 0 ? reasons.join('; ') : `not enough liquid "${alt.liquid}"`;
-  }
-  return undefined;
+  return shortfallReason({ demand, fallback: `not enough liquid "${alt.liquid}"`, closureInput, closure, mintedBy });
 };
 
 const diagnoseComponentAlternative = (params: {
   readonly part: RecipeDef['components'][number][number];
+  readonly mode: 'any-alternative' | 'all-alternatives';
   readonly evEntry: { readonly eligible: boolean } | undefined;
   readonly closureInput: ClosureInput;
   readonly closure: ClosureResult;
   readonly mintedBy: ReadonlyMap<string, readonly Operation[]>;
 }): { readonly kind: 'item' | 'liquid'; readonly reason: string } | undefined => {
-  const { part, evEntry, closureInput, closure, mintedBy } = params;
-  if (evEntry?.eligible) {
+  const { part, mode, evEntry, closureInput, closure, mintedBy } = params;
+  if (mode === 'any-alternative' && evEntry?.eligible) {
     return undefined;
   }
   const kind = 'item' in part ? 'item' : 'liquid';
   const name = 'item' in part ? part.item : part.liquid;
-  const singleReason = checkSingleAlternative(part, closureInput, closure, mintedBy);
+  const singleReason = checkSingleAlternative({ alt: part, mode, closureInput, closure, mintedBy });
+  if (closure.getInternalError()) {
+    return undefined;
+  }
   if (singleReason !== undefined) {
     return { kind, reason: singleReason };
   }
-  if (evEntry && !evEntry.eligible) {
+  if (mode === 'any-alternative' && evEntry && !evEntry.eligible) {
     return { kind, reason: `${kind} "${name}" cannot be jointly funded for this recipe` };
   }
   return undefined;
@@ -412,7 +429,10 @@ const diagnoseComponentGroup = (params: {
   const altFailures: { idx: number; kind: 'item' | 'liquid'; reason: string }[] = [];
   for (let a = 0; a < group.length; a += 1) {
     const evEntry = ev?.alternatives.find((e) => e.group === groupIndex && e.index === a);
-    const fail = diagnoseComponentAlternative({ part: group[a]!, evEntry, closureInput, closure, mintedBy });
+    const fail = diagnoseComponentAlternative({ part: group[a]!, mode, evEntry, closureInput, closure, mintedBy });
+    if (closure.getInternalError()) {
+      return [];
+    }
     if (fail) {
       altFailures.push({ idx: a, ...fail });
     }
@@ -437,10 +457,19 @@ const recipeComponentDiagnostics = (params: {
   readonly mintedBy: ReadonlyMap<string, readonly Operation[]>;
 }): RecipeDiagnostic[] => {
   const { recipe, mode, closureInput, closure, mintedBy } = params;
-  const ev = closure.admittedRecipes.has(recipe.id) ? closure.evidenceOf(`recipe:${recipe.id}`) : undefined;
+  const ev =
+    mode === 'any-alternative' && closure.admittedRecipes.has(recipe.id)
+      ? closure.evidenceOf(`recipe:${recipe.id}`)
+      : undefined;
+  if (closure.getInternalError()) {
+    return [];
+  }
   const out: RecipeDiagnostic[] = [];
   for (let g = 0; g < recipe.components.length; g += 1) {
     out.push(...diagnoseComponentGroup({ recipe, groupIndex: g, mode, ev, closureInput, closure, mintedBy }));
+    if (closure.getInternalError()) {
+      return [];
+    }
   }
   return out;
 };
@@ -529,23 +558,28 @@ const diagnoseSingleRecipe = (
     ...recipeStationDiagnostics(registry, recipe, closure),
     ...repairTargetDiagnostics(recipe, closureInput, closure, ctx.mintedBy),
   );
-  if (perRecipe.length === 0 && !closure.admittedRecipes.has(recipe.id)) {
-    perRecipe.push(jointShortfallDiagnostic({ registry, recipe, closureInput, closure, mintedBy: ctx.mintedBy }));
+  if (perRecipe.length === 0 && mode === 'any-alternative' && !closure.admittedRecipes.has(recipe.id)) {
+    const diag = jointShortfallDiagnostic({ registry, recipe, closureInput, closure, mintedBy: ctx.mintedBy });
+    if (!closure.getInternalError()) {
+      perRecipe.push(diag);
+    }
   }
-  return perRecipe;
+  return closure.getInternalError() ? [] : perRecipe;
 };
 
 export const diagnoseRecipes = (input: DiagnoseRecipesInput): RecipeDiagnostic[] => {
   const { registry, mode, closureInput, closure, diagnosedRecipeIds } = input;
-  if (closure.internalError) {
-    return [
-      {
-        recipe: diagnosedRecipeIds[0] ?? '',
-        path: '',
-        code: 'reachability-internal',
-        message: `validator could not decide: internal error on goal "${closure.internalError.goalId}" (${closure.internalError.reason})`,
-      },
-    ];
+  const internalDiag = (err: { readonly goalId: string; readonly reason: string }): RecipeDiagnostic[] => [
+    {
+      recipe: diagnosedRecipeIds[0] ?? '',
+      path: '',
+      code: 'reachability-internal',
+      message: `validator could not decide: internal error on goal "${err.goalId}" (${err.reason})`,
+    },
+  ];
+  const initErr = closure.getInternalError();
+  if (initErr) {
+    return internalDiag(initErr);
   }
   const ctx = {
     booksByRecipe: getBooksByRecipe(registry),
@@ -562,6 +596,10 @@ export const diagnoseRecipes = (input: DiagnoseRecipesInput): RecipeDiagnostic[]
     }
     for (const diag of diagnoseSingleRecipe(input, recipe, ctx)) {
       issues.push({ ...diag, message: `${prefix}${diag.message}` });
+    }
+    const lateErr = closure.getInternalError();
+    if (lateErr) {
+      return internalDiag(lateErr);
     }
   }
   return issues;

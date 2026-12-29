@@ -252,8 +252,9 @@ const checkFloorCraftedWithRetained = (params: {
       memo: options.memo,
     }),
   );
-  if (benchClosure.internalError) {
-    return [internalIssue('.asks', `floor station check "${req.id}" (${benchClosure.internalError.reason})`)];
+  const benchInitErr = benchClosure.getInternalError();
+  if (benchInitErr) {
+    return [internalIssue('.asks', `floor station check "${req.id}" (${benchInitErr.reason})`)];
   }
   const ok =
     req.stationId !== undefined &&
@@ -263,6 +264,10 @@ const checkFloorCraftedWithRetained = (params: {
       stationId: req.stationId,
       requiredQuality: req.requiredStationQuality,
     });
+  const benchLateErr = benchClosure.getInternalError();
+  if (benchLateErr) {
+    return [internalIssue('.asks', `floor station check "${req.id}" (${benchLateErr.reason})`)];
+  }
   if (ok) {
     return [];
   }
@@ -325,24 +330,32 @@ export const checkHoldoutStructuralFloor = (
     }),
   );
   const issues: CapabilityDiagnostic[] = [];
-  if (closure.internalError) {
-    issues.push(internalIssue('.asks', `goal "${closure.internalError.goalId}" (${closure.internalError.reason})`));
+  const initErr = closure.getInternalError();
+  if (initErr) {
+    issues.push(internalIssue('.asks', `goal "${initErr.goalId}" (${initErr.reason})`));
     return { issues };
   }
   for (const req of policy.floor) {
-    issues.push(
-      ...evaluateFloorRequirement({
-        registry,
-        scenario,
-        start,
-        req,
-        baseBounds: bounds,
-        baseClosure: closure,
-        startingSkills,
-        startingKnown,
-        options,
-      }),
-    );
+    const reqIssues = evaluateFloorRequirement({
+      registry,
+      scenario,
+      start,
+      req,
+      baseBounds: bounds,
+      baseClosure: closure,
+      startingSkills,
+      startingKnown,
+      options,
+    });
+    const internal = reqIssues.find((issue) => issue.code === 'reachability-internal');
+    if (internal) {
+      return { issues: [internal] };
+    }
+    const lateErr = closure.getInternalError();
+    if (lateErr) {
+      return { issues: [internalIssue('.asks', `goal "${lateErr.goalId}" (${lateErr.reason})`)] };
+    }
+    issues.push(...reqIssues);
   }
   return { issues };
 };
@@ -459,6 +472,9 @@ const machineHasOwnRunnableRecipe = (params: {
       groups,
       requiredLevels: op.requiredSkills ?? {},
     });
+    if (closure.getInternalError()) {
+      return false;
+    }
     if (res.kind === 'feasible') {
       return true;
     }
@@ -484,6 +500,13 @@ const checkPoweredMachinesMilestone = (params: {
   for (const furnId of targetIds) {
     const def = registry.furniture.get(furnId);
     if (!(def && isMachine(def))) {
+      issues.push(
+        contractCIssue(
+          'zero-book-witness-machine-craft',
+          `furniture:${furnId}`,
+          `zero-book witness: required powered machine "${furnId}" is missing from content`,
+        ),
+      );
       continue;
     }
     if (!craftedEntities.has(furnId)) {
@@ -506,6 +529,9 @@ const checkPoweredMachinesMilestone = (params: {
       );
     }
     if (!machineHasOwnRunnableRecipe({ registry, closure, bounds, furnId, stationId: def.workstation!.id })) {
+      if (closure.getInternalError()) {
+        return [];
+      }
       issues.push(
         contractCIssue(
           'zero-book-witness-machine-recipe',
@@ -549,15 +575,21 @@ const checkIndependentStationMilestone = (params: {
       memo: options.memo,
     }),
   );
-  if (benchClosure.internalError) {
-    return [internalIssue(`.${stationId}`, `zero-book station witness (${benchClosure.internalError.reason})`)];
+  const benchInitErr = benchClosure.getInternalError();
+  if (benchInitErr) {
+    return [internalIssue(`.${stationId}`, `zero-book station witness (${benchInitErr.reason})`)];
   }
-  return hasQualifyingCraftedStation({
+  const ok = hasQualifyingCraftedStation({
     registry,
     closure: benchClosure,
     stationId,
     requiredQuality: milestone.requiredStationQuality,
-  })
+  });
+  const benchLateErr = benchClosure.getInternalError();
+  if (benchLateErr) {
+    return [internalIssue(`.${stationId}`, `zero-book station witness (${benchLateErr.reason})`)];
+  }
+  return ok
     ? []
     : [
         contractCIssue(
@@ -574,30 +606,31 @@ const checkCraftedOutputMilestone = (
   crafted: ReturnType<typeof collectCraftedOutputs>,
 ): CapabilityDiagnostic[] => {
   if (milestone.kind === 'craftedItem') {
-    return !(milestone.item && registry.items.has(milestone.item)) || crafted.items.has(milestone.item)
+    const item = milestone.item ?? '';
+    return item && registry.items.has(item) && crafted.items.has(item)
       ? []
       : [
           contractCIssue(
             milestone.id,
             '.recipes',
-            `zero-book witness: "${milestone.item}" is not craftable from skill 0 without books`,
+            `zero-book witness: "${item}" is not craftable from skill 0 without books`,
           ),
         ];
   }
   if (milestone.kind === 'craftedBlock') {
-    return !(milestone.block && registry.blockIds.has(milestone.block)) || crafted.blocks.has(milestone.block)
+    const block = milestone.block ?? '';
+    return block && registry.blockIds.has(block) && crafted.blocks.has(block)
       ? []
       : [
           contractCIssue(
             milestone.id,
             '.recipes',
-            `zero-book witness: block "${milestone.block}" is not craftable from skill 0 without books`,
+            `zero-book witness: block "${block}" is not craftable from skill 0 without books`,
           ),
         ];
   }
-  const hasAny = [...registry.items.values()].some((def) => def.light !== undefined);
   const craftedAny = [...crafted.items].some((id) => registry.items.get(id)?.light !== undefined);
-  return !hasAny || craftedAny
+  return craftedAny
     ? []
     : [
         contractCIssue(
@@ -629,7 +662,7 @@ const evaluateZeroBookMilestone = (params: {
       const role = milestone.skill!;
       const targetLevel = milestone.level ?? 1;
       const provider = claimed(registry.skills, role);
-      return !provider || (closure.achievableSkillLevels.get(provider.id) ?? 0) >= targetLevel
+      return provider && (closure.achievableSkillLevels.get(provider.id) ?? 0) >= targetLevel
         ? []
         : [
             contractCIssue(
@@ -681,8 +714,9 @@ export const checkHoldoutZeroBook = (
   });
   const closure = computeClosure(closureInput);
   const issues: CapabilityDiagnostic[] = [];
-  if (closure.internalError) {
-    issues.push(internalIssue('.recipes', `goal "${closure.internalError.goalId}" (${closure.internalError.reason})`));
+  const initErr = closure.getInternalError();
+  if (initErr) {
+    issues.push(internalIssue('.recipes', `goal "${initErr.goalId}" (${initErr.reason})`));
     return { issues };
   }
   const scopedRecipes = options.recipeIds
@@ -701,19 +735,37 @@ export const checkHoldoutZeroBook = (
     diagnosedRecipeIds: coreIds,
     allowBooks: false,
   })) {
+    if (diag.code === 'reachability-internal') {
+      return { issues: [internalIssue(`recipes:${diag.recipe}${diag.path}`, diag.message)] };
+    }
     issues.push(
-      diag.code === 'reachability-internal'
-        ? internalIssue(`recipes:${diag.recipe}${diag.path}`, diag.message)
-        : contractCIssue(
-            'zero-book-core-recipe',
-            `recipes:${diag.recipe}${diag.path}`,
-            `zero-book core recipe failure (${diag.message})`,
-          ),
+      contractCIssue(
+        'zero-book-core-recipe',
+        `recipes:${diag.recipe}${diag.path}`,
+        `zero-book core recipe failure (${diag.message})`,
+      ),
     );
+  }
+  const postDiagErr = closure.getInternalError();
+  if (postDiagErr) {
+    return {
+      issues: [internalIssue('.recipes', `goal "${postDiagErr.goalId}" (${postDiagErr.reason})`)],
+    };
   }
   const crafted = collectCraftedOutputs(registry, closure);
   for (const milestone of policy.mandatoryMilestones) {
-    issues.push(...evaluateZeroBookMilestone({ registry, start, milestone, bounds, closure, crafted, options }));
+    const msIssues = evaluateZeroBookMilestone({ registry, start, milestone, bounds, closure, crafted, options });
+    const internal = msIssues.find((issue) => issue.code === 'reachability-internal');
+    if (internal) {
+      return { issues: [internal] };
+    }
+    const lateErr = closure.getInternalError();
+    if (lateErr) {
+      return {
+        issues: [internalIssue('.recipes', `goal "${lateErr.goalId}" (${lateErr.reason})`)],
+      };
+    }
+    issues.push(...msIssues);
   }
   return { issues };
 };
