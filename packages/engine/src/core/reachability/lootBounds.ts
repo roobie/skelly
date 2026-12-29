@@ -666,7 +666,7 @@ export const addStartKitBounds = (
   ctx: LootExtractionContext,
   target: WorldBounds,
   start: StartDef,
-  blockAtCell?: (cell: Vec3) => string | undefined,
+  blocksAtCell?: (cell: Vec3) => readonly string[],
 ): void => {
   const origin = `starts:${start.id}`;
   const slotOverrides = collectKitSlotOverrides(start.kit);
@@ -674,8 +674,7 @@ export const addStartKitBounds = (
     addStartKitEntry(ctx, target, entry, { slotOverrides, origin });
   }
   for (const fire of start.fires ?? []) {
-    const blockId = blockAtCell?.(fire.cell);
-    if (blockId) {
+    for (const blockId of blocksAtCell?.(fire.cell) ?? []) {
       target.startFireStrengthByBlock.set(
         blockId,
         Math.max(target.startFireStrengthByBlock.get(blockId) ?? 0, fire.strength),
@@ -683,8 +682,7 @@ export const addStartKitBounds = (
     }
   }
   for (const dmg of start.blockDamage ?? []) {
-    const blockId = blockAtCell?.(dmg.cell);
-    if (blockId) {
+    for (const blockId of blocksAtCell?.(dmg.cell) ?? []) {
       target.blockDamagePoints.set(blockId, Math.max(target.blockDamagePoints.get(blockId) ?? 0, dmg.damage));
     }
   }

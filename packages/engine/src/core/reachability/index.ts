@@ -13,7 +13,12 @@ import { collectCraftedOutputs, computeClosure } from './closure.ts';
 import type { CapabilityDiagnostic, ReachabilityScope } from './contract.ts';
 import { diagnoseRecipes, type RecipeDiagnostic } from './diagnostics.ts';
 import { addStartKitBounds } from './lootBounds.ts';
-import { buildWorldClosureInput, foldSiteBounds, resolveStartBlockAtCell } from './siteFold.ts';
+import {
+  buildWorldClosureInput,
+  foldCityStartPlacementBounds,
+  foldSiteBounds,
+  resolveStartBlockAtCell,
+} from './siteFold.ts';
 import { attachSourceSinkLintInput } from './sourceSinks.ts';
 
 export type {
@@ -165,15 +170,30 @@ const foldScopeBounds = (
   const bounds = createWorldBounds();
   const defaultOutfitMixes = new Set<string>();
   for (const siteId of siteIds) {
-    const startPlacement = starts.find((s) => s.site === siteId && s.placement)?.placement;
     const folded = foldSiteBounds(registry, siteId, {
       withoutSources: scope.withoutSources,
       memo: scope.memo,
-      includeStartPlacement: startPlacement,
     });
     mergeWorldBounds(bounds, folded.bounds, 'add');
     for (const mix of folded.defaultOutfitMixes) {
       defaultOutfitMixes.add(mix);
+    }
+    const startPlacements = starts
+      .filter((s) => s.site === siteId && s.placement !== undefined)
+      .map((s) => s.placement!);
+    if (startPlacements.length > 0) {
+      const placementUnion = createWorldBounds();
+      for (const placement of startPlacements) {
+        mergeWorldBounds(
+          placementUnion,
+          foldCityStartPlacementBounds(registry, siteId, placement, {
+            withoutSources: scope.withoutSources,
+            memo: scope.memo,
+          }),
+          'max',
+        );
+      }
+      mergeWorldBounds(bounds, placementUnion, 'add');
     }
   }
   for (const start of starts) {

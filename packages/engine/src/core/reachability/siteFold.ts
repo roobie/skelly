@@ -2,6 +2,7 @@
 // and ClosureInput assembly.
 
 import { type AftermathOdds, aftermathWeight, innerAftermathOdds } from '../aftermathOdds.ts';
+import { blocks, buildingSource, layoutBuildingSite, placementOf } from '../authoredPlacement.ts';
 import { claimed } from '../capabilities.ts';
 import { lotChoices } from '../cityLots.ts';
 import { benchmarkCityGrid, type CityGrid } from '../cityPlan.ts';
@@ -15,21 +16,22 @@ import { type LootContext, type LootDepth, lootDepthOf, withLootDepth } from '..
 import type { RegistryReadMemo } from '../registryReads.ts';
 import type { ComposedSiteDef } from '../schema/scenarios.ts';
 import type { StartDef } from '../schema/starts.ts';
-import type { CityScenarioDef, FixedLootOverrideDef, SiteLayoutDef } from '../schema.ts';
+import type { CityScenarioDef, FixedLootOverrideDef, MapAssemblyDef, SiteLayoutDef } from '../schema.ts';
 import { admittedChoices, cityRowDepth, frontFacingTurn, streetPropRows } from '../settlementPools.ts';
-import { HORDE_MEMBERS, ordinarySpawnWeights } from '../settlementSpawns.ts';
+import { HORDE_MEMBERS, ordinarySpawnWeights, TEMPLATE_BLOCK_SIZE } from '../settlementSpawns.ts';
 import { slotPlacement } from '../showroom.ts';
 import { sitePalette } from '../sitePalette.ts';
 import {
   type CompiledTemplate,
-  compileAssembly,
-  compileTemplate,
   footprint,
   kitSlotChoices,
+  type Placement,
   placedBlockAt,
   stackTemplate,
   type Turn,
+  templateEnvelope,
   templateResolves,
+  unturned,
 } from '../templates.ts';
 import {
   addEventRuleActorBounds,
@@ -1199,17 +1201,6 @@ const foldCityScenario = (view: Registry, scenario: CityScenarioDef, opts: SiteF
     ),
     'add',
   );
-  if (opts.includeStartPlacement) {
-    mergeWorldBounds(
-      bounds,
-      foldBuildingId(
-        view,
-        opts.includeStartPlacement.template,
-        walk(`${origin}:start`, { grid: `city:${scenario.id}:start` }),
-      ),
-      'add',
-    );
-  }
   foldCityLotsAndComposition(view, scenario, { bounds, origin, cells, defaultMix, walk });
   const maxRowBuildings = foldCityFillsAndProps(view, scenario.city, { bounds, origin, cells, walk });
   foldCityPerimeter(view, scenario.city, { bounds, origin, walk, withoutSources: opts.withoutSources });
@@ -1290,9 +1281,40 @@ const foldGeneratedSite = (view: Registry, siteId: string, opts: SiteFoldInterna
   return { bounds, defaultOutfitMixes };
 };
 
+export const foldCityStartPlacementBounds = (
+  registry: Registry,
+  siteId: string,
+  placement: NonNullable<StartDef['placement']>,
+  opts: Pick<SiteFoldOptions, 'withoutSources' | 'memo'> = {},
+): WorldBounds => {
+  const compute = (view: Registry): WorldBounds => {
+    const scenario = view.scenarios.get(siteId);
+    if (!scenario || scenario.kind !== 'assembledCity') {
+      return createWorldBounds();
+    }
+    return foldBuildingId(view, placement.template, {
+      aftermathOdds: scenario.aftermathOdds,
+      includeAuthoredMarkers: scenario.population.authoredMarkers,
+      outfitMix: scenario.population.outfit?.defaultOutfitMix,
+      origin: `scenarios:${scenario.id}:start`,
+      grid: `city:${scenario.id}:start`,
+      fixedLoot: placement.fixedLoot,
+      withoutSources: opts.withoutSources,
+      memo: opts.memo,
+      cache: createSiteFoldCache(),
+    });
+  };
+  if (opts.memo) {
+    const key = `reachability:cityStart:${siteId}:${withoutKey(opts.withoutSources)}:${serializeKeyPart(placement)}`;
+    return scaleWorldBounds(opts.memo.run(registry, key, compute), 1);
+  }
+  return compute(registry);
+};
+
 export const foldSiteBounds = (registry: Registry, siteId: string, opts: SiteFoldOptions = {}): SiteFoldResult => {
+  const baseOpts: SiteFoldOptions = { withoutSources: opts.withoutSources, memo: opts.memo };
   const compute = (view: Registry): SiteFoldResult => {
-    const internalOpts: SiteFoldInternalOptions = { ...opts, cache: createSiteFoldCache() };
+    const internalOpts: SiteFoldInternalOptions = { ...baseOpts, cache: createSiteFoldCache() };
     const layout = view.layouts.get(siteId);
     if (layout) {
       return foldLayoutSite(view, layout, internalOpts);
@@ -1305,68 +1327,150 @@ export const foldSiteBounds = (registry: Registry, siteId: string, opts: SiteFol
     }
     return foldGeneratedSite(view, siteId, internalOpts);
   };
-  if (opts.memo && !opts.includeStartPlacement) {
-    const key = `reachability:site:${siteId}:${withoutKey(opts.withoutSources)}`;
-    const cached = opts.memo.run(registry, key, compute);
-    return {
-      bounds: scaleWorldBounds(cached.bounds, 1),
-      defaultOutfitMixes: new Set(cached.defaultOutfitMixes),
+  const result: SiteFoldResult = opts.memo
+    ? (() => {
+        const key = `reachability:site:${siteId}:${withoutKey(opts.withoutSources)}`;
+        const cached = opts.memo.run(registry, key, compute);
+        return {
+          bounds: scaleWorldBounds(cached.bounds, 1),
+          defaultOutfitMixes: new Set(cached.defaultOutfitMixes),
+        };
+      })()
+    : compute(registry);
+  if (opts.includeStartPlacement) {
+    mergeWorldBounds(
+      result.bounds,
+      foldCityStartPlacementBounds(registry, siteId, opts.includeStartPlacement, baseOpts),
+      'add',
+    );
+  }
+  return result;
+};
+
+interface CellBlockCoverage {
+  readonly blocks: ReadonlySet<string>;
+  readonly mayBeUnowned: boolean;
+}
+
+const assemblyBlocksAtLocalCell = (
+  registry: Registry,
+  assembly: MapAssemblyDef,
+  localCell: Vec3,
+  opts: {
+    readonly style: string | undefined;
+    readonly aftermathOdds: AftermathOdds | undefined;
+    readonly ancestors: readonly string[];
+    readonly memo?: RegistryReadMemo | undefined;
+  },
+): CellBlockCoverage => {
+  const [u, h, v] = localCell;
+  const [sx, sy, sz] = assembly.size;
+  if (u < 0 || u >= sx || h < 0 || h >= sy || v < 0 || v >= sz || opts.ancestors.includes(assembly.id)) {
+    return { blocks: new Set(), mayBeUnowned: true };
+  }
+  const childOdds = innerAftermathOdds(opts.aftermathOdds, assembly.aftermathOdds);
+  const nextAncestors = [...opts.ancestors, assembly.id];
+  const blocksOut = new Set<string>();
+
+  for (const join of assembly.joins) {
+    const piece = getCompiledMapPiece(registry, join.seam.piece, opts.style, opts.memo);
+    if (!piece) {
+      continue;
+    }
+    const blockIdx = placedBlockAt({ template: piece, origin: join.seam.at, turn: join.seam.turn }, localCell);
+    if (blockIdx !== undefined) {
+      if (blockIdx > 0) {
+        const id = registry.blocks[blockIdx]?.id;
+        if (id) {
+          blocksOut.add(id);
+        }
+      }
+      return { blocks: blocksOut, mayBeUnowned: false };
+    }
+  }
+
+  let ownedByAll = false;
+  for (const slot of assembly.slots) {
+    if (
+      u < slot.at[0] ||
+      u >= slot.at[0] + slot.size[0] ||
+      h < slot.at[1] ||
+      h >= slot.at[1] + slot.size[1] ||
+      v < slot.at[2] ||
+      v >= slot.at[2] + slot.size[2]
+    ) {
+      continue;
+    }
+    const choices = kitSlotChoices(registry, slot).filter((c) => aftermathWeight(registry, c, childOdds) > 0);
+    if (choices.length === 0) {
+      continue;
+    }
+    let slotAllOwned = true;
+    for (const choice of choices) {
+      const childStyle = choice.ref.style ?? opts.style;
+      if (choice.ref.kind === 'piece') {
+        const piece = getCompiledMapPiece(registry, choice.ref.id, childStyle, opts.memo);
+        const blockIdx = piece
+          ? placedBlockAt({ template: piece, origin: slot.at, turn: slot.turn }, localCell)
+          : undefined;
+        if (blockIdx === undefined) {
+          slotAllOwned = false;
+        } else if (blockIdx > 0) {
+          const id = registry.blocks[blockIdx]?.id;
+          if (id) {
+            blocksOut.add(id);
+          }
+        }
+      } else {
+        const childAsm = registry.mapAssemblies.get(choice.ref.id);
+        if (!childAsm) {
+          slotAllOwned = false;
+          continue;
+        }
+        const [cu, cv] = unturned(childAsm.size, slot.turn, u - slot.at[0], v - slot.at[2]);
+        const childRes = assemblyBlocksAtLocalCell(registry, childAsm, [cu, h - slot.at[1], cv], {
+          style: childStyle,
+          aftermathOdds: childOdds,
+          ancestors: nextAncestors,
+          memo: opts.memo,
+        });
+        for (const id of childRes.blocks) {
+          blocksOut.add(id);
+        }
+        if (childRes.mayBeUnowned) {
+          slotAllOwned = false;
+        }
+      }
+    }
+    if (slotAllOwned) {
+      ownedByAll = true;
+    }
+  }
+  return { blocks: blocksOut, mayBeUnowned: !ownedByAll };
+};
+
+type StartCellLayer =
+  | { readonly kind: 'template'; readonly placement: Placement }
+  | {
+      readonly kind: 'assembly';
+      readonly assembly: MapAssemblyDef;
+      readonly origin: Vec3;
+      readonly turn: Turn;
+      readonly style: string | undefined;
+      readonly aftermathOdds: AftermathOdds | undefined;
     };
-  }
-  return compute(registry);
-};
-
-const compiledLayoutAssembly = (
-  registry: Registry,
-  building: SiteLayoutDef['buildings'][number],
-  layout: SiteLayoutDef,
-  memo?: RegistryReadMemo,
-): CompiledTemplate | undefined => {
-  const aftermathOdds = innerAftermathOdds(layout.aftermathOdds, building.aftermathOdds);
-  const runCompile = (view: Registry): CompiledTemplate | undefined => {
-    const a = view.mapAssemblies.get(building.template);
-    return a
-      ? compileAssembly(view, a, {
-          siteId: layout.id,
-          seed: 0,
-          ...(building.style === undefined ? {} : { style: building.style }),
-          ...(aftermathOdds === undefined ? {} : { aftermathOdds }),
-        })
-      : undefined;
-  };
-  const key = `reachability:compiled:asm:${layout.id}:${building.template}:${building.style ?? ''}:${serializeKeyPart(aftermathOdds)}`;
-  return memo ? memo.run(registry, key, runCompile) : runCompile(registry);
-};
-
-const layoutBuildingTemplate = (
-  registry: Registry,
-  building: SiteLayoutDef['buildings'][number],
-  layout: SiteLayoutDef,
-  memo?: RegistryReadMemo,
-): CompiledTemplate | undefined => {
-  const tpl = registry.templates.get(building.template);
-  let compiled: CompiledTemplate | undefined;
-  if (tpl && templateResolves(registry, tpl)) {
-    compiled = getCompiledTemplate(registry, building.template, memo) ?? compileTemplate(registry, tpl);
-  } else if (registry.mapAssemblies.has(building.template)) {
-    compiled = compiledLayoutAssembly(registry, building, layout, memo);
-  }
-  if (!compiled) {
-    return undefined;
-  }
-  const storeys = building.storeys ?? 1;
-  return storeys > 1 ? stackTemplate(compiled, storeys) : compiled;
-};
 
 /**
- * Resolves the authored block id at a world cell for a start's `fires` or `blockDamage` entries.
+ * Resolves all attainable authored block ids at a world cell for a start's `fires` or `blockDamage` entries,
+ * using the runtime half-metre placement authority (`packages/engine/src/core/authoredPlacement.ts`, `placementOf`)
+ * and conservative variant coverage for assemblies.
  * Returns `undefined` when the start authors neither, avoiding any compilation overhead on normal starts.
  */
 export const resolveStartBlockAtCell = (
   registry: Registry,
   start: StartDef,
   memo?: RegistryReadMemo,
-): ((cell: Vec3) => string | undefined) | undefined => {
+): ((cell: Vec3) => readonly string[]) | undefined => {
   if ((start.fires?.length ?? 0) === 0 && (start.blockDamage?.length ?? 0) === 0) {
     return undefined;
   }
@@ -1374,34 +1478,89 @@ export const resolveStartBlockAtCell = (
   if (!layout) {
     return undefined;
   }
-  const placements: { readonly template: CompiledTemplate; readonly origin: Vec3; readonly turn: Turn }[] = [];
-  for (const building of layout.buildings) {
-    const template = layoutBuildingTemplate(registry, building, layout, memo);
-    if (template) {
-      placements.push({
-        template,
-        origin: building.position,
+  const layers: StartCellLayer[] = [];
+  for (let i = 0; i < layout.buildings.length; i += 1) {
+    const building = layout.buildings[i]!;
+    const source = buildingSource(registry, building);
+    if (!source) {
+      continue;
+    }
+    if (source.kind === 'template') {
+      if (!templateResolves(registry, source.definition)) {
+        continue;
+      }
+      layers.push({
+        kind: 'template',
+        placement: placementOf(registry, building, layout.lootContext, layoutBuildingSite(0, layout, i)),
+      });
+    } else {
+      const origin = blocks(building.position);
+      origin[1] -= templateEnvelope(source.definition).groundLayer ?? 0;
+      layers.push({
+        kind: 'assembly',
+        assembly: source.definition,
+        origin,
         turn: ((building.rotation / 90) & 3) as Turn,
+        style: building.style,
+        aftermathOdds: innerAftermathOdds(layout.aftermathOdds, building.aftermathOdds),
       });
     }
   }
   if (layout.showroom) {
     const sp = slotPlacement(registry, layout);
     if (sp) {
-      placements.push(sp);
+      layers.push({ kind: 'template', placement: sp });
     }
   }
-  return (cell: Vec3): string | undefined => {
-    for (let i = placements.length - 1; i >= 0; i -= 1) {
-      const blockIdx = placedBlockAt(placements[i]!, cell);
-      if (blockIdx !== undefined) {
-        return blockIdx > 0 ? registry.blocks[blockIdx]?.id : undefined;
+  const groundBlockY = Math.round(layout.ground / TEMPLATE_BLOCK_SIZE);
+  return (cell: Vec3): readonly string[] => {
+    const out = new Set<string>();
+    let mayFallThrough = true;
+    for (let i = layers.length - 1; i >= 0 && mayFallThrough; i -= 1) {
+      const layer = layers[i]!;
+      if (layer.kind === 'template') {
+        const blockIdx = placedBlockAt(layer.placement, cell);
+        if (blockIdx !== undefined) {
+          if (blockIdx > 0) {
+            const id = registry.blocks[blockIdx]?.id;
+            if (id) {
+              out.add(id);
+            }
+          }
+          mayFallThrough = false;
+        }
+      } else {
+        const [u, v] = unturned(layer.assembly.size, layer.turn, cell[0] - layer.origin[0], cell[2] - layer.origin[2]);
+        const cov = assemblyBlocksAtLocalCell(registry, layer.assembly, [u, cell[1] - layer.origin[1], v], {
+          style: layer.style,
+          aftermathOdds: layer.aftermathOdds,
+          ancestors: [],
+          memo,
+        });
+        for (const id of cov.blocks) {
+          out.add(id);
+        }
+        if (!cov.mayBeUnowned) {
+          mayFallThrough = false;
+        }
       }
     }
-    if (cell[1] <= layout.ground) {
-      return registry.blocks[sitePalette(registry).terrain.grass]?.id;
+    if (mayFallThrough && cell[1] <= groundBlockY && claimed(registry.siteGeneration, 'authoredSite')) {
+      const grassId = registry.blocks[sitePalette(registry).terrain.grass]?.id;
+      if (grassId) {
+        out.add(grassId);
+      }
+      if (cell[1] === groundBlockY) {
+        const xm = (cell[0] + 0.5) * TEMPLATE_BLOCK_SIZE;
+        const zm = (cell[2] + 0.5) * TEMPLATE_BLOCK_SIZE;
+        for (const pav of layout.paving ?? []) {
+          if (xm >= pav.rect.x0 && xm <= pav.rect.x1 && zm >= pav.rect.z0 && zm <= pav.rect.z1) {
+            out.add(pav.surface);
+          }
+        }
+      }
     }
-    return undefined;
+    return [...out];
   };
 };
 
@@ -1411,7 +1570,7 @@ export const foldSitesAndStartBounds = (params: {
   readonly start?: StartDef | undefined;
   readonly withoutSources?: ReadonlySet<string> | undefined;
   readonly memo?: RegistryReadMemo | undefined;
-  readonly blockAtCell?: ((cell: Vec3) => string | undefined) | undefined;
+  readonly blockAtCell?: ((cell: Vec3) => readonly string[]) | undefined;
 }): SiteFoldResult => {
   const { registry, siteIds, start, withoutSources, memo, blockAtCell } = params;
   const bounds = createWorldBounds();
@@ -1432,7 +1591,7 @@ export const foldSitesAndStartBounds = (params: {
       { registry, withoutSources },
       bounds,
       start,
-      blockAtCell ?? resolveStartBlockAtCell(registry, start),
+      blockAtCell ?? resolveStartBlockAtCell(registry, start, memo),
     );
   }
   return { bounds, defaultOutfitMixes };

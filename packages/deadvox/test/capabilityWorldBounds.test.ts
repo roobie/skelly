@@ -407,7 +407,7 @@ describe('capability world-source upper bounds', () => {
           { cell: [1, 0, 0], strength: 5 },
         ],
       },
-      (cell) => (cell[0] === 0 ? 'fx_burnable_log' : 'fx_burnable_override'),
+      (cell) => [cell[0] === 0 ? 'fx_burnable_log' : 'fx_burnable_override'],
     );
 
     const closure = computeClosure(buildWorldClosureInput({ registry: reg, bounds }));
