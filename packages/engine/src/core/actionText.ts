@@ -59,6 +59,17 @@ export const ActionTextSchema = strictObject({
     actor: Line,
   }),
   /** Refusals and notices of the play loop: resting, dropping, throwing, quickbar and fuses. */
+  climb: strictObject({
+    hint: strictObject({ up: Template('jump'), upCrouched: Template('jump'), down: Template('jump') }),
+    refused: strictObject({
+      tooLaden: Line,
+      tooTired: Line,
+      noHand: Line,
+      tooHigh: Line,
+      noRoom: Line,
+      noLanding: Line,
+    }),
+  }),
   play: strictObject({
     restRefused: Template('reason'),
     sleepRefused: Template('reason'),
@@ -112,6 +123,8 @@ export const ActionTextSchema = strictObject({
     seated: Line,
     /** Why the player will not get into a seat: a trap holds them. */
     trapped: Line,
+    /** Why the player will not get into a seat: they are part way up or down a ledge. */
+    climbing: Line,
     /** Why the player will not get out of a seat, or leave the driver's: the vehicle is moving. */
     stillMoving: Line,
   }),

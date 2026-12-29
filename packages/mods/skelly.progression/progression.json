@@ -25,6 +25,24 @@
           }
         }
       }
+    },
+    {
+      "capability": "athletics",
+      "detail": "Climbing is quicker and high climbs take less stamina. Difficult climbs in different places give practice.",
+      "id": "athletics",
+      "name": "Athletics",
+      "training": {
+        "activities": {
+          "climb": {
+            "practice": 1,
+            "tier": 3
+          },
+          "high_climb": {
+            "practice": 2,
+            "tier": 10
+          }
+        }
+      }
     }
   ]
 }

@@ -1477,6 +1477,7 @@ const startPlayWith = (
     actorReady: (x, z) => engine.simulationWorld.ready(x, z),
     controls: Object.assign(debugGunPose.guard(silenceAvatar(spectator.guard(router.controls), cameraDetached)), {
       drive: () => driver?.driveKeys,
+      gripTaken: () => cancelHeldInput(),
     }),
     // The session works in blocks; playback is in metres.
     audio: {
@@ -2025,11 +2026,16 @@ const startPlayWith = (
     },
   });
   const captureReplayStartState = (): ReplayStartState => replayPlayState.capture();
-  const startInputRecorder = (): InputReplayRecorder | undefined =>
-    createInputReplayRecorder(Boolean(options.replay), captureSnapshot, streamer.generatedColumns(), {
+  const startInputRecorder = (): InputReplayRecorder | undefined => {
+    // A recording's starting state holds no climb, so the live game drops one as its replay would.
+    if (!options.replay) {
+      session.ledge.drop();
+    }
+    return createInputReplayRecorder(Boolean(options.replay), captureSnapshot, streamer.generatedColumns(), {
       startState: captureReplayStartState,
       registry,
     });
+  };
   const stepper = createSimulationStepper({
     sim,
     advance: (simDt, until) => session.frame(simDt, until),
@@ -2042,6 +2048,13 @@ const startPlayWith = (
     captureSnapshot,
     generatedColumns: () => streamer.generatedColumns(),
     captureReplayStartState,
+    // Read through the getter, which follows the controlled character.
+    climb: {
+      get pending() {
+        return session.ledge.pending;
+      },
+      drop: () => session.ledge.drop(),
+    },
   });
 
   const importReplay = (bytes: Uint8Array): void => {
@@ -2721,6 +2734,8 @@ const startPlayWith = (
     heldActionPress.cancel();
     emotePress.cancel();
     wornLightInput.cancel();
+    // A ring left open would still act when its key comes up.
+    actionMenu.close();
     interactionPress = undefined;
     cancelBackquoteGesture(backquoteGesture);
   };
@@ -3976,13 +3991,17 @@ const startPlayWith = (
     syncHeldActionMenu(sim.paused);
     const interactionHint = shownHint(target, carry, pick);
     drawActionMenu(visible.interaction && input.locked && !debugTools?.buildOn);
+    const climb = visible.interaction ? session.climbHint() : undefined;
     return playPromptText(
       {
         now,
         notice,
         noticeUntil,
         interactionHint,
-        itemActionHint: undefined,
+        // A refusal names no key and stays plain text, so the prompt knows a denied hold's answer as the same line.
+        itemActionHint: climb?.includes('{')
+          ? fillHint(climb, { jump: keyCap(inputBindings, 'movement.jump') })
+          : climb,
         interruption: compression.interruption,
         resting: rest.action !== undefined,
       },
@@ -4186,6 +4205,7 @@ const startPlayWith = (
         job: handlingJob,
         ...(grabProgress === undefined ? {} : { grab: { progress: grabProgress } }),
         ...throwingPresentation(),
+        ...(session.ledge.climbing ? { climbing: session.ledge.progress } : {}),
         reach,
         remoteLamps: remoteLamps(dt),
         dt,

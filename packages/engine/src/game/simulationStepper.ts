@@ -113,6 +113,11 @@ export interface SimulationStepperPorts {
   readonly captureSnapshot: () => Readonly<SaveSnapshot>;
   readonly generatedColumns: () => readonly ReplayGeneratedColumn[];
   readonly captureReplayStartState: () => ReplayStartState;
+  /**
+   * The player's climb. A window's starting state holds none, so a full window waits for it to end, and the roll that
+   * cannot wait drops it in the live game as replay would find it.
+   */
+  readonly climb?: { readonly pending: boolean; drop: () => void } | undefined;
 }
 
 export interface SimulationStepper {
@@ -234,7 +239,7 @@ export const createSimulationStepper = (ports: SimulationStepperPorts): Simulati
   };
 
   const rollFullReplayWindow = (): void => {
-    if (!(recording.frozen || sim.dead) && recording.recorder?.full) {
+    if (!(recording.frozen || sim.dead || ports.climb?.pending) && recording.recorder?.full) {
       rollInputRecorderWindow();
     }
   };
@@ -246,7 +251,13 @@ export const createSimulationStepper = (ports: SimulationStepperPorts): Simulati
     if (recording.recorder.pendingColumnChangesExceedWindow) {
       stopInputRecordingForColumnOverflow();
     } else {
+      const cutOff = ports.climb?.pending;
+      ports.climb?.drop();
       rollInputRecorderWindow();
+      if (cutOff) {
+        // The earlier window still climbs past this tick, so no export may start in it.
+        recording.previous = undefined;
+      }
     }
   };
 

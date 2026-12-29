@@ -28,6 +28,7 @@ export const CONTENT_CAPABILITIES = {
     crafting: 'optional',
     mechanics: 'optional',
     longGunSteadiness: 'optional',
+    athletics: 'optional',
   },
   ui: { interface: 'required' },
   cursors: { gameCursor: 'required' },

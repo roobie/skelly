@@ -292,6 +292,7 @@ const progression = obj({
   learnedRecipes: arr(str({ nonEmpty: true })),
   abilities: record(obj({ level: nonNegativeInt, practice: nonNegative })),
   pools: record(obj({ amount: nonNegative, depletionDelayRemainingSimSeconds: nonNegative })),
+  climbed: obj({ places: arr(tuple(finite, finite)), slept: nonNegative }),
 });
 const vec3 = tuple(finite, finite, finite);
 const acidGlob = obj({

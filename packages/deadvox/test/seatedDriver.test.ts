@@ -276,7 +276,11 @@ const fixture = (
   const walk = (forward: boolean): void => {
     steps = forward ? { ...IDLE, forward: 1 } : IDLE;
   };
-  return { session, world, id, parts, run, carry, blocked, near, start, parked, snapshot, pressStance, walk };
+  /** Holds the jump key down. */
+  const holdJump = (): void => {
+    steps = { ...IDLE, jump: true };
+  };
+  return { session, world, id, parts, run, carry, blocked, near, start, parked, snapshot, pressStance, walk, holdJump };
 };
 
 /** A tap on the player's own doorway. */
@@ -2090,5 +2094,23 @@ describe('the doorways of a seat, worked and left by from it', () => {
     expect(openIds(f)).toEqual(before);
     expect(f.session.seat.occupied).toEqual({ vehicleId: f.id, fittingId: wheel });
     expect(f.session.seat.door(own), 'the same press, named rightly').toBe('operating');
+  });
+});
+
+describe('a player on a climb', () => {
+  it('is admitted into no seat until it ends', () => {
+    const f = fixture(undefined, firstSeated, [-10, 1, 8.8]);
+    for (const x of [-12, -11, -10, -9]) {
+      for (const y of [1, 2, 3]) {
+        f.world.setBlock(x, y, 6, SOLID);
+        f.world.setBlock(x, y, 7, SOLID);
+      }
+    }
+    const driver = f.session.seat.driverOf(f.id)!;
+    f.run();
+    f.holdJump();
+    f.run();
+    expect(f.session.ledge.climbing).toBe(true);
+    expect(f.session.seat.admission(f.id, driver)).toMatchObject({ kind: 'refused', cause: 'climbing' });
   });
 });

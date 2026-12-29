@@ -1,0 +1,12 @@
+{
+  "items": [
+    {
+      "category": "tool",
+      "id": "climbing_ballast",
+      "name": "Ballast block",
+      "size": [2, 2],
+      "weight": 10000,
+      "workInProgress": false
+    }
+  ]
+}

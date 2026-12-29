@@ -12,7 +12,7 @@ export type RouteRefusal = 'noDoor' | 'doorMoving' | 'doorShut' | 'blocked';
 export type EntryRefusal = RouteRefusal | 'wrongSide' | 'inWork' | 'stillMoving';
 
 /** Why a body was not let into a seat, out of it, or from it to another. */
-export type SeatRefusal = EntryRefusal | 'noSeat' | 'alreadySeated' | 'trapped' | 'tooFar' | 'noRoom';
+export type SeatRefusal = EntryRefusal | 'noSeat' | 'alreadySeated' | 'trapped' | 'climbing' | 'tooFar' | 'noRoom';
 
 /**
  * Whether a player may get into a seat from where they stand: it is neither the driver's seat nor one with a way in, it
@@ -30,6 +30,7 @@ export const seatRefusalText = (registry: Registry, cause: SeatRefusal): string 
     noSeat: common.gone,
     alreadySeated: vehicleParts.seated,
     trapped: vehicleParts.trapped,
+    climbing: vehicleParts.climbing,
     tooFar: common.tooFar,
     noDoor: vehicleParts.noDoor,
     doorMoving: vehicleParts.doorMoving,

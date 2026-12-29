@@ -144,7 +144,7 @@ export const INPUT_ACTIONS: readonly Action[] = [
     },
   ),
   row('player.throw', 'Tap to toggle throwing stance; hold to drop a held item', ['play'], 'tap-or-hold'),
-  row('movement.jump', 'Jump', ['play', 'carrying', 'picking', 'build'], 'held-state'),
+  row('movement.jump', 'Jump / climb', ['play', 'carrying', 'picking', 'build'], 'held-state'),
   row('carry.tip', 'Tip the carried piece over', ['carrying']),
   row('carry.turn', 'Turn the carried piece', ['carrying', 'picking']),
   row('noclip.ascend', 'Ascend while flying', ['noclip'], 'held-state'),

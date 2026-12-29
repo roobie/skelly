@@ -17,6 +17,7 @@ read_if:
   - you park a vehicle in a layout, change the ground a parked vehicle stands on or park one with parts open
   - you change how a vehicle's stowed kit is drawn, where it sits in its slot, what it blocks or how it is picked
   - you change how the player gets in, rides in or gets out of a vehicle
+  - you change a hull, a roof or what stands on them, where a player climbs and reaches a hatch from above
   - you change the physics of a moving vehicle, or the terrain colliders under it
   - you change what taking a car's wheels off or putting them on does to where it stands
   - you change what a wreck is missing or how worn it is, add a vehicle state or a part group
@@ -549,6 +550,17 @@ for a body to leave, so a load has a solid build solid at once and a passable on
 simpler, but a build that stood around a body when saved would then come back passable, and a resumed game must go on
 exactly as the saved one would have; see `docs/decisions/0002-saves.md`, "Decision". The seat is saved, so a load seats
 the player in their build where it stands.
+
+### Climbing onto a build
+
+A build is climbed by the pieces it stands solid with, the same ones walking meets, so no vehicle is named and a
+refit changes where one can climb. A route on or off is checked again every tick, so a build that drives off or loses
+the part gripped drops the climber. A moving build is not solid and is climbed by nobody. Why the rules are these:
+`DESIGN.md`, "Climbing".
+
+A hatch in a roof is reached from the roof: the way in is judged from a standing eye, but reach starts at the chest,
+so a survivor beside a low seat may have to crouch. A gun or turret over a deck can close the way along it, and the
+climb is then from the other side.
 
 ### Openings and the way to a seat
 
