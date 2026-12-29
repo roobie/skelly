@@ -109,6 +109,12 @@ const GLYPHS: ReadonlyMap<string, string> = new Map([
   ['Mouse2', 'R mouse'],
   ['Mouse3', 'Mouse 4'],
   ['Mouse4', 'Mouse 5'],
+  ['NumpadDecimal', 'Num .'],
+  ['NumpadDivide', 'Num /'],
+  ['NumpadMultiply', 'Num *'],
+  ['NumpadSubtract', 'Num −'],
+  ['NumpadAdd', 'Num +'],
+  ['NumpadEnter', 'Num ⏎'],
 ]);
 
 interface Alternative {
@@ -249,7 +255,7 @@ export const mountControlsPage = ({ root, text, keyboard, address }: ControlsPag
       data-code=${code} data-group=${first?.row.group ?? nothing} aria-pressed=${selected === code}
       title=${here.map(({ row }) => row.name).join(' · ')} @click=${() => chooseKey(code)}>
       <span class="key-glyph">${glyph(code)}</span>
-      <span class="key-cap">${first && first.row.group !== 'browser' ? first.row.cap : ''}</span>
+      <span class="key-cap">${first && first.row.group !== 'browser' && first.row.group !== 'debug' ? first.row.cap : ''}</span>
       ${here.length > 1 ? html`<span class="key-more">${fillText(text.more, { count: String(here.length - 1) })}</span>` : ''}
     </button>`;
   };

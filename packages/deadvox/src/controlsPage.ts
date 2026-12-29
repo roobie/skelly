@@ -4,9 +4,9 @@ import { buildRegistry } from '@skelly/engine/content';
 import { claimed } from '@skelly/engine/inventory';
 import { applyUiTokens, controlsPageAddress, mountControlsPage } from '@skelly/presentation/controlsPage';
 import cursorFile from '../../mods/skelly.ui/cursor.json' with { type: 'json' };
+import uiFile from '../../mods/skelly.ui/ui.json' with { type: 'json' };
 // The interface row names sounds, and the registry drops a row whose sounds it does not hold.
 import soundsFile from '../../mods/skelly.ui/ui-sounds.json' with { type: 'json' };
-import uiFile from '../../mods/skelly.ui/ui.json' with { type: 'json' };
 import { cursorFiles } from './product/cursorFiles.ts';
 import { inputBindings, keyboardInput } from './product/input.ts';
 

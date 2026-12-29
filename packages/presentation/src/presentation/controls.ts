@@ -144,9 +144,16 @@ export interface ControlRow extends ActionText {
   readonly contexts: readonly InputContext[];
 }
 
-/** A right-hand modifier is told apart from the left one, which the game's short label does not do. */
-export const sideLabel = (chord: Chord, label: string): string =>
-  chord.code.endsWith('Right') && !chord.code.startsWith('Arrow') ? `Right ${label}` : label;
+/** A label's key when it is one lower-case letter, alone or behind a modifier. */
+const LOWER_LETTER = /(?<=^|\+ )\p{Ll}$/u;
+/**
+ * A key as the page names it. A right-hand modifier is told apart from the left one, which the game's short label does
+ * not do, and a letter is written as a keyboard prints it, where a layout map gives it in lower case.
+ */
+export const sideLabel = (chord: Chord, label: string): string => {
+  const printed = label.replace(LOWER_LETTER, (letter) => letter.toUpperCase());
+  return chord.code.endsWith('Right') && !chord.code.startsWith('Arrow') ? `Right ${printed}` : printed;
+};
 
 const developmentText = ({ description }: Binding): ActionText => ({
   group: 'debug',

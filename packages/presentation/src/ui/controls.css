@@ -3,9 +3,13 @@ html,
 body {
   min-height: 100%;
   height: auto;
+}
+html {
   overflow: auto;
 }
+/* A body that is a scroll container of its own would leave the sticky panel behind. */
 body {
+  overflow: visible;
   background: #101317;
 }
 #controls-page {
@@ -61,6 +65,9 @@ body {
 .keyboard-extra {
   grid-column: 1 / -1;
   flex-wrap: wrap;
+  /* Wraps within the keyboard's width instead of widening it. */
+  width: 0;
+  min-width: 100%;
   height: auto;
   margin-top: calc(var(--unit) * 0.25);
 }
@@ -76,7 +83,7 @@ body {
   width: calc(var(--unit) * var(--width) - 0.25rem);
   height: calc(var(--unit) - 0.25rem);
   margin: 0.125rem;
-  padding: 0.2rem 0.3rem;
+  padding: 0.2rem;
   overflow: hidden;
   text-align: left;
   line-height: 1.05;
