@@ -63,6 +63,7 @@ const observePrograms = () => {
     }
     const types = new Set(samplerTypes.map((name) => Reflect.get(gl, name)));
     const linked = Boolean(gl.getProgramParameter(program, gl.LINK_STATUS));
+    /** @type {ProgramSamplers['samplers']} */
     const samplers = [];
     for (let i = 0; linked && i < gl.getProgramParameter(program, gl.ACTIVE_UNIFORMS); i += 1) {
       const uniform = gl.getActiveUniform(program, i);
