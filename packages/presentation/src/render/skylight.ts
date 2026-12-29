@@ -24,6 +24,7 @@ import {
   UnsignedByteType,
   Vector2,
 } from 'three';
+import { assertDataTextureSize, dataTextureWidth } from './dataTextureSize.ts';
 import { FADE_SHARPNESS, HALF_BRIGHTNESS } from './flashlight.ts';
 import { type MaterialPatches, materialPatch, replaceHook } from './materialPatches.ts';
 import { litLights, POINT_SLOT, withPointSlotTerm } from './pointLightLoop.ts';
@@ -58,6 +59,13 @@ const floatTexture = (data: Float32Array, width: number, height: number, rgba = 
   texture.needsUpdate = true;
   return texture;
 };
+/** Float texels per region record: its lower corner and known flag, its upper corner and slot, its height tile. */
+const REGION_TEXELS = 3;
+/**
+ * One table for every lookup by region, so the three cost one sampler: the region records, which change with results
+ * and residency, then one texel per grid cell holding its candidate list's start and count, then the candidate region
+ * references four to a texel. Texels are addressed in a line and wrap at the texture's width.
+ */
 function regionIndex(fields: readonly SkyField[]) {
   const x0 = fields.length > 0 ? Math.floor(Math.min(...fields.map((field) => field.bounds.min[0])) / CHUNK) : 0;
   const z0 = fields.length > 0 ? Math.floor(Math.min(...fields.map((field) => field.bounds.min[2])) / CHUNK) : 0;
@@ -72,22 +80,28 @@ function regionIndex(fields: readonly SkyField[]) {
       }
     }
   });
-  const grid = new Float32Array(cells.length * 4);
-  const indices: number[] = [];
+  const gridStart = Math.max(1, fields.length) * REGION_TEXELS;
+  const referenceStart = gridStart + cells.length;
+  const references = cells.reduce((sum, cell) => sum + cell.length, 0);
+  const texels = referenceStart + Math.max(1, Math.ceil(references / 4));
+  const tableWidth = dataTextureWidth(texels);
+  const rows = Math.ceil(texels / tableWidth);
+  assertDataTextureSize('Skylight region table', tableWidth, rows);
+  const table = new Float32Array(tableWidth * rows * 4);
+  let reference = 0;
   cells.forEach((cell, index) => {
-    grid[index * 4] = indices.length;
-    grid[index * 4 + 1] = cell.length;
-    indices.push(...cell);
+    const at = (gridStart + index) * 4;
+    table[at] = reference;
+    table[at + 1] = cell.length;
+    table.set(cell, referenceStart * 4 + reference);
+    reference += cell.length;
   });
   return {
-    grid: { value: floatTexture(grid, width, height, true) },
-    indices: {
-      value: floatTexture(Float32Array.from(indices.length > 0 ? indices : [0]), Math.max(1, indices.length), 1),
-    },
+    table: { value: floatTexture(table, tableWidth, rows, true) },
+    sections: { value: new Vector2(gridStart, referenceStart) },
     origin: { value: new Vector2(x0, z0) },
     size: { value: new Vector2(width, height) },
     maximum: Math.max(1, ...cells.map((cell) => cell.length)),
-    length: Math.max(1, indices.length),
   };
 }
 /**
@@ -110,7 +124,6 @@ export class Skylight {
   private readonly extent = { value: vectors() };
   private readonly atlasScale = { value: vectors() };
   private readonly atlasOffset = { value: new Float32Array(RESIDENT_FIELDS) };
-  private readonly regions: { value: DataTexture };
   private readonly heights: { value: DataTexture };
   private readonly heightSize: { value: Vector2 };
   private readonly jobs: SkyRuntime;
@@ -119,7 +132,7 @@ export class Skylight {
   private readonly receiverPatch = materialPatch({
     compile: (shader) => this.compile(shader),
     key: () =>
-      `receiver-daylight-far-sun-skylight:unfurnished-fade:fixture-fade-${this.itemLights}:${this.blockSize}:${this.unbuiltCap}:${this.fields.length}:${this.index.maximum}:${this.index.length}`,
+      `receiver-daylight-far-sun-skylight:unfurnished-fade:fixture-fade-${this.itemLights}:${this.blockSize}:${this.unbuiltCap}:${this.index.maximum}`,
   });
   private recordedTerrain = false;
 
@@ -183,8 +196,6 @@ export class Skylight {
     this.index = regionIndex(this.fields);
     const width = Math.max(1, ...this.fields.map((field) => field.dependency.max[0] - field.dependency.min[0]));
     const height = Math.max(1, heightOffset);
-    const rows = Math.max(1, this.fields.length);
-    this.regions = { value: floatTexture(new Float32Array(rows * 12), 3, rows, true) };
     this.heights = { value: floatTexture(new Float32Array(width * height).fill(sky.range.top + 1), width, height) };
     this.heightSize = { value: new Vector2(width, height) };
     this.refreshMetadata();
@@ -342,9 +353,9 @@ export class Skylight {
     this.onService?.(this.clock() - start);
   }
   private refreshMetadata(): void {
-    const data = this.regions.value.image.data!;
+    const data = this.index.table.value.image.data!;
     this.fields.forEach((field, index) => {
-      const start = index * 12;
+      const start = index * REGION_TEXELS * 4;
       data.set(
         field.bounds.min.map((value) => value * this.blockSize),
         start,
@@ -359,7 +370,7 @@ export class Skylight {
       data[start + 9] = field.dependency.min[0];
       data[start + 10] = field.dependency.min[2];
     });
-    this.regions.value.needsUpdate = true;
+    this.index.table.value.needsUpdate = true;
     this.metadataDirty = false;
   }
   private upload(): void {
@@ -441,9 +452,7 @@ export class Skylight {
   dispose(): void {
     this.texture.value.dispose();
     this.heights.value.dispose();
-    this.regions.value.dispose();
-    this.index.grid.value.dispose();
-    this.index.indices.value.dispose();
+    this.index.table.value.dispose();
   }
   private compile(shader: Parameters<Material['onBeforeCompile']>[0]): void {
     if (!shader.fragmentShader.includes('#include <lights_fragment_end>')) {
@@ -457,11 +466,10 @@ export class Skylight {
     shader.uniforms.uSkyEnabled = this.enabled;
     shader.uniforms.uSkyAtlasScale = this.atlasScale;
     shader.uniforms.uSkyAtlasOffset = this.atlasOffset;
-    shader.uniforms.uSkyRegions = this.regions;
+    shader.uniforms.uSkyTable = this.index.table;
+    shader.uniforms.uSkySections = this.index.sections;
     shader.uniforms.uSkyHeights = this.heights;
     shader.uniforms.uSkyHeightSize = this.heightSize;
-    shader.uniforms.uSkyGrid = this.index.grid;
-    shader.uniforms.uSkyIndices = this.index.indices;
     shader.uniforms.uSkyGridOrigin = this.index.origin;
     shader.uniforms.uSkyGridSize = this.index.size;
     shader.vertexShader = replaceHook(
@@ -500,11 +508,10 @@ vSkyNormal = normalize(mat3(modelMatrix) * skyNormal);`,
       `#include <common>
 uniform float uSkyDaylight;
 uniform highp sampler3D uSkyVolume;
-uniform sampler2D uSkyRegions;
+uniform highp sampler2D uSkyTable;
+uniform vec2 uSkySections;
 uniform sampler2D uSkyHeights;
 uniform vec2 uSkyHeightSize;
-uniform sampler2D uSkyGrid;
-uniform sampler2D uSkyIndices;
 uniform vec2 uSkyGridOrigin;
 uniform vec2 uSkyGridSize;
 uniform vec3 uSkyMinimum[${RESIDENT_FIELDS}];
@@ -514,26 +521,30 @@ uniform float uSkyAtlasOffset[${RESIDENT_FIELDS}];
 uniform float uSkyEnabled;
 varying vec3 vSkyWorld;
 varying vec3 vSkyNormal;
+vec4 skyTexel(int address) {
+  int width = textureSize(uSkyTable, 0).x;
+  return texelFetch(uSkyTable, ivec2(address % width, address / width), 0);
+}
 vec2 skyVisibility(out bool unbuilt) {
   unbuilt = false;
   vec3 point = vSkyWorld + normalize(vSkyNormal) * float(${this.blockSize * SKY_RECEIVER_STEP});
   vec2 gridCell = floor(point.xz / float(${this.blockSize * CHUNK})) - uSkyGridOrigin;
   if (any(lessThan(gridCell, vec2(0.0))) || any(greaterThanEqual(gridCell, uSkyGridSize))) return vec2(1.0);
-  vec2 candidates = texture2D(uSkyGrid, (gridCell + 0.5) / uSkyGridSize).xy;
+  vec2 candidates = skyTexel(int(uSkySections.x) + int(gridCell.x) + int(uSkyGridSize.x) * int(gridCell.y)).xy;
   bool covered = false;
   bool known = false;
   float fallback = 0.0;
   for (int local = 0; local < ${this.index.maximum}; local++) {
     if (float(local) >= candidates.y) break;
-    float region = texture2D(uSkyIndices, vec2((candidates.x + float(local) + 0.5) / ${this.index.length}.0, 0.5)).r;
-    float row = (region + 0.5) / ${Math.max(1, this.fields.length)}.0;
-    vec4 lower = texture2D(uSkyRegions, vec2(0.5 / 3.0, row));
-    vec4 upper = texture2D(uSkyRegions, vec2(1.5 / 3.0, row));
+    int reference = int(candidates.x) + local;
+    int record = int(skyTexel(int(uSkySections.y) + reference / 4)[reference % 4]) * ${REGION_TEXELS};
+    vec4 lower = skyTexel(record);
+    vec4 upper = skyTexel(record + 1);
     if (any(lessThan(point, lower.xyz)) || any(greaterThanEqual(point, upper.xyz))) continue;
     covered = true;
     if (lower.w < 0.5) continue;
     known = true;
-    vec4 heightTile = texture2D(uSkyRegions, vec2(2.5 / 3.0, row));
+    vec4 heightTile = skyTexel(record + 2);
     vec2 column = floor(point.xz / float(${this.blockSize})) - heightTile.yz;
     float roof = texture2D(uSkyHeights, (column + vec2(0.5, heightTile.x + 0.5)) / uSkyHeightSize).r;
     if (floor(point.y / float(${this.blockSize})) > roof) fallback = 1.0;

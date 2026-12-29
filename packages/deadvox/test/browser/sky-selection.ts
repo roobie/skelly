@@ -75,11 +75,11 @@ export function runSkySelectionProof() {
     }
     const editedReady = sample([5.5, 5.5, 8.5]);
     const heightTexture = compiled.uniforms.uSkyHeights!.value.image;
-    const regionData = compiled.uniforms.uSkyRegions!.value.image.data;
+    const tableData = compiled.uniforms.uSkyTable!.value.image.data;
     const canopyColumn =
       Math.floor(canopy[0]) -
-      regionData[9] +
-      heightTexture.width * (Math.floor(canopy[2]) - regionData[10] + regionData[8]);
+      tableData[9] +
+      heightTexture.width * (Math.floor(canopy[2]) - tableData[10] + tableData[8]);
     const canopyColumnHeight = heightTexture.data[canopyColumn];
     const [x0, y0, z0] = fixtureBox.min;
     for (let y = y0; y < fixtureBox.max[1]; y++) {
