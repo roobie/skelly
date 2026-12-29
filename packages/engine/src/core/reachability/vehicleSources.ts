@@ -217,8 +217,16 @@ const canAbsenceCoexistWithKept = (
   return mustLose.every((id) => maxRemovable.has(id));
 };
 
+const fittingServiceOf = (registry: Registry, fitting: VehicleFittingDef) => {
+  if (fitting.service) {
+    return fitting.service;
+  }
+  const veh = registry.items.get(fitting.part)?.vehicle;
+  return veh?.addon ? veh.service : undefined;
+};
+
 const serviceQualitiesOf = (registry: Registry, fitting: VehicleFittingDef): Readonly<Record<string, number>> =>
-  fitting.service?.qualities ?? registry.items.get(fitting.part)?.vehicle?.service?.qualities ?? {};
+  fittingServiceOf(registry, fitting)?.qualities ?? {};
 
 const mergeQualities = (dst: Record<string, number>, src: Readonly<Record<string, number>>): Record<string, number> => {
   for (const [q, lvl] of Object.entries(src)) {
@@ -250,7 +258,7 @@ const analyzeFittingRemoval = (ctx: VehicleEvalContext, fittingId: string, visit
   }
   const fitting = analysis.byId.get(fittingId);
   if (
-    !(fitting && canAbsenceCoexistWithKept(analysis, [], [fittingId])) ||
+    !(fitting && fittingServiceOf(registry, fitting) && canAbsenceCoexistWithKept(analysis, [], [fittingId])) ||
     partNeedsLiftingGear(registry, fitting.part)
   ) {
     const fail = { removable: false, qualities: {} };

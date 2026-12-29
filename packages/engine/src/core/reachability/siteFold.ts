@@ -77,6 +77,7 @@ import {
   ZERO_INCLUSIVE,
 } from './contract.ts';
 import {
+  addFixedLootItemBounds,
   addGroundSupplyBounds,
   addPieceLootBounds,
   addStartKitBounds,
@@ -313,6 +314,29 @@ const foldCompiledTemplate = (view: Registry, compiled: CompiledTemplate, params
   return bounds;
 };
 
+const addAssemblyFixedLoot = (
+  view: Registry,
+  out: WorldBounds,
+  opts: {
+    readonly params: TemplateWalkParams;
+    readonly resolvedContext: LootContext;
+    readonly childDepth: TemplateWalkParams['inheritedDepth'];
+  },
+): void => {
+  const { params, resolvedContext, childDepth } = opts;
+  if (!params.fixedLoot?.length) {
+    return;
+  }
+  const lootCtx: LootExtractionContext = { registry: view, withoutSources: params.withoutSources };
+  for (const ov of params.fixedLoot) {
+    const usage = ov.lootUsage ?? resolvedContext.usage;
+    const ovContext = withLootDepth({ ...resolvedContext, usage }, childDepth, ov.lootTier);
+    for (const row of ov.items ?? []) {
+      addFixedLootItemBounds(lootCtx, out, row, { context: ovContext, origin: params.origin });
+    }
+  }
+};
+
 const foldMapAssembly = (
   view: Registry,
   assembly: NonNullable<ReturnType<Registry['mapAssemblies']['get']>>,
@@ -380,17 +404,7 @@ const foldMapAssembly = (
     );
     mergeWorldBounds(out, seam, 'add');
   }
-  if (params.fixedLoot?.length) {
-    const lootCtx: LootExtractionContext = { registry: view, withoutSources: params.withoutSources };
-    for (const ov of params.fixedLoot) {
-      addPieceLootBounds(
-        lootCtx,
-        out,
-        { furniture: '', lootDepth: childDepth },
-        { baseContext: resolvedContext, override: ov, origin: params.origin },
-      );
-    }
-  }
+  addAssemblyFixedLoot(view, out, { params, resolvedContext, childDepth });
   return out;
 };
 

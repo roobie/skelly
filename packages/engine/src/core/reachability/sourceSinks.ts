@@ -22,7 +22,7 @@ import type { WorldBounds } from './bounds.ts';
 import { type ClosureResult, collectCraftedOutputs } from './closure.ts';
 import { type CapabilityDiagnostic, itemStock, type Operation, ZERO_INCLUSIVE } from './contract.ts';
 import { compatibleAttachmentsForGun } from './operations.ts';
-import { partNeedsLiftingGear, spentCaseId } from './staticIndex.ts';
+import { getActorStaticSummary, partNeedsLiftingGear, spentCaseId } from './staticIndex.ts';
 import {
   extractVehicleSources,
   type VehicleMountSinkDescriptor,
@@ -659,6 +659,14 @@ const collectBlockRubbleEmissions = (registry: Registry, bounds: WorldBounds, em
   }
 };
 
+const isPassiveOnlyInBounds = (bounds: WorldBounds, itemId: string): boolean => {
+  const entry = bounds.items.get(itemId);
+  if (!entry) {
+    return true;
+  }
+  return entry.origins.size > 0 && [...entry.origins].every((origin) => origin.endsWith(':severed'));
+};
+
 const collectPassiveExemptions = (
   registry: Registry,
   bounds: WorldBounds,
@@ -677,8 +685,15 @@ const collectPassiveExemptions = (
       emissions.add(def.serving.empty);
     }
   }
+  for (const actorId of bounds.actors.keys()) {
+    for (const severedId of getActorStaticSummary(registry, actorId)?.severedItemIds ?? []) {
+      emissions.add(severedId);
+    }
+  }
   collectBlockRubbleEmissions(registry, bounds, emissions);
-  const unrolledEmissions = new Set([...emissions].filter((id) => !(bounds.items.has(id) || craftedItems.has(id))));
+  const unrolledEmissions = new Set(
+    [...emissions].filter((id) => !craftedItems.has(id) && isPassiveOnlyInBounds(bounds, id)),
+  );
   return { spentCases, unrolledEmissions };
 };
 

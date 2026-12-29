@@ -95,9 +95,11 @@ const addVehicleBlueprintWithTank = (
       part: opts.tankPart,
       at: [0, 0, 0],
       supportedBy: ['body'],
-      service: opts.removeQuality
-        ? { mount: 'fx_mount', qualities: { [opts.removeQuality]: 1 }, timeGameMinutes: gameMinutes(1) }
-        : undefined,
+      service: {
+        mount: 'fx_mount',
+        qualities: opts.removeQuality ? { [opts.removeQuality]: 1 } : {},
+        timeGameMinutes: gameMinutes(1),
+      },
     },
   ];
   if (opts.withEngineAndBattery) {

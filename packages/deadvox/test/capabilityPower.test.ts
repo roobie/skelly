@@ -606,7 +606,13 @@ describe('capability power, housings, tool energy, and vehicle-engine charging',
         { id: 'seat', part: 'fx_seat', at: [0, 0, 0], supportedBy: [] },
         { id: 'eng', part: 'fx_eng', at: [0, 0, 0], supportedBy: [] },
         { id: 'tank', part: 'fx_tank', at: [0, 0, 0], supportedBy: [] },
-        { id: 'bat', part: 'fx_cell', at: [0, 0, 0], supportedBy: [] },
+        {
+          id: 'bat',
+          part: 'fx_cell',
+          at: [0, 0, 0],
+          supportedBy: [],
+          service: { mount: 'fx_bat_mount', qualities: {}, timeGameMinutes: gameMinutes(1) },
+        },
       ],
     });
     reg.vehicleBlueprints.set('fx_veh_chg_heavy', {
@@ -616,7 +622,13 @@ describe('capability power, housings, tool energy, and vehicle-engine charging',
         { id: 'seat', part: 'fx_seat', at: [0, 0, 0], supportedBy: [] },
         { id: 'eng', part: 'fx_eng', at: [0, 0, 0], supportedBy: [] },
         { id: 'tank', part: 'fx_tank', at: [0, 0, 0], supportedBy: [] },
-        { id: 'bat', part: 'fx_heavy_cell', at: [0, 0, 0], supportedBy: [] },
+        {
+          id: 'bat',
+          part: 'fx_heavy_cell',
+          at: [0, 0, 0],
+          supportedBy: [],
+          service: { mount: 'fx_bat_mount', qualities: {}, timeGameMinutes: gameMinutes(1) },
+        },
       ],
     });
 

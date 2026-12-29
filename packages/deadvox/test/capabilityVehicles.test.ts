@@ -115,7 +115,13 @@ describe('capability vehicles: cargo, covers, supports, grouped wreck losses, an
       name: 'Coupled Wreck',
       fittings: [
         { id: 'decoy', part: 'fx_decoy', at: [0, 0, 0], supportedBy: [] },
-        { id: 'target', part: 'fx_target_part', at: [0, 0, 0], supportedBy: [] },
+        {
+          id: 'target',
+          part: 'fx_target_part',
+          at: [0, 0, 0],
+          supportedBy: [],
+          service: { mount: 'fx_mount', qualities: {}, timeGameMinutes: gameMinutes(1) },
+        },
         { id: 'blocker', part: 'fx_heavy_blocker', at: [0, 0, 0], supportedBy: ['target'] },
       ],
     });
@@ -124,7 +130,13 @@ describe('capability vehicles: cargo, covers, supports, grouped wreck losses, an
       id: 'fx_indep_wreck',
       name: 'Independent Wreck',
       fittings: [
-        { id: 'target', part: 'fx_target_part', at: [0, 0, 0], supportedBy: [] },
+        {
+          id: 'target',
+          part: 'fx_target_part',
+          at: [0, 0, 0],
+          supportedBy: [],
+          service: { mount: 'fx_mount', qualities: {}, timeGameMinutes: gameMinutes(1) },
+        },
         { id: 'blocker', part: 'fx_independent_blocker', at: [0, 0, 0], supportedBy: ['target'] },
       ],
     });
@@ -177,24 +189,48 @@ describe('capability vehicles: cargo, covers, supports, grouped wreck losses, an
     addItem(reg, 'fx_alternator', {
       vehicle: { capabilities: [], obstruction: NO_OBSTRUCTION },
     });
+    addItem(reg, 'fx_fixed_trim', {
+      vehicle: { capabilities: [], obstruction: NO_OBSTRUCTION },
+    });
     reg.vehicleBlueprints.set('fx_service_car', {
       id: 'fx_service_car',
       name: 'Service Car',
       fittings: [
-        { id: 'cover', part: 'fx_cover', at: [0, 0, 0], supportedBy: [] },
-        { id: 'alt', part: 'fx_alternator', at: [0, 0, 0], supportedBy: [], behind: 'cover' },
-        { id: 'heavy', part: 'fx_heavy_engine', at: [0, 0, 0], supportedBy: [] },
+        {
+          id: 'cover',
+          part: 'fx_cover',
+          at: [0, 0, 0],
+          supportedBy: [],
+          service: { mount: 'fx_mount', qualities: { fxUnbolt: 1 }, timeGameMinutes: gameMinutes(2) },
+        },
+        {
+          id: 'alt',
+          part: 'fx_alternator',
+          at: [0, 0, 0],
+          supportedBy: [],
+          behind: 'cover',
+          service: { mount: 'fx_mount', qualities: {}, timeGameMinutes: gameMinutes(1) },
+        },
+        {
+          id: 'heavy',
+          part: 'fx_heavy_engine',
+          at: [0, 0, 0],
+          supportedBy: [],
+          service: { mount: 'fx_mount', qualities: {}, timeGameMinutes: gameMinutes(1) },
+        },
+        { id: 'trim', part: 'fx_fixed_trim', at: [0, 0, 0], supportedBy: [] },
       ],
     });
 
-    // Without fx_wrench, cover cannot be removed so alternator is blocked; heavy engine is never removable.
+    // Without fx_wrench, cover cannot be removed so alternator is blocked; heavy engine and unserviceable trim are never removable.
     const noToolBounds = createWorldBounds();
     addVehicleToBounds(noToolBounds, { blueprint: 'fx_service_car' }, 1);
     const noToolRes = computeClosure(buildWorldClosureInput({ registry: reg, bounds: noToolBounds }));
     expect(noToolRes.presentItems.has('fx_alternator')).toBe(false);
     expect(noToolRes.presentItems.has('fx_heavy_engine')).toBe(false);
+    expect(noToolRes.presentItems.has('fx_fixed_trim')).toBe(false);
 
-    // With fx_wrench and 1 vehicle -> 1 alternator (mayHaveTwo false); heavy engine still refused.
+    // With fx_wrench and 1 vehicle -> 1 alternator (mayHaveTwo false); heavy engine and unserviceable trim still refused.
     const oneVehBounds = createWorldBounds();
     addVehicleToBounds(oneVehBounds, { blueprint: 'fx_service_car' }, 1);
     addItemToBounds(oneVehBounds, { type: 'fx_wrench', count: 1, origin: 'test' });
@@ -202,6 +238,7 @@ describe('capability vehicles: cargo, covers, supports, grouped wreck losses, an
     expect(oneVehRes.presentItems.has('fx_alternator')).toBe(true);
     expect(oneVehRes.mayHaveTwo('fx_alternator')).toBe(false);
     expect(oneVehRes.presentItems.has('fx_heavy_engine')).toBe(false);
+    expect(oneVehRes.presentItems.has('fx_fixed_trim')).toBe(false);
 
     // With 2 identical vehicles -> mayHaveTwo('fx_alternator') flips true.
     const twoVehBounds = createWorldBounds();
