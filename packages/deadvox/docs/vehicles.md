@@ -432,7 +432,8 @@ costs performance, the cost is what gets solved.
 - **A mount is a real fit.** Two vehicles share one only where either's part would bolt to the other and do the same job
   there, so look-alikes with another output or fuel do not share one.
 - **A lid is the way in only where it works.** What lies under a bonnet that opens is behind it; on a build without one,
-  and for an exhaust, the work is done from below or the side and nothing else comes off first for its sake.
+  and for an exhaust, the work is done from below or the side and needs no bonnet open. What rests on a part still comes
+  off before it.
 - **Every place in a build has its own name,** so a player and a refusal can say which of eight wheels is meant.
 - **A part too heavy by hand keeps its work and is refused,** saying it takes lifting gear. The work is true of it
   whoever lifts, so what changes with the gear is the refusal alone. The same limit holds for fitting one. See
