@@ -58,6 +58,26 @@ export interface EngineOptions {
   graphicsSource?: 'player' | 'mod';
 }
 
+const SHADER_DEFINE = /#define (SHADER_TYPE|SHADER_NAME)[ \t]+(.*)/g;
+
+function describeShaderFailure(
+  gl: WebGLRenderingContext,
+  program: WebGLProgram,
+  vertex: WebGLShader,
+  fragment: WebGLShader,
+): string {
+  const identity = [...(gl.getShaderSource(fragment) ?? '').matchAll(SHADER_DEFINE)].map(([, , value]) =>
+    value!.trim(),
+  );
+  return [
+    `Shader program failed: ${identity.filter(Boolean).join(' ') || 'unnamed'}`,
+    `fragment texture units on this device: ${gl.getParameter(gl.MAX_TEXTURE_IMAGE_UNITS)}`,
+    `program log: ${gl.getProgramInfoLog(program) ?? ''}`,
+    `vertex log: ${gl.getShaderInfoLog(vertex) ?? ''}`,
+    `fragment log: ${gl.getShaderInfoLog(fragment) ?? ''}`,
+  ].join('\n');
+}
+
 export function createEngine(
   config: GameConfig,
   view: HTMLElement,
@@ -104,7 +124,10 @@ export function createEngine(
   measure('renderer', rendererStart);
   renderer?.setPixelRatio(Math.min(globalThis.devicePixelRatio, 2));
   if (renderer) {
-    renderer.debug.onShaderError = (gl, program) => {
+    renderer.debug.onShaderError = (gl, program, vertex, fragment) => {
+      // The thrown message reaches the player; a report needs which program it was and what the device allows.
+      // biome-ignore lint/suspicious/noConsole: the failure report is the console's to hold.
+      console.error(describeShaderFailure(gl, program, vertex, fragment));
       throw new Error(`Shader program failed: ${gl.getProgramInfoLog(program) ?? ''}`);
     };
     renderer.localClippingEnabled = true;
