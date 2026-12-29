@@ -6,7 +6,7 @@ import { bashBlock } from '../blockDamage.ts';
 import type { DamageKind } from '../body.ts';
 import { type CargoCells, cargoSpaceItem } from '../cargoSpace.ts';
 import { compareCodeUnits } from '../codeUnitOrder.ts';
-import { consumableFits } from '../consumable.ts';
+import { batteryMicrojoulesCovers, consumableFits } from '../consumable.ts';
 import type { FurnitureDef, ItemDef, Registry } from '../content.ts';
 import { pieceRecoveryWork } from '../disassembly.ts';
 import { ONE_RAT } from '../exactLinear.ts';
@@ -256,6 +256,11 @@ const creditHousingSlots = (ctx: SinkContext, furnId: string): void => {
   }
 };
 
+const cellCoversFuel = (registry: Registry, cellId: string, charge: number, fuel: number): boolean =>
+  registry.items.get(cellId)?.consumable?.rechargeable === undefined
+    ? charge >= fuel
+    : batteryMicrojoulesCovers(registry, cellId, charge, fuel);
+
 const toolMeetsForcingMethod = (
   ctx: SinkContext,
   itemId: string,
@@ -270,7 +275,9 @@ const toolMeetsForcingMethod = (
   }
   const accepts = itemDef?.consumableSlot?.accepts ?? [];
   return accepts.some(
-    (cellId) => ctx.closure.presentItems.has(cellId) && (ctx.closure.itemCharge.get(cellId) ?? 0) >= method.fuel!,
+    (cellId) =>
+      ctx.closure.presentItems.has(cellId) &&
+      cellCoversFuel(ctx.registry, cellId, ctx.closure.itemCharge.get(cellId) ?? 0, method.fuel!),
   );
 };
 
@@ -524,7 +531,9 @@ const cutToolHasUsableTarget = (
   const hasFuel =
     strikeFuel <= 0 ||
     (def.consumableSlot?.accepts.some(
-      (cellId) => ctx.closure.presentItems.has(cellId) && (ctx.closure.itemCharge.get(cellId) ?? 0) >= strikeFuel,
+      (cellId) =>
+        ctx.closure.presentItems.has(cellId) &&
+        cellCoversFuel(ctx.registry, cellId, ctx.closure.itemCharge.get(cellId) ?? 0, strikeFuel),
     ) ??
       false);
   if (!hasFuel) {

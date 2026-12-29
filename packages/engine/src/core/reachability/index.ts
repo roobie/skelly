@@ -3,6 +3,7 @@
 // source ablation, and nested RegistryReadMemo compatibility.
 
 import { compareCodeUnits } from '../codeUnitOrder.ts';
+import { batteryCapacityMicrojoules } from '../consumable.ts';
 import type { Registry } from '../content.ts';
 import { defaultFittedEntries } from '../items.ts';
 import { isMachine } from '../machineWork.ts';
@@ -14,6 +15,7 @@ import type { CapabilityDiagnostic, ReachabilityScope } from './contract.ts';
 import { diagnoseRecipes, type RecipeDiagnostic } from './diagnostics.ts';
 import { addStartKitBounds } from './lootBounds.ts';
 import {
+  attainableBlockIds,
   buildWorldClosureInput,
   foldCityStartPlacementBounds,
   foldSiteBounds,
@@ -94,7 +96,7 @@ const addSeedSingleItem = (
     maxCondition: 1,
     mayBeEmpty: !filledLiquid,
     filledLiquid,
-    maxCharge: def.igniter?.capacity ?? def.consumable?.capacity,
+    maxCharge: batteryCapacityMicrojoules(registry, itemId) ?? def.igniter?.capacity ?? def.consumable?.capacity,
     origin: 'scope:itemIds',
   });
   for (const fitted of defaultFittedEntries(registry, def)) {
@@ -107,7 +109,10 @@ const addSeedSingleItem = (
       count: 1,
       minCondition: 1,
       maxCondition: 1,
-      maxCharge: childDef?.igniter?.capacity ?? childDef?.consumable?.capacity,
+      maxCharge:
+        batteryCapacityMicrojoules(registry, fitted.item) ??
+        childDef?.igniter?.capacity ??
+        childDef?.consumable?.capacity,
       origin: 'scope:itemIds:fitted',
     });
   }
@@ -169,6 +174,7 @@ const foldScopeBounds = (
   const siteIds = scope.siteIds ? [...scope.siteIds] : defaultPlayableSiteIds(registry);
   const bounds = createWorldBounds();
   const defaultOutfitMixes = new Set<string>();
+  const siteBlocksById = new Map<string, string[]>();
   for (const siteId of siteIds) {
     const folded = foldSiteBounds(registry, siteId, {
       withoutSources: scope.withoutSources,
@@ -178,6 +184,7 @@ const foldScopeBounds = (
     for (const mix of folded.defaultOutfitMixes) {
       defaultOutfitMixes.add(mix);
     }
+    const siteBlockSet = new Set(attainableBlockIds(folded.bounds));
     const startPlacements = starts
       .filter((s) => s.site === siteId && s.placement !== undefined)
       .map((s) => s.placement!);
@@ -194,14 +201,19 @@ const foldScopeBounds = (
         );
       }
       mergeWorldBounds(bounds, placementUnion, 'add');
+      for (const id of attainableBlockIds(placementUnion)) {
+        siteBlockSet.add(id);
+      }
     }
+    siteBlocksById.set(siteId, [...siteBlockSet]);
   }
+  const allFallbackBlocks = attainableBlockIds(bounds);
   for (const start of starts) {
     addStartKitBounds(
       { registry, withoutSources: scope.withoutSources },
       bounds,
       start,
-      resolveStartBlockAtCell(registry, start, scope.memo),
+      resolveStartBlockAtCell(registry, start, scope.memo, siteBlocksById.get(start.site) ?? allFallbackBlocks),
     );
   }
   addSeedItemIds(registry, bounds, scope.itemIds, scope.withoutSources);

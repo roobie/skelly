@@ -1,5 +1,8 @@
 import type { ItemDef, Registry } from '@skelly/engine/content';
+import { disassemblyLiquidOutputs } from '@skelly/engine/internal/core/disassembly.ts';
 import { ONE_RAT, type Rational } from '@skelly/engine/internal/core/exactLinear.ts';
+import { validLiquidRecoveryChoices } from '@skelly/engine/internal/core/liquids.ts';
+import { addItemToBounds, createWorldBounds } from '@skelly/engine/internal/core/reachability/bounds.ts';
 import { computeClosure } from '@skelly/engine/internal/core/reachability/closure.ts';
 import {
   emptyVesselStock,
@@ -11,7 +14,10 @@ import {
   ZERO_INCLUSIVE,
   ZERO_STRICT,
 } from '@skelly/engine/internal/core/reachability/contract.ts';
+import { diagnoseRecipes } from '@skelly/engine/internal/core/reachability/diagnostics.ts';
+import { addFixedLootItemBounds } from '@skelly/engine/internal/core/reachability/lootBounds.ts';
 import { buildOperations } from '@skelly/engine/internal/core/reachability/operations.ts';
+import { buildWorldClosureInput } from '@skelly/engine/internal/core/reachability/siteFold.ts';
 import { gameMinutes } from '@skelly/engine/internal/core/time.ts';
 import { describe, expect, it } from 'vitest';
 import { baseRegistry } from './baseRegistry.ts';
@@ -634,5 +640,258 @@ describe('capability recovery, mayHaveTwo, and sink evidence', () => {
     // Positive controls: a single extra copy of either A or B covers both qualities and admits the recipe.
     expect(runWithCounts(2, 1).admittedRecipes.has('fx_two_prov_craft')).toBe(true);
     expect(runWithCounts(1, 2).admittedRecipes.has('fx_two_prov_craft')).toBe(true);
+  });
+
+  it('preserves shared multitool reservation past 64 tool types via equivalence-class collapsing (R3 Finding 1)', () => {
+    const reg = baseRegistry();
+    reg.recipes.clear();
+    const count = 65;
+    const ids: string[] = [];
+    for (let i = 0; i < count; i += 1) {
+      const id = `fx_mt_${i}`;
+      ids.push(id);
+      addItem(reg, id, { tool: { qualities: { fxMultiQ1: 1, fxMultiQ2: 1 } } });
+    }
+    addItem(reg, 'fx_mt_out');
+    reg.recipes.set('fx_mt_craft', {
+      id: 'fx_mt_craft',
+      category: 'fixture',
+      tags: [],
+      searchTerms: [],
+      result: { item: 'fx_mt_out', count: 1 },
+      timeGameMinutes: gameMinutes(1),
+      skills: {},
+      qualities: { fxMultiQ1: 1, fxMultiQ2: 1 },
+      components: ids.map((id) => [{ item: id, count: 1 }]),
+    });
+    const ops = buildOperations({ registry: reg });
+
+    const runWithExtraFirst = (extraFirst: number) => {
+      const finiteStockBounds = new Map<string, Rational>();
+      const finiteStocks = new Map<string, Stock>();
+      for (let i = 0; i < ids.length; i += 1) {
+        const id = ids[i]!;
+        const qty = i === 0 ? 1 + extraFirst : 1;
+        const tot = itemStock(id, ZERO_INCLUSIVE);
+        const usa = itemStock(id, ZERO_STRICT);
+        finiteStockBounds.set(stockKey(tot), int(qty));
+        finiteStockBounds.set(stockKey(usa), int(qty));
+        finiteStocks.set(stockKey(tot), tot);
+        finiteStocks.set(stockKey(usa), usa);
+      }
+      const outStock = itemStock('fx_mt_out', ZERO_INCLUSIVE);
+      finiteStockBounds.set(stockKey(outStock), int(0));
+      finiteStocks.set(stockKey(outStock), outStock);
+      return computeClosure({
+        registry: reg,
+        operations: ops,
+        finiteStockBounds,
+        finiteStocks,
+        initialPresentItems: new Set(ids),
+        initialUsableItems: new Set(ids),
+        initialPlacedTypes: new Set(),
+        startingKnownRecipes: new Set(['fx_mt_craft']),
+      });
+    };
+
+    // Negative control: 1 of each tool leaves no spare copy to retain across qualities.
+    const noSpare = runWithExtraFirst(0);
+    expect(noSpare.getInternalError()).toBeUndefined();
+    expect(noSpare.admittedRecipes.has('fx_mt_craft')).toBe(false);
+
+    // Positive control: a single extra copy of fx_mt_0 satisfies BOTH qualities simultaneously past 64 types.
+    const oneSpare = runWithExtraFirst(1);
+    expect(oneSpare.getInternalError()).toBeUndefined();
+    expect(oneSpare.admittedRecipes.has('fx_mt_craft')).toBe(true);
+  });
+
+  it('reports reachability-internal instead of silently rejecting when retained-tool hitting sets overflow (R3 Finding 1)', () => {
+    const buildTriangles = (triangles: number) => {
+      const reg = baseRegistry();
+      reg.recipes.clear();
+      const ids: string[] = [];
+      const qualities: Record<string, number> = {};
+      for (let t = 0; t < triangles; t += 1) {
+        const a = `fx_tri_${t}_a`;
+        const b = `fx_tri_${t}_b`;
+        const c = `fx_tri_${t}_c`;
+        const q0 = `fxTriQ_${t}_0`;
+        const q1 = `fxTriQ_${t}_1`;
+        const q2 = `fxTriQ_${t}_2`;
+        ids.push(a, b, c);
+        addItem(reg, a, { tool: { qualities: { [q0]: 1, [q2]: 1 } } });
+        addItem(reg, b, { tool: { qualities: { [q0]: 1, [q1]: 1 } } });
+        addItem(reg, c, { tool: { qualities: { [q1]: 1, [q2]: 1 } } });
+        qualities[q0] = 1;
+        qualities[q1] = 1;
+        qualities[q2] = 1;
+      }
+      addItem(reg, 'fx_tri_out');
+      reg.recipes.set('fx_tri_craft', {
+        id: 'fx_tri_craft',
+        category: 'fixture',
+        tags: [],
+        searchTerms: [],
+        result: { item: 'fx_tri_out', count: 1 },
+        timeGameMinutes: gameMinutes(1),
+        skills: {},
+        qualities,
+        components: ids.map((id) => [{ item: id, count: 1 }]),
+      });
+      const ops = buildOperations({ registry: reg });
+      const finiteStockBounds = new Map<string, Rational>();
+      const finiteStocks = new Map<string, Stock>();
+      for (const id of ids) {
+        const tot = itemStock(id, ZERO_INCLUSIVE);
+        const usa = itemStock(id, ZERO_STRICT);
+        finiteStockBounds.set(stockKey(tot), int(2));
+        finiteStockBounds.set(stockKey(usa), int(2));
+        finiteStocks.set(stockKey(tot), tot);
+        finiteStocks.set(stockKey(usa), usa);
+      }
+      const outStock = itemStock('fx_tri_out', ZERO_INCLUSIVE);
+      finiteStockBounds.set(stockKey(outStock), int(0));
+      finiteStocks.set(stockKey(outStock), outStock);
+      const input = {
+        registry: reg,
+        operations: ops,
+        finiteStockBounds,
+        finiteStocks,
+        initialPresentItems: new Set(ids),
+        initialUsableItems: new Set(ids),
+        initialPlacedTypes: new Set<string>(),
+        startingKnownRecipes: new Set(['fx_tri_craft']),
+      };
+      const closure = computeClosure(input);
+      const diags = diagnoseRecipes({
+        registry: reg,
+        closureInput: input,
+        closure,
+        diagnosedRecipeIds: ['fx_tri_craft'],
+        mode: 'any-alternative',
+        allowBooks: true,
+      });
+      return { closure, diags };
+    };
+
+    // Control below limit: 3 disjoint triangles -> 3^3 = 27 <= 64 minimal hitting sets -> admitted cleanly.
+    const within = buildTriangles(3);
+    expect(within.closure.getInternalError()).toBeUndefined();
+    expect(within.closure.admittedRecipes.has('fx_tri_craft')).toBe(true);
+    expect(within.diags).toEqual([]);
+
+    // Overflow: 7 disjoint triangles -> 3^7 = 2187 > 64 irreducible hitting sets -> reachability-internal.
+    const overflow = buildTriangles(7);
+    expect(overflow.closure.getInternalError()?.reason).toBe('tool-retention-limit');
+    expect(overflow.diags).toContainEqual(expect.objectContaining({ code: 'reachability-internal' }));
+  });
+
+  it('recovers multiple embedded liquids from one donor in one take-apart and gates each on receiver eligibility (R3 Finding 8)', () => {
+    const reg = baseRegistry();
+    reg.recipes.clear();
+    const sampleLiq = structuredClone(reg.liquids.values().next().value!);
+    reg.liquids.set('fx_rec_a8', { ...sampleLiq, id: 'fx_rec_a8', name: 'Rec A8' });
+    reg.liquids.set('fx_rec_b8', { ...sampleLiq, id: 'fx_rec_b8', name: 'Rec B8' });
+    addItem(reg, 'fx_rec_scrap8');
+    addItem(reg, 'fx_rec_out8');
+    addItem(reg, 'fx_multi_donor8', {
+      disassembly: {
+        skill: 'crafting',
+        timeGameMinutes: gameMinutes(1),
+        qualities: {},
+        yields: [{ item: 'fx_rec_scrap8', count: 1, fractions: [1], rounding: 'floor' }],
+        liquidRecovery: { fractions: [1], rounding: 'floor' },
+      },
+    });
+    addItem(reg, 'fx_rx_a8', {
+      vessel: { capacityMicrolitres: 1000, accepts: ['fx_rec_a8'], initialContents: { kind: 'empty' } },
+    });
+    addItem(reg, 'fx_rx_b8', {
+      vessel: { capacityMicrolitres: 1000, accepts: ['fx_rec_b8'], initialContents: { kind: 'empty' } },
+    });
+    reg.recipes.set('fx_use_both8', {
+      id: 'fx_use_both8',
+      category: 'fixture',
+      tags: [],
+      searchTerms: [],
+      result: { item: 'fx_rec_out8', count: 1 },
+      timeGameMinutes: gameMinutes(1),
+      skills: {},
+      qualities: {},
+      components: [
+        [{ liquid: 'fx_rec_a8', volumeMicrolitres: 500 }],
+        [{ liquid: 'fx_rec_b8', volumeMicrolitres: 500 }],
+      ],
+    });
+
+    // Runtime parity: one take-apart outputs both embedded liquids and accepts distinct receivers.
+    const runtimeOutputs = disassemblyLiquidOutputs(
+      reg,
+      {
+        uid: 1,
+        type: 'fx_multi_donor8',
+        count: 1,
+        condition: 1,
+        craftedLiquids: [
+          { liquid: 'fx_rec_a8', volumeMicrolitres: 500 },
+          { liquid: 'fx_rec_b8', volumeMicrolitres: 500 },
+        ],
+      },
+      0,
+      { operation: 'disassembly' },
+    );
+    expect(runtimeOutputs).toEqual([
+      { liquid: 'fx_rec_a8', volumeMicrolitres: 500 },
+      { liquid: 'fx_rec_b8', volumeMicrolitres: 500 },
+    ]);
+    expect(
+      validLiquidRecoveryChoices(runtimeOutputs, {
+        receivers: [
+          { liquid: 'fx_rec_a8', uid: 2 },
+          { liquid: 'fx_rec_b8', uid: 3 },
+        ],
+      }),
+    ).toBe(true);
+
+    const run = (withReceiverB: boolean) => {
+      const bounds = createWorldBounds();
+      addFixedLootItemBounds(
+        { registry: reg },
+        bounds,
+        {
+          item: 'fx_multi_donor8',
+          count: 1,
+          placement: 'surface',
+          craftedLiquids: [
+            { liquid: 'fx_rec_a8', volumeMicrolitres: 500 },
+            { liquid: 'fx_rec_b8', volumeMicrolitres: 500 },
+          ],
+        },
+        { origin: 'test' },
+      );
+      addItemToBounds(bounds, { type: 'fx_rx_a8', count: 1, origin: 'test' });
+      if (withReceiverB) {
+        addItemToBounds(bounds, { type: 'fx_rx_b8', count: 1, origin: 'test' });
+      }
+      return computeClosure(
+        buildWorldClosureInput({
+          registry: reg,
+          bounds,
+          startingKnownRecipes: new Set(['fx_use_both8']),
+        }),
+      );
+    };
+
+    // Positive control: 1 donor + both receivers recovers BOTH liquids together and admits fx_use_both8.
+    const both = run(true);
+    expect(both.drawableLiquids.has('fx_rec_a8')).toBe(true);
+    expect(both.drawableLiquids.has('fx_rec_b8')).toBe(true);
+    expect(both.admittedRecipes.has('fx_use_both8')).toBe(true);
+
+    // Negative control: without a receiver for fx_rec_b8, only fx_rec_a8 is recovered and fx_use_both8 fails.
+    const onlyA = run(false);
+    expect(onlyA.drawableLiquids.has('fx_rec_a8')).toBe(true);
+    expect(onlyA.drawableLiquids.has('fx_rec_b8')).toBe(false);
+    expect(onlyA.admittedRecipes.has('fx_use_both8')).toBe(false);
   });
 });

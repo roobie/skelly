@@ -4,9 +4,11 @@ import {
   checkHoldoutStructuralFloor,
   checkHoldoutZeroBook,
 } from '@skelly/engine/internal/core/reachability/holdout.ts';
+import { checkStartReachability } from '@skelly/engine/internal/core/reachability/index.ts';
 import { RegistryReadMemo } from '@skelly/engine/internal/core/registryReads.ts';
 import type { ComposedSiteDef } from '@skelly/engine/internal/core/schema/scenarios.ts';
 import type { StartDef } from '@skelly/engine/internal/core/schema/starts.ts';
+import { compileAssembly, placedPieces, type Turn } from '@skelly/engine/internal/core/templates.ts';
 import { gameMinutes } from '@skelly/engine/internal/core/time.ts';
 import { describe, expect, it } from 'vitest';
 import { baseRegistry } from './baseRegistry.ts';
@@ -749,5 +751,176 @@ describe('holdout zero-book invariants (Contract C)', () => {
       poweredMachineIds: ['fx_nonexistent_machine'],
     });
     expect(machRes.issues.map((i) => i.code)).toContain('zero-book-witness-machine-craft');
+  });
+
+  it('forbids harvesting essential housing parts in the structural floor while preserving Contract A extraction (R3 Finding 11)', () => {
+    const reg = baseRegistry();
+    setupFloorBase(reg);
+    reg.powerDevices.set('fx_plant_dev11', {
+      id: 'fx_plant_dev11',
+      kind: 'inexhaustible',
+      priority: 1,
+      outputWatts: 500,
+    });
+    reg.partBlueprints.set('fx_plant_bp11', {
+      id: 'fx_plant_bp11',
+      slots: [
+        {
+          id: 'core',
+          name: 'Core',
+          accepts: ['fx_hammer'],
+          initial: { item: 'fx_hammer', condition: [1, 1] },
+          service: { qualities: {}, skills: {}, timeGameMinutes: gameMinutes(1) },
+        },
+      ],
+    });
+    addFurniture(reg, 'fx_ess_plant11', {
+      takeApart: { parts: 'fx_plant_bp11' },
+      power: {
+        device: 'fx_plant_dev11',
+        fuelLitres: 0,
+        enabled: true,
+        requires: [{ slot: 'core', parts: ['fx_hammer'] }],
+      },
+    });
+    addRecipe(reg, 'fx_hammer_job11', {
+      result: { item: 'fx_out', count: 1 },
+      qualities: { fxHammering: 1 },
+      components: [],
+    });
+    // Site has saw + shelf planks, plus fx_hammer ONLY inside the essential plant housing (no loose hammer).
+    addTemplate(reg, 'fx_plant_home11', [
+      { furniture: 'fx_shelf', pos: [0, 0, 0], items: [{ item: 'fx_saw', count: 1 }] },
+      { furniture: 'fx_ess_plant11', pos: [1, 0, 0] },
+    ]);
+    const scenario = makeComposedScenario(reg, 'fx_plant_scen11', [
+      { kind: 'place', id: 'home', template: 'fx_plant_home11', at: [0, 0], supplies: [] },
+    ]);
+    reg.scenarios.set(scenario.id, scenario);
+    const start = makeStart('fx_plant_start11', scenario.id, { recipes: ['fx_build_bench', 'fx_hammer_job11'] });
+    reg.starts.set(start.id, start);
+
+    // Contract C (structural floor): must NOT harvest fx_hammer from the essential housing.
+    const floorRes = checkHoldoutStructuralFloor(reg, scenario, start, { policy: FLOOR_POLICY });
+    expect(floorRes.issues.map((i) => i.code)).toContain('floor-hammer');
+
+    // Contract A (ordinary reachability): CAN still extract fx_hammer from the housing and run fx_hammer_job11.
+    const reachRes = checkStartReachability(reg, start, {
+      mode: 'any-alternative',
+      recipeIds: new Set(['fx_hammer_job11']),
+    });
+    expect(reachRes.issues).toEqual([]);
+  });
+
+  it('applies parent rotation to nested assembly slot origins when checking guaranteed-source support (R3 Finding 12)', () => {
+    const runWithSubTurn = (subTurn: Turn) => {
+      const reg = baseRegistry();
+      setupFloorBase(reg);
+      // Fixed non-removable cap furniture that makes any piece directly beneath it non-removable.
+      addFurniture(reg, 'fx_fixed_cap12', { size: [1, 1, 1] });
+      const sampleStyle = structuredClone(reg.mapStyles.values().next().value!);
+      reg.mapStyles.set('fx_style12', { ...sampleStyle, id: 'fx_style12' });
+      reg.mapPieces.set('fx_p_lower12', {
+        id: 'fx_p_lower12',
+        lootContext: { tier: 'Tier1', usage: ['Residential'] },
+        size: [1, 1, 1],
+        style: 'fx_style12',
+        palette: {
+          a: {
+            furniture: 'fx_shelf',
+            items: [
+              { item: 'fx_saw', count: 1, placement: 'surface' },
+              { item: 'fx_hammer', count: 1, placement: 'surface' },
+            ],
+          },
+        },
+        layers: [['a']],
+        ownership: { layers: [['S']] },
+        anchors: {},
+        ports: [],
+      });
+      reg.mapPieces.set('fx_p_upper12', {
+        id: 'fx_p_upper12',
+        lootContext: { tier: 'Tier1', usage: ['Residential'] },
+        size: [1, 1, 1],
+        style: 'fx_style12',
+        palette: {
+          u: { furniture: 'fx_fixed_cap12', fixed: true },
+        },
+        layers: [['u']],
+        ownership: { layers: [['S']] },
+        anchors: {},
+        ports: [],
+      });
+      reg.mapAssemblies.set('fx_inner12', {
+        id: 'fx_inner12',
+        lootContext: { tier: 'Tier1', usage: ['Residential'] },
+        size: [3, 1, 1],
+        slots: [
+          {
+            id: 'wood',
+            at: [0, 0, 0],
+            size: [1, 1, 1],
+            turn: 0,
+            choices: [{ ref: { kind: 'piece', id: 'fx_p_lower12' }, weight: 1 }],
+          },
+        ],
+        joins: [],
+        anchors: {},
+        ports: [],
+      });
+      const outer = {
+        id: 'fx_outer12',
+        lootContext: { tier: 'Tier1' as const, usage: ['Residential' as const] },
+        size: [3, 2, 1] as [number, number, number],
+        slots: [
+          {
+            id: 'sub',
+            at: [0, 0, 0] as [number, number, number],
+            size: [3, 1, 1] as [number, number, number],
+            turn: subTurn,
+            choices: [{ ref: { kind: 'assembly' as const, id: 'fx_inner12' }, weight: 1 }],
+          },
+          {
+            id: 'cap',
+            at: [2, 1, 0] as [number, number, number],
+            size: [1, 1, 1] as [number, number, number],
+            turn: 0 as Turn,
+            choices: [{ ref: { kind: 'piece' as const, id: 'fx_p_upper12' }, weight: 1 }],
+          },
+        ],
+        joins: [],
+        anchors: {},
+        ports: [],
+      };
+      reg.mapAssemblies.set('fx_outer12', outer);
+
+      // Runtime parity: verify where compileAssembly + placedPieces places the two furniture pieces.
+      const compiled = compileAssembly(reg, outer, { seed: 1, siteId: 'fx_rot_scen12' });
+      const worldPieces = placedPieces({ template: compiled, origin: [0, 0, 0], turn: 0 });
+      const shelfPos = worldPieces.find((p) => p.furniture === 'fx_shelf')?.pos;
+      const capPos = worldPieces.find((p) => p.furniture === 'fx_fixed_cap12')?.pos;
+
+      const scenario = makeComposedScenario(reg, 'fx_rot_scen12', [
+        { kind: 'place', id: 'home', template: 'fx_outer12', at: [0, 0], supplies: [] },
+      ]);
+      reg.scenarios.set(scenario.id, scenario);
+      const start = makeStart('fx_rot_start12', scenario.id, { recipes: ['fx_build_bench'] });
+      reg.starts.set(start.id, start);
+      const floor = checkHoldoutStructuralFloor(reg, scenario, start, { policy: FLOOR_POLICY });
+      return { shelfPos, capPos, issues: floor.issues.map((i) => i.code) };
+    };
+
+    // Rotated (turn 2): local [0,0,0] inside [3,1,1] rotates to [2,0,0], directly beneath fixed cap at [2,1,0].
+    const rotated = runWithSubTurn(2);
+    expect(rotated.shelfPos).toEqual([2, 0, 0]);
+    expect(rotated.capPos).toEqual([2, 1, 0]);
+    expect(rotated.issues).toContain('floor-plank');
+
+    // Non-rotated control (turn 0): shelf stays at [0,0,0], disjoint from cap at [2,1,0] -> removable, passes floor.
+    const unrotated = runWithSubTurn(0);
+    expect(unrotated.shelfPos).toEqual([0, 0, 0]);
+    expect(unrotated.capPos).toEqual([2, 1, 0]);
+    expect(unrotated.issues).toEqual([]);
   });
 });

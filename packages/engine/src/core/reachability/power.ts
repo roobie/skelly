@@ -21,7 +21,15 @@ import { recipeSkillRequirements } from '../recipeSkills.ts';
 import type { PartBlueprintDef } from '../schema.ts';
 import { hasSwitch } from '../sitePower.ts';
 import { gameSeconds } from '../time.ts';
-import { addCount, authoredDeviceCount, type CountBound, isAblated, isZeroCount, type WorldBounds } from './bounds.ts';
+import {
+  addCount,
+  authoredDeviceCount,
+  type CountBound,
+  isAblated,
+  isZeroCount,
+  minCount,
+  type WorldBounds,
+} from './bounds.ts';
 import type { ClosurePowerHook, ClosureReadView } from './closure.ts';
 import { itemRepairOpportunityEffects } from './condition.ts';
 import {
@@ -29,9 +37,12 @@ import {
   type BalanceDemand,
   housingPartStock,
   itemStock,
+  liquidStock,
   meetsThreshold,
   type Operation,
+  type OperationMint,
   placedStock,
+  stockKey,
   type Threshold,
   ZERO_INCLUSIVE,
   ZERO_STRICT,
@@ -71,9 +82,7 @@ const extractHousingSlotOps = (params: {
 }): void => {
   const { registry, def, blueprint, slot, placedCount, among, withoutSources, operations, housingPartStocks } = params;
   const partStock = housingPartStock(def.id, slot.id);
-  if (placedCount !== 0) {
-    housingPartStocks.set(`housingPart:${def.id}:${slot.id}`, { stock: partStock, count: placedCount });
-  }
+  housingPartStocks.set(`housingPart:${def.id}:${slot.id}`, { stock: partStock, count: placedCount });
   const candidates: { readonly tag: string; readonly item: string; readonly cond: readonly [number, number] }[] = [];
   const alwaysFails = among.length === 1 && among[0] === slot.id;
   if (slot.initial && !alwaysFails) {
@@ -100,6 +109,11 @@ const extractHousingSlotOps = (params: {
     }
     const itemDef = registry.items.get(cand.item);
     const repairEffects = itemRepairOpportunityEffects(registry, cand.item, cand.cond[0]);
+    const init = itemDef?.vessel?.initialContents;
+    const liquidMints: OperationMint[] =
+      init?.kind === 'filled' && init.volumeMicrolitres > 0
+        ? [{ stock: liquidStock(init.liquid), amount: { num: BigInt(Math.round(init.volumeMicrolitres)), den: 1n } }]
+        : [];
     operations.push({
       id: `housingPartRemove:${def.id}:${slot.id}:${cand.tag}:${cand.item}`,
       kind: 'partRemove',
@@ -112,8 +126,9 @@ const extractHousingSlotOps = (params: {
           stock: itemStock(cand.item, ZERO_INCLUSIVE),
           amount: ONE_RAT,
           maxCondition: seededMaxCondition(cand.cond),
-          mayBeEmpty: itemDef?.vessel?.initialContents.kind !== 'filled',
+          mayBeEmpty: init?.kind !== 'filled',
         },
+        ...liquidMints,
         ...repairEffects.mints,
       ],
       transitions: [],
@@ -137,6 +152,7 @@ export const extractHousingPartOps = (
   registry: Registry,
   bounds: WorldBounds,
   withoutSources?: ReadonlySet<string>,
+  destructibleMode: 'all' | 'nonEssentialRemovable' = 'all',
 ): HousingExtractionOutput => {
   const operations: Operation[] = [];
   const housingPartStocks = new Map<
@@ -152,7 +168,11 @@ export const extractHousingPartOps = (
     if (!blueprint) {
       continue;
     }
-    const placedCount = bounds.placed.get(def.id)?.count ?? 0;
+    const entry = bounds.placed.get(def.id);
+    const placedCount =
+      destructibleMode === 'nonEssentialRemovable' && entry
+        ? minCount(entry.removableCount, entry.nonEssentialCount)
+        : (entry?.count ?? 0);
     const among = blueprint.failure?.among ?? [];
     for (const slot of blueprint.slots) {
       extractHousingSlotOps({
@@ -209,6 +229,19 @@ interface HousingRestoreAcc {
 
 const MAX_HOUSING_ROUTE_COMBOS = 256;
 
+const slotDemandKey = (d: BalanceDemand): string =>
+  `${stockKey(d.stock)}:${d.amount.num}/${d.amount.den}:${d.requireEmpty ? '1' : '0'}`;
+
+const slotRouteKey = (choice: SlotRouteChoice): string => {
+  const direct = choice.directDemands.map(slotDemandKey).join(',');
+  const groups = choice.groups.map((g) => g.alternatives.map(slotDemandKey).join(',')).join(';');
+  const skills = Object.entries(choice.requiredLevels)
+    .sort(([a], [b]) => compareCodeUnits(a, b))
+    .map(([k, v]) => `${k}=${v}`)
+    .join(',');
+  return `${direct}|${groups}|${skills}`;
+};
+
 const collectSlotRestoreRoutes = (params: {
   readonly slot: PartBlueprintDef['slots'][number];
   readonly req: HousingReqDef;
@@ -218,6 +251,24 @@ const collectSlotRestoreRoutes = (params: {
   const { slot, req, seeded, view } = params;
   const minThreshold: Threshold = req.minimum === undefined ? ZERO_STRICT : { value: req.minimum, strict: false };
   const routes: SlotRouteChoice[] = [];
+  const seen = new Set<string>();
+  const pushUnique = (choice: SlotRouteChoice): void => {
+    const key = slotRouteKey(choice);
+    if (!seen.has(key)) {
+      seen.add(key);
+      routes.push(choice);
+    }
+  };
+  const externalSpares = slot.accepts.filter((part) => req.parts.includes(part) && view.mayReach(part, minThreshold));
+  if (externalSpares.length > 0) {
+    pushUnique({
+      directDemands: [],
+      groups: [
+        { alternatives: externalSpares.map((part) => ({ stock: itemStock(part, minThreshold), amount: ONE_RAT })) },
+      ],
+      requiredLevels: {},
+    });
+  }
   if (seeded && req.parts.includes(seeded.item) && slot.accepts.includes(seeded.item)) {
     for (const repairOp of repairOpsMeeting(view, seeded.item, minThreshold)) {
       const choice: SlotRouteChoice = {
@@ -234,18 +285,8 @@ const collectSlotRestoreRoutes = (params: {
       ) {
         return [choice];
       }
-      routes.push(choice);
+      pushUnique(choice);
     }
-  }
-  const externalSpares = slot.accepts.filter((part) => req.parts.includes(part) && view.mayReach(part, minThreshold));
-  if (externalSpares.length > 0) {
-    routes.push({
-      directDemands: [],
-      groups: [
-        { alternatives: externalSpares.map((part) => ({ stock: itemStock(part, minThreshold), amount: ONE_RAT })) },
-      ],
-      requiredLevels: {},
-    });
   }
   return routes;
 };
@@ -282,50 +323,127 @@ const evaluateHousingSlotReq = (params: {
   return true;
 };
 
+type HousingRestoreOutcome = 'restorable' | 'infeasible' | 'exhausted' | 'aborted';
+
+const queryHousingChoice = (params: {
+  readonly view: ClosureReadView;
+  readonly furnitureId: string;
+  readonly reservedDemands: readonly BalanceDemand[];
+  readonly baseLevels: Readonly<Record<string, number>>;
+  readonly chosen: readonly SlotRouteChoice[];
+  readonly errorRef?: PowerInternalErrorRef | undefined;
+}): 'feasible' | 'infeasible' | 'aborted' => {
+  const { view, furnitureId, reservedDemands, baseLevels, chosen, errorRef } = params;
+  const directDemands: BalanceDemand[] = [...reservedDemands];
+  const groups: { readonly alternatives: readonly BalanceDemand[] }[] = [];
+  const requiredLevels: Record<string, number> = { ...baseLevels };
+  for (const c of chosen) {
+    directDemands.push(...c.directDemands);
+    groups.push(...c.groups);
+    for (const [skill, level] of Object.entries(c.requiredLevels)) {
+      requiredLevels[skill] = Math.max(requiredLevels[skill] ?? 0, level);
+    }
+  }
+  const res = view.queryGoal({ directDemands, groups, requiredLevels });
+  if (res.kind === 'internal') {
+    if (errorRef && !errorRef.error) {
+      errorRef.error = { goalId: `housing:${furnitureId}`, reason: res.reason };
+    }
+    return 'aborted';
+  }
+  return res.kind === 'feasible' ? 'feasible' : 'infeasible';
+};
+
 const testHousingRouteCombo = (params: {
   readonly view: ClosureReadView;
+  readonly furnitureId: string;
   readonly reservedDemands: readonly BalanceDemand[];
   readonly baseLevels: Readonly<Record<string, number>>;
   readonly unmetRoutes: readonly (readonly SlotRouteChoice[])[];
   readonly slotIndex: number;
   readonly chosen: SlotRouteChoice[];
-  readonly budget: { count: number };
-}): boolean => {
-  const { view, reservedDemands, baseLevels, unmetRoutes, slotIndex, chosen, budget } = params;
+  readonly budget: { count: number; exhausted: boolean };
+  readonly errorRef?: PowerInternalErrorRef | undefined;
+}): 'restorable' | 'infeasible' | 'aborted' => {
+  const { view, furnitureId, reservedDemands, baseLevels, unmetRoutes, slotIndex, chosen, budget, errorRef } = params;
   if (slotIndex === unmetRoutes.length) {
     budget.count += 1;
-    const directDemands: BalanceDemand[] = [...reservedDemands];
-    const groups: { readonly alternatives: readonly BalanceDemand[] }[] = [];
-    const requiredLevels: Record<string, number> = { ...baseLevels };
-    for (const c of chosen) {
-      directDemands.push(...c.directDemands);
-      groups.push(...c.groups);
-      for (const [skill, level] of Object.entries(c.requiredLevels)) {
-        requiredLevels[skill] = Math.max(requiredLevels[skill] ?? 0, level);
-      }
-    }
-    return view.queryGoal({ directDemands, groups, requiredLevels }).kind === 'feasible';
+    const res = queryHousingChoice({ view, furnitureId, reservedDemands, baseLevels, chosen, errorRef });
+    return res === 'feasible' ? 'restorable' : res;
   }
   for (const route of unmetRoutes[slotIndex]!) {
     if (budget.count >= MAX_HOUSING_ROUTE_COMBOS) {
-      return false;
+      budget.exhausted = true;
+      return 'infeasible';
     }
     chosen.push(route);
-    const ok = testHousingRouteCombo({
+    const res = testHousingRouteCombo({
       view,
+      furnitureId,
       reservedDemands,
       baseLevels,
       unmetRoutes,
       slotIndex: slotIndex + 1,
       chosen,
       budget,
+      errorRef,
     });
     chosen.pop();
-    if (ok) {
-      return true;
+    if (res !== 'infeasible') {
+      return res;
     }
   }
-  return false;
+  return 'infeasible';
+};
+
+const prefilterSlotRoutes = (params: {
+  readonly view: ClosureReadView;
+  readonly furnitureId: string;
+  readonly reservedDemands: readonly BalanceDemand[];
+  readonly baseLevels: Readonly<Record<string, number>>;
+  readonly unmetRoutes: readonly (readonly SlotRouteChoice[])[];
+  readonly errorRef?: PowerInternalErrorRef | undefined;
+}): readonly SlotRouteChoice[][] | 'infeasible' | 'aborted' => {
+  const { view, furnitureId, reservedDemands, baseLevels, unmetRoutes, errorRef } = params;
+  const filtered: SlotRouteChoice[][] = [];
+  for (const routes of unmetRoutes) {
+    const viable: SlotRouteChoice[] = [];
+    for (const route of routes) {
+      const res = queryHousingChoice({ view, furnitureId, reservedDemands, baseLevels, chosen: [route], errorRef });
+      if (res === 'aborted') {
+        return 'aborted';
+      }
+      if (res === 'feasible') {
+        viable.push(route);
+      }
+    }
+    if (viable.length === 0) {
+      return 'infeasible';
+    }
+    filtered.push(viable);
+  }
+  return filtered;
+};
+
+const testSingleSlotRoutes = (params: {
+  readonly view: ClosureReadView;
+  readonly furnitureId: string;
+  readonly reservedDemands: readonly BalanceDemand[];
+  readonly baseLevels: Readonly<Record<string, number>>;
+  readonly routes: readonly SlotRouteChoice[];
+  readonly errorRef?: PowerInternalErrorRef | undefined;
+}): 'restorable' | 'infeasible' | 'aborted' => {
+  const { view, furnitureId, reservedDemands, baseLevels, routes, errorRef } = params;
+  for (const route of routes) {
+    const res = queryHousingChoice({ view, furnitureId, reservedDemands, baseLevels, chosen: [route], errorRef });
+    if (res === 'feasible') {
+      return 'restorable';
+    }
+    if (res === 'aborted') {
+      return 'aborted';
+    }
+  }
+  return 'infeasible';
 };
 
 const isHousingStateRestorable = (params: {
@@ -335,8 +453,9 @@ const isHousingStateRestorable = (params: {
   readonly requires: readonly HousingReqDef[];
   readonly failedSlotId: string | undefined;
   readonly view: ClosureReadView;
-}): boolean => {
-  const { registry, furnitureId, blueprint, requires, failedSlotId, view } = params;
+  readonly errorRef?: PowerInternalErrorRef | undefined;
+}): HousingRestoreOutcome => {
+  const { registry, furnitureId, blueprint, requires, failedSlotId, view, errorRef } = params;
   const reservedDemands: BalanceDemand[] = requires.map((req) => ({
     stock: housingPartStock(furnitureId, req.slot),
     amount: ONE_RAT,
@@ -344,21 +463,49 @@ const isHousingStateRestorable = (params: {
   const acc: HousingRestoreAcc = { requiredLevels: {}, unmetRoutes: [] };
   for (const req of requires) {
     if (!evaluateHousingSlotReq({ registry, blueprint, req, failedSlotId, view, acc })) {
-      return false;
+      return 'infeasible';
     }
   }
   if (acc.unmetRoutes.length === 0) {
-    return true;
+    return 'restorable';
   }
-  return testHousingRouteCombo({
+  if (acc.unmetRoutes.length === 1) {
+    return testSingleSlotRoutes({
+      view,
+      furnitureId,
+      reservedDemands,
+      baseLevels: acc.requiredLevels,
+      routes: acc.unmetRoutes[0]!,
+      errorRef,
+    });
+  }
+  const filtered = prefilterSlotRoutes({
     view,
+    furnitureId,
     reservedDemands,
     baseLevels: acc.requiredLevels,
     unmetRoutes: acc.unmetRoutes,
+    errorRef,
+  });
+  if (filtered === 'infeasible' || filtered === 'aborted') {
+    return filtered;
+  }
+  const budget = { count: 0, exhausted: false };
+  const res = testHousingRouteCombo({
+    view,
+    furnitureId,
+    reservedDemands,
+    baseLevels: acc.requiredLevels,
+    unmetRoutes: filtered,
     slotIndex: 0,
     chosen: [],
-    budget: { count: 0 },
+    budget,
+    errorRef,
   });
+  if (res === 'restorable' || res === 'aborted') {
+    return res;
+  }
+  return budget.exhausted ? 'exhausted' : 'infeasible';
 };
 
 /**
@@ -366,7 +513,12 @@ const isHousingStateRestorable = (params: {
  * Never unions failure states, checks every requirement (including noncritical), and forbids
  * a required part fitted to this housing from acting as its own spare.
  */
-export const isHousingAvailable = (registry: Registry, furnitureId: string, view: ClosureReadView): boolean => {
+export const isHousingAvailable = (
+  registry: Registry,
+  furnitureId: string,
+  view: ClosureReadView,
+  errorRef?: PowerInternalErrorRef,
+): boolean => {
   const def = registry.furniture.get(furnitureId);
   const reqs = def?.power?.requires;
   if (!reqs || reqs.length === 0) {
@@ -377,9 +529,31 @@ export const isHousingAvailable = (registry: Registry, furnitureId: string, view
     return false;
   }
   const states: (string | undefined)[] = blueprint.failure?.among.length ? blueprint.failure.among : [undefined];
-  return states.some((failedSlotId) =>
-    isHousingStateRestorable({ registry, furnitureId, blueprint, requires: reqs, failedSlotId, view }),
-  );
+  let anyExhausted = false;
+  for (const failedSlotId of states) {
+    const outcome = isHousingStateRestorable({
+      registry,
+      furnitureId,
+      blueprint,
+      requires: reqs,
+      failedSlotId,
+      view,
+      errorRef,
+    });
+    if (outcome === 'restorable') {
+      return true;
+    }
+    if (outcome === 'aborted') {
+      return false;
+    }
+    if (outcome === 'exhausted') {
+      anyExhausted = true;
+    }
+  }
+  if (anyExhausted && errorRef && !errorRef.error) {
+    errorRef.error = { goalId: `housing:${furnitureId}`, reason: 'housing-route-limit' };
+  }
+  return false;
 };
 
 const looseBatteryMicrojoules = (
@@ -387,16 +561,15 @@ const looseBatteryMicrojoules = (
   bat: VehicleRuntimeDescriptor['batteries'][number],
   view: ClosureReadView,
 ): number | undefined => {
-  const mpc = registry.items.get(bat.part)?.consumable?.rechargeable?.microjoulesPerCharge;
   if (
     bat.fittableQualities === undefined ||
-    mpc === undefined ||
+    registry.items.get(bat.part)?.consumable?.rechargeable === undefined ||
     !view.presentItems.has(bat.part) ||
     !qualitiesMet(view, bat.fittableQualities)
   ) {
     return undefined;
   }
-  return Math.min(bat.capacityMicrojoules, Math.floor((view.itemCharge.get(bat.part) ?? 0) * mpc));
+  return Math.min(bat.capacityMicrojoules, view.itemCharge.get(bat.part) ?? 0);
 };
 
 const bestBatteryChoiceForFitting = (
@@ -505,8 +678,7 @@ const recordVehicleChargedBatteries = (
   chargedCells: Map<string, number>,
 ): void => {
   for (const bat of vehicle.batteries) {
-    const mpc = registry.items.get(bat.part)?.consumable?.rechargeable?.microjoulesPerCharge;
-    if (mpc === undefined || mpc <= 0) {
+    if (registry.items.get(bat.part)?.consumable?.rechargeable === undefined) {
       continue;
     }
     const removableInitial = bat.removableOpId !== undefined && view.admittedOps.has(bat.removableOpId);
@@ -517,8 +689,7 @@ const recordVehicleChargedBatteries = (
       qualitiesMet(view, bat.fittableQualities) &&
       qualitiesMet(view, bat.removeQualities);
     if (removableInitial || removableAfterFit) {
-      const fullCharge = bat.capacityMicrojoules / mpc;
-      chargedCells.set(bat.part, Math.max(chargedCells.get(bat.part) ?? 0, fullCharge));
+      chargedCells.set(bat.part, Math.max(chargedCells.get(bat.part) ?? 0, bat.capacityMicrojoules));
     }
   }
 };
@@ -718,6 +889,9 @@ const buildPowerStateForComponent = (params: PowerComponentEvalParams): PowerSta
   return { atGameMilliseconds: 0, devices, links };
 };
 
+/** Below 2^43 W (`8_796_093_022_208` W), IEEE-754 double ULP <= 2^-10 < 1/1000 so every milliwatt round-trips. */
+const SAFE_EXACT_RATE_UNITS = 8_796_093_022_208_000n;
+
 const maxSafeRateCopies = (watts: number): bigint | 'unbounded' | 'overflow' => {
   if (watts <= 0) {
     return 'unbounded';
@@ -727,8 +901,15 @@ const maxSafeRateCopies = (watts: number): bigint | 'unbounded' | 'overflow' => 
     return 'overflow';
   }
   let cap = MAX_SAFE_BIG / base;
-  while (cap > 1n && safeScaleRateWatts(watts, cap) === 'overflow') {
+  for (let tries = 0; tries < 16 && cap > 1n && safeScaleRateWatts(watts, cap) === 'overflow'; tries += 1) {
     cap -= 1n;
+  }
+  if (cap > 1n && safeScaleRateWatts(watts, cap) === 'overflow') {
+    const safeCap = SAFE_EXACT_RATE_UNITS / base;
+    cap = safeCap < cap ? safeCap : cap - 1n;
+    while (cap > 1n && safeScaleRateWatts(watts, cap) === 'overflow') {
+      cap -= 1n;
+    }
   }
   return cap >= 1n ? cap : 'overflow';
 };
@@ -936,8 +1117,7 @@ const safeScaleRateWatts = (watts: number, count: bigint): number | 'overflow' =
   }
   const scaledWatts = Number(scaledUnits) / POWER_UNITS.rate;
   try {
-    exactUnits(scaledWatts, POWER_UNITS.rate);
-    return scaledWatts;
+    return BigInt(exactUnits(scaledWatts, POWER_UNITS.rate)) === scaledUnits ? scaledWatts : 'overflow';
   } catch {
     return 'overflow';
   }
@@ -1150,6 +1330,10 @@ const appendAuthoredPowerNodes = (
     }
     const isCableOnly = baseDevice.kind === 'switch' && baseDevice.cableOnly === true;
     const isHousing = Boolean(power.requires?.length);
+    const available = isHousing ? ctx.housingAvail(dev.furniture) : true;
+    if (ctx.errorRef?.error) {
+      return false;
+    }
     nodes.push({
       id: dev.id,
       furniture: dev.furniture,
@@ -1161,7 +1345,7 @@ const appendAuthoredPowerNodes = (
       isHousing,
       canMove: !(dev.fixed || isHousing) && liftableFurniture(def),
       hasSocket: (power.sockets?.length ?? 0) > 0,
-      available: isHousing ? ctx.housingAvail(dev.furniture) : true,
+      available,
       storedShare: dev.stored ?? 0,
       fuelLitres: power.fuelLitres,
     });
@@ -1194,6 +1378,10 @@ const builtPowerNodeForFurniture = (
     return 'skip';
   }
   const isHousing = Boolean(power.requires?.length);
+  const available = isHousing ? ctx.housingAvail(furn) : true;
+  if (ctx.errorRef?.error) {
+    return 'abort';
+  }
   return {
     id: `built:${furn}`,
     furniture: furn,
@@ -1205,7 +1393,7 @@ const builtPowerNodeForFurniture = (
     isHousing,
     canMove: true,
     hasSocket: (power.sockets?.length ?? 0) > 0,
-    available: isHousing ? ctx.housingAvail(furn) : true,
+    available,
     storedShare: 0,
     fuelLitres: power.fuelLitres,
   };
@@ -1244,7 +1432,7 @@ const collectPowerNodes = (params: {
   const housingAvail = (furn: string): boolean => {
     let val = housingAvailCache.get(furn);
     if (val === undefined) {
-      val = isHousingAvailable(registry, furn, view);
+      val = isHousingAvailable(registry, furn, view, errorRef);
       housingAvailCache.set(furn, val);
     }
     return val;
@@ -1420,11 +1608,11 @@ const toolCoversCraftDrain = (
     }
     const cellDef = registry.items.get(cellId);
     const charge = view.itemCharge.get(cellId) ?? 0;
-    const mpc = cellDef?.consumable?.rechargeable?.microjoulesPerCharge;
+    const isRechargeable = cellDef?.consumable?.rechargeable !== undefined;
     const cellStub = (
-      mpc === undefined
-        ? { uid: 1, type: cellId, count: 1, condition: 1, charges: charge }
-        : { uid: 1, type: cellId, count: 1, condition: 1, batteryMicrojoules: Math.round(charge * mpc) }
+      isRechargeable
+        ? { uid: 1, type: cellId, count: 1, condition: 1, batteryMicrojoules: charge }
+        : { uid: 1, type: cellId, count: 1, condition: 1, charges: charge }
     ) as Item;
     const loaded = { uid: 0, type: toolId, count: 1, condition: 1, slots: { [CONSUMABLE_SLOT]: cellStub } } as Item;
     if (consumableCovers(registry, loaded, amount)) {
@@ -1523,9 +1711,8 @@ const recordServedConsumerEffects = (params: {
   }
   for (const cellId of chargerCells(def)) {
     const cap = batteryCapacityMicrojoules(registry, cellId);
-    const mpc = registry.items.get(cellId)?.consumable?.rechargeable?.microjoulesPerCharge;
-    if (view.presentItems.has(cellId) && cap !== undefined && mpc !== undefined && mpc > 0) {
-      cellCharge.set(cellId, Math.max(cellCharge.get(cellId) ?? 0, cap / mpc));
+    if (view.presentItems.has(cellId) && cap !== undefined && cap > 0) {
+      cellCharge.set(cellId, Math.max(cellCharge.get(cellId) ?? 0, cap));
     }
   }
 };

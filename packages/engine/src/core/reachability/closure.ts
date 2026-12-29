@@ -2,7 +2,7 @@
 
 import { claimed } from '../capabilities.ts';
 import { compareCodeUnits } from '../codeUnitOrder.ts';
-import { consumableFits } from '../consumable.ts';
+import { batteryCapacityMicrojoules, consumableFits } from '../consumable.ts';
 import type { RecipeDef, Registry } from '../content.ts';
 import { pieceRecoveryWork } from '../disassembly.ts';
 import { ONE_RAT, type Rational, ratCompare, ratDiv } from '../exactLinear.ts';
@@ -217,6 +217,8 @@ const sameAwardGain = (a: Rational | 'unbounded', b: Rational | 'unbounded'): bo
 const sameMints = (a: readonly OperationMint[], b: readonly OperationMint[]): boolean =>
   a.length === b.length &&
   a.every((m, i) => stockKey(m.stock) === stockKey(b[i]!.stock) && sameRat(m.amount, b[i]!.amount));
+const sameEmpties = (a: readonly EmptyingCredit[], b: readonly EmptyingCredit[]): boolean =>
+  a.length === b.length && a.every((c, ci) => c.vessel === b[ci]!.vessel && sameRat(c.credit, b[ci]!.credit));
 const sameGroupEmpties = (a: readonly OperationGroup[], b: readonly OperationGroup[]): boolean =>
   a.length === b.length &&
   a.every(
@@ -224,13 +226,10 @@ const sameGroupEmpties = (a: readonly OperationGroup[], b: readonly OperationGro
       g.alternatives.length === b[gi]!.alternatives.length &&
       g.alternatives.every((alt, ai) => {
         const other = b[gi]!.alternatives[ai]!;
-        const ae = alt.empties ?? [];
-        const be = other.empties ?? [];
         return (
           stockKey(alt.stock) === stockKey(other.stock) &&
           sameRat(alt.amount, other.amount) &&
-          ae.length === be.length &&
-          ae.every((c, ci) => c.vessel === be[ci]!.vessel && sameRat(c.credit, be[ci]!.credit))
+          sameEmpties(alt.empties ?? [], other.empties ?? [])
         );
       }),
   );
@@ -246,6 +245,11 @@ const defaultDrawableLiquids = (minFill?: ReadonlyMap<string, Rational>): Set<st
   return out;
 };
 
+const defaultChargeForItem = (registry: Registry, id: string): number | undefined => {
+  const def = registry.items.get(id);
+  return batteryCapacityMicrojoules(registry, id) ?? def?.igniter?.capacity ?? def?.consumable?.capacity;
+};
+
 const seedItemCharges = (
   registry: Registry,
   present: ReadonlySet<string>,
@@ -254,8 +258,7 @@ const seedItemCharges = (
   const map = new Map(initial ?? []);
   for (const id of present) {
     if (!map.has(id)) {
-      const def = registry.items.get(id);
-      const cap = def?.igniter?.capacity ?? def?.consumable?.capacity;
+      const cap = defaultChargeForItem(registry, id);
       if (cap !== undefined) {
         map.set(id, cap);
       }
@@ -292,26 +295,86 @@ interface ProviderEntry {
 
 const MAX_HITTING_SETS = 64;
 
+interface StockClass {
+  readonly id: number;
+  readonly stocks: readonly Stock[];
+  readonly clauses: readonly number[];
+}
+
+const buildMinimalClauseClasses = (
+  clauses: readonly (readonly Stock[])[],
+): { readonly numClauses: number; readonly classes: readonly StockClass[] } => {
+  const deduped = clauses.map((clause) => {
+    const map = new Map<string, Stock>();
+    for (const s of clause) {
+      map.set(stockKey(s), s);
+    }
+    return map;
+  });
+  const surviving = deduped.filter(
+    (cand, idx) =>
+      !deduped.some(
+        (other, oIdx) =>
+          oIdx !== idx &&
+          other.size <= cand.size &&
+          (other.size < cand.size || oIdx < idx) &&
+          [...other.keys()].every((k) => cand.has(k)),
+      ),
+  );
+  const stockByKey = new Map<string, Stock>();
+  const clausesByKey = new Map<string, number[]>();
+  for (let ci = 0; ci < surviving.length; ci += 1) {
+    for (const [k, s] of surviving[ci]!) {
+      stockByKey.set(k, s);
+      let list = clausesByKey.get(k);
+      if (!list) {
+        list = [];
+        clausesByKey.set(k, list);
+      }
+      list.push(ci);
+    }
+  }
+  const bySig = new Map<string, { readonly stocks: Stock[]; readonly clauses: readonly number[] }>();
+  for (const [k, cls] of clausesByKey) {
+    const sig = cls.join(',');
+    let entry = bySig.get(sig);
+    if (!entry) {
+      entry = { stocks: [], clauses: cls };
+      bySig.set(sig, entry);
+    }
+    entry.stocks.push(stockByKey.get(k)!);
+  }
+  const classes: StockClass[] = [...bySig.values()].map((entry, id) => ({
+    id,
+    stocks: entry.stocks,
+    clauses: entry.clauses,
+  }));
+  return { numClauses: surviving.length, classes };
+};
+
 const minimalHittingSets = (
   clauses: readonly (readonly Stock[])[],
-): { readonly sets: readonly (readonly Stock[])[]; readonly overflow: boolean } => {
-  let current: { readonly stocks: Stock[]; readonly keys: Set<string> }[] = [{ stocks: [], keys: new Set() }];
-  for (const clause of clauses) {
-    const dedup = new Map<string, Stock>();
-    for (const s of clause) {
-      dedup.set(stockKey(s), s);
+): { readonly sets: readonly (readonly (readonly Stock[])[])[]; readonly overflow: boolean } => {
+  const { numClauses, classes } = buildMinimalClauseClasses(clauses);
+  const classesByClause: StockClass[][] = Array.from({ length: numClauses }, () => []);
+  for (const cls of classes) {
+    for (const ci of cls.clauses) {
+      classesByClause[ci]!.push(cls);
     }
-    const entries = [...dedup.entries()];
-    const next: { readonly stocks: Stock[]; readonly keys: Set<string> }[] = [];
+  }
+  let current: { readonly items: StockClass[]; readonly ids: Set<number> }[] = [{ items: [], ids: new Set() }];
+  for (let ci = 0; ci < numClauses; ci += 1) {
+    const options = classesByClause[ci]!;
+    const next: { readonly items: StockClass[]; readonly ids: Set<number> }[] = [];
     for (const set of current) {
-      if (entries.some(([k]) => set.keys.has(k))) {
+      if (options.some((opt) => set.ids.has(opt.id))) {
         next.push(set);
         continue;
       }
-      for (const [k, s] of entries) {
-        const keys = new Set(set.keys);
-        keys.add(k);
-        next.push({ stocks: [...set.stocks, s], keys });
+      for (const opt of options) {
+        const ids = new Set(set.ids);
+        ids.add(opt.id);
+        next.push({ items: [...set.items, opt], ids });
       }
     }
     const minimal = next.filter(
@@ -319,9 +382,9 @@ const minimalHittingSets = (
         !next.some(
           (other, oIdx) =>
             oIdx !== idx &&
-            other.keys.size <= cand.keys.size &&
-            (other.keys.size < cand.keys.size || oIdx < idx) &&
-            [...other.keys].every((k) => cand.keys.has(k)),
+            other.ids.size <= cand.ids.size &&
+            (other.ids.size < cand.ids.size || oIdx < idx) &&
+            [...other.ids].every((id) => cand.ids.has(id)),
         ),
     );
     if (minimal.length > MAX_HITTING_SETS) {
@@ -329,7 +392,7 @@ const minimalHittingSets = (
     }
     current = minimal;
   }
-  return { sets: current.map((c) => c.stocks), overflow: false };
+  return { sets: current.map((c) => c.items.map((cls) => cls.stocks)), overflow: false };
 };
 
 class ClosureState {
@@ -1003,6 +1066,36 @@ class ClosureState {
     });
   }
 
+  private hasRecoveryReceiverFor(donorItem: string, liquid: string): boolean {
+    for (const id of this.usableItems) {
+      if (id === donorItem && !this.mayHaveTwo(donorItem)) {
+        continue;
+      }
+      const vessel = this.registry.items.get(id)?.vessel;
+      if (vessel && vesselAccepts(vessel, liquid)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  private hasNonSelfRecoveredLiquid(vessel: string, liquid: string): boolean {
+    if (!this.recoveredLiquids.has(liquid)) {
+      return false;
+    }
+    for (const op of this.admittedOps.values()) {
+      if (
+        op.kind === 'liquidRecover' &&
+        op.embeddedLiquidSpec &&
+        (op.embeddedLiquidSpec.item !== vessel || this.mayHaveTwo(vessel)) &&
+        op.mints.some((m) => m.stock.dim === 'liquid' && m.stock.liquid === liquid && m.amount.num > 0n)
+      ) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   private materializeMints(op: Operation): readonly OperationMint[] {
     if (op.kind === 'disassembly' && op.selfSource?.dim === 'item') {
       const def = this.registry.items.get(op.selfSource.type)!;
@@ -1011,15 +1104,15 @@ class ClosureState {
       );
     }
     if (op.kind === 'liquidRecover' && op.embeddedLiquidSpec) {
-      const { item, op: recOp, liquid, volume } = op.embeddedLiquidSpec;
+      const { item, op: recOp, liquids } = op.embeddedLiquidSpec;
       const def = this.registry.items.get(item)!;
       const role = recOp === 'disassembly' ? def.disassembly?.skill : def.salvageLiquidRecovery?.skill;
+      const eligible = liquids.filter(({ liquid }) => this.hasRecoveryReceiverFor(item, liquid));
       return computeItemLiquidRecoveryMints({
         registry: this.registry,
         def,
         operation: recOp,
-        liquid,
-        volumeMicrolitres: volume,
+        liquids: eligible,
         skillLevel: this.skillLevelForRole(role),
         handheldToolLevel: (q) => this.handheldToolLevel(q, item),
       });
@@ -1089,17 +1182,36 @@ class ClosureState {
     return out;
   }
 
+  private materializeEmpties(op: Operation): readonly EmptyingCredit[] {
+    const spec = op.wholeRunEmptySpec;
+    if (!spec) {
+      return op.empties;
+    }
+    if (!this.minVesselFill.has(vesselLiquidKey(spec.vessel, spec.liquid))) {
+      return [];
+    }
+    if (spec.playerFitted) {
+      if (spec.reusableAfterFit === false) {
+        return [];
+      }
+      if (
+        spec.removeQualities &&
+        !Object.entries(spec.removeQualities).every(
+          ([q, lvl]) => Math.max(this.handheldToolLevel(q), this.stationQualityLevel(q)) >= lvl,
+        )
+      ) {
+        return [];
+      }
+    }
+    return op.empties;
+  }
+
   materializeOperation(op: Operation, includeOwnOutputsInGains: boolean): Operation {
-    const empties =
-      op.wholeRunEmptySpec &&
-      !this.minVesselFill.has(vesselLiquidKey(op.wholeRunEmptySpec.vessel, op.wholeRunEmptySpec.liquid))
-        ? []
-        : op.empties;
     return {
       ...op,
       consumes: this.materializeConsumes(op),
       mints: this.materializeMints(op),
-      empties,
+      empties: this.materializeEmpties(op),
       awards: this.materializeAwards(op, includeOwnOutputsInGains),
     };
   }
@@ -1156,13 +1268,16 @@ class ClosureState {
     op: Operation,
     groups: readonly { readonly alternatives: readonly BalanceDemand[] }[],
   ): {
-    readonly directVariants: readonly (readonly BalanceDemand[])[];
-    readonly fallbackGroups: readonly { readonly alternatives: readonly BalanceDemand[] }[];
+    readonly variants: readonly {
+      readonly direct: readonly BalanceDemand[];
+      readonly extraGroups: readonly { readonly alternatives: readonly BalanceDemand[] }[];
+    }[];
+    readonly overflow: boolean;
   } {
     const base: BalanceDemand[] = [...(op.retainedDemands ?? [])];
     const { items: consumedItems, placed: consumedPlaced } = collectConsumedTypes(groups);
     if (consumedItems.size === 0 && consumedPlaced.size === 0) {
-      return { directVariants: [base], fallbackGroups: [] };
+      return { variants: [{ direct: base, extraGroups: [] }], overflow: false };
     }
     const baseKeys = new Set(base.map((d) => stockKey(d.stock)));
     const clauses: Stock[][] = [];
@@ -1176,19 +1291,56 @@ class ClosureState {
       }
     }
     if (clauses.length === 0) {
-      return { directVariants: [base], fallbackGroups: [] };
+      return { variants: [{ direct: base, extraGroups: [] }], overflow: false };
     }
     const hit = minimalHittingSets(clauses);
     if (hit.overflow) {
-      return {
-        directVariants: [base],
-        fallbackGroups: clauses.map((c) => ({ alternatives: c.map((stock) => ({ stock, amount: ONE_RAT })) })),
-      };
+      return { variants: [], overflow: true };
     }
     return {
-      directVariants: hit.sets.map((stocks) => [...base, ...stocks.map((stock) => ({ stock, amount: ONE_RAT }))]),
-      fallbackGroups: [],
+      variants: hit.sets.map((classList) => {
+        const direct: BalanceDemand[] = [...base];
+        const extraGroups: { readonly alternatives: readonly BalanceDemand[] }[] = [];
+        for (const stocks of classList) {
+          if (stocks.length === 1) {
+            direct.push({ stock: stocks[0]!, amount: ONE_RAT });
+          } else {
+            extraGroups.push({ alternatives: stocks.map((stock) => ({ stock, amount: ONE_RAT })) });
+          }
+        }
+        return { direct, extraGroups };
+      }),
+      overflow: false,
     };
+  }
+
+  private appendOpGoalVariants(
+    op: Operation,
+    directDemands: readonly BalanceDemand[],
+    groups: readonly { readonly alternatives: readonly BalanceDemand[] }[],
+    out: BalanceGoal[],
+  ): void {
+    const baseSkills = op.requiredSkills ?? {};
+    if (!op.recipeId) {
+      out.push({ directDemands, groups, requiredLevels: baseSkills });
+      return;
+    }
+    if (this.startingKnownRecipes.has(op.recipeId)) {
+      out.push({ directDemands, groups, requiredLevels: baseSkills });
+    }
+    if (op.skillUnlock) {
+      out.push({
+        directDemands,
+        groups,
+        requiredLevels: {
+          ...baseSkills,
+          [op.skillUnlock.skill]: Math.max(baseSkills[op.skillUnlock.skill] ?? 0, op.skillUnlock.level),
+        },
+      });
+    }
+    for (const book of op.bookRoutes ?? []) {
+      out.push({ directDemands, groups, requiredLevels: baseSkills, book });
+    }
   }
 
   private goalVariantsForOp(
@@ -1200,54 +1352,58 @@ class ClosureState {
       op.consumes.map((g) => ({
         alternatives: g.alternatives.map((a) => ({ stock: a.stock, amount: a.amount, requireEmpty: a.requireEmpty })),
       }));
-    const { directVariants, fallbackGroups } = this.retainedToolVariants(op, baseGroups);
-    const groups = fallbackGroups.length > 0 ? [...baseGroups, ...fallbackGroups] : baseGroups;
+    const { variants: retainedVariants, overflow } = this.retainedToolVariants(op, baseGroups);
+    if (overflow) {
+      if (!this.internalError) {
+        this.internalError = { goalId: op.id, reason: 'tool-retention-limit' };
+      }
+      return [];
+    }
     const transitionDemands: BalanceDemand[] = op.transitions.map((tr) => ({
       stock: tr.opportunity,
       amount: ONE_RAT,
     }));
-    const baseSkills = op.requiredSkills ?? {};
     const variants: BalanceGoal[] = [];
-    for (const retained of directVariants) {
-      const directDemands = [...retained, ...transitionDemands];
-      if (!op.recipeId) {
-        variants.push({ directDemands, groups, requiredLevels: baseSkills });
-        continue;
-      }
-      if (this.startingKnownRecipes.has(op.recipeId)) {
-        variants.push({ directDemands, groups, requiredLevels: baseSkills });
-      }
-      if (op.skillUnlock) {
-        variants.push({
-          directDemands,
-          groups,
-          requiredLevels: {
-            ...baseSkills,
-            [op.skillUnlock.skill]: Math.max(baseSkills[op.skillUnlock.skill] ?? 0, op.skillUnlock.level),
-          },
-        });
-      }
-      for (const book of op.bookRoutes ?? []) {
-        variants.push({ directDemands, groups, requiredLevels: baseSkills, book });
-      }
+    for (const { direct, extraGroups } of retainedVariants) {
+      const directDemands = [...direct, ...transitionDemands];
+      const groups = extraGroups.length > 0 ? [...baseGroups, ...extraGroups] : baseGroups;
+      this.appendOpGoalVariants(op, directDemands, groups, variants);
     }
     return variants;
   }
 
-  private precheckAdmission(rawOp: Operation): boolean {
-    if (this.admittedOps.has(rawOp.id)) {
-      return false;
-    }
+  private playerFittedDrainHasLiquidSource(spec: NonNullable<Operation['wholeRunEmptySpec']>): boolean {
+    return (
+      this.minVesselFill.has(vesselLiquidKey(spec.vessel, spec.liquid)) ||
+      (this.itemFilledLiquids.get(spec.vessel)?.has(spec.liquid) ?? false) ||
+      this.transferableLiquids.has(spec.liquid) ||
+      this.hasNonSelfRecoveredLiquid(spec.vessel, spec.liquid)
+    );
+  }
+
+  private filledSourcePrecheckOk(rawOp: Operation): boolean {
     const spec = rawOp.wholeRunEmptySpec;
-    const needsFilledSource = spec !== undefined && rawOp.kind !== 'generatorRefuel' && rawOp.kind !== 'liquidDrain';
-    if (needsFilledSource) {
-      const hasMinFill = this.minVesselFill.has(vesselLiquidKey(spec.vessel, spec.liquid));
-      const hasAnyFill = !spec.consumesLiquid && (this.itemFilledLiquids.get(spec.vessel)?.has(spec.liquid) ?? false);
-      if (!(hasMinFill || hasAnyFill)) {
-        return false;
-      }
+    if (!spec) {
+      return true;
     }
-    if (!this.requirementsMet(rawOp.requires)) {
+    if (rawOp.kind === 'liquidDrain') {
+      return !spec.playerFitted || this.playerFittedDrainHasLiquidSource(spec);
+    }
+    if (rawOp.kind === 'generatorRefuel') {
+      return true;
+    }
+    return (
+      this.minVesselFill.has(vesselLiquidKey(spec.vessel, spec.liquid)) ||
+      (!spec.consumesLiquid && (this.itemFilledLiquids.get(spec.vessel)?.has(spec.liquid) ?? false))
+    );
+  }
+
+  private precheckAdmission(rawOp: Operation): boolean {
+    if (
+      this.admittedOps.has(rawOp.id) ||
+      !this.filledSourcePrecheckOk(rawOp) ||
+      !this.requirementsMet(rawOp.requires)
+    ) {
       return false;
     }
     if (rawOp.recipeId && this.input.powerHook?.toolFuelCovered) {
@@ -1284,6 +1440,9 @@ class ClosureState {
         return true;
       }
     }
+    if (this.internalError) {
+      return false;
+    }
     this.opFailVersion.set(rawOp.id, version);
     return false;
   }
@@ -1302,7 +1461,7 @@ class ClosureState {
     if (def?.light?.burnTimeGameHours !== undefined) {
       this.burnableLights.add(type);
     }
-    const charge = mint.maxCharge ?? def?.igniter?.capacity ?? def?.consumable?.capacity;
+    const charge = mint.maxCharge ?? defaultChargeForItem(this.registry, type);
     if (charge !== undefined && charge > (this.itemCharge.get(type) ?? -1)) {
       this.itemCharge.set(type, charge);
     }
@@ -1384,6 +1543,7 @@ class ClosureState {
       const next = this.materializeOperation(this.rawOpsById.get(id) ?? op, true);
       const sameAll =
         sameMints(next.mints, op.mints) &&
+        sameEmpties(next.empties, op.empties) &&
         sameGroupEmpties(next.consumes, op.consumes) &&
         next.awards.every((a, i) => sameAwardGain(a.gain, op.awards[i]!.gain));
       if (!sameAll) {

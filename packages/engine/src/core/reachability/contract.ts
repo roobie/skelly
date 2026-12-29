@@ -226,7 +226,14 @@ export interface Operation {
   readonly outputItems?: readonly string[] | undefined;
   readonly retainedDemands?: readonly { readonly stock: Stock; readonly amount: Rational }[] | undefined;
   readonly wholeRunEmptySpec?:
-    | { readonly vessel: string; readonly liquid: string; readonly consumesLiquid: boolean }
+    | {
+        readonly vessel: string;
+        readonly liquid: string;
+        readonly consumesLiquid: boolean;
+        readonly playerFitted?: boolean | undefined;
+        readonly reusableAfterFit?: boolean | undefined;
+        readonly removeQualities?: Readonly<Record<string, number>> | undefined;
+      }
     | undefined;
   readonly unlocksDrawableLiquids?: readonly string[] | undefined;
   readonly unlocksUnboundedRepairOpps?: readonly string[] | undefined;
@@ -242,8 +249,7 @@ export interface Operation {
     | {
         readonly item: string;
         readonly op: 'disassembly' | 'salvage';
-        readonly liquid: string;
-        readonly volume: number;
+        readonly liquids: readonly { readonly liquid: string; readonly volumeMicrolitres: number }[];
       }
     | undefined;
 }

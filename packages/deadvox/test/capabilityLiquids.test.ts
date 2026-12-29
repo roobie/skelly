@@ -8,7 +8,7 @@ import {
 } from '@skelly/engine/internal/core/reachability/bounds.ts';
 import { computeClosure } from '@skelly/engine/internal/core/reachability/closure.ts';
 import { itemStock, ZERO_INCLUSIVE } from '@skelly/engine/internal/core/reachability/contract.ts';
-import { addStartKitBounds } from '@skelly/engine/internal/core/reachability/lootBounds.ts';
+import { addFixedLootItemBounds, addStartKitBounds } from '@skelly/engine/internal/core/reachability/lootBounds.ts';
 import { buildWorldClosureInput } from '@skelly/engine/internal/core/reachability/siteFold.ts';
 import { gameHours, gameMinutes, gamePerHour, simSeconds } from '@skelly/engine/internal/core/time.ts';
 import { describe, expect, it } from 'vitest';
@@ -832,5 +832,133 @@ describe('capability liquids, vessels, fitted tanks, and lights', () => {
     expect(bounds.litLights.has('fx_worn_torch12')).toBe(true);
     expect(bounds.items.get('fx_worn_cell12')?.minCondition).toBe(0.5);
     expect(bounds.items.get('fx_worn_cell12')?.maxCharge).toBe(60);
+  });
+
+  it('admits player-fitted tank drain from authored fixed-loot fills and respects distinct-endpoint rules (R3 Finding 6)', () => {
+    const reg = baseRegistry();
+    reg.recipes.clear();
+    addLiquid(reg, 'fx_liq6');
+    addItem(reg, 'fx_out6');
+    const sampleModel = structuredClone(reg.models.values().next().value!);
+    reg.models.set('fx_filler_m6', {
+      ...sampleModel,
+      id: 'fx_filler_m6',
+      anchors: { ...(sampleModel.anchors ?? {}), filler: [0, 0, 0] },
+    });
+    addItem(reg, 'fx_body6', {
+      model: 'fx_filler_m6',
+      vehicle: { capabilities: [], obstruction: NO_OBSTRUCTION },
+    });
+    // Non-pourable replacement tank whose factory default is empty.
+    addItem(reg, 'fx_np_tank6', {
+      vessel: {
+        capacityMicrolitres: 5000,
+        accepts: ['fx_liq6'],
+        initialContents: { kind: 'empty' },
+      },
+      vehicle: { mount: 'fx_tm6', capabilities: ['fuel'], obstruction: NO_OBSTRUCTION },
+    });
+    // Distinct pourable receiver.
+    addItem(reg, 'fx_can6', {
+      vessel: {
+        capacityMicrolitres: 5000,
+        accepts: ['fx_liq6'],
+        pour: POUR,
+        initialContents: { kind: 'empty' },
+      },
+    });
+    // Non-pourable sealed bottle (cannot pour into fx_np_tank6).
+    addItem(reg, 'fx_sealed_jug6', {
+      vessel: {
+        capacityMicrolitres: 5000,
+        accepts: ['fx_liq6'],
+        initialContents: { kind: 'filled', liquid: 'fx_liq6', volumeMicrolitres: 1000 },
+      },
+    });
+    reg.vehicleBlueprints.set('fx_drain_car6', {
+      id: 'fx_drain_car6',
+      name: 'Drain Car 6',
+      fittings: [
+        { id: 'body', part: 'fx_body6', at: [0, 0, 0], supportedBy: [], fillers: { filler: 'tank' } },
+        {
+          id: 'tank',
+          part: 'fx_np_tank6',
+          at: [0, 0, 0],
+          supportedBy: ['body'],
+          service: { mount: 'fx_tm6', qualities: {}, timeGameMinutes: gameMinutes(1) },
+        },
+      ],
+    });
+    addRecipe(reg, 'fx_consume_tank6', {
+      result: { item: 'fx_out6', count: 1 },
+      components: [[{ item: 'fx_np_tank6', count: 1 }]],
+    });
+
+    const run = (opts: {
+      readonly filledTankOverride: boolean;
+      readonly withReceiver: boolean;
+      readonly withSealedJug?: boolean;
+      readonly mountAlreadyFilled?: boolean;
+    }) => {
+      const bounds = createWorldBounds();
+      addVehicleToBounds(
+        bounds,
+        opts.mountAlreadyFilled ? { blueprint: 'fx_drain_car6' } : { blueprint: 'fx_drain_car6', removed: ['tank'] },
+        1,
+      );
+      addFixedLootItemBounds(
+        { registry: reg },
+        bounds,
+        {
+          item: 'fx_np_tank6',
+          count: 1,
+          placement: 'surface',
+          ...(opts.filledTankOverride
+            ? { liquidContents: { kind: 'filled' as const, liquid: 'fx_liq6', volumeMicrolitres: 1000 } }
+            : {}),
+        },
+        { origin: 'test' },
+      );
+      if (opts.withReceiver) {
+        addItemToBounds(bounds, { type: 'fx_can6', count: 1, origin: 'test' });
+      }
+      if (opts.withSealedJug) {
+        addItemToBounds(bounds, {
+          type: 'fx_sealed_jug6',
+          count: 1,
+          mayBeEmpty: false,
+          filledLiquid: { liquid: 'fx_liq6', minVolume: 1000, maxVolume: 1000 },
+          origin: 'test',
+        });
+      }
+      return computeClosure(
+        buildWorldClosureInput({
+          registry: reg,
+          bounds,
+          startingKnownRecipes: new Set(['fx_consume_tank6']),
+        }),
+      );
+    };
+
+    // Positive control: fixed-loot filled non-pourable tank + empty mount + distinct pourable receiver drains and empties.
+    const drained = run({ filledTankOverride: true, withReceiver: true });
+    expect([...drained.admittedOps.keys()].some((id) => id.includes(':fit:fx_np_tank6:fx_can6:fx_liq6'))).toBe(true);
+    expect(drained.admittedRecipes.has('fx_consume_tank6')).toBe(true);
+
+    // Same-type swap control: even when the vehicle starts with an installed empty tank of the same type,
+    // fitting the loose filled copy drains it and makes the tank emptyable for consumption.
+    const swapped = run({ filledTankOverride: true, withReceiver: true, mountAlreadyFilled: true });
+    expect([...swapped.admittedOps.keys()].some((id) => id.includes(':fit:fx_np_tank6:fx_can6:fx_liq6'))).toBe(true);
+    expect(swapped.admittedRecipes.has('fx_consume_tank6')).toBe(true);
+
+    // Negative control 1: no distinct pourable receiver -> cannot drain -> cannot empty tank for consumption.
+    const noRx = run({ filledTankOverride: true, withReceiver: false });
+    expect([...noRx.admittedOps.keys()].some((id) => id.startsWith('liquidDrain:'))).toBe(false);
+    expect(noRx.admittedRecipes.has('fx_consume_tank6')).toBe(false);
+
+    // Negative control 2: empty tank + liquid trapped only in a separate non-pourable bottle -> no spurious drain.
+    const trapped = run({ filledTankOverride: false, withReceiver: true, withSealedJug: true });
+    expect([...trapped.admittedOps.keys()].some((id) => id.startsWith('liquidDrain:'))).toBe(false);
+    expect([...trapped.admittedOps.keys()].some((id) => id.startsWith('liquidPour'))).toBe(false);
   });
 });

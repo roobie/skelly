@@ -2794,7 +2794,7 @@ describe('Gate D: runtime-to-abstract relaxation proofs (37 cases)', () => {
 
     const closure = closureForStart(registry, start);
     expect(closure.runnableVehicles.size).toBeGreaterThan(0);
-    expect(closure.itemCharge.get('fx_bat35') ?? 0).toBeGreaterThanOrEqual(50);
+    expect(closure.itemCharge.get('fx_bat35') ?? 0).toBeGreaterThanOrEqual(50 * 3_600_000_000);
     expect(closure.admittedRecipes.has('fx_r35')).toBe(true);
   });
 

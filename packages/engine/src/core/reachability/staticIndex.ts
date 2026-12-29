@@ -75,21 +75,30 @@ const buildBooksByRecipe = (view: Registry): ReadonlyMap<string, readonly string
 export const getBooksByRecipe = (registry: Registry, memo?: RegistryReadMemo): ReadonlyMap<string, readonly string[]> =>
   runMemo(registry, memo, 'reachability:static:booksByRecipe', buildBooksByRecipe);
 
-const buildGeneratorLiquids = (view: Registry): ReadonlySet<string> => {
-  const liquids = new Set<string>();
+const buildGeneratorsByLiquid = (view: Registry): ReadonlyMap<string, readonly string[]> => {
+  const byLiquid = new Map<string, string[]>();
   for (const def of view.furniture.values()) {
-    if (def.power) {
-      const device = view.powerDevices.get(def.power.device);
-      if (device?.kind === 'generator' && device.tank?.liquid) {
-        liquids.add(device.tank.liquid);
-      }
+    if (!def.power) {
+      continue;
+    }
+    const device = view.powerDevices.get(def.power.device);
+    if (device?.kind === 'generator' && device.tank?.liquid && device.tank.capacityLitres > 0) {
+      const list = byLiquid.get(device.tank.liquid) ?? [];
+      list.push(def.id);
+      byLiquid.set(device.tank.liquid, list);
     }
   }
-  return liquids;
+  for (const list of byLiquid.values()) {
+    list.sort(compareCodeUnits);
+  }
+  return byLiquid;
 };
 
-export const getGeneratorLiquids = (registry: Registry, memo?: RegistryReadMemo): ReadonlySet<string> =>
-  runMemo(registry, memo, 'reachability:static:generatorLiquids', buildGeneratorLiquids);
+export const getGeneratorsByLiquid = (
+  registry: Registry,
+  memo?: RegistryReadMemo,
+): ReadonlyMap<string, readonly string[]> =>
+  runMemo(registry, memo, 'reachability:static:generatorsByLiquid', buildGeneratorsByLiquid);
 
 export interface ActorStaticSummary {
   readonly id: string;

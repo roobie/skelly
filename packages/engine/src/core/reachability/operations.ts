@@ -51,6 +51,8 @@ export interface FittedTankTransferHost {
   readonly accepts: 'any' | readonly string[];
   readonly excludeRemovalOp?: string | undefined;
   readonly playerFitted?: boolean | undefined;
+  readonly reusableAfterFit?: boolean | undefined;
+  readonly removeQualities?: Readonly<Record<string, number>> | undefined;
   readonly initialLiquids?: readonly string[] | undefined;
   readonly fillerQualities?: Readonly<Record<string, number>> | undefined;
   readonly fitQualities?: Readonly<Record<string, number>> | undefined;
@@ -67,7 +69,7 @@ export interface OperationBuildInput {
   readonly maxGuardableDamage?: number | undefined;
   readonly hasStrikablePiece?: boolean | undefined;
   readonly hasBashableTerrain?: boolean | undefined;
-  readonly generatorAcceptedLiquids?: ReadonlySet<string> | undefined;
+  readonly generatorsByLiquid?: ReadonlyMap<string, readonly string[]> | undefined;
   readonly fittedTanks?: readonly FittedTankTransferHost[] | undefined;
   readonly startFireStrengthByBlock?: ReadonlyMap<string, number> | undefined;
   readonly embeddedLiquidsByItem?:
@@ -314,21 +316,23 @@ export const computeItemLiquidRecoveryMints = (params: {
   registry: Registry;
   def: ItemDef;
   operation: 'disassembly' | 'salvage';
-  liquid: string;
-  volumeMicrolitres: number;
+  liquids: readonly { readonly liquid: string; readonly volumeMicrolitres: number }[];
   skillLevel: number;
   handheldToolLevel: (quality: string) => number;
 }): OperationMint[] => {
-  const { registry, def, operation, liquid, volumeMicrolitres, skillLevel, handheldToolLevel } = params;
+  const { registry, def, operation, liquids, skillLevel, handheldToolLevel } = params;
   const solid = disassemblyOutputs(def, skillLevel, handheldToolLevel, operation).flatMap(({ item, count }) =>
     mintItems(registry, item, count),
   );
-  const recovered = disassemblyLiquidOutputs(
-    registry,
-    { uid: 0, type: def.id, count: 1, condition: 1, craftedLiquids: [{ liquid, volumeMicrolitres }] },
-    skillLevel,
-    { toolLevel: handheldToolLevel, operation },
-  );
+  const recovered =
+    liquids.length > 0
+      ? disassemblyLiquidOutputs(
+          registry,
+          { uid: 0, type: def.id, count: 1, condition: 1, craftedLiquids: [...liquids] },
+          skillLevel,
+          { toolLevel: handheldToolLevel, operation },
+        )
+      : [];
   return [...solid, ...recovered.map((r) => ({ stock: liquidStock(r.liquid), amount: intRat(r.volumeMicrolitres) }))];
 };
 
@@ -399,46 +403,52 @@ const buildItemLiquidRecoveryOps = (
   if (item.salvage && item.salvageLiquidRecovery) {
     modes.push({ op: 'salvage', qualities: {} });
   }
-  for (const { op, qualities } of modes) {
-    for (const [liquid, volume] of embedded) {
-      const receivers: AtomicRequirement[] = vessels
-        .filter((v) => vesselAccepts(v.vessel!, liquid))
-        .map(
-          (v): AtomicRequirement =>
-            v.id === item.id ? { kind: 'mayHaveTwo', type: v.id } : { kind: 'usable', type: v.id },
-        );
-      if (receivers.length === 0) {
-        continue;
-      }
-      ops.push(
-        makeOp({
-          id: `liquidRecover:${op}:${item.id}:${liquid}`,
-          kind: 'liquidRecover',
-          origin: originOf('items', item.id),
-          source: `item:${item.id}`,
-          requires: [
-            ...Object.entries(qualities).map(
-              ([quality, level]): AtomicRequirement => ({ kind: 'quality', quality, level, excludeItem: item.id }),
-            ),
-            { anyOf: receivers },
-          ],
-          consumes: [
-            { alternatives: [{ stock: itemStock(item.id, ZERO_INCLUSIVE), amount: ONE_RAT, requireEmpty: true }] },
-          ],
-          mints: computeItemLiquidRecoveryMints({
-            registry,
-            def: item,
-            operation: op,
-            liquid,
-            volumeMicrolitres: volume,
-            skillLevel: 0,
-            handheldToolLevel: () => 0,
-          }),
-          selfSource: itemStock(item.id, ZERO_INCLUSIVE),
-          embeddedLiquidSpec: { item: item.id, op, liquid, volume },
-        }),
-      );
+  const liquids: { readonly liquid: string; readonly volumeMicrolitres: number }[] = [];
+  const receiverIds = new Set<string>();
+  for (const [liquid, volumeMicrolitres] of [...embedded.entries()].sort(([a], [b]) => compareCodeUnits(a, b))) {
+    const compat = vessels.filter((v) => vesselAccepts(v.vessel!, liquid));
+    if (compat.length === 0) {
+      continue;
     }
+    liquids.push({ liquid, volumeMicrolitres });
+    for (const v of compat) {
+      receiverIds.add(v.id);
+    }
+  }
+  if (liquids.length === 0) {
+    return [];
+  }
+  const receivers: AtomicRequirement[] = [...receiverIds]
+    .sort(compareCodeUnits)
+    .map((id): AtomicRequirement => (id === item.id ? { kind: 'mayHaveTwo', type: id } : { kind: 'usable', type: id }));
+  for (const { op, qualities } of modes) {
+    ops.push(
+      makeOp({
+        id: `liquidRecover:${op}:${item.id}`,
+        kind: 'liquidRecover',
+        origin: originOf('items', item.id),
+        source: `item:${item.id}`,
+        requires: [
+          ...Object.entries(qualities).map(
+            ([quality, level]): AtomicRequirement => ({ kind: 'quality', quality, level, excludeItem: item.id }),
+          ),
+          { anyOf: receivers },
+        ],
+        consumes: [
+          { alternatives: [{ stock: itemStock(item.id, ZERO_INCLUSIVE), amount: ONE_RAT, requireEmpty: true }] },
+        ],
+        mints: computeItemLiquidRecoveryMints({
+          registry,
+          def: item,
+          operation: op,
+          liquids,
+          skillLevel: 0,
+          handheldToolLevel: () => 0,
+        }),
+        selfSource: itemStock(item.id, ZERO_INCLUSIVE),
+        embeddedLiquidSpec: { item: item.id, op, liquids },
+      }),
+    );
   }
   return ops;
 };
@@ -683,10 +693,10 @@ const buildVesselLiquidOps = (params: {
   item: ItemDef;
   liquid: string;
   vessels: readonly ItemDef[];
-  generatorAcceptedLiquids?: ReadonlySet<string> | undefined;
+  generatorsByLiquid?: ReadonlyMap<string, readonly string[]> | undefined;
   fittedTanks?: readonly FittedTankTransferHost[] | undefined;
 }): Operation[] => {
-  const { registry, item, liquid, vessels, generatorAcceptedLiquids, fittedTanks } = params;
+  const { registry, item, liquid, vessels, generatorsByLiquid, fittedTanks } = params;
   const vessel = item.vessel!;
   const origin = originOf('items', item.id);
   const source = `item:${item.id}`;
@@ -708,7 +718,8 @@ const buildVesselLiquidOps = (params: {
       }),
     );
   }
-  if (passesFillerGate && generatorAcceptedLiquids?.has(liquid)) {
+  const generators = generatorsByLiquid?.get(liquid);
+  if (passesFillerGate && generators && generators.length > 0) {
     ops.push(
       makeOp({
         id: `generatorRefuel:${item.id}:${liquid}`,
@@ -718,6 +729,7 @@ const buildVesselLiquidOps = (params: {
         requires: [
           { kind: 'usable', type: item.id },
           { kind: 'liquid', liquid, as: 'transferable' },
+          { anyOf: generators.map((type): AtomicRequirement => ({ kind: 'placed', type })) },
         ],
         consumes: [{ alternatives: [{ stock: liquidStock(liquid), amount: ONE_RAT }] }],
         empties,
@@ -762,7 +774,7 @@ const tankHostFitReqsOf = (tank: FittedTankTransferHost): AtomicRequirement[] =>
     return [];
   }
   return [
-    { kind: 'present', type: tank.itemType },
+    { kind: 'usable', type: tank.itemType },
     ...Object.entries(tank.fitQualities ?? {}).map(
       ([quality, level]): AtomicRequirement => ({
         kind: 'quality',
@@ -816,7 +828,6 @@ const buildSingleTankDrainOp = (
   const distinctReq = distinctTankRequirement(tank, receiver.id);
   const requires: Requirement[] = [
     { kind: 'usable', type: receiver.id },
-    ...(tank.playerFitted ? [{ kind: 'liquid', liquid, as: 'drawable' } as const] : []),
     ...baseReqs,
     ...(distinctReq ? [distinctReq] : []),
   ];
@@ -827,7 +838,18 @@ const buildSingleTankDrainOp = (
     source: `tank:${tank.id}`,
     requires,
     empties: [{ vessel: tank.itemType, credit: ONE_RAT }],
-    wholeRunEmptySpec: { vessel: tank.itemType, liquid, consumesLiquid: false },
+    wholeRunEmptySpec: {
+      vessel: tank.itemType,
+      liquid,
+      consumesLiquid: false,
+      ...(tank.playerFitted
+        ? {
+            playerFitted: true,
+            reusableAfterFit: tank.reusableAfterFit,
+            removeQualities: tank.removeQualities,
+          }
+        : {}),
+    },
     ...(tank.playerFitted ? {} : { unlocksDrawableLiquids: [liquid] }),
     liquidTransfer: { liquid, ...(tank.playerFitted ? { donorItem: tank.itemType } : {}), receiverItem: receiver.id },
   });
@@ -1209,7 +1231,7 @@ const buildAllLiquidOps = (
             item: vessel,
             liquid,
             vessels,
-            generatorAcceptedLiquids: input.generatorAcceptedLiquids,
+            generatorsByLiquid: input.generatorsByLiquid,
             fittedTanks: input.fittedTanks,
           }),
         );

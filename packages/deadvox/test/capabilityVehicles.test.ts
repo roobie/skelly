@@ -1,5 +1,8 @@
 import type { FurnitureDef, ItemDef, RecipeDef, Registry } from '@skelly/engine/content';
+import { batteryEnergy } from '@skelly/engine/internal/core/consumable.ts';
 import { ONE_RAT } from '@skelly/engine/internal/core/exactLinear.ts';
+import { setInitialFill } from '@skelly/engine/internal/core/fill.ts';
+import { ItemFactory } from '@skelly/engine/internal/core/items.ts';
 import {
   addItemToBounds,
   addPlacedToBounds,
@@ -8,9 +11,13 @@ import {
 } from '@skelly/engine/internal/core/reachability/bounds.ts';
 import { computeClosure } from '@skelly/engine/internal/core/reachability/closure.ts';
 import { itemStock, ZERO_INCLUSIVE } from '@skelly/engine/internal/core/reachability/contract.ts';
+import { addStartKitBounds } from '@skelly/engine/internal/core/reachability/lootBounds.ts';
 import { buildWorldClosureInput } from '@skelly/engine/internal/core/reachability/siteFold.ts';
+import { checkSourceSinkLints } from '@skelly/engine/internal/core/reachability/sourceSinks.ts';
 import { partNeedsLiftingGear } from '@skelly/engine/internal/core/reachability/staticIndex.ts';
 import { gameMinutes, simSeconds } from '@skelly/engine/internal/core/time.ts';
+import { startMicrojoules } from '@skelly/engine/internal/core/vehicleBattery.ts';
+import { vehicleSitesIssues } from '@skelly/engine/internal/core/vehicleBlueprint.ts';
 import { drawVehicleState } from '@skelly/engine/internal/core/vehicleState.ts';
 import { describe, expect, it } from 'vitest';
 import { baseRegistry } from './baseRegistry.ts';
@@ -367,7 +374,7 @@ describe('capability vehicles: cargo, covers, supports, grouped wreck losses, an
     const namedRes = computeClosure(buildWorldClosureInput({ registry: reg, bounds: namedBounds }));
     expect(namedRes.presentItems.has('fx_unique_med')).toBe(true);
     expect(namedRes.drawableLiquids.has('fx_named_gas')).toBe(true);
-    expect(namedRes.itemCharge.get('fx_named_bat')).toBe(100);
+    expect(namedRes.itemCharge.get('fx_named_bat')).toBe(100_000_000);
 
     // A tank with filled vessel.initialContents keeps its factory fill when drawVehicleState rolls dry (matches factoryVehicle).
     const filledBounds = createWorldBounds();
@@ -491,7 +498,7 @@ describe('capability vehicles: cargo, covers, supports, grouped wreck losses, an
     const swapBounds = createWorldBounds();
     addVehicleToBounds(swapBounds, { blueprint: 'fx_swap_car10', removed: ['eng', 'bat', 'tank'] }, 1);
     addItemToBounds(swapBounds, { type: 'fx_alt_eng10', count: 1, origin: 'test' });
-    addItemToBounds(swapBounds, { type: 'fx_alt_bat10', count: 1, maxCharge: 100, origin: 'test' });
+    addItemToBounds(swapBounds, { type: 'fx_alt_bat10', count: 1, maxCharge: 100_000_000_000, origin: 'test' });
     addItemToBounds(swapBounds, { type: 'fx_alt_tank10', count: 1, origin: 'test' });
     addItemToBounds(swapBounds, {
       type: 'fx_diesel_jug10',
@@ -528,7 +535,7 @@ describe('capability vehicles: cargo, covers, supports, grouped wreck losses, an
     const noFillerBounds = createWorldBounds();
     addVehicleToBounds(noFillerBounds, { blueprint: 'fx_swap_car10_nofiller', removed: ['eng', 'bat', 'tank'] }, 1);
     addItemToBounds(noFillerBounds, { type: 'fx_alt_eng10', count: 1, origin: 'test' });
-    addItemToBounds(noFillerBounds, { type: 'fx_alt_bat10', count: 1, maxCharge: 100, origin: 'test' });
+    addItemToBounds(noFillerBounds, { type: 'fx_alt_bat10', count: 1, maxCharge: 100_000_000_000, origin: 'test' });
     addItemToBounds(noFillerBounds, { type: 'fx_alt_tank10', count: 1, origin: 'test' });
     addItemToBounds(noFillerBounds, {
       type: 'fx_diesel_jug10',
@@ -902,5 +909,184 @@ describe('capability vehicles: cargo, covers, supports, grouped wreck losses, an
     expect(
       runWithSpec({ liquids: { tank: { liquid: 'fx_gas7', volumeMicrolitres: 1000 } } }).runnableVehicles.size,
     ).toBe(0);
+  });
+
+  it('preserves exact integer microjoules for loose rechargeable batteries without charge-unit round-trip loss (R3 Finding 4)', () => {
+    const reg = baseRegistry();
+    reg.recipes.clear();
+    const sampleLiq = structuredClone(reg.liquids.values().next().value!);
+    reg.liquids.set('fx_fuel4', { ...sampleLiq, id: 'fx_fuel4', name: 'Fuel 4' });
+    const sampleEng = [...reg.items.values()].find((i) => i.vehicle?.engine)!.vehicle!.engine!;
+    addItem(reg, 'fx_body4', { vehicle: { capabilities: [], obstruction: NO_OBSTRUCTION } });
+    addItem(reg, 'fx_seat4', { vehicle: { capabilities: ['seat'], obstruction: NO_OBSTRUCTION } });
+    addItem(reg, 'fx_tank4', {
+      vessel: {
+        capacityMicrolitres: 5000,
+        accepts: ['fx_fuel4'],
+        initialContents: { kind: 'filled', liquid: 'fx_fuel4', volumeMicrolitres: 2000 },
+      },
+      vehicle: { capabilities: ['fuel'], obstruction: NO_OBSTRUCTION },
+    });
+    // 100 uJ full capacity; fill 0.295 quantizes via runtime setInitialFill to exactly 29 uJ (0.29 * 100 loses 1 uJ via float!).
+    addItem(reg, 'fx_mj_bat4', {
+      consumable: { capacity: 1, rechargeable: { microjoulesPerCharge: 100 } },
+      vehicle: { mount: 'fx_bm4', capabilities: ['battery'], obstruction: NO_OBSTRUCTION },
+    });
+    const eng29 = { ...structuredClone(sampleEng), fuel: 'fx_fuel4', startWattHours: 29 / 3_600_000_000 };
+    const eng30 = { ...structuredClone(sampleEng), fuel: 'fx_fuel4', startWattHours: 30 / 3_600_000_000 };
+    expect(startMicrojoules(eng29)).toBe(29);
+    expect(startMicrojoules(eng30)).toBe(30);
+
+    // Runtime parity: verify setInitialFill + batteryEnergy gives exactly 29 uJ.
+    const runtimeBat = new ItemFactory().create(reg, 'fx_mj_bat4', 1);
+    setInitialFill(reg, runtimeBat, 0.295);
+    expect(batteryEnergy(reg, runtimeBat)).toBe(29);
+
+    addItem(reg, 'fx_eng29_4', { vehicle: { capabilities: ['power'], obstruction: NO_OBSTRUCTION, engine: eng29 } });
+    addItem(reg, 'fx_eng30_4', { vehicle: { capabilities: ['power'], obstruction: NO_OBSTRUCTION, engine: eng30 } });
+
+    const runForEngine = (enginePart: string) => {
+      const bpId = `fx_car4_${enginePart}`;
+      reg.vehicleBlueprints.set(bpId, {
+        id: bpId,
+        name: bpId,
+        fittings: [
+          { id: 'body', part: 'fx_body4', at: [0, 0, 0], supportedBy: [] },
+          { id: 'seat', part: 'fx_seat4', at: [0, 0, 0], supportedBy: ['body'] },
+          { id: 'tank', part: 'fx_tank4', at: [0, 0, 0], supportedBy: ['body'] },
+          { id: 'eng', part: enginePart, at: [0, 0, 0], supportedBy: ['body'] },
+          {
+            id: 'bat',
+            part: 'fx_mj_bat4',
+            at: [0, 0, 0],
+            supportedBy: ['body'],
+            service: { mount: 'fx_bm4', qualities: {}, timeGameMinutes: gameMinutes(1) },
+          },
+        ],
+      });
+      const sampleStart = structuredClone(reg.starts.values().next().value!);
+      const start = {
+        ...sampleStart,
+        id: `fx_start4_${enginePart}`,
+        kit: [
+          {
+            id: 'bat_kit',
+            item: 'fx_mj_bat4',
+            fill: 0.295,
+            destination: { kind: 'pile' as const, pos: [0, 0, 0] as [number, number, number] },
+          },
+        ],
+      };
+      const bounds = createWorldBounds();
+      addStartKitBounds({ registry: reg }, bounds, start);
+      addVehicleToBounds(bounds, { blueprint: bpId, removed: ['bat'] }, 1);
+      return computeClosure(buildWorldClosureInput({ registry: reg, bounds }));
+    };
+
+    // Positive control: 29 uJ battery starts a 29 uJ engine without losing 1 uJ in float round-tripping.
+    expect(runForEngine('fx_eng29_4').runnableVehicles.size).toBe(1);
+    // Negative control: 29 uJ battery cannot start a 30 uJ engine.
+    expect(runForEngine('fx_eng30_4').runnableVehicles.size).toBe(0);
+  });
+
+  it('accepts substitute site providers via runtime standsIn for replacement fits and Contract D mount sinks (R3 Finding 10)', () => {
+    const reg = baseRegistry();
+    reg.recipes.clear();
+    const sampleLiq = structuredClone(reg.liquids.values().next().value!);
+    reg.liquids.set('fx_fuel10', { ...sampleLiq, id: 'fx_fuel10', name: 'Fuel 10' });
+    const sampleEng = [...reg.items.values()].find((i) => i.vehicle?.engine)!.vehicle!.engine!;
+    addItem(reg, 'fx_body10', { vehicle: { capabilities: [], obstruction: NO_OBSTRUCTION } });
+    addItem(reg, 'fx_seat10', { vehicle: { capabilities: ['seat'], obstruction: NO_OBSTRUCTION } });
+    addItem(reg, 'fx_tank10', {
+      vessel: {
+        capacityMicrolitres: 5000,
+        accepts: ['fx_fuel10'],
+        initialContents: { kind: 'filled', liquid: 'fx_fuel10', volumeMicrolitres: 2000 },
+      },
+      vehicle: { capabilities: ['fuel'], obstruction: NO_OBSTRUCTION },
+    });
+    addItem(reg, 'fx_eng10', {
+      vehicle: {
+        capabilities: ['power'],
+        obstruction: NO_OBSTRUCTION,
+        engine: { ...structuredClone(sampleEng), fuel: 'fx_fuel10' },
+      },
+    });
+    // Canonical site provider A, legal substitute provider B (same mount + same site), and non-substitute C.
+    addItem(reg, 'fx_tray_a10', {
+      vehicle: {
+        mount: 'fx_tray_m10',
+        capabilities: [],
+        obstruction: NO_OBSTRUCTION,
+        sites: { bay: { main: 'Main' } },
+      },
+    });
+    addItem(reg, 'fx_tray_b10', {
+      vehicle: {
+        mount: 'fx_tray_m10',
+        capabilities: [],
+        obstruction: NO_OBSTRUCTION,
+        sites: { bay: { main: 'Main' } },
+      },
+    });
+    addItem(reg, 'fx_tray_c10', {
+      vehicle: { mount: 'fx_tray_m10', capabilities: [], obstruction: NO_OBSTRUCTION },
+    });
+    addItem(reg, 'fx_rep_bat10', {
+      consumable: { capacity: 100, rechargeable: { microjoulesPerCharge: 1_000_000_000 } },
+      vehicle: { mount: 'fx_bat_m10', capabilities: ['battery'], obstruction: NO_OBSTRUCTION },
+    });
+
+    const makeBlueprint = (id: string, trayPart: string) => ({
+      id,
+      name: id,
+      fittings: [
+        { id: 'body', part: 'fx_body10', at: [0, 0, 0] as [number, number, number], supportedBy: [] },
+        { id: 'seat', part: 'fx_seat10', at: [0, 0, 0] as [number, number, number], supportedBy: ['body'] },
+        { id: 'tank', part: 'fx_tank10', at: [0, 0, 0] as [number, number, number], supportedBy: ['body'] },
+        { id: 'eng', part: 'fx_eng10', at: [0, 0, 0] as [number, number, number], supportedBy: ['body'] },
+        { id: 'tray', part: trayPart, at: [0, 0, 0] as [number, number, number], supportedBy: ['body'] },
+        {
+          id: 'bat',
+          part: 'fx_rep_bat10',
+          at: [0, 0, 0] as [number, number, number],
+          supportedBy: ['tray'],
+          site: { provider: 'fx_tray_a10', key: 'bay', position: 'main' },
+          service: { mount: 'fx_bat_m10', qualities: {}, timeGameMinutes: gameMinutes(1) },
+        },
+      ],
+    });
+
+    const subBp = makeBlueprint('fx_sub_car10', 'fx_tray_b10');
+    const badBp = makeBlueprint('fx_bad_car10', 'fx_tray_c10');
+    reg.vehicleBlueprints.set(subBp.id, subBp);
+    reg.vehicleBlueprints.set(badBp.id, badBp);
+
+    // Runtime legality check: substitute B produces 0 site issues; non-substitute C fails site validation.
+    const partMap = (bp: typeof subBp) => {
+      const m = new Map(bp.fittings.map((f) => [f.id, f.part]));
+      return (id: string) => m.get(id);
+    };
+    expect(vehicleSitesIssues(reg, subBp.fittings, partMap(subBp))).toEqual([]);
+    expect(vehicleSitesIssues(reg, badBp.fittings, partMap(badBp)).length).toBeGreaterThan(0);
+
+    const run = (bpId: string) => {
+      const bounds = createWorldBounds();
+      addVehicleToBounds(bounds, { blueprint: bpId, removed: ['bat'] }, 1);
+      addItemToBounds(bounds, { type: 'fx_rep_bat10', count: 1, origin: 'test' });
+      const closure = computeClosure(buildWorldClosureInput({ registry: reg, bounds }));
+      const lints = checkSourceSinkLints(reg, { bounds, closure });
+      return { closure, lints };
+    };
+
+    // Positive control: substitute provider B allows fitting fx_rep_bat10 and credits Contract D mount participation.
+    const ok = run(subBp.id);
+    expect(ok.closure.runnableVehicles.size).toBe(1);
+    expect(ok.lints.find((i) => i.path === 'items:fx_rep_bat10')).toBeUndefined();
+
+    // Negative control: non-substitute provider C rejects the site fit and leaves fx_rep_bat10 orphaned.
+    const bad = run(badBp.id);
+    expect(bad.closure.runnableVehicles.size).toBe(0);
+    expect(bad.lints.map((i) => i.path)).toContain('items:fx_rep_bat10');
   });
 });

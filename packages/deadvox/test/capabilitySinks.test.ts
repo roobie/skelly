@@ -718,4 +718,76 @@ describe('evidence-based source and sink lints (Contract D)', () => {
     expect(sharpened.closure.admittedRecipes.has('fx_sharpen_job14')).toBe(true);
     expect(sharpened.lints.find((i) => i.path === 'items:fx_elec_saw14')).toBeUndefined();
   });
+
+  it('requires a reachable generator endpoint before admitting generatorRefuel, emptying credit, or sink credit (R3 Finding 7)', () => {
+    const reg = baseRegistry();
+    reg.recipes.clear();
+    const sampleLiq = structuredClone(reg.liquids.values().next().value!);
+    reg.liquids.set('fx_gfuel7', { ...sampleLiq, id: 'fx_gfuel7', name: 'Gen Fuel 7' });
+    reg.powerDevices.set('fx_gen_dev7', {
+      id: 'fx_gen_dev7',
+      kind: 'generator',
+      priority: 1,
+      outputWatts: 500,
+      tank: { liquid: 'fx_gfuel7', capacityLitres: 10 },
+      burnLitresPerGameHour: gamePerHour(1),
+    });
+    addFurniture(reg, 'fx_gen_furn7', { power: { device: 'fx_gen_dev7', fuelLitres: 0, enabled: true } });
+    addItem(reg, 'fx_gcan7', {
+      vessel: {
+        capacityMicrolitres: 5000,
+        accepts: ['fx_gfuel7'],
+        pour: { incrementMicrolitres: 100, microlitresPerSimSecond: 100 },
+        initialContents: { kind: 'filled', liquid: 'fx_gfuel7', volumeMicrolitres: 2000 },
+      },
+    });
+    addItem(reg, 'fx_gout7');
+    addRecipe(reg, 'fx_consume_empty_gcan7', {
+      result: { item: 'fx_gout7', count: 1 },
+      components: [[{ item: 'fx_gcan7', count: 1 }]],
+    });
+
+    const run = (opts: { readonly placeGenerator: boolean; readonly knowEmptyRecipe: boolean }) => {
+      const bounds = createWorldBounds();
+      addItemToBounds(bounds, {
+        type: 'fx_gcan7',
+        count: 1,
+        mayBeEmpty: false,
+        filledLiquid: { liquid: 'fx_gfuel7', minVolume: 2000, maxVolume: 2000 },
+        origin: 'test',
+      });
+      if (opts.placeGenerator) {
+        addPlacedToBounds(bounds, {
+          furniture: 'fx_gen_furn7',
+          count: 1,
+          removable: false,
+          nonEssential: true,
+          origin: 'test',
+        });
+      }
+      const closure = computeClosure(
+        buildWorldClosureInput({
+          registry: reg,
+          bounds,
+          startingKnownRecipes: opts.knowEmptyRecipe ? new Set(['fx_consume_empty_gcan7']) : new Set(),
+        }),
+      );
+      const lints = checkSourceSinkLints(reg, { bounds, closure });
+      return { closure, lints };
+    };
+
+    // Negative control: unused generator definition alone must NOT admit generatorRefuel, empty credit, or hide orphan.
+    const noGen = run({ placeGenerator: false, knowEmptyRecipe: true });
+    expect(noGen.closure.admittedOps.has('generatorRefuel:fx_gcan7:fx_gfuel7')).toBe(false);
+    expect(noGen.closure.admittedRecipes.has('fx_consume_empty_gcan7')).toBe(false);
+    const noGenOrphan = run({ placeGenerator: false, knowEmptyRecipe: false });
+    expect(noGenOrphan.lints.map((i) => i.path)).toContain('items:fx_gcan7');
+
+    // Positive control: placing a compatible generator admits generatorRefuel, empties the can, and clears orphan.
+    const withGen = run({ placeGenerator: true, knowEmptyRecipe: true });
+    expect(withGen.closure.admittedOps.has('generatorRefuel:fx_gcan7:fx_gfuel7')).toBe(true);
+    expect(withGen.closure.admittedRecipes.has('fx_consume_empty_gcan7')).toBe(true);
+    const withGenSink = run({ placeGenerator: true, knowEmptyRecipe: false });
+    expect(withGenSink.lints.find((i) => i.path === 'items:fx_gcan7')).toBeUndefined();
+  });
 });

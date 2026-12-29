@@ -23,6 +23,7 @@ import {
   foldSiteBounds,
   resolveStartBlockAtCell,
 } from '@skelly/engine/internal/core/reachability/siteFold.ts';
+import type { ComposedSiteDef } from '@skelly/engine/internal/core/schema/scenarios.ts';
 import { gameHours, gameMinutes, simSeconds } from '@skelly/engine/internal/core/time.ts';
 import { describe, expect, it } from 'vitest';
 import { baseRegistry } from './baseRegistry.ts';
@@ -744,5 +745,153 @@ describe('capability world-source upper bounds', () => {
     expect(bounds.startFireStrengthByBlock.has('fx_var_zero_blk11')).toBe(false);
     expect(bounds.blockDamagePoints.get('fx_var_a_blk11')).toBe(12);
     expect(bounds.blockDamagePoints.get('fx_var_b_blk11')).toBe(12);
+  });
+
+  it('resolves start fires on composed scenario sites via conservative site-block fallback (R3 Finding 5)', () => {
+    const reg = baseRegistry();
+    reg.recipes.clear();
+    addItem(reg, 'fx_scen_ash5');
+    addItem(reg, 'fx_scen_out5');
+    const sampleBlock = structuredClone(reg.blocks.find((b) => b.solid)!);
+    const sampleMat = structuredClone(reg.blockMaterials.values().next().value!);
+    reg.blockMaterials.set('fx_scen_char_mat5', {
+      ...sampleMat,
+      id: 'fx_scen_char_mat5',
+      crumblesUnderLoad: false,
+      rubbleClearTimeGameMinutes: gameMinutes(1),
+      rubble: [{ item: 'fx_scen_ash5', count: 1 }],
+      flammability: undefined,
+    });
+    reg.blockMaterials.set('fx_scen_burn_mat5', {
+      ...sampleMat,
+      id: 'fx_scen_burn_mat5',
+      crumblesUnderLoad: false,
+      rubbleClearTimeGameMinutes: gameMinutes(1),
+      rubble: [],
+      fallsTo: { block: 'fx_scen_burn5' },
+      flammability: { ignitionStrength: 2, burnDurationGameMinutes: gameMinutes(1), burnsTo: 'fx_scen_char5' },
+    });
+    reg.blocks.push(
+      { ...sampleBlock, id: 'fx_scen_char5', name: 'Scen Char 5', material: 'fx_scen_char_mat5', solid: true },
+      {
+        ...sampleBlock,
+        id: 'fx_scen_burn5',
+        name: 'Scen Burn 5',
+        material: 'fx_scen_burn_mat5',
+        solid: true,
+        burnsTo: 'fx_scen_char5',
+      },
+    );
+    reg.blockIds.set('fx_scen_char5', reg.blocks.length - 2);
+    reg.blockIds.set('fx_scen_burn5', reg.blocks.length - 1);
+    reg.templates.set('fx_scen_tpl5', {
+      id: 'fx_scen_tpl5',
+      lootContext: { tier: 'Tier1', usage: ['Residential'] },
+      size: [1, 1, 1],
+      palette: { b: 'fx_scen_burn5' },
+      layers: [['b']],
+    });
+    const sampleScen = [...reg.scenarios.values()].find((s): s is ComposedSiteDef => s.kind === 'composedSite')!;
+    const scen: ComposedSiteDef = {
+      ...structuredClone(sampleScen),
+      id: 'fx_scen_fire5',
+      bounds: { x0: 0, x1: 16, z0: 0, z1: 16 },
+      ground: 1,
+      woodlands: [],
+      links: [],
+      population: { authoredMarkers: false, roaming: [] },
+      eventRules: [],
+      start: { ask: 'cabin', stand: 'door' },
+      asks: [{ kind: 'place', id: 'cabin', template: 'fx_scen_tpl5', at: [0, 0], supplies: [] }],
+    };
+    reg.scenarios.set(scen.id, scen);
+    reg.recipes.set('fx_scen_craft5', {
+      id: 'fx_scen_craft5',
+      category: 'fixture',
+      tags: [],
+      searchTerms: [],
+      result: { item: 'fx_scen_out5', count: 1 },
+      timeGameMinutes: gameMinutes(1),
+      skills: {},
+      qualities: {},
+      components: [[{ item: 'fx_scen_ash5', count: 1 }]],
+    });
+
+    const sampleStart = structuredClone(reg.starts.values().next().value!);
+    const runWithFire = (strength: number) => {
+      const start = {
+        ...sampleStart,
+        id: `fx_scen_start5_${strength}`,
+        site: scen.id,
+        recipes: ['fx_scen_craft5'],
+        kit: [],
+        fires: [{ cell: [2, 2, 2] as [number, number, number], strength }],
+      };
+      return checkStartReachability(reg, start, {
+        mode: 'any-alternative',
+        recipeIds: new Set(['fx_scen_craft5']),
+      });
+    };
+
+    // Positive control: scenario start fire >= ignitionStrength ignites fx_scen_burn5 -> yields ash -> admits craft.
+    expect(runWithFire(5).issues).toEqual([]);
+    // Negative control: weak fire (< ignitionStrength 2) cannot ignite fx_scen_burn5 -> craft fails.
+    expect(runWithFire(1).issues.length).toBeGreaterThan(0);
+  });
+
+  it('includes authored layout track surfaces in literal-layout start-cell fallback without overriding solid buildings (R3 Finding 5)', () => {
+    const reg = baseRegistry();
+    const sampleBlock = structuredClone(reg.blocks.find((b) => b.solid)!);
+    reg.blocks.push(
+      { ...sampleBlock, id: 'fx_track_blk5', name: 'Track Block 5', solid: true },
+      { ...sampleBlock, id: 'fx_stone_blk5', name: 'Stone Block 5', solid: true },
+    );
+    reg.blockIds.set('fx_track_blk5', reg.blocks.length - 2);
+    reg.blockIds.set('fx_stone_blk5', reg.blocks.length - 1);
+    reg.templates.set('fx_stone_tpl5', {
+      id: 'fx_stone_tpl5',
+      lootContext: { tier: 'Tier1', usage: ['Residential'] },
+      size: [1, 1, 1],
+      palette: { s: 'fx_stone_blk5' },
+      layers: [['s']],
+    });
+    const sampleLayout = structuredClone(reg.layouts.values().next().value!);
+    reg.layouts.set('fx_track_lay5', {
+      ...sampleLayout,
+      id: 'fx_track_lay5',
+      ground: 0.5,
+      buildings: [{ template: 'fx_stone_tpl5', position: [2, 0, 0], rotation: 0 }],
+      paving: [],
+      tracks: [
+        {
+          surface: 'fx_track_blk5',
+          width: 2,
+          points: [
+            [0, 0],
+            [10, 0],
+          ],
+        },
+      ],
+      vehicles: [],
+      actors: [],
+      hordes: [],
+      showroom: undefined,
+    });
+    const sampleStart = structuredClone(reg.starts.values().next().value!);
+    const start = {
+      ...sampleStart,
+      id: 'fx_track_s5',
+      site: 'fx_track_lay5',
+      kit: [],
+      fires: [{ cell: [10, 0, 0] as [number, number, number], strength: 5 }],
+    };
+
+    const resolver = resolveStartBlockAtCell(reg, start)!;
+    // Positive control: cell [10, 0, 0] (xm = 5.25m, zm = 0.25m) lies on the track -> includes track surface.
+    expect(resolver([10, 0, 0])).toContain('fx_track_blk5');
+    // Negative control 1: cell [10, 0, 20] (zm = 10.25m) is far off the track -> excludes track surface.
+    expect(resolver([10, 0, 20])).not.toContain('fx_track_blk5');
+    // Negative control 2: cell [4, 0, 0] is covered by solid building block -> only fx_stone_blk5, not track fallback.
+    expect(resolver([4, 0, 0])).toEqual(['fx_stone_blk5']);
   });
 });

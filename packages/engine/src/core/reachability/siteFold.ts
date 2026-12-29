@@ -98,7 +98,7 @@ import { createPowerHook, extractHousingPartOps } from './power.ts';
 import {
   getCompiledMapPiece,
   getCompiledTemplate,
-  getGeneratorLiquids,
+  getGeneratorsByLiquid,
   isEssentialShelterPiece,
 } from './staticIndex.ts';
 import { extractVehicleSources } from './vehicleSources.ts';
@@ -1537,18 +1537,60 @@ const applyStartCellLayer = (
   return cov.mayBeUnowned;
 };
 
+const pointNearPolyline = (
+  xm: number,
+  zm: number,
+  points: readonly (readonly [number, number])[],
+  maxDist: number,
+): boolean => {
+  const maxDist2 = maxDist * maxDist;
+  for (let i = 0; i < points.length - 1; i += 1) {
+    const [ax, az] = points[i]!;
+    const [bx, bz] = points[i + 1]!;
+    const dx = bx - ax;
+    const dz = bz - az;
+    const len2 = dx * dx + dz * dz;
+    const t = len2 > 0 ? Math.max(0, Math.min(1, ((xm - ax) * dx + (zm - az) * dz) / len2)) : 0;
+    const dist2 = (xm - (ax + t * dx)) ** 2 + (zm - (az + t * dz)) ** 2;
+    if (dist2 <= maxDist2) {
+      return true;
+    }
+  }
+  return points.length === 1 && (xm - points[0]![0]) ** 2 + (zm - points[0]![1]) ** 2 <= maxDist2;
+};
+
+const addLayoutApproachSurfaces = (registry: Registry, layout: SiteLayoutDef, out: Set<string>): void => {
+  for (const building of layout.buildings) {
+    const source = buildingSource(registry, building);
+    const surface = source?.definition.access?.approach?.surface;
+    if (surface) {
+      out.add(surface);
+    }
+  }
+};
+
+const addPaletteTerrainFallback = (registry: Registry, layout: SiteLayoutDef, out: Set<string>): void => {
+  if (!claimed(registry.siteGeneration, 'authoredSite')) {
+    return;
+  }
+  const palette = sitePalette(registry);
+  const baseIds: number[] = [palette.terrain.grass, palette.terrain.dirt, palette.terrain.rock, palette.paving];
+  if ((layout.water?.length ?? 0) > 0) {
+    baseIds.push(palette.terrain.sand, palette.terrain.water);
+  }
+  if (layout.woodlands.length > 0 || coverRulesHaveTrees(registry, layout.cover)) {
+    baseIds.push(palette.trees.trunk, palette.trees.branch, palette.trees.leaves, palette.leafLitter);
+  }
+  for (const idx of baseIds) {
+    const id = registry.blocks[idx]?.id;
+    if (id) {
+      out.add(id);
+    }
+  }
+};
+
 const addTerrainFallbackAtCell = (registry: Registry, layout: SiteLayoutDef, cell: Vec3, out: Set<string>): void => {
-  const groundBlockY = Math.round(layout.ground / TEMPLATE_BLOCK_SIZE);
-  if (cell[1] > groundBlockY || !claimed(registry.siteGeneration, 'authoredSite')) {
-    return;
-  }
-  const grassId = registry.blocks[sitePalette(registry).terrain.grass]?.id;
-  if (grassId) {
-    out.add(grassId);
-  }
-  if (cell[1] !== groundBlockY) {
-    return;
-  }
+  addPaletteTerrainFallback(registry, layout, out);
   const xm = (cell[0] + 0.5) * TEMPLATE_BLOCK_SIZE;
   const zm = (cell[2] + 0.5) * TEMPLATE_BLOCK_SIZE;
   for (const pav of layout.paving ?? []) {
@@ -1556,25 +1598,46 @@ const addTerrainFallbackAtCell = (registry: Registry, layout: SiteLayoutDef, cel
       out.add(pav.surface);
     }
   }
+  for (const track of layout.tracks) {
+    if (pointNearPolyline(xm, zm, track.points, track.width / 2 + TEMPLATE_BLOCK_SIZE / 2)) {
+      out.add(track.surface);
+    }
+  }
+  if (layout.showroom?.catalogue?.floor) {
+    out.add(layout.showroom.catalogue.floor);
+  }
+  addLayoutApproachSurfaces(registry, layout, out);
+};
+
+export const attainableBlockIds = (bounds: WorldBounds): string[] => {
+  const out: string[] = [];
+  for (const [id, cnt] of bounds.blocks) {
+    if (!isZeroCount(cnt)) {
+      out.push(id);
+    }
+  }
+  return out;
 };
 
 /**
  * Resolves all attainable authored block ids at a world cell for a start's `fires` or `blockDamage` entries,
  * using the runtime half-metre placement authority (`packages/engine/src/core/authoredPlacement.ts`, `placementOf`)
- * and conservative variant coverage for assemblies.
+ * and conservative variant coverage for assemblies on literal layouts. For non-layout scenario sites where world
+ * coordinates depend on composition or generation, conservatively returns `fallbackBlocks` when supplied.
  * Returns `undefined` when the start authors neither, avoiding any compilation overhead on normal starts.
  */
 export const resolveStartBlockAtCell = (
   registry: Registry,
   start: StartDef,
   memo?: RegistryReadMemo,
+  fallbackBlocks?: readonly string[],
 ): ((cell: Vec3) => readonly string[]) | undefined => {
   if ((start.fires?.length ?? 0) === 0 && (start.blockDamage?.length ?? 0) === 0) {
     return undefined;
   }
   const layout = registry.layouts.get(start.site);
   if (!layout) {
-    return undefined;
+    return fallbackBlocks && fallbackBlocks.length > 0 ? () => fallbackBlocks : undefined;
   }
   const layers = collectStartCellLayers(registry, layout);
   return (cell: Vec3): readonly string[] => {
@@ -1601,6 +1664,7 @@ export const foldSitesAndStartBounds = (params: {
   const { registry, siteIds, start, withoutSources, memo, blockAtCell } = params;
   const bounds = createWorldBounds();
   const defaultOutfitMixes = new Set<string>();
+  let startSiteBlocks: readonly string[] | undefined;
   for (const siteId of siteIds) {
     const res = foldSiteBounds(registry, siteId, {
       withoutSources,
@@ -1608,6 +1672,9 @@ export const foldSitesAndStartBounds = (params: {
       includeStartPlacement: start?.site === siteId ? start.placement : undefined,
     });
     mergeWorldBounds(bounds, res.bounds, 'add');
+    if (start?.site === siteId) {
+      startSiteBlocks = attainableBlockIds(res.bounds);
+    }
     for (const mix of res.defaultOutfitMixes) {
       defaultOutfitMixes.add(mix);
     }
@@ -1617,7 +1684,7 @@ export const foldSitesAndStartBounds = (params: {
       { registry, withoutSources },
       bounds,
       start,
-      blockAtCell ?? resolveStartBlockAtCell(registry, start, memo),
+      blockAtCell ?? resolveStartBlockAtCell(registry, start, memo, startSiteBlocks ?? attainableBlockIds(bounds)),
     );
   }
   return { bounds, defaultOutfitMixes };
@@ -1935,9 +2002,10 @@ export const buildWorldClosureInput = (params: BuildWorldClosureParams): Closure
     defaultOutfitMixes: params.defaultOutfitMixes,
     memo,
   });
+  const destructibleMode = params.destructibleMode ?? 'all';
   const vehicleOut = extractVehicleSources(registry, workingBounds, withoutSources);
-  const housingOut = extractHousingPartOps(registry, workingBounds, withoutSources);
-  const generatorAcceptedLiquids = getGeneratorLiquids(registry, memo);
+  const housingOut = extractHousingPartOps(registry, workingBounds, withoutSources, destructibleMode);
+  const generatorsByLiquid = getGeneratorsByLiquid(registry, memo);
 
   const hasStrikablePiece =
     workingBounds.placed.size > 0 || [...registry.recipes.values()].some((r) => 'entity' in r.result);
@@ -1960,7 +2028,7 @@ export const buildWorldClosureInput = (params: BuildWorldClosureParams): Closure
       maxGuardableDamage: actorCombat.maxGuardableDamage,
       hasStrikablePiece,
       hasBashableTerrain,
-      generatorAcceptedLiquids,
+      generatorsByLiquid,
       fittedTanks: vehicleOut.fittedTanks,
       startFireStrengthByBlock: workingBounds.startFireStrengthByBlock,
       embeddedLiquidsByItem: workingBounds.embeddedLiquids,
@@ -1987,7 +2055,7 @@ export const buildWorldClosureInput = (params: BuildWorldClosureParams): Closure
     registry,
     workingBounds,
     sink,
-    destructibleMode: params.destructibleMode ?? 'all',
+    destructibleMode,
   });
   for (const { stock, count } of [...vehicleOut.vehiclePartStocks.values(), ...housingOut.housingPartStocks.values()]) {
     addFiniteStock(sink, stock, count);

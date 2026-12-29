@@ -1,7 +1,12 @@
 // Loot-table, fixed-loot, holder, magazine, attachment, and start-state upper-bound extraction.
 
 import { claimed } from '../capabilities.ts';
-import { consumableCharge, quantizeBatteryFillShare } from '../consumable.ts';
+import {
+  batteryCapacityMicrojoules,
+  batteryEnergy,
+  consumableCharge,
+  quantizeBatteryFillShare,
+} from '../consumable.ts';
 import type { ItemDef, Registry } from '../content.ts';
 import type { Vec3 } from '../coords.ts';
 import { setInitialFill } from '../fill.ts';
@@ -30,17 +35,16 @@ export interface LootExtractionContext {
   readonly lootCache?: Map<string, WorldBounds> | undefined;
 }
 
-const defaultChargeOf = (def: ItemDef): number | undefined => def.igniter?.capacity ?? def.consumable?.capacity;
+const defaultChargeOf = (registry: Registry, def: ItemDef): number | undefined =>
+  batteryCapacityMicrojoules(registry, def.id) ?? def.igniter?.capacity ?? def.consumable?.capacity;
 
 const chargeFromShare = (registry: Registry, def: ItemDef, share: number): number | undefined => {
   const cap = def.consumable?.capacity ?? def.igniter?.capacity;
   if (cap === undefined) {
     return undefined;
   }
-  const mpc = def.consumable?.rechargeable?.microjoulesPerCharge;
-  if (mpc !== undefined) {
-    const mj = quantizeBatteryFillShare(registry, def.id, share);
-    return mj === undefined ? undefined : mj / mpc;
+  if (def.consumable?.rechargeable !== undefined) {
+    return quantizeBatteryFillShare(registry, def.id, share);
   }
   return share * cap;
 };
@@ -153,7 +157,7 @@ const addDefaultAndAuthoredFittings = (
     const maxCharge =
       opts.chargeShare !== undefined && childDef.consumable
         ? chargeFromShare(ctx.registry, childDef, opts.chargeShare)
-        : defaultChargeOf(childDef);
+        : defaultChargeOf(ctx.registry, childDef);
     const liquid = vesselInitialLiquid(childDef);
     addItemToBounds(target, {
       type: childType,
@@ -238,7 +242,8 @@ export const addFixedLootItemBounds = (
     return;
   }
   const liquid = vesselInitialLiquid(def, row.liquidContents);
-  const maxCharge = row.charge === undefined ? defaultChargeOf(def) : chargeFromShare(ctx.registry, def, row.charge);
+  const maxCharge =
+    row.charge === undefined ? defaultChargeOf(ctx.registry, def) : chargeFromShare(ctx.registry, def, row.charge);
   addItemToBounds(target, {
     type: row.item,
     count,
@@ -331,7 +336,7 @@ const extractRolledEntryBounds = (
     maxCondition: maxCond,
     mayBeEmpty: liquid.mayBeEmpty,
     filledLiquid: liquid.filledLiquid,
-    maxCharge: defaultChargeOf(def),
+    maxCharge: defaultChargeOf(ctx.registry, def),
     origin: opts.origin,
   });
   const mergedFitted = addDefaultAndAuthoredFittings(ctx, branch, def, { count: maxCount, origin: opts.origin });
@@ -538,14 +543,16 @@ const kitEntryInitialLiquidAndCharge = (
   readonly maxCharge?: number | undefined;
 } => {
   if (entry.fill === undefined) {
-    return { ...vesselInitialLiquid(def), maxCharge: defaultChargeOf(def) };
+    return { ...vesselInitialLiquid(def), maxCharge: defaultChargeOf(registry, def) };
   }
   const factory = new ItemFactory();
   const item = factory.create(registry, entry.item, 1, { condition: entry.condition ?? 1 });
   setInitialFill(registry, item, entry.fill);
   const liquid = vesselInitialLiquid(def, item.liquidContents);
   let maxCharge: number | undefined;
-  if (def.consumable) {
+  if (def.consumable?.rechargeable) {
+    maxCharge = batteryEnergy(registry, item);
+  } else if (def.consumable) {
     maxCharge = consumableCharge(registry, item);
   } else if (def.igniter) {
     maxCharge = item.charges ?? def.igniter.capacity;
@@ -596,7 +603,7 @@ const addKitDefaultFittings = (
       maxCondition: 1,
       mayBeEmpty: liq.mayBeEmpty,
       filledLiquid: liq.filledLiquid,
-      maxCharge: defaultChargeOf(childDef),
+      maxCharge: defaultChargeOf(ctx.registry, childDef),
       origin: opts.origin,
     });
   }

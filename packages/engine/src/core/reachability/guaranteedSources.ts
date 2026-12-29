@@ -11,7 +11,14 @@ import { type LootContext, type LootDepth, lootDepthOf, withLootDepth } from '..
 import type { RegistryReadMemo } from '../registryReads.ts';
 import type { ComposedSiteDef } from '../schema/scenarios.ts';
 import type { StartDef } from '../schema/starts.ts';
-import { type CompiledTemplate, kitSlotChoices, placedPieces, type Turn, templateResolves } from '../templates.ts';
+import {
+  type CompiledTemplate,
+  kitSlotChoices,
+  placedPieces,
+  type Turn,
+  templateResolves,
+  turned,
+} from '../templates.ts';
 import {
   addBlockToBounds,
   addCount,
@@ -161,18 +168,108 @@ const compileLeafToNode = (
   return { pieces, groundLoot, blocks, childGroups: [] };
 };
 
+const placedChildOrigin = (params: {
+  readonly parentSize: Vec3;
+  readonly parentOrigin: Vec3;
+  readonly parentTurn: Turn;
+  readonly at: Vec3;
+  readonly size: Vec3;
+}): Vec3 => {
+  const { parentSize, parentOrigin, parentTurn, at, size } = params;
+  const [ax, az] = turned(parentSize, parentTurn, at[0], at[2]);
+  const [bx, bz] = turned(parentSize, parentTurn, at[0] + size[0] - 1, at[2] + size[2] - 1);
+  return [parentOrigin[0] + Math.min(ax, bx), parentOrigin[1] + at[1], parentOrigin[2] + Math.min(az, bz)];
+};
+
+const rotatedSeamSize = (view: Registry, pieceId: string, turn: Turn): Vec3 => {
+  const seamPiece = view.mapPieces.get(pieceId);
+  if (!seamPiece) {
+    return [1, 1, 1];
+  }
+  return turn % 2 === 0 ? [...seamPiece.size] : [seamPiece.size[2], seamPiece.size[1], seamPiece.size[0]];
+};
+
+interface ExpandTreeOpts {
+  readonly origin: Vec3;
+  readonly turn: Turn;
+  readonly inheritedDepth: LootDepth | undefined;
+  readonly odds: AftermathOdds | undefined;
+  readonly choices: readonly VariantChoice[];
+  readonly ancestors: readonly string[];
+  readonly memo?: RegistryReadMemo | undefined;
+}
+
+const expandAssemblyChildGroups = (
+  view: Registry,
+  assembly: NonNullable<ReturnType<Registry['mapAssemblies']['get']>>,
+  style: string | undefined,
+  opts: ExpandTreeOpts,
+): PlacementTreeNode['childGroups'] => {
+  const nextOdds = innerAftermathOdds(opts.odds, assembly.aftermathOdds);
+  const childDepth = assembly.lootContext.lowerTiers === true ? lootDepthOf(assembly.lootContext) : opts.inheritedDepth;
+  const nextAncestors = [...opts.ancestors, assembly.id];
+  const childGroups: PlacementTreeNode['childGroups'] = [];
+  for (const slot of assembly.slots) {
+    const groupId = `${assembly.id}:${slot.id}:${opts.choices.map((c) => `${c.group}=${c.variant}`).join(',')}`;
+    const validChoices = kitSlotChoices(view, slot).filter((c) => aftermathWeight(view, c, nextOdds) > 0);
+    const slotOrigin = placedChildOrigin({
+      parentSize: assembly.size,
+      parentOrigin: opts.origin,
+      parentTurn: opts.turn,
+      at: slot.at,
+      size: slot.size,
+    });
+    const slotTurn = ((opts.turn + slot.turn) % 4) as Turn;
+    const variants = validChoices.map((choice, vIdx) =>
+      expandTree(
+        view,
+        { kind: choice.ref.kind, id: choice.ref.id, style: choice.ref.style ?? style },
+        {
+          origin: slotOrigin,
+          turn: slotTurn,
+          inheritedDepth: childDepth,
+          odds: nextOdds,
+          choices: [...opts.choices, { group: groupId, variant: vIdx }],
+          ancestors: nextAncestors,
+          memo: opts.memo,
+        },
+      ),
+    );
+    if (variants.length > 0) {
+      childGroups.push({ id: groupId, variants });
+    }
+  }
+  for (const join of assembly.joins) {
+    const joinOrigin = placedChildOrigin({
+      parentSize: assembly.size,
+      parentOrigin: opts.origin,
+      parentTurn: opts.turn,
+      at: join.seam.at,
+      size: rotatedSeamSize(view, join.seam.piece, join.seam.turn),
+    });
+    const joinTurn = ((opts.turn + join.seam.turn) % 4) as Turn;
+    const seamNode = expandTree(
+      view,
+      { kind: 'piece', id: join.seam.piece, style },
+      {
+        origin: joinOrigin,
+        turn: joinTurn,
+        inheritedDepth: childDepth,
+        odds: nextOdds,
+        choices: opts.choices,
+        ancestors: nextAncestors,
+        memo: opts.memo,
+      },
+    );
+    childGroups.push({ id: `${assembly.id}:seam_${join.id}`, variants: [seamNode] });
+  }
+  return childGroups;
+};
+
 const expandTree = (
   view: Registry,
   ref: { readonly kind: 'template' | 'assembly' | 'piece'; readonly id: string; readonly style?: string | undefined },
-  opts: {
-    readonly origin: Vec3;
-    readonly turn: Turn;
-    readonly inheritedDepth: LootDepth | undefined;
-    readonly odds: AftermathOdds | undefined;
-    readonly choices: readonly VariantChoice[];
-    readonly ancestors: readonly string[];
-    readonly memo?: RegistryReadMemo | undefined;
-  },
+  opts: ExpandTreeOpts,
 ): PlacementTreeNode => {
   if (ref.kind === 'piece') {
     const compiled = getCompiledMapPiece(view, ref.id, ref.style, opts.memo);
@@ -191,57 +288,12 @@ const expandTree = (
   if (!assembly || opts.ancestors.includes(assembly.id)) {
     return { pieces: [], groundLoot: [], blocks: new Map(), childGroups: [] };
   }
-  const nextOdds = innerAftermathOdds(opts.odds, assembly.aftermathOdds);
-  const childDepth = assembly.lootContext.lowerTiers === true ? lootDepthOf(assembly.lootContext) : opts.inheritedDepth;
-  const nextAncestors = [...opts.ancestors, assembly.id];
-  const childGroups: PlacementTreeNode['childGroups'] = [];
-  for (const slot of assembly.slots) {
-    const groupId = `${assembly.id}:${slot.id}:${opts.choices.map((c) => `${c.group}=${c.variant}`).join(',')}`;
-    const validChoices = kitSlotChoices(view, slot).filter((c) => aftermathWeight(view, c, nextOdds) > 0);
-    const slotOrigin: Vec3 = [opts.origin[0] + slot.at[0], opts.origin[1] + slot.at[1], opts.origin[2] + slot.at[2]];
-    const slotTurn = ((opts.turn + slot.turn) % 4) as Turn;
-    const variants = validChoices.map((choice, vIdx) =>
-      expandTree(
-        view,
-        { kind: choice.ref.kind, id: choice.ref.id, style: choice.ref.style ?? ref.style },
-        {
-          origin: slotOrigin,
-          turn: slotTurn,
-          inheritedDepth: childDepth,
-          odds: nextOdds,
-          choices: [...opts.choices, { group: groupId, variant: vIdx }],
-          ancestors: nextAncestors,
-          memo: opts.memo,
-        },
-      ),
-    );
-    if (variants.length > 0) {
-      childGroups.push({ id: groupId, variants });
-    }
-  }
-  for (const join of assembly.joins) {
-    const joinOrigin: Vec3 = [
-      opts.origin[0] + join.seam.at[0],
-      opts.origin[1] + join.seam.at[1],
-      opts.origin[2] + join.seam.at[2],
-    ];
-    const joinTurn = ((opts.turn + join.seam.turn) % 4) as Turn;
-    const seamNode = expandTree(
-      view,
-      { kind: 'piece', id: join.seam.piece, style: ref.style },
-      {
-        origin: joinOrigin,
-        turn: joinTurn,
-        inheritedDepth: childDepth,
-        odds: nextOdds,
-        choices: opts.choices,
-        ancestors: nextAncestors,
-        memo: opts.memo,
-      },
-    );
-    childGroups.push({ id: `${assembly.id}:seam_${join.id}`, variants: [seamNode] });
-  }
-  return { pieces: [], groundLoot: [], blocks: new Map(), childGroups };
+  return {
+    pieces: [],
+    groundLoot: [],
+    blocks: new Map(),
+    childGroups: expandAssemblyChildGroups(view, assembly, ref.style, opts),
+  };
 };
 
 const countAtLeastLevel = (entry: ItemSourceBound, lvl: number): CountBound => {
