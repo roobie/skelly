@@ -150,16 +150,19 @@ describe("a vehicle's work sites", () => {
     expect(named).toBeGreaterThan(0);
   });
 
-  it('say why an empty place with no work offers nothing, naming lifting gear for a heavy part', () => {
-    const at = (blueprint: string) => {
-      const { runtime, id } = stage(without(blueprint, 'engine'), blueprint);
-      return siteOf(runtime, id, 'engine');
-    };
-    for (const blueprint of ['saloon', 'cv9040']) {
-      expect(at(blueprint).kept).toBe(true);
-      expect(at(blueprint).services).toEqual([]);
-    }
-    expect(at('cv9040').blocked).toBe(coreMessage(registry, 'partNeedsLifting'));
+  it('say why an empty place with no work offers nothing', () => {
+    // The engine rests on its mount, so a car short of the mount lacks a place no work fills.
+    const { runtime, id } = stage(without('hatchback', 'engine_mount'), 'hatchback');
+    const mount = siteOf(runtime, id, 'engine_mount');
+    expect(mount.kept).toBe(true);
+    expect(mount.services).toEqual([]);
+    expect(mount.blocked).toBeDefined();
+  });
+
+  it('say a missing engine takes lifting gear', () => {
+    const { runtime, id } = stage(without('saloon', 'engine'), 'saloon');
+    const [first] = siteOf(runtime, id, 'engine').services;
+    expect(first!.row.reason).toBe(coreMessage(registry, 'partNeedsLifting'));
   });
 
   it('say a heavy empty place takes lifting gear also when a spare that cannot go there is in reach', () => {
