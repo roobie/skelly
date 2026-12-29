@@ -117,7 +117,14 @@ local liveAxle = {
 };
 // What an engine and a gearbox give the drive (`packages/engine/src/core/schema/items.ts`, `VehicleEngineSchema`,
 // `VehicleGearboxSchema`).
-local engine(id, name, size, voice, data) = part(id, name, size, ['power'], engineVoice=voice) + { vehicle+: { engine: vehicles.engineElectrics + data } };
+local engine(id, name, size, voice, data) = part(id, name, size, ['power'], engineVoice=voice) + vehicles.bulky + { vehicle+: { engine: vehicles.engineElectrics + data } };
+// An accessory or exhaust section is its own mount: it goes wherever the same part goes and nowhere else.
+local accessory(id, name, size) = part(id, name, size, ['engine_accessory']) + fitsAs(id);
+local exhaustSection(id, name, size) = part(id, name, size, ['exhaust']) + fitsAs(id);
+local holdsEngine = holds({ engine: 'Engine' });
+local holdsExhaust = holds({ exhaust: 'Exhaust' });
+local holdsAncillaries = holds({ alternator: 'Alternator', starter_motor: 'Starter motor', air_box: 'Air box', fuel_pump: 'Fuel pump', drive_belt: 'Drive belt' });
+local ancillaries = vehicles.ancillaries;
 local gearbox(id, name, size, data) = part(id, name, size, ['transmission']) + vehicles.bulky + { vehicle+: { gearbox: data } };
 // Who shifts a box. A box shifted by hand leaves the drive open for a moment at each shift, and its clutch slips only so
 // long under the throttle before the engine stalls; a heavy box is slower through its gate.
@@ -190,6 +197,8 @@ local hatchbackFittings = releasedFittings(hatchbackSites, null, null, ['front_w
   gearbox: kindWork('transmission', 'transaxle_hatchback', 'hatchback_gearbox_mount', 'gearbox'),
   half_shaft_near: kindWork('shaft', 'hatchback_half_shaft_near', 'hatchback_gearbox', 'half_shaft'),
   half_shaft_far: kindWork('shaft', 'hatchback_half_shaft_far', 'hatchback_gearbox', 'half_shaft'),
+  engine: kindWork('power', 'engine_hatchback', 'hatchback_engine_mount', 'engine', 'bonnet'),
+  exhaust: kindWork('exhaust', 'hatchback_exhaust', 'hatchback_engine', 'exhaust'),
 });
 // The blueprint rests each door mirror on the shell, where it would stay behind as its door opens or comes off.
 local hatchbackDoorsOfMirrors = { door_mirror_near: 'front_door_near', door_mirror_far: 'front_door_far' };
@@ -255,6 +264,8 @@ local hoist = vehicles.worked(hoistFittings, {
   battery: batteryWork('pickup_battery_tray'),
   gearbox: kindWork('transmission', 'gearbox_light_truck', 'hoist_engine', 'gearbox'),
   prop_shaft: kindWork('shaft', 'shaft_light_truck', 'hoist_gearbox', 'prop_shaft'),
+  engine: kindWork('power', 'engine_light_truck', 'hoist_frame_rail', 'engine'),
+  exhaust: kindWork('exhaust', 'hoist_exhaust', 'hoist_frame_rail', 'exhaust'),
 });
 // The bed's factory cargo space runs between the wheel tubs; the strips beside them stay free floor.
 local pickup = vehicles.worked(batteryBay('pickup_battery_tray', [-0.35, 0.8, 1.9]) + headlamps(-0.65, 0.85, 2.35) + [
@@ -331,6 +342,8 @@ local lightTacticalVehicle = releasedFittings(tacticalSites, tacticalSupports, '
   gearbox: kindWork('transmission', 'gearbox_truck_integral_transfer', 'engine_i6_diesel', 'gearbox'),
   rear_prop_shaft: kindWork('shaft', 'shaft_tactical_rear', 'gearbox_truck_4wd', 'rear_prop_shaft'),
   front_prop_shaft: kindWork('shaft', 'prop_shaft_short', 'gearbox_truck_4wd', 'front_prop_shaft'),
+  engine: kindWork('power', 'engine_tactical', 'light_tactical_vehicle_frame', 'engine', 'bonnet'),
+  exhaust: kindWork('exhaust', 'exhaust_military', 'light_tactical_vehicle_frame', 'exhaust'),
 });
 // The tracked fighting vehicle's hull is welded plate, so its panels rest on the belly; the running gear hangs from
 // the hull on each side, and each track rests on the sprocket, idler and road wheels it wraps. What a track rests on is
@@ -399,7 +412,8 @@ local fightingVehicle = releasedFittings(fightingVehicleSites, fightingVehicleSu
   battery: batteryWork('truck_battery_tray'),
   transmission: kindWork('transmission', 'transmission_tracked', 'cv9040_hull_belly', 'transmission'),
   sprocket: kindWork('sprocket', 'sprocket_armoured', 'cv9040_transmission', 'sprocket'),
-});
+  engine: kindWork('power', 'engine_tracked', 'cv9040_hull_belly', 'engine'),
+} + ancillaries('engine_v8_diesel_narrow_core', 'plant'));
 local spareWheelCarrier = import 'packages/skelly-assets/built/skelly.ground-vehicles/things/spare_wheel_wall_carrier_205r16.model.json';
 // The classic 4×4's body stands on a ladder chassis, which carries the engine and, on its links and arms, both beam
 // axles.
@@ -500,7 +514,9 @@ local classic4x4 = releasedFittings(classic4x4Sites, classic4x4Supports, 'paint-
   transfer_case: kindWork('transmission', 'transfer_classic_4x4', 'classic_4x4_gearbox', 'transfer_case'),
   prop_shaft: kindWork('shaft', 'shaft_classic_rear', 'classic_4x4_transfer_case', 'rear_prop_shaft'),
   front_prop_shaft: kindWork('shaft', 'shaft_classic_front', 'classic_4x4_transfer_case', 'front_prop_shaft'),
-});
+  engine: kindWork('power', 'engine_classic_4x4', 'classic_4x4_chassis', 'engine', 'bonnet'),
+  exhaust: kindWork('exhaust', 'classic_4x4_exhaust', 'classic_4x4_engine', 'exhaust'),
+} + ancillaries('classic_4x4_engine', 'light', 'bonnet'));
 // The fuel tank hangs in its straps; the exhaust runs pipe to pipe from the engine, each section on the one before.
 local saloonSites = (import 'packages/skelly-assets/built/skelly.ground-vehicles/vehicles/saloon.placements.json').sites;
 local saloonSupports = {
@@ -575,7 +591,16 @@ local saloonBody(sites, finish=null, supports={}, parts={}) =
     battery: batteryWork('battery_tray', under='bonnet'),
     bonnet: bonnetWork(shell, 'saloon_bonnet'),
     gearbox: kindWork('transmission', 'transaxle_car', 'engine_i4_petrol_core', 'gearbox'),
-  });
+    engine: kindWork('power', 'engine_car_four', shell, 'engine', 'bonnet'),
+    radiator_hose_upper: kindWork('engine_accessory', 'radiator_hose_light', 'engine_i4_petrol_core', 'radiator_hose_upper', 'bonnet'),
+    radiator_hose_lower: kindWork('engine_accessory', 'radiator_hose_light', 'engine_i4_petrol_core', 'radiator_hose_lower', 'bonnet'),
+    // The exhaust runs pipe to pipe, each section at a place the one before it names.
+    exhaust_front_pipe: kindWork('exhaust', 'exhaust_saloon_front_pipe', 'engine_i4_petrol_core', 'exhaust_front_pipe'),
+    catalytic_converter: kindWork('exhaust', 'catalytic_converter_light', 'exhaust_saloon_front_pipe', 'catalytic_converter'),
+    exhaust_mid_pipe: kindWork('exhaust', 'exhaust_saloon_mid_pipe', 'catalytic_converter_light', 'exhaust_mid_pipe'),
+    muffler: kindWork('exhaust', 'muffler_light', 'exhaust_saloon_mid_pipe', 'muffler'),
+    exhaust_tailpipe: kindWork('exhaust', 'exhaust_saloon_tailpipe', 'muffler_light', 'exhaust_tailpipe'),
+  } + ancillaries('engine_i4_petrol_core', 'light', 'bonnet'));
 local saloon = saloonBody(saloonSites, 'paint-silver');
 // Patrol cars and cabs shift by themselves.
 local automaticTransaxle = { gearbox: 'gearbox_transaxle_automatic' };
@@ -644,7 +669,9 @@ local muscleCar = releasedFittings(muscleCarSites, muscleCarSupports, null, ['fr
   bonnet: bonnetWork('muscle_car_shell', 'muscle_car_bonnet'),
   gearbox: kindWork('transmission', 'gearbox_longitudinal_car', 'engine_v8_petrol_core', 'gearbox'),
   prop_shaft: kindWork('shaft', 'prop_shaft_short', 'gearbox_inline', 'prop_shaft'),
-});
+  engine: kindWork('power', 'engine_car_v8', 'muscle_car_shell', 'engine', 'bonnet'),
+  exhaust: kindWork('exhaust', 'exhaust_small', 'muscle_car_shell', 'exhaust'),
+} + ancillaries('engine_v8_petrol_core', 'light', 'bonnet'));
 // The cab-over 4×4 is body-on-frame on two portal axles, with a transfer case of its own behind the gearbox. Its forward
 // air box sits between the rails under the cab floor; the jerry can's bracket hangs outboard of the rear door on the
 // body, and the spare wheel's carrier rides the door alone, as a part carried by a moving part rests on nothing else.
@@ -726,7 +753,12 @@ local cabOverFieldCar = releasedFittings(cabOverSites, cabOverSupports, 'paint-o
   transfer_case: kindWork('transmission', 'transfer_cab_over', 'cab_over_field_car_frame', 'transfer_case'),
   front_prop_shaft: kindWork('shaft', 'shaft_cab_over_front', 'cab_over_field_car_transfer_case', 'front_prop_shaft'),
   rear_prop_shaft: kindWork('shaft', 'shaft_cab_over_rear', 'cab_over_field_car_transfer_case', 'rear_prop_shaft'),
-});
+  engine: kindWork('power', 'engine_cab_over', 'cab_over_field_car_frame', 'engine'),
+  // The air box stands on the frame, under the cab floor.
+  forward_air_box: kindWork('engine_accessory', 'air_box_light', 'cab_over_field_car_frame', 'air_box'),
+  downpipe: kindWork('exhaust', 'cab_over_field_car_downpipe', 'engine_i6_petrol_core', 'downpipe'),
+  exhaust: kindWork('exhaust', 'exhaust_military', 'cab_over_field_car_downpipe', 'exhaust'),
+} + std.objectRemoveKey(ancillaries('engine_i6_petrol_core', 'light'), 'air_box'));
 local cabOverSpareCarrier = import 'packages/skelly-assets/built/skelly.ground-vehicles/things/cab_over_field_car_spare_wheel_carrier.model.json';
 local cabOverCanBracket = import 'packages/skelly-assets/built/skelly.ground-vehicles/things/cab_over_field_car_jerry_can_bracket.model.json';
 // The cab-over's six as its own part, so its axles can be geared from its curve. It is the release's 3-litre pushrod six
@@ -741,7 +773,7 @@ local i6PetrolCore = engine('engine_i6_petrol_core', 'Six-cylinder petrol engine
   fuel: 'gasoline',
   idleLitresPerSimHour: 1.1,
   litresPerKilowattHour: 0.34,
-}) + holdsGearbox;
+}) + holdsGearbox + fitsAs('engine_cab_over') + holdsAncillaries + holds({ downpipe: 'Downpipe' });
 // The revs at which a torque curve, straight between its points, gives its most power: at a point, or inside a falling
 // stretch where revs times torque turns over.
 local peakPowerRevs(curve) =
@@ -1256,6 +1288,41 @@ local cabOverBeam(wheel, arch) = {
     mount('shaft_cab_over_rear', 'cab-over rear prop shaft mount', 'shaft'),
     mount('shaft_military_front', 'military truck front shaft mount', 'shaft'),
     mount('sprocket_armoured', 'armoured drive sprocket mount', 'sprocket'),
+    mount('engine_hatchback', 'hatchback engine mount', 'power'),
+    mount('engine_car_four', 'four-cylinder car engine mount', 'power'),
+    mount('engine_car_v8', 'V8 car engine mount', 'power'),
+    mount('engine_cab_over', 'cab-over engine mount', 'power'),
+    mount('engine_classic_4x4', '4×4 engine mount', 'power'),
+    mount('engine_tactical', 'tactical vehicle engine mount', 'power'),
+    mount('engine_light_truck', 'light truck engine mount', 'power'),
+    mount('engine_heavy_six', 'heavy truck engine mount', 'power'),
+    mount('engine_military', 'military truck engine mount', 'power'),
+    mount('engine_troop_carrier', 'troop carrier engine mount', 'power'),
+    mount('engine_tracked', 'fighting vehicle engine mount', 'power'),
+    mount('alternator_light', 'alternator bracket', 'engine_accessory'),
+    mount('starter_motor_light', 'starter motor flange', 'engine_accessory'),
+    mount('air_box_light', 'air box mount', 'engine_accessory'),
+    mount('fuel_pump_light', 'fuel pump flange', 'engine_accessory'),
+    mount('drive_belt_light', 'drive belt run', 'engine_accessory'),
+    mount('alternator_plant', 'heavy alternator bracket', 'engine_accessory'),
+    mount('starter_motor_plant', 'heavy starter motor flange', 'engine_accessory'),
+    mount('air_box_plant', 'heavy air box mount', 'engine_accessory'),
+    mount('fuel_pump_plant', 'heavy fuel pump flange', 'engine_accessory'),
+    mount('drive_belt_plant', 'heavy drive belt run', 'engine_accessory'),
+    mount('radiator_hose_light', 'radiator hose union', 'engine_accessory'),
+    mount('hatchback_exhaust', 'hatchback exhaust mount', 'exhaust'),
+    mount('hoist_exhaust', 'light truck exhaust mount', 'exhaust'),
+    mount('exhaust_small', 'twin exhaust mount', 'exhaust'),
+    mount('exhaust_military', 'military exhaust mount', 'exhaust'),
+    mount('classic_4x4_exhaust', '4×4 exhaust mount', 'exhaust'),
+    mount('exhaust_saloon_front_pipe', 'saloon front exhaust pipe joint', 'exhaust'),
+    mount('catalytic_converter_light', 'catalytic converter joint', 'exhaust'),
+    mount('exhaust_saloon_mid_pipe', 'saloon middle exhaust pipe joint', 'exhaust'),
+    mount('muffler_light', 'silencer joint', 'exhaust'),
+    mount('exhaust_saloon_tailpipe', 'saloon tailpipe joint', 'exhaust'),
+    mount('cab_over_field_car_downpipe', 'cab-over downpipe joint', 'exhaust'),
+    mount('exhaust_long', 'long exhaust mount', 'exhaust'),
+    mount('exhaust_side_high', 'high side exhaust mount', 'exhaust'),
   ],
   items: [
     // 60 Ah at 12 V.
@@ -1310,17 +1377,17 @@ local cabOverBeam(wheel, arch) = {
       fuel: 'gasoline',
       idleLitresPerSimHour: 0.6,
       litresPerKilowattHour: 0.28,
-    }),
+    }) + fitsAs('engine_hatchback') + holdsExhaust,
     // Each half shaft has an output of its own, so either one missing cuts its own wheel.
     gearbox('hatchback_gearbox', 'Hatchback gearbox', [3, 3], { ratios: [3.6, 2.05, 1.36, 1.0, 0.8], reverseRatio: 3.3 } + byHand)
     + { vehicle+: { split: { near: 0.5, far: 0.5 } } } + fitsAs('transaxle_hatchback') + holds({ half_shaft: { near: 'Near half shaft', far: 'Far half shaft' } }),
     part('hatchback_radiator', 'Hatchback radiator', [10, 4], []) + { vehicle+: { group: 'radiator' } },
     // A hatchback's tank, 40 to 50 L.
     part('hatchback_fuel_tank', 'Hatchback fuel tank', [5, 4], ['fuel']) + vehicles.fuelTank(45, 'gasoline'),
-    part('hatchback_exhaust', 'Hatchback exhaust', [12, 2], []),
+    exhaustSection('hatchback_exhaust', 'Hatchback exhaust', [12, 2]) + vehicles.bulky,
     part('hatchback_dashboard', 'Hatchback dashboard', pileSize, ['structure']),
     part('hatchback_rear_seat', 'Hatchback rear seat', pileSize, ['seat']),
-    part('hatchback_engine_mount', 'Hatchback engine mount', [4, 2], ['structure']),
+    part('hatchback_engine_mount', 'Hatchback engine mount', [4, 2], ['structure']) + holdsEngine,
     part('hatchback_gearbox_mount', 'Hatchback gearbox mount', [2, 2], ['structure']) + holdsGearbox,
     part('hatchback_torque_stay', 'Hatchback torque stay', [3, 2], ['structure']),
     part('hatchback_dash_beam', 'Hatchback dashboard beam', [12, 1], ['structure']),
@@ -1330,7 +1397,8 @@ local cabOverBeam(wheel, arch) = {
     part('hatchback_half_shaft_near', 'Hatchback near half shaft', [8, 1], ['shaft']) + fitsAs('hatchback_half_shaft_near') + vehicles.bulky,
     part('hatchback_half_shaft_far', 'Hatchback far half shaft', [2, 1], ['shaft']) + fitsAs('hatchback_half_shaft_far'),
     part('hatchback_battery_platform', 'Hatchback battery platform', [3, 2], ['structure']) + holdsBattery,
-    part('hoist_frame_rail', 'Truck frame rail', pileSize, ['structure']) + holds({ front_axle: 'Front axle', rear_axle: 'Rear axle' }),
+    part('hoist_frame_rail', 'Truck frame rail', pileSize, ['structure']) + holds({ front_axle: 'Front axle', rear_axle: 'Rear axle' })
+    + holdsEngine + holdsExhaust,
     part('hoist_crossmember', 'Truck crossmember', [4, 2], ['structure']),
     part('hoist_wheel', 'Truck wheel', [6, 6], ['wheel'], tyreVoice=voices.tyres.heavy) + tyred(tyres.heavy) + { vehicle+: { mount: lightTruckHub } },
     part('hoist_front_axle', 'Truck front axle', [12, 4], ['steered', 'structure', 'axle']) + axleOn('hoist_front_axle') + wheelSites('front') + braked(3900),
@@ -1344,13 +1412,13 @@ local cabOverBeam(wheel, arch) = {
       fuel: 'diesel',
       idleLitresPerSimHour: 1.8,
       litresPerKilowattHour: 0.235,
-    }) + holdsGearbox,
+    }) + holdsGearbox + fitsAs('engine_light_truck'),
     gearbox('hoist_gearbox', 'Hoist truck gearbox', [4, 3], { ratios: [6.2, 3.5, 2.1, 1.35, 1.0, 0.78], reverseRatio: 5.6 } + byItself)
     + fitsAs('gearbox_light_truck') + holds({ prop_shaft: 'Prop shaft' }),
     part('hoist_prop_shaft', 'Truck prop shaft', [12, 1], ['shaft']) + fitsAs('shaft_light_truck') + vehicles.bulky,
     // A truck-mounted crane's tank, 250 to 400 L.
     part('hoist_fuel_tank', 'Truck fuel tank', [8, 4], ['fuel']) + vehicles.fuelTank(300, 'diesel'),
-    part('hoist_exhaust', 'Truck exhaust', [8, 2], []),
+    exhaustSection('hoist_exhaust', 'Truck exhaust', [8, 2]) + vehicles.bulky,
     part('hoist_radiator', 'Truck radiator', [6, 6], []) + { vehicle+: { group: 'radiator' } },
     part('hoist_cab_floor', 'Truck cab floor', pileSize, ['structure']),
     part('hoist_cab_skirt', 'Truck cab skirt', [8, 2], ['protection']),
@@ -1417,8 +1485,8 @@ local cabOverBeam(wheel, arch) = {
       fuel: 'gasoline',
       idleLitresPerSimHour: 1.5,
       litresPerKilowattHour: 0.32,
-    }) + holdsGearbox,
-    part('exhaust_small', 'Twin exhaust', [4, 2], []),
+    }) + holdsGearbox + fitsAs('engine_car_v8') + holdsAncillaries,
+    exhaustSection('exhaust_small', 'Twin exhaust', [4, 2]),
     frontStrut,
     // A full-size car's tank, 55 to 70 L; only full-size cars may share it.
     part('fuel_tank_car', 'Car fuel tank', [6, 3], ['fuel']) + vehicles.fuelTank(65, 'gasoline'),
@@ -1438,14 +1506,15 @@ local cabOverBeam(wheel, arch) = {
     part('muscle_car_front_door', 'Muscle car front door', pileSize, ['entry', 'glazing', 'protection'], opening=opens.door),
     part('muscle_car_front_wing', 'Muscle car front wing', pileSize, ['protection']) + { vehicle+: { group: 'wing' } },
     part('muscle_car_rear_bumper', 'Muscle car rear bumper', pileSize, ['protection']),
-    part('muscle_car_shell', 'Muscle car body shell', pileSize, ['structure', 'protection', 'storage']) + carBodySites + holdsBonnet,
+    part('muscle_car_shell', 'Muscle car body shell', pileSize, ['structure', 'protection', 'storage']) + carBodySites + holdsBonnet
+    + holdsEngine + holds({ exhaust: { near: 'Near exhaust', far: 'Far exhaust' } }),
     part('muscle_car_tail_lamp', 'Muscle car tail lamp', [3, 2], ['light']),
     part('muscle_car_windscreen', 'Muscle car windscreen', pileSize, ['glazing']),
     part('police_car_front_bumper', 'Police car front bumper', pileSize, ['protection']),
     part('police_car_light_bar', 'Light bar', [8, 2], ['light']),
     part('police_car_push_bar', 'Police car push bar', pileSize, ['protection']),
     part('police_car_rear_bumper', 'Police car rear bumper', pileSize, ['protection']),
-    part('police_car_shell', 'Police car body shell', pileSize, ['structure', 'protection', 'storage']) + carBodySites + holdsBonnet,
+    part('police_car_shell', 'Police car body shell', pileSize, ['structure', 'protection', 'storage']) + carBodySites + holdsBonnet + holdsEngine,
     part('prop_shaft_short', 'Prop shaft', [8, 1], ['shaft']) + fitsAs('prop_shaft_short') + vehicles.bulky,
     part('radiator_car', 'Car radiator', [8, 3], []) + { vehicle+: { group: 'radiator' } },
     part('saloon_bonnet', 'Saloon bonnet', pileSize, ['bonnet', 'protection'], opening=opens.lid) + fitsAs('saloon_bonnet'),
@@ -1453,7 +1522,7 @@ local cabOverBeam(wheel, arch) = {
     part('saloon_front_door', 'Saloon front door', pileSize, ['entry', 'glazing', 'protection'], opening=opens.door),
     part('saloon_front_wing', 'Saloon front wing', pileSize, ['protection']) + { vehicle+: { group: 'wing' } },
     part('saloon_rear_door', 'Saloon rear door', pileSize, ['entry', 'glazing', 'protection'], opening=opens.door),
-    part('saloon_shell', 'Saloon body shell', pileSize, ['structure', 'protection', 'storage']) + carBodySites + holdsBonnet,
+    part('saloon_shell', 'Saloon body shell', pileSize, ['structure', 'protection', 'storage']) + carBodySites + holdsBonnet + holdsEngine,
     part('saloon_tail_lamp', 'Saloon tail lamp', [3, 2], ['light']),
     part('saloon_windscreen', 'Saloon windscreen', pileSize, ['glazing']),
     part('taxi_front_bumper', 'Taxi front bumper', pileSize, ['protection']),
@@ -1464,7 +1533,8 @@ local cabOverBeam(wheel, arch) = {
     // The beam joining the two trailing arms twists as they part, so it is the axle's anti-roll bar.
     part('twist_beam', 'Twist beam axle', [12, 3], ['structure', 'axle']) + axleOn('twist_beam_car') + { vehicle+: { antiRoll: carAntiRoll } } + wheelSites('rear') + brakeSites('rear') + braked(1300, 2800) + discBrakes + roadSprung,
     part('wheel_235_75r15', 'Wheel 235/75 R15', [6, 6], ['wheel'], tyreVoice=voices.tyres.road) + tyred(tyres.allTerrain) + { vehicle+: { mount: wideCarHub } },
-    part('light_tactical_vehicle_frame', 'Tactical vehicle frame', pileSize, ['structure']) + holds({ front_axle: 'Front axle', rear_axle: 'Rear axle', steering_box: 'Steering box' }),
+    part('light_tactical_vehicle_frame', 'Tactical vehicle frame', pileSize, ['structure']) + holds({ front_axle: 'Front axle', rear_axle: 'Rear axle', steering_box: 'Steering box' })
+    + holdsEngine + holdsExhaust,
     part('light_tactical_vehicle_hull', 'Tactical vehicle hull', pileSize, ['structure', 'protection', 'storage']) + holdsBonnet,
     part('light_tactical_vehicle_bonnet', 'Tactical vehicle bonnet', pileSize, ['bonnet', 'protection'], opening=opens.lid) + fitsAs('light_tactical_vehicle_bonnet'),
     part('light_tactical_vehicle_front_body', 'Tactical vehicle front body', pileSize, ['structure', 'protection']),
@@ -1492,16 +1562,16 @@ local cabOverBeam(wheel, arch) = {
       fuel: 'diesel',
       idleLitresPerSimHour: 1.2,
       litresPerKilowattHour: 0.25,
-    }) + holdsGearbox,
+    }) + holdsGearbox + fitsAs('engine_tactical'),
     gearboxTruck,
     // The light tactical vehicle's case, after the NP242 of the HMMWV, whose high range is direct.
     withTransferCase(gearboxTruck, lowRange=2.72) + fitsAs('gearbox_truck_integral_transfer') + holdsShafts,
     part('radiator_van', 'Van radiator', [8, 4], []) + { vehicle+: { group: 'radiator' } },
-    part('exhaust_military', 'Military exhaust', [10, 2], []),
+    exhaustSection('exhaust_military', 'Military exhaust', [10, 2]) + vehicles.bulky,
     part('marker_lamp', 'Marker lamp', [2, 1], ['light']),
     part('tail_lamp_small', 'Small tail lamp', [3, 2], ['light']),
     part('truck_battery_tray', 'Truck battery tray', [4, 3], ['structure']) + holdsBattery,
-    part('cv9040_hull_belly', 'Fighting vehicle hull belly', pileSize, ['structure', 'protection', 'storage']) + holds({ transmission: 'Transmission' })
+    part('cv9040_hull_belly', 'Fighting vehicle hull belly', pileSize, ['structure', 'protection', 'storage']) + holds({ transmission: 'Transmission' }) + holdsEngine
     + std.foldl(function(sites, row) sites + wheelSite('road_arm_%d' % row, '%s road arm' % roadWheelOrdinals[row]), std.range(0, 6), {}),
     part('cv9040_hull_nose', 'Fighting vehicle hull nose', pileSize, ['structure', 'protection']),
     part('cv9040_hull_roof', 'Fighting vehicle hull roof', pileSize, ['structure', 'protection']),
@@ -1528,12 +1598,12 @@ local cabOverBeam(wheel, arch) = {
       fuel: 'diesel',
       idleLitresPerSimHour: 5.0,
       litresPerKilowattHour: 0.24,
-    }),
-    part('alternator_plant', 'Heavy alternator', [2, 3], []),
-    part('starter_motor_plant', 'Heavy starter motor', [4, 2], []),
-    part('air_box_plant', 'Heavy air box', [4, 4], []),
-    part('fuel_pump_plant', 'Heavy fuel pump', [2, 2], []),
-    part('drive_belt_plant', 'Heavy drive belt', [6, 5], []),
+    }) + fitsAs('engine_tracked') + holdsAncillaries,
+    accessory('alternator_plant', 'Heavy alternator', [2, 3]),
+    accessory('starter_motor_plant', 'Heavy starter motor', [4, 2]),
+    accessory('air_box_plant', 'Heavy air box', [4, 4]),
+    accessory('fuel_pump_plant', 'Heavy fuel pump', [2, 2]),
+    accessory('drive_belt_plant', 'Heavy drive belt', [6, 5]),
     part('radiator_truck', 'Heavy radiator', [9, 6], []) + { vehicle+: { group: 'radiator' } },
     gearbox('cv9040_transmission', 'Fighting vehicle transmission', pileSize, { ratios: [4.2, 2.5, 1.6, 1.0], reverseRatio: 4.0 } + byItself)
     + fitsAs('transmission_tracked') + holds({ sprocket: { near: 'Near drive sprocket', far: 'Far drive sprocket' } }),
@@ -1554,7 +1624,7 @@ local cabOverBeam(wheel, arch) = {
     + { vehicle+: { finalDrive: 5.6 } } + wheelSite('track', 'track') + braked(32000, 20000),
     part('track_idler_armoured', 'Track idler', [6, 6], []),
     part('cv9040_track_band', 'Fighting vehicle track', pileSize, ['track']) + tyred(tyres.track) + { vehicle+: { mount: trackRun } },
-    part('classic_4x4_chassis', '4×4 chassis', pileSize, ['structure']) + holds({ front_axle: 'Front axle', rear_axle: 'Rear axle' }),
+    part('classic_4x4_chassis', '4×4 chassis', pileSize, ['structure']) + holds({ front_axle: 'Front axle', rear_axle: 'Rear axle' }) + holdsEngine,
     part('classic_4x4_shell', '4×4 body shell', pileSize, ['structure', 'protection', 'storage']) + holdsBonnet + holds({ brakes: 'Brake gear' }),
     part('classic_4x4_windscreen', '4×4 windscreen', pileSize, ['glazing']),
     part('classic_4x4_tailgate_upper', '4×4 upper tailgate', pileSize, ['entry', 'glazing'], opening=opens.lid),
@@ -1590,12 +1660,12 @@ local cabOverBeam(wheel, arch) = {
       fuel: 'gasoline',
       idleLitresPerSimHour: 1.5,
       litresPerKilowattHour: 0.34,
-    }) + holdsGearbox,
-    part('alternator_light', 'Alternator', [2, 3], []),
-    part('starter_motor_light', 'Starter motor', [3, 2], []),
-    part('air_box_light', 'Air box', [4, 3], []),
-    part('fuel_pump_light', 'Fuel pump', [2, 2], []),
-    part('drive_belt_light', 'Drive belt', [6, 4], []),
+    }) + holdsGearbox + fitsAs('engine_classic_4x4') + holdsAncillaries + holdsExhaust,
+    accessory('alternator_light', 'Alternator', [2, 3]),
+    accessory('starter_motor_light', 'Starter motor', [3, 2]),
+    accessory('air_box_light', 'Air box', [4, 3]),
+    accessory('fuel_pump_light', 'Fuel pump', [2, 2]),
+    accessory('drive_belt_light', 'Drive belt', [6, 4]),
     gearbox('classic_4x4_gearbox', '4×4 gearbox', [4, 3], gearboxInline.vehicle.gearbox)
     + fitsAs('gearbox_classic_4x4') + holds({ transfer_case: 'Transfer case' }),
     part('classic_4x4_transfer_case', '4×4 transfer case', [4, 3], ['transmission', 'structure']) + {
@@ -1623,7 +1693,7 @@ local cabOverBeam(wheel, arch) = {
     part('classic_4x4_radiator', '4×4 radiator', [8, 4], []) + { vehicle+: { group: 'radiator' } },
     // A 4x4's tank, 70 to 90 L.
     part('classic_4x4_fuel_tank', '4×4 fuel tank', [8, 4], ['fuel']) + vehicles.fuelTank(75, 'gasoline'),
-    part('classic_4x4_exhaust', '4×4 exhaust', [10, 2], []),
+    exhaustSection('classic_4x4_exhaust', '4×4 exhaust', [10, 2]) + vehicles.bulky,
     part('spare_wheel_wall_carrier_205r16', 'Spare wheel carrier', [3, 3], ['storage'])
     + { container: vehicles.stowageContainer(spareWheelCarrier) },
     part('tow_hitch', 'Tow hitch', [3, 2], []),
@@ -1641,23 +1711,24 @@ local cabOverBeam(wheel, arch) = {
       fuel: 'gasoline',
       idleLitresPerSimHour: 0.7,
       litresPerKilowattHour: 0.28,
-    }) + holdsGearbox,
+    }) + holdsGearbox + fitsAs('engine_car_four') + holdsAncillaries
+    + holds({ radiator_hose_upper: 'Upper radiator hose', radiator_hose_lower: 'Lower radiator hose', exhaust_front_pipe: 'Front exhaust pipe' }),
     part('radiator_car_core', 'Radiator core', [8, 3], []) + { vehicle+: { group: 'radiator' } },
     part('cooling_fan_light', 'Cooling fan', [4, 4], []),
-    part('radiator_hose_light', 'Radiator hose', [4, 1], []),
+    accessory('radiator_hose_light', 'Radiator hose', [4, 1]),
     // A saloon's tank, 55 to 70 L.
     part('fuel_tank_car_body', 'Saloon fuel tank', [6, 3], ['fuel']) + vehicles.fuelTank(60, 'gasoline'),
     part('fuel_filler_neck_light', 'Fuel filler neck', [3, 1], []),
     part('fuel_tank_car_strap', 'Fuel tank strap', [6, 1], ['structure']),
-    part('exhaust_saloon_front_pipe', 'Exhaust front pipe', [4, 1], []),
-    part('exhaust_saloon_mid_pipe', 'Exhaust mid pipe', [10, 1], []),
-    part('exhaust_saloon_tailpipe', 'Exhaust tailpipe', [3, 1], []),
-    part('catalytic_converter_light', 'Catalytic converter', [4, 2], []),
-    part('muffler_light', 'Silencer box', [5, 2], []),
+    exhaustSection('exhaust_saloon_front_pipe', 'Exhaust front pipe', [4, 1]) + holds({ catalytic_converter: 'Catalytic converter' }),
+    exhaustSection('exhaust_saloon_mid_pipe', 'Exhaust mid pipe', [10, 1]) + holds({ muffler: 'Silencer' }) + vehicles.bulky,
+    exhaustSection('exhaust_saloon_tailpipe', 'Exhaust tailpipe', [3, 1]),
+    exhaustSection('catalytic_converter_light', 'Catalytic converter', [4, 2]) + holds({ exhaust_mid_pipe: 'Middle exhaust pipe' }),
+    exhaustSection('muffler_light', 'Silencer box', [5, 2]) + holds({ exhaust_tailpipe: 'Tailpipe' }),
     part('brake_disc_light', 'Brake disc', [3, 3], ['brake']) + fitsAs('brake_disc_light'),
     part('brake_caliper_light', 'Brake caliper', [2, 2], ['brake']) + fitsAs('brake_caliper_light'),
     part('apc_hull_belly', 'Troop carrier hull belly', pileSize, ['structure', 'protection', 'storage'])
-    + holds({ axle_0: 'First axle', axle_1: 'Second axle', axle_2: 'Third axle', axle_3: 'Rear axle' }),
+    + holds({ axle_0: 'First axle', axle_1: 'Second axle', axle_2: 'Third axle', axle_3: 'Rear axle' }) + holdsEngine,
     part('apc_hull_nose', 'Troop carrier hull nose', pileSize, ['structure', 'protection']),
     part('apc_hull_roof', 'Troop carrier hull roof', pileSize, ['structure', 'protection']),
     part('apc_hull_rear', 'Troop carrier hull rear', pileSize, ['structure', 'protection']),
@@ -1684,7 +1755,7 @@ local cabOverBeam(wheel, arch) = {
       fuel: 'diesel',
       idleLitresPerSimHour: 2.5,
       litresPerKilowattHour: 0.23,
-    }) + holdsGearbox,
+    }) + holdsGearbox + fitsAs('engine_troop_carrier') + holdsExhaust,
     gearboxHeavy,
     automatic(gearboxHeavy),
     withTransferCase(automatic(gearboxHeavy)) + fitsAs('gearbox_heavy_integral'),
@@ -1707,10 +1778,10 @@ local cabOverBeam(wheel, arch) = {
       fuel: 'diesel',
       idleLitresPerSimHour: 2.4,
       litresPerKilowattHour: 0.23,
-    }) + holdsGearbox,
+    }) + holdsGearbox + fitsAs('engine_heavy_six'),
     // A heavy truck's tank, 250 to 400 L.
     part('fuel_tank_truck', 'Heavy truck fuel tank', [9, 6], ['fuel']) + vehicles.fuelTank(300, 'diesel'),
-    part('exhaust_long', 'Long exhaust', [12, 2], []),
+    exhaustSection('exhaust_long', 'Long exhaust', [12, 2]) + vehicles.bulky,
     part('prop_shaft_long', 'Long prop shaft', [12, 1], ['shaft']) + fitsAs('prop_shaft_long') + vehicles.bulky,
     part('wheel_295_80r22_5', 'Wheel 295/80 R22.5', [6, 6], ['wheel'], tyreVoice=voices.tyres.heavy) + tyred(tyres.heavy) + { vehicle+: { mount: vehicles.truckRimHub } },
     part('brake_disc_heavy', 'Heavy brake disc', [4, 4], ['brake']) + fitsAs('brake_disc_heavy'),
@@ -1719,7 +1790,7 @@ local cabOverBeam(wheel, arch) = {
     part('instrument_binnacle', 'Instrument binnacle', [4, 3], []),
     part('door_mirror_large', 'Large door mirror', [3, 4], []) + { vehicle+: { group: 'mirror' } },
     part('cab_over_field_car_frame', 'Cab-over 4×4 frame', pileSize, ['structure'])
-    + holds({ transfer_case: 'Transfer case', front_axle: 'Front axle', rear_axle: 'Rear axle' }),
+    + holds({ transfer_case: 'Transfer case', front_axle: 'Front axle', rear_axle: 'Rear axle', air_box: 'Air box' }) + holdsEngine,
     part('cab_over_field_car_hull', 'Cab-over 4×4 body', pileSize, ['structure', 'protection', 'storage']),
     part('cab_over_field_car_front_bumper', 'Cab-over 4×4 front bumper', pileSize, ['protection']),
     part('cab_over_field_car_rear_bumper', 'Cab-over 4×4 rear bumper', pileSize, ['structure', 'protection']),
@@ -1755,7 +1826,7 @@ local cabOverBeam(wheel, arch) = {
     } + fitsAs('transfer_cab_over') + holdsShafts + vehicles.bulky,
     part('cab_over_field_car_front_prop_shaft', 'Cab-over 4×4 front prop shaft', [12, 1], ['shaft']) + fitsAs('shaft_cab_over_front') + vehicles.bulky,
     part('cab_over_field_car_rear_prop_shaft', 'Cab-over 4×4 rear prop shaft', [3, 1], ['shaft']) + fitsAs('shaft_cab_over_rear'),
-    part('cab_over_field_car_downpipe', 'Cab-over 4×4 exhaust downpipe', [4, 2], []),
+    exhaustSection('cab_over_field_car_downpipe', 'Cab-over 4×4 exhaust downpipe', [4, 2]) + holdsExhaust,
     part('cab_over_field_car_wheel', 'Cab-over 4×4 wheel', [6, 6], ['wheel'], tyreVoice=voices.tyres.road) + tyred(tyres.allTerrain) + { vehicle+: { mount: cabOverHub } },
     i6PetrolCore,
     part('radiator_small', 'Small radiator', [6, 4], []) + { vehicle+: { group: 'radiator' } },

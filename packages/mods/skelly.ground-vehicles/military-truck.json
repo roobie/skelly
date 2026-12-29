@@ -7,6 +7,7 @@
       "model": "engine_v8_diesel",
       "name": "V8 diesel engine",
       "size": [12, 6],
+      "twoHanded": true,
       "vehicle": {
         "capabilities": ["power"],
         "drops": {
@@ -146,6 +147,7 @@
             "timing": 0.050000000000000003
           }
         },
+        "mount": "engine_military",
         "obstruction": {
           "combat": true,
           "light": 0.34999999999999998,
@@ -165,12 +167,14 @@
       "model": "exhaust_side_high",
       "name": "High side exhaust",
       "size": [8, 3],
+      "twoHanded": true,
       "vehicle": {
-        "capabilities": [],
+        "capabilities": ["exhaust"],
         "drops": {
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
         },
+        "mount": "exhaust_side_high",
         "obstruction": {
           "combat": true,
           "light": 0.34999999999999998,
@@ -201,6 +205,8 @@
         },
         "sites": {
           "bogie": "Tandem bogie",
+          "engine": "Engine",
+          "exhaust": "Exhaust",
           "front_axle": "Front axle",
           "rear_axle_0": "Middle axle",
           "rear_axle_1": "Rear axle",
@@ -21828,9 +21834,22 @@
         },
         {
           "at": [0, 1.0825, 2.3999999999999999],
+          "behind": "bonnet",
           "finish": "paint-olive",
           "id": "engine",
           "part": "engine_v8_diesel",
+          "service": {
+            "mount": "engine_military",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 30
+          },
+          "site": {
+            "key": "engine",
+            "provider": "military_truck_chassis"
+          },
           "supportedBy": ["chassis"]
         },
         {
@@ -21985,6 +22004,17 @@
           "finish": "paint-olive",
           "id": "exhaust",
           "part": "exhaust_side_high",
+          "service": {
+            "mount": "exhaust_side_high",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 5
+          },
+          "site": {
+            "key": "exhaust",
+            "provider": "military_truck_chassis"
+          },
           "supportedBy": ["engine", "chassis"]
         },
         {
@@ -22513,9 +22543,22 @@
         },
         {
           "at": [0, 1.0825, 2.3999999999999999],
+          "behind": "bonnet",
           "finish": "paint-olive",
           "id": "engine",
           "part": "engine_v8_diesel",
+          "service": {
+            "mount": "engine_military",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 30
+          },
+          "site": {
+            "key": "engine",
+            "provider": "military_truck_chassis"
+          },
           "supportedBy": ["chassis"]
         },
         {
@@ -22670,6 +22713,17 @@
           "finish": "paint-olive",
           "id": "exhaust",
           "part": "exhaust_side_high",
+          "service": {
+            "mount": "exhaust_side_high",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 5
+          },
+          "site": {
+            "key": "exhaust",
+            "provider": "military_truck_chassis"
+          },
           "supportedBy": ["engine", "chassis"]
         },
         {

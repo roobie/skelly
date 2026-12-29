@@ -630,6 +630,18 @@
           "finish": "paint-olive",
           "id": "engine",
           "part": "engine_v8_turbo_diesel",
+          "service": {
+            "mount": "engine_troop_carrier",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 30
+          },
+          "site": {
+            "key": "engine",
+            "provider": "apc_hull_belly"
+          },
           "supportedBy": ["belly"]
         },
         {
@@ -666,6 +678,17 @@
           "finish": "paint-olive",
           "id": "exhaust",
           "part": "exhaust_military",
+          "service": {
+            "mount": "exhaust_military",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 5
+          },
+          "site": {
+            "key": "exhaust",
+            "provider": "engine_v8_turbo_diesel"
+          },
           "supportedBy": ["engine"]
         },
         {

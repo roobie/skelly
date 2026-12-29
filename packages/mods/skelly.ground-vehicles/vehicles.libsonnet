@@ -220,6 +220,12 @@ local siteName(id) =
     brake: { timeGameMinutes: 4, qualities: { wrenching: 1 }, handKilograms: 60 },
     // Links, springs, steering linkage and the gear that holds them.
     suspension: { timeGameMinutes: 6, qualities: { wrenching: 1, jacking: 1 }, handKilograms: 60 },
+    // An engine is named for the capability its drive comes from. Its hand limit is under every engine's mass, so a jack
+    // gives room to work on it but lifting it out takes a hoist.
+    power: { timeGameMinutes: 30, qualities: { wrenching: 1, jacking: 1 }, handKilograms: 60 },
+    // What bolts onto an engine and comes off it.
+    engine_accessory: { timeGameMinutes: 4, qualities: { wrenching: 1 }, handKilograms: 60 },
+    exhaust: { timeGameMinutes: 5, qualities: { wrenching: 1 }, handKilograms: 60 },
   },
   otherHandKilograms:: 120,
   // The rows content validation and part jobs read.
@@ -232,8 +238,18 @@ local siteName(id) =
     timeGameMinutes: $.partKinds[kind].timeGameMinutes,
     qualities: $.partKinds[kind].qualities,
   },
-  // Work for `worked` on a part of a kind, at the place `provider` names by `key`.
-  kindWork(kind, mount, provider, key):: { service: $.kindService(kind, mount), site: { provider: provider, key: key } },
+  // Work for `worked` on a part of a kind, at the place `provider` names by `key`, behind the fitting `behind` where a
+  // lid lies over it.
+  kindWork(kind, mount, provider, key, behind=null):: {
+    service: $.kindService(kind, mount),
+    site: { provider: provider, key: key },
+  } + (if behind == null then {} else { behind: behind }),
+  // Work for `worked` on the parts an engine carries, each at the place `engine` names. `grade` picks the engine's set of
+  // parts, and each part is its own mount.
+  ancillaries(engine, grade, behind=null):: {
+    [place]: $.kindWork('engine_accessory', place + '_' + grade, engine, place, behind)
+    for place in ['alternator', 'starter_motor', 'air_box', 'fuel_pump', 'drive_belt']
+  },
   // A wheel fits wherever its hub does, so a mount is named for the hub's bolt pattern, never for a vehicle.
   // The hubs one of the pack's files names and another fits. Their tyres differ in width, and dual wheels spaced for
   // the narrower leave no room for the wider, so the two are not one hub.

@@ -896,7 +896,8 @@ const stateRowIssues = ({ items, vehicleStates }: Registry): VehicleIssue[] => {
 /**
  * Parts of a kind some row names whose work is not written, or which something holds down for good: what rests on a
  * part comes off first, and so does a cover over it that doesn't open, so each of those needs work too and none may
- * wait on the part itself. Weight is no matter here: a part too heavy for hands still has its work written.
+ * wait on the part itself. A part of the drive that no row names is refused as well. Weight is no matter here: a part
+ * too heavy for hands still has its work written.
  */
 const partWorkIssues = (registry: Registry, fittings: readonly VehicleFittingDef[]): PathIssue[] => {
   const kinds = new Set([...registry.vehiclePartKinds.values()].flatMap(({ capability }) => capability ?? []));
@@ -942,15 +943,26 @@ const partWorkIssues = (registry: Registry, fittings: readonly VehicleFittingDef
         registry.items.get(other.site.provider)?.vehicle !== undefined &&
         standsIn(registry, other.site, part),
     );
+  const drives = ({ part, drive }: VehicleFittingDef): boolean => {
+    const vehicle = registry.items.get(part)?.vehicle;
+    return (
+      drive !== undefined ||
+      vehicle?.engine !== undefined ||
+      vehicle?.gearbox !== undefined ||
+      vehicle?.finalDrive !== undefined
+    );
+  };
   return fittings.flatMap((fitting, i): PathIssue[] => {
-    const kind =
-      capabilitiesOf(fitting).find((capability) => kinds.has(capability)) ??
-      (carriesWheel(fitting) ? 'part that provides a wheel’s place' : undefined);
+    const listed = capabilitiesOf(fitting).find((capability) => kinds.has(capability));
+    const kind = listed ?? (carriesWheel(fitting) ? 'part that provides a wheel’s place' : undefined);
+    if (kind !== undefined && !worked(fitting)) {
+      return [[`.fittings[${i}].service`, `the work that takes this ${kind} off is missing`]];
+    }
+    if (listed === undefined && drives(fitting)) {
+      return [[`.fittings[${i}]`, 'a part of the drive needs a kind of work']];
+    }
     if (kind === undefined) {
       return [];
-    }
-    if (!worked(fitting)) {
-      return [[`.fittings[${i}].service`, `a ${kind} needs the work that takes it off`]];
     }
     const holder = holderOf(fitting, new Set());
     return holder ? [[`.fittings[${i}]`, `this ${kind} can never come off: "${holder.id}" holds it for good`]] : [];

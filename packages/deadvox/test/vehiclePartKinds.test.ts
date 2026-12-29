@@ -103,6 +103,18 @@ describe('validation of a part of a kind', () => {
     expect(issuesOf([...hatchback.fittings, cap]).map(({ path }) => path)).toContain(at(''));
   });
 
+  it('refuses a part of the drive that no kind of work names', () => {
+    const engine = hatchback.fittings.findIndex(({ id }) => id === 'engine');
+    const item = registry.items.get(hatchback.fittings[engine]!.part)!;
+    const items = new Map(registry.items).set(item.id, {
+      ...item,
+      vehicle: { ...item.vehicle!, capabilities: [] },
+    });
+    expect(issuesOf(hatchback.fittings, { ...registry, items }).map(({ path }) => path)).toContain(
+      `.fittings[${engine}]`,
+    );
+  });
+
   it('refuses a battery that holds no charge', () => {
     const { consumable: _consumable, ...bare } = registry.items.get('car_battery')!;
     const items = new Map(registry.items).set(bare.id, bare);
@@ -135,7 +147,7 @@ describe('every vehicle of every pack', () => {
   });
 
   it('asks lifting gear for nothing it lets a player take off but a track, an axle or a heavy part of the drive', () => {
-    const mayBeHeavy = new Set(['track', 'transmission', 'sprocket', 'axle', 'strut']);
+    const mayBeHeavy = new Set(['track', 'transmission', 'sprocket', 'axle', 'strut', 'power']);
     const heavy = builds.flatMap(({ blueprint, content }) =>
       content.vehicleBlueprints
         .get(blueprint)!
@@ -151,7 +163,16 @@ describe('every vehicle of every pack', () => {
   });
 
   it('keeps every build sound with a drive part exchanged for any other that goes on its mount', () => {
-    const driveParts = new Set(['transmission', 'shaft', 'sprocket', 'strut', 'axle']);
+    const driveParts = new Set([
+      'transmission',
+      'shaft',
+      'sprocket',
+      'strut',
+      'axle',
+      'power',
+      'engine_accessory',
+      'exhaust',
+    ]);
     const swapped: string[] = [];
     const unsound = builds.flatMap(({ blueprint, content }) => {
       const { inventory } = createRuntime(undefined, false, undefined, { registry: content });
@@ -187,8 +208,8 @@ describe('every vehicle of every pack', () => {
     expect(unsound).toEqual([]);
   });
 
-  it('gives every gearbox, transfer case, drive sprocket, strut and axle to both hands', () => {
-    const bulky = new Set(['transmission', 'sprocket', 'strut', 'axle']);
+  it('gives every engine, gearbox, transfer case, drive sprocket, strut and axle to both hands', () => {
+    const bulky = new Set(['power', 'transmission', 'sprocket', 'strut', 'axle']);
     const oneHanded = builds.flatMap(({ content }) =>
       [...content.items.values()]
         .filter(({ vehicle }) => vehicle?.capabilities.some((capability) => bulky.has(capability)))
@@ -341,10 +362,12 @@ describe('a part of the drive', () => {
     expect(later.inventory.vehicles.driven(later.id)!.powertrain!.gear).toBe(0);
   });
 
-  it('is left alone while the engine runs, at the start and on taking the job up again', () => {
+  it.each([
+    { what: 'a part with a link', place: 'half_shaft_near' },
+    { what: 'what carries the fumes', place: 'exhaust' },
+  ])('is left alone while the engine runs, at the start and on taking the job up again: $what', ({ place }) => {
     const game = carGame('hatchback');
     const { actions } = game.session.sim;
-    const place = 'half_shaft_near';
     atTheKey(game, true);
     expect(refusalText(actions.beginCraft(planFor(game, place))!)).toBe(running);
     atTheKey(game, false);
@@ -377,6 +400,15 @@ describe('a part too heavy to move by hand', () => {
       coreMessage(registry, 'partSupportsOthers'),
     );
     expect(game.inventory.vehicles.get(game.id)!.work).toBeUndefined();
+  });
+
+  it('leaves the accessories of an engine that stays in to come off and go back', () => {
+    const game = carGame('cab_over_field_car');
+    expect(refusalText(game.session.sim.actions.beginCraft(planFor(game, 'engine'))!)).toBe(needsLifting);
+    const taken = takeOff(game, ['alternator']);
+    putOn(game, ['alternator'], taken);
+    const fitted = game.inventory.vehicles.get(game.id)!.fittings.find(({ id }) => id === 'alternator');
+    expect(fitted?.item).toBe(taken.get('alternator'));
   });
 
   it('is refused a fit', () => {
