@@ -24,7 +24,7 @@ import {
   skillActivityPracticeRate,
 } from '../skillTraining.ts';
 import { gameSecondsToMinutes } from '../time.ts';
-import { repairOpportunitiesForGap, safeRepairCeiling } from './condition.ts';
+import { gapRepairOpportunityEffects, type RepairOppEffects, safeRepairCeiling } from './condition.ts';
 import {
   type AtomicRequirement,
   type EmptyingCredit,
@@ -900,30 +900,27 @@ export const compatibleAttachmentsForGun = (registry: Registry, gun: ItemDef): s
   return out;
 };
 
-const attachmentRepairMintsForShot = (registry: Registry, gun: ItemDef): OperationMint[] => {
-  const compatible = new Set(compatibleAttachmentsForGun(registry, gun));
-  if (compatible.size === 0) {
-    return [];
+const attachmentRepairEffectsForShot = (registry: Registry, gun: ItemDef): RepairOppEffects => {
+  const compatible = compatibleAttachmentsForGun(registry, gun);
+  if (compatible.length === 0) {
+    return { mints: [], unlocksUnbounded: [] };
   }
   const mints: OperationMint[] = [];
-  for (const recipe of registry.recipes.values()) {
-    if (!(recipe.repair && 'item' in recipe.result && compatible.has(recipe.result.item))) {
-      continue;
-    }
-    const wearPerShot = registry.items.get(recipe.result.item)?.firearmAttachmentEffects?.wearPerShot ?? 0;
+  const unlocksUnbounded: string[] = [];
+  for (const attId of compatible) {
+    const wearPerShot = registry.items.get(attId)?.firearmAttachmentEffects?.wearPerShot ?? 0;
     if (wearPerShot <= 0) {
       continue;
     }
-    const opps = repairOpportunitiesForGap(
-      ratFromNumber(wearPerShot)!,
-      Math.min(1, recipe.repair.amount),
-      safeRepairCeiling(registry, recipe),
-    );
-    if (opps !== 'unbounded' && opps > 0n) {
-      mints.push({ stock: repairOpportunityStock(recipe.result.item, recipe.id), amount: { num: opps, den: 1n } });
+    const gap = ratFromNumber(wearPerShot);
+    if (!gap) {
+      continue;
     }
+    const eff = gapRepairOpportunityEffects(registry, attId, gap);
+    mints.push(...eff.mints);
+    unlocksUnbounded.push(...eff.unlocksUnbounded);
   }
-  return mints;
+  return { mints, unlocksUnbounded };
 };
 
 const pushSimpleTrigger = (ops: Operation[], id: string, requires: Requirement[], award: OperationAward): void => {
@@ -1019,16 +1016,18 @@ const appendGunShotOpsForSkill = (params: {
   sid: string;
   gunReq: readonly Requirement[];
   roundGroup: OperationGroup;
-  attMints: readonly OperationMint[];
+  attEffects: RepairOppEffects;
   ops: Operation[];
 }): void => {
-  const { input, item, sid, gunReq, roundGroup, attMints, ops } = params;
+  const { input, item, sid, gunReq, roundGroup, attEffects, ops } = params;
   const { registry } = input;
   const shot = safeActivity(registry, sid, 'shot');
   const shotAward =
     shot && shot.practice > 0
       ? triggerAward({ registry, skillId: sid, rawAmount: shot.practice, tier: shot.tier, finite: true })
       : undefined;
+  const unboundedField =
+    attEffects.unlocksUnbounded.length > 0 ? { unlocksUnboundedRepairOpps: attEffects.unlocksUnbounded } : {};
   if (shotAward) {
     const id = `trigger:shot:${item.id}:${sid}`;
     ops.push(
@@ -1039,8 +1038,9 @@ const appendGunShotOpsForSkill = (params: {
         source: `trigger:${id}`,
         requires: gunReq,
         consumes: [roundGroup],
-        mints: attMints,
+        mints: attEffects.mints,
         awards: [shotAward],
+        ...unboundedField,
       }),
     );
   }
@@ -1056,8 +1056,9 @@ const appendGunShotOpsForSkill = (params: {
         source: `trigger:${id}`,
         requires: gunReq,
         consumes: [roundGroup],
-        mints: attMints,
+        mints: attEffects.mints,
         awards: shotAward ? [shotAward, hitAward] : [hitAward],
+        ...unboundedField,
       }),
     );
   }
@@ -1078,15 +1079,32 @@ const buildGunShotTriggers = (
   const roundGroup: OperationGroup = {
     alternatives: rounds.map((roundId) => ({ stock: itemStock(roundId, ZERO_STRICT), amount: ONE_RAT })),
   };
-  const attMints = attachmentRepairMintsForShot(registry, item);
+  const attEffects = attachmentRepairEffectsForShot(registry, item);
   const ops: Operation[] = [];
   const skillIds = new Set(
     [false, true].map((s) => firearmShotPracticeSkill(registry, item, s)).filter((s): s is string => s !== undefined),
   );
   for (const sid of skillIds) {
     if (registry.skills.has(sid)) {
-      appendGunShotOpsForSkill({ input, item, sid, gunReq, roundGroup, attMints, ops });
+      appendGunShotOpsForSkill({ input, item, sid, gunReq, roundGroup, attEffects, ops });
     }
+  }
+  if (ops.length === 0 && (attEffects.mints.length > 0 || attEffects.unlocksUnbounded.length > 0)) {
+    const id = `trigger:shotWear:${item.id}`;
+    ops.push(
+      makeOp({
+        id,
+        kind: 'trigger',
+        origin: originOf('items', item.id),
+        source: `trigger:${id}`,
+        requires: gunReq,
+        consumes: [roundGroup],
+        mints: attEffects.mints,
+        ...(attEffects.unlocksUnbounded.length > 0
+          ? { unlocksUnboundedRepairOpps: attEffects.unlocksUnbounded }
+          : {}),
+      }),
+    );
   }
   return ops;
 };

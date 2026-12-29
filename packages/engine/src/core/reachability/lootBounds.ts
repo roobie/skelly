@@ -506,7 +506,7 @@ const evaluateKitEntryLight = (
     return false;
   }
   const factory = new ItemFactory();
-  const item = factory.create(registry, entry.item, entry.condition ?? 1);
+  const item = factory.create(registry, entry.item, 1, { condition: entry.condition ?? 1 });
   if (entry.fill !== undefined) {
     setInitialFill(registry, item, entry.fill);
   }
@@ -516,7 +516,7 @@ const evaluateKitEntryLight = (
     }
   }
   for (const [slot, child] of fittedChildren) {
-    const childItem = factory.create(registry, child.item, child.condition ?? 1);
+    const childItem = factory.create(registry, child.item, 1, { condition: child.condition ?? 1 });
     if (child.fill !== undefined) {
       setInitialFill(registry, childItem, child.fill);
     }
@@ -541,7 +541,7 @@ const kitEntryInitialLiquidAndCharge = (
     return { ...vesselInitialLiquid(def), maxCharge: defaultChargeOf(def) };
   }
   const factory = new ItemFactory();
-  const item = factory.create(registry, entry.item, entry.condition ?? 1);
+  const item = factory.create(registry, entry.item, 1, { condition: entry.condition ?? 1 });
   setInitialFill(registry, item, entry.fill);
   const liquid = vesselInitialLiquid(def, item.liquidContents);
   let maxCharge: number | undefined;

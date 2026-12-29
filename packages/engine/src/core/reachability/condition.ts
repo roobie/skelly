@@ -5,7 +5,15 @@ import { claimed } from '../capabilities.ts';
 import type { RecipeDef, Registry } from '../content.ts';
 import { bitLength, type Rational, rat, ratCompare, ratDiv, ratFromNumber, ratMul, ZERO_RAT } from '../exactLinear.ts';
 import { damageAtCondition, repairCeiling } from '../items.ts';
-import { compareThreshold, type Threshold, ZERO_INCLUSIVE, ZERO_STRICT } from './contract.ts';
+import {
+  compareThreshold,
+  type OperationMint,
+  repairOpportunityStock,
+  stockKey,
+  type Threshold,
+  ZERO_INCLUSIVE,
+  ZERO_STRICT,
+} from './contract.ts';
 
 /** `repairCeiling` with a safe `1` fallback when a partial fixture registry omits `inventory.player`. */
 export const safeRepairCeiling = (registry: Registry, recipe?: RecipeDef): number =>
@@ -75,6 +83,53 @@ export const entityOrBlockRepairGap = (initialDamage: number, ceiling: number, d
   const diff = ratSub(initRat, floorRat);
   return diff.num > 0n ? diff : ZERO_RAT;
 };
+
+export interface RepairOppEffects {
+  readonly mints: OperationMint[];
+  readonly unlocksUnbounded: string[];
+}
+
+const collectRepairEffects = (
+  registry: Registry,
+  itemId: string,
+  gapForRecipe: (recipe: RecipeDef, ceiling: number) => Rational | undefined,
+): RepairOppEffects => {
+  const mints: OperationMint[] = [];
+  const unlocksUnbounded: string[] = [];
+  for (const recipe of registry.recipes.values()) {
+    if (!recipe.repair || recipe.repair.entity || recipe.repair.block || !('item' in recipe.result)) {
+      continue;
+    }
+    if (recipe.result.item !== itemId) {
+      continue;
+    }
+    const ceiling = safeRepairCeiling(registry, recipe);
+    const gap = gapForRecipe(recipe, ceiling);
+    if (!gap || gap.num <= 0n) {
+      continue;
+    }
+    const opps = repairOpportunitiesForGap(gap, Math.min(1, recipe.repair.amount), ceiling);
+    const stock = repairOpportunityStock(itemId, recipe.id);
+    if (opps === 'unbounded') {
+      unlocksUnbounded.push(stockKey(stock));
+    } else if (opps > 0n) {
+      mints.push({ stock, amount: { num: opps, den: 1n } });
+    }
+  }
+  return { mints, unlocksUnbounded };
+};
+
+export const itemRepairOpportunityEffects = (
+  registry: Registry,
+  itemId: string,
+  minCondition: number,
+): RepairOppEffects =>
+  collectRepairEffects(registry, itemId, (_recipe, ceiling) =>
+    minCondition < ceiling ? itemRepairGap(minCondition, ceiling) : undefined,
+  );
+
+export const gapRepairOpportunityEffects = (registry: Registry, itemId: string, gap: Rational): RepairOppEffects =>
+  collectRepairEffects(registry, itemId, () => gap);
 
 const addThreshold = (map: Map<string, Threshold[]>, itemType: string, threshold: Threshold): void => {
   let list = map.get(itemType);

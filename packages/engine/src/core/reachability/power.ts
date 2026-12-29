@@ -23,7 +23,7 @@ import { hasSwitch } from '../sitePower.ts';
 import { gameSeconds } from '../time.ts';
 import { type CountBound, isAblated, type WorldBounds } from './bounds.ts';
 import type { ClosurePowerHook, ClosureReadView } from './closure.ts';
-import { itemRepairGap, repairOpportunitiesForGap, safeRepairCeiling } from './condition.ts';
+import { itemRepairOpportunityEffects } from './condition.ts';
 import {
   type AtomicRequirement,
   type BalanceDemand,
@@ -31,9 +31,7 @@ import {
   itemStock,
   meetsThreshold,
   type Operation,
-  type OperationMint,
   placedStock,
-  repairOpportunityStock,
   type Threshold,
   ZERO_INCLUSIVE,
   ZERO_STRICT,
@@ -56,31 +54,6 @@ export interface HousingExtractionOutput {
 
 const seededMaxCondition = (range: readonly [number, number]): number =>
   range[0] === range[1] ? range[0] : range[0] + MAX_RNG_NEXT * (range[1] - range[0]);
-
-const housingRepairMintOpps = (registry: Registry, itemId: string, minCondition: number): OperationMint[] => {
-  const out: OperationMint[] = [];
-  for (const recipe of registry.recipes.values()) {
-    if (!recipe.repair || recipe.repair.entity || recipe.repair.block || !('item' in recipe.result)) {
-      continue;
-    }
-    if (recipe.result.item !== itemId) {
-      continue;
-    }
-    const ceiling = safeRepairCeiling(registry, recipe);
-    if (minCondition >= ceiling) {
-      continue;
-    }
-    const opps = repairOpportunitiesForGap(
-      itemRepairGap(minCondition, ceiling),
-      Math.min(1, recipe.repair.amount),
-      ceiling,
-    );
-    if (opps !== 'unbounded' && opps > 0n) {
-      out.push({ stock: repairOpportunityStock(itemId, recipe.id), amount: { num: opps, den: 1n } });
-    }
-  }
-  return out;
-};
 
 const extractHousingSlotOps = (params: {
   readonly registry: Registry;
@@ -126,6 +99,7 @@ const extractHousingSlotOps = (params: {
       continue;
     }
     const itemDef = registry.items.get(cand.item);
+    const repairEffects = itemRepairOpportunityEffects(registry, cand.item, cand.cond[0]);
     operations.push({
       id: `housingPartRemove:${def.id}:${slot.id}:${cand.tag}:${cand.item}`,
       kind: 'partRemove',
@@ -140,13 +114,16 @@ const extractHousingSlotOps = (params: {
           maxCondition: seededMaxCondition(cand.cond),
           mayBeEmpty: itemDef?.vessel?.initialContents.kind !== 'filled',
         },
-        ...housingRepairMintOpps(registry, cand.item, cand.cond[0]),
+        ...repairEffects.mints,
       ],
       transitions: [],
       empties: [],
       awards: [],
       requiredSkills,
       outputItems: [cand.item],
+      ...(repairEffects.unlocksUnbounded.length > 0
+        ? { unlocksUnboundedRepairOpps: repairEffects.unlocksUnbounded }
+        : {}),
     });
   }
 };

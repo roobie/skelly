@@ -18,6 +18,7 @@ import {
   type VehiclePlacementSpec,
   type WorldBounds,
 } from './bounds.ts';
+import { itemRepairOpportunityEffects } from './condition.ts';
 import {
   type AtomicRequirement,
   itemStock,
@@ -350,22 +351,36 @@ const coverClearanceForAccess = (
   return { clearable: ok && canAbsenceCoexistWithKept(ctx.analysis, mustBeAbsent, mustKeep), qualities: quals };
 };
 
-const fittingMaxCondition = (
+const conditionDistributionRange = (mean: number, spread: number): readonly [number, number] => {
+  if (mean === 0 || mean === 1 || spread === 0 || !Number.isFinite((1 - spread) / spread)) {
+    return [mean, mean];
+  }
+  return [0, 1];
+};
+
+const fittingConditionRange = (
   spec: VehiclePlacementSpec,
   state: VehicleStateDef | undefined,
   fittingId: string,
   isNamed: boolean,
-): number => {
+): readonly [number, number] => {
   const authoredWear = spec.wear?.[fittingId];
   if (authoredWear !== undefined) {
-    return Math.max(0, Math.min(1, 1 - authoredWear));
+    const cond = Math.max(0, Math.min(1, 1 - authoredWear));
+    return [cond, cond];
   }
   if (!state || isNamed) {
-    return 1;
+    return [1, 1];
   }
-  const bestMain = Math.min(1, state.condition.mean + state.condition.spread);
-  const bestDamaged = state.damaged.share > 0 ? Math.min(1, state.damaged.mean + state.damaged.spread) : 0;
-  return Math.max(0, Math.min(1, Math.max(bestMain, bestDamaged)));
+  const mainRange = conditionDistributionRange(state.condition.mean, state.condition.spread);
+  if (state.damaged.share <= 0) {
+    return mainRange;
+  }
+  const dmgRange = conditionDistributionRange(state.damaged.mean, state.damaged.spread);
+  if (state.damaged.share >= 1) {
+    return dmgRange;
+  }
+  return [Math.min(mainRange[0], dmgRange[0]), Math.max(mainRange[1], dmgRange[1])];
 };
 
 const fittingBatteryInitialMicrojoules = (
@@ -573,10 +588,22 @@ const buildPartRemoveOp = (params: {
   readonly maxCondition: number;
   readonly mayBeEmpty: boolean;
   readonly maxCharge: number | undefined;
+  readonly repairMints?: readonly OperationMint[] | undefined;
   readonly unlocksDrawableLiquids?: readonly string[] | undefined;
+  readonly unlocksUnboundedRepairOpps?: readonly string[] | undefined;
 }): Operation => {
-  const { specKey, fitting, blueprintId, qualities, maxCondition, mayBeEmpty, maxCharge, unlocksDrawableLiquids } =
-    params;
+  const {
+    specKey,
+    fitting,
+    blueprintId,
+    qualities,
+    maxCondition,
+    mayBeEmpty,
+    maxCharge,
+    repairMints,
+    unlocksDrawableLiquids,
+    unlocksUnboundedRepairOpps,
+  } = params;
   const stock = vehiclePartStock(specKey, fitting.id);
   const mint: OperationMint = {
     stock: itemStock(fitting.part, ZERO_INCLUSIVE),
@@ -594,12 +621,13 @@ const buildPartRemoveOp = (params: {
       ([quality, level]): AtomicRequirement => ({ kind: 'quality', quality, level }),
     ),
     consumes: [{ alternatives: [{ stock, amount: ONE_RAT }] }],
-    mints: [mint],
+    mints: [mint, ...(repairMints ?? [])],
     transitions: [],
     empties: [],
     awards: [],
     outputItems: [fitting.part],
     ...(unlocksDrawableLiquids?.length ? { unlocksDrawableLiquids } : {}),
+    ...(unlocksUnboundedRepairOpps?.length ? { unlocksUnboundedRepairOpps } : {}),
   };
 };
 
@@ -880,15 +908,19 @@ const maybeEmitPartRemoveOp = (
       : (info.def.igniter?.capacity ?? info.def.consumable?.capacity);
   const tankLiquids = info.isTank ? tankInitialLiquids(info.tankFuel) : [];
   const unlocksDrawableLiquids = tankLiquids.length > 0 ? tankLiquids.map((e) => e.liquid) : undefined;
+  const condRange = fittingConditionRange(ctx.spec, ctx.analysis.state, fitting.id, ctx.analysis.named.has(fitting.id));
+  const repairEffects = itemRepairOpportunityEffects(ctx.registry, fitting.part, condRange[0]);
   const op = buildPartRemoveOp({
     specKey: acc.specKey,
     fitting,
     blueprintId: acc.blueprint.id,
     qualities: info.removal.qualities,
-    maxCondition: fittingMaxCondition(ctx.spec, ctx.analysis.state, fitting.id, ctx.analysis.named.has(fitting.id)),
+    maxCondition: condRange[1],
     mayBeEmpty: info.isTank ? (info.tankFuel?.mayStartDry ?? true) : info.def.vessel?.initialContents.kind !== 'filled',
     maxCharge,
+    repairMints: repairEffects.mints,
     unlocksDrawableLiquids,
+    unlocksUnboundedRepairOpps: repairEffects.unlocksUnbounded,
   });
   acc.out.operations.push(op);
   acc.out.vehiclePartStocks.set(`vehiclePart:${acc.specKey}:${fitting.id}`, {
