@@ -1,6 +1,7 @@
 // biome-ignore-all lint/style/noExcessiveClassesPerFile: selector and shader share a fixed-capacity upload contract.
 import type { Matrix4, PointLight } from 'three';
 import { DataTexture, FloatType, NearestFilter, RGBAFormat, Vector3 } from 'three';
+import { assertDataTextureSize } from './dataTextureSize.ts';
 import { materialPatch, replaceHook } from './materialPatches.ts';
 import { hasPointLights, POINT_SLOT, withPointSlotTerm } from './pointLightLoop.ts';
 
@@ -21,6 +22,12 @@ export interface CapsuleShadowTuning {
   readonly mobsPerLight: number;
   readonly capsulesPerMob: number;
   readonly emitterRadiusMetres: number;
+}
+
+/** Each light slot's row: every mob's bound, then every capsule's start, then every capsule's end. */
+export function capsuleLayout({ mobsPerLight, capsulesPerMob }: CapsuleShadowTuning) {
+  const perLight = mobsPerLight * capsulesPerMob;
+  return { starts: mobsPerLight, ends: mobsPerLight + perLight, width: mobsPerLight + 2 * perLight };
 }
 
 /** @internal Tests whether the receiver-to-lamp segment reaches a capsule body's conservative bound. */
@@ -129,20 +136,17 @@ export class CapsuleShadows {
   cpuRealMs = 0;
   readonly counts: { value: Int32Array };
   private readonly capsules: { value: DataTexture };
-  private readonly bounds: { value: DataTexture };
   private readonly texels: Float32Array;
-  private readonly boundTexels: Float32Array;
+  private readonly layout: ReturnType<typeof capsuleLayout>;
   private readonly viewPoint = new Vector3();
   private readonly viewEnd = new Vector3();
   private readonly nearest: NearestCapsuleBodies;
-  private readonly perLight: number;
   readonly patch = materialPatch({
     compile: (shader, _renderer, material) => {
       if (!hasPointLights(shader.fragmentShader)) {
         return;
       }
       shader.uniforms.uCapsules = this.capsules;
-      shader.uniforms.uCapsuleBounds = this.bounds;
       shader.uniforms.uCapsuleCount = this.counts;
       const crowd = material.userData.capsuleCrowd === true;
       if (crowd) {
@@ -159,7 +163,6 @@ export class CapsuleShadows {
         `#include <common>
 ${crowd ? 'varying float vCapsuleOwner;' : ''}
 uniform highp sampler2D uCapsules;
-uniform highp sampler2D uCapsuleBounds;
 uniform int uCapsuleCount[${this.slots}];
 bool sphereMayShadow(vec3 point, vec3 lamp, vec3 centre, float radius) {
   if (radius <= 0.0) return false;
@@ -176,13 +179,13 @@ float capsuleShadow(int slot, vec3 point, vec3 lamp) {
   float aa = dot(ray, ray);
   if (aa < 1e-8) return 1.0;
   for (int mob = 0; mob < ${this.tuning.mobsPerLight}; mob++) {
-    vec4 bound = texelFetch(uCapsuleBounds, ivec2(mob, slot), 0);
+    vec4 bound = texelFetch(uCapsules, ivec2(mob, slot), 0);
     if (!sphereMayShadow(point, lamp, bound.xyz, bound.w)) continue;
     for (int capsule = 0; capsule < ${this.tuning.capsulesPerMob}; capsule++) {
       int local = mob * ${this.tuning.capsulesPerMob} + capsule;
-      vec4 start = texelFetch(uCapsules, ivec2(local, slot * 2), 0);
+      vec4 start = texelFetch(uCapsules, ivec2(${this.layout.starts} + local, slot), 0);
       if (start.w <= 0.0) break;
-      vec4 end = texelFetch(uCapsules, ivec2(local, slot * 2 + 1), 0);
+      vec4 end = texelFetch(uCapsules, ivec2(${this.layout.ends} + local, slot), 0);
       ${crowd ? 'if (abs(end.w - vCapsuleOwner) < 0.5) continue;' : ''}
       vec3 axis = end.xyz - start.xyz;
     vec3 w = point - start.xyz;
@@ -224,20 +227,15 @@ float capsuleShadow(int slot, vec3 point, vec3 lamp) {
     this.slots = slots;
     this.itemSlots = itemSlots;
     this.tuning = tuning;
-    this.perLight = tuning.mobsPerLight * tuning.capsulesPerMob;
+    this.layout = capsuleLayout(tuning);
+    assertDataTextureSize('Capsule shadow data', this.layout.width, slots);
     this.counts = { value: new Int32Array(slots) };
-    this.texels = new Float32Array(this.perLight * slots * 2 * 4);
-    const texture = new DataTexture(this.texels, this.perLight, slots * 2, RGBAFormat, FloatType);
+    this.texels = new Float32Array(this.layout.width * slots * 4);
+    const texture = new DataTexture(this.texels, this.layout.width, slots, RGBAFormat, FloatType);
     texture.minFilter = NearestFilter;
     texture.magFilter = NearestFilter;
     texture.needsUpdate = true;
     this.capsules = { value: texture };
-    this.boundTexels = new Float32Array(tuning.mobsPerLight * slots * 4);
-    const bounds = new DataTexture(this.boundTexels, tuning.mobsPerLight, slots, RGBAFormat, FloatType);
-    bounds.minFilter = NearestFilter;
-    bounds.magFilter = NearestFilter;
-    bounds.needsUpdate = true;
-    this.bounds = { value: bounds };
     this.nearest = new NearestCapsuleBodies(tuning.mobsPerLight);
   }
 
@@ -254,11 +252,12 @@ float capsuleShadow(int slot, vec3 point, vec3 lamp) {
         continue;
       }
       const local = mob * this.tuning.capsulesPerMob + count;
-      const start = (2 * slot * this.perLight + local) * 4;
+      const row = slot * this.layout.width;
+      const start = (row + this.layout.starts + local) * 4;
       this.viewPoint.copy(capsule.start).applyMatrix4(view);
       this.writeTexel(start, this.viewPoint, capsule.radius);
       this.viewEnd.copy(capsule.end).applyMatrix4(view);
-      this.writeTexel(start + this.perLight * 4, this.viewEnd, body.owner);
+      this.writeTexel((row + this.layout.ends + local) * 4, this.viewEnd, body.owner);
       minimumX = Math.min(minimumX, this.viewPoint.x - capsule.radius, this.viewEnd.x - capsule.radius);
       minimumY = Math.min(minimumY, this.viewPoint.y - capsule.radius, this.viewEnd.y - capsule.radius);
       minimumZ = Math.min(minimumZ, this.viewPoint.z - capsule.radius, this.viewEnd.z - capsule.radius);
@@ -278,14 +277,14 @@ float capsuleShadow(int slot, vec3 point, vec3 lamp) {
   }
 
   private writeBound(slot: number, mob: number, centre: Vector3, radius: number): void {
-    this.writeTexel((slot * this.tuning.mobsPerLight + mob) * 4, centre, radius, this.boundTexels);
+    this.writeTexel((slot * this.layout.width + mob) * 4, centre, radius);
   }
 
-  private writeTexel(at: number, { x, y, z }: Vector3, w: number, target = this.texels): void {
-    target[at] = x;
-    target[at + 1] = y;
-    target[at + 2] = z;
-    target[at + 3] = w;
+  private writeTexel(at: number, { x, y, z }: Vector3, w: number): void {
+    this.texels[at] = x;
+    this.texels[at + 1] = y;
+    this.texels[at + 2] = z;
+    this.texels[at + 3] = w;
   }
 
   update(
@@ -297,7 +296,6 @@ float capsuleShadow(int slot, vec3 point, vec3 lamp) {
     const startedRealMs = poseStartedRealMs ?? performance.now();
     this.counts.value.fill(0);
     this.texels.fill(0);
-    this.boundTexels.fill(0);
     let written = false;
     for (let slot = 0; slot < lights.length; slot++) {
       const light = lights[slot]!;
@@ -315,13 +313,11 @@ float capsuleShadow(int slot, vec3 point, vec3 lamp) {
     // Zero-count slots bypass the shader path, so their cleared texels need no upload.
     if (written) {
       this.capsules.value.needsUpdate = true;
-      this.bounds.value.needsUpdate = true;
     }
     this.cpuRealMs = performance.now() - startedRealMs;
   }
 
   dispose(): void {
     this.capsules.value.dispose();
-    this.bounds.value.dispose();
   }
 }

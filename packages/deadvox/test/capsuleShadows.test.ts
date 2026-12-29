@@ -1,6 +1,7 @@
 import {
   type CapsuleBody,
   CapsuleShadows,
+  capsuleLayout,
   capsuleVisibility,
   NearestCapsuleBodies,
   sphereMayShadow,
@@ -49,7 +50,8 @@ describe('capsule point-light shadows', () => {
     expect(sphereMayShadow(point, light, new Vector3(0, 0, 5), 0.2)).toBe(true);
     const remainingLimb = { start: new Vector3(0, -1, 5), end: new Vector3(0, 1, 5), radius: 0.4 };
     const severedLimb = { start: new Vector3(30, -1, 5), end: new Vector3(30, 1, 5), radius: 0 };
-    const shadows = new CapsuleShadows(1, 1, { mobsPerLight: 1, capsulesPerMob: 2, emitterRadiusMetres: 0.1 });
+    const tuning = { mobsPerLight: 1, capsulesPerMob: 2, emitterRadiusMetres: 0.1 };
+    const shadows = new CapsuleShadows(1, 1, tuning);
     const material = new MeshLambertMaterial();
     shadows.patch.install(material);
     const shader = compileLambert(material);
@@ -59,10 +61,11 @@ describe('capsule point-light shadows', () => {
     };
     shadows.update([new PointLight()], [severedBody], new Matrix4());
     const uniforms = shader.uniforms as Record<string, { value: unknown }>;
-    const bounds = (uniforms.uCapsuleBounds!.value as import('three').DataTexture).image.data as Float32Array;
+    const data = (uniforms.uCapsules!.value as import('three').DataTexture).image.data as Float32Array;
+    const bounds = data.slice(0, 4);
     const boundCentre = new Vector3(bounds[0]!, bounds[1]!, bounds[2]!);
     expect(sphereMayShadow(new Vector3(30, 0, 0), new Vector3(30, 0, 10), boundCentre, bounds[3]!)).toBe(false);
-    const texels = (uniforms.uCapsules!.value as import('three').DataTexture).image.data as Float32Array;
+    const texels = data.slice(capsuleLayout(tuning).starts * 4);
     expect(Array.from(texels.slice(0, 4))).toEqual(
       [...remainingLimb.start.toArray(), remainingLimb.radius].map(Math.fround),
     );
@@ -84,7 +87,8 @@ describe('capsule point-light shadows', () => {
   });
 
   it('packs transformed endpoints, radius and owner into stable per-light texture rows', () => {
-    const shadows = new CapsuleShadows(2, 1, { mobsPerLight: 1, capsulesPerMob: 2, emitterRadiusMetres: 0.1 });
+    const tuning = { mobsPerLight: 1, capsulesPerMob: 2, emitterRadiusMetres: 0.1 };
+    const shadows = new CapsuleShadows(2, 1, tuning);
     shadows.fixtures = true;
     const material = new MeshLambertMaterial();
     shadows.patch.install(material);
@@ -105,8 +109,10 @@ describe('capsule point-light shadows', () => {
     expect(texels).toBeInstanceOf(Float32Array);
     for (let slot = 0; slot < lights.length; slot++) {
       for (const [index, capsule] of body.capsules.entries()) {
-        const offset = (slot * 2 * texture.image.width + index) * 4;
-        const endOffset = offset + texture.image.width * 4;
+        const { starts, ends } = capsuleLayout(tuning);
+        const row = slot * texture.image.width;
+        const offset = (row + starts + index) * 4;
+        const endOffset = (row + ends + index) * 4;
         expect(Array.from(texels.slice(offset, offset + 4))).toEqual(
           [...capsule.start.clone().applyMatrix4(view).toArray(), capsule.radius].map(Math.fround),
         );
