@@ -453,9 +453,9 @@ const takeOff = (game: DriveGame, ids: readonly string[]): void => {
 };
 
 describe('parts taken off a car whose engine runs', () => {
-  const runningUnattended = (): DriveGame => {
-    // A build whose wheels, battery, and the struts that carry its drive, are all worked off by hand.
-    const game = driveGame({ blueprint: 'hatchback' });
+  const runningUnattended = (absent: readonly string[] = []): DriveGame => {
+    // A build whose wheels and battery are worked off by hand.
+    const game = driveGame({ blueprint: 'hatchback', absent });
     sit(game);
     holdStarter(game);
     stopCar(game);
@@ -465,6 +465,7 @@ describe('parts taken off a car whose engine runs', () => {
   const fitted = registry.vehicleBlueprints.get('hatchback')!.fittings;
   const having = (test: (fitting: (typeof fitted)[number]) => boolean) => fitted.filter(test).map(({ id }) => id);
   const wheels = having(({ part }) => registry.items.get(part)!.vehicle!.capabilities.includes('wheel'));
+  const strutsAndAll = withAllThatRests(driveStruts);
   const batteries = having(({ part }) => registry.items.get(part)!.vehicle!.capabilities.includes('battery'));
   const modelOf = (game: DriveGame): CarModel => carModelOf(registry, vehicleOf(game));
 
@@ -481,13 +482,15 @@ describe('parts taken off a car whose engine runs', () => {
     },
     {
       lost: 'every link from its gearbox to a wheel',
-      ids: driveStruts,
+      // A running engine holds these on, so the car starts without them.
+      absent: strutsAndAll,
+      ids: [],
       gone: (game: DriveGame) => !drivesWheels(modelOf(game)),
       reason: 'engineOff',
       lines: [noDrive(placeName(driveStruts[0]!), placeName(drivenWheels[0]!))],
       needed: [driveStruts[0]!, drivenWheels[0]!],
       options: [],
-      refit: [driveStruts[0]!, drivenWheels[0]!],
+      refit: [],
     },
     {
       lost: 'its battery',
@@ -501,7 +504,7 @@ describe('parts taken off a car whose engine runs', () => {
     },
   ])('leave the starter able to switch it off, on a car that lost $lost', (each) => {
     const { ids, gone, reason, lines, needed, options, refit } = each;
-    const game = runningUnattended();
+    const game = runningUnattended('absent' in each ? each.absent : []);
     const whole = [...vehicleOf(game).fittings];
     takeOff(game, ids);
     expect(gone(game)).toBe(true);
@@ -510,10 +513,7 @@ describe('parts taken off a car whose engine runs', () => {
     // A running engine is never refused: the key only switches it off.
     expect(promptOf(game)).toBeUndefined();
     const listed = listedVehicle(game.inventory, game.id);
-    // What a strut takes off with it may brake a wheel, which a line of its own says.
-    const brakeLine = fillText(vehicleText.noBrakes, { parts: '' });
-    const drivelines = (status: readonly string[]) => status.filter((line) => !line.startsWith(brakeLine));
-    expect(drivelines(listed.status)).toEqual(lines);
+    expect(listed.status).toEqual(lines);
     const markedAs = (label: string) =>
       listed.sites
         .filter(({ fault }) => fault?.label === label)
@@ -544,13 +544,12 @@ describe('parts taken off a car whose engine runs', () => {
       ).toBeUndefined();
     }
     if (refit.length > 0) {
-      expect(drivelines(listedVehicle(game.inventory, game.id).status)).toEqual([]);
+      expect(listedVehicle(game.inventory, game.id).status).toEqual([]);
     }
   });
 
   it('leave a handbrake let go under the starter to free the car, its engine running on until the starter stops it', () => {
-    const game = runningUnattended();
-    takeOff(game, driveStruts);
+    const game = runningUnattended(strutsAndAll);
     sit(game);
     game.tap('drive.handbrake');
     game.frames(2);
