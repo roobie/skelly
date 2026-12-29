@@ -12,12 +12,17 @@ import {
 import { computeClosure } from '@skelly/engine/internal/core/reachability/closure.ts';
 import { itemStock, ZERO_INCLUSIVE } from '@skelly/engine/internal/core/reachability/contract.ts';
 import { diagnoseRecipes } from '@skelly/engine/internal/core/reachability/diagnostics.ts';
+import { checkCatalogueReachability, checkStartReachability } from '@skelly/engine/internal/core/reachability/index.ts';
 import {
   addFixedLootItemBounds,
   addStartKitBounds,
   extractLootTableBounds,
 } from '@skelly/engine/internal/core/reachability/lootBounds.ts';
-import { buildWorldClosureInput, foldSiteBounds } from '@skelly/engine/internal/core/reachability/siteFold.ts';
+import {
+  buildWorldClosureInput,
+  foldSiteBounds,
+  resolveStartBlockAtCell,
+} from '@skelly/engine/internal/core/reachability/siteFold.ts';
 import { gameHours, gameMinutes, simSeconds } from '@skelly/engine/internal/core/time.ts';
 import { describe, expect, it } from 'vitest';
 import { baseRegistry } from './baseRegistry.ts';
@@ -488,5 +493,256 @@ describe('capability world-source upper bounds', () => {
       allowBooks: true,
     });
     expect(diag).toContainEqual(expect.objectContaining({ code: 'reachability-internal' }));
+  });
+
+  it('applies city start-placement fixedLoot and unions all start placements in catalogue mode without duplicating site stock (R2 Finding 10)', () => {
+    const reg = baseRegistry();
+    reg.recipes.clear();
+    addItem(reg, 'fx_city_common10');
+    addItem(reg, 'fx_start_a_item10');
+    addItem(reg, 'fx_start_b_item10');
+    addItem(reg, 'fx_out10');
+    addFixtureContainer(reg, 'fx_shelf10');
+    makeSimpleTemplate(reg, 'fx_service_tpl10', [
+      { furniture: 'fx_shelf10', items: [{ item: 'fx_city_common10', count: 1 }] },
+    ]);
+    makeSimpleTemplate(reg, 'fx_start_tpl10', [{ furniture: 'fx_shelf10' }]);
+
+    const sampleCity = [...reg.scenarios.values()].find((s) => s.kind === 'assembledCity')!;
+    expect(sampleCity).toBeDefined();
+    if (sampleCity.kind !== 'assembledCity') {
+      throw new Error('Expected assembledCity scenario');
+    }
+    reg.scenarios.set('fx_city10', {
+      ...structuredClone(sampleCity),
+      id: 'fx_city10',
+      serviceTemplate: 'fx_service_tpl10',
+      composition: undefined,
+      city: {
+        ...structuredClone(sampleCity.city),
+        blocksX: 1,
+        blocksZ: 1,
+        rows: 1,
+        fillRows: false,
+        ring: undefined,
+        lots: [],
+        streetProps: [],
+        perimeter: undefined,
+        underground: [],
+      },
+      eventRules: [],
+    });
+    reg.recipes.set('fx_use_start_a10', {
+      id: 'fx_use_start_a10',
+      category: 'fixture',
+      tags: [],
+      searchTerms: [],
+      result: { item: 'fx_out10', count: 1 },
+      timeGameMinutes: gameMinutes(1),
+      skills: {},
+      qualities: {},
+      components: [[{ item: 'fx_start_a_item10', count: 1 }]],
+    });
+    reg.recipes.set('fx_need_two_common10', {
+      id: 'fx_need_two_common10',
+      category: 'fixture',
+      tags: [],
+      searchTerms: [],
+      result: { item: 'fx_out10', count: 1 },
+      timeGameMinutes: gameMinutes(1),
+      skills: {},
+      qualities: {},
+      components: [[{ item: 'fx_city_common10', count: 2 }]],
+    });
+
+    const sampleStart = structuredClone(reg.starts.values().next().value!);
+    const basePlacement = {
+      template: 'fx_start_tpl10',
+      cell: [0, 0] as [number, number],
+      spawn: [0, 0, 0] as [number, number, number],
+      minimumOpenDescents: 0,
+      descents: [],
+    };
+    const startNoFixed = {
+      ...sampleStart,
+      id: 'fx_s_none10',
+      site: 'fx_city10',
+      kit: [],
+      recipes: ['fx_use_start_a10'],
+      placement: { ...basePlacement },
+    };
+    const startA = {
+      ...sampleStart,
+      id: 'fx_s_a10',
+      site: 'fx_city10',
+      kit: [],
+      recipes: ['fx_use_start_a10', 'fx_need_two_common10'],
+      placement: {
+        ...basePlacement,
+        fixedLoot: [{ at: [0, 0, 1] as [number, number, number], items: [{ item: 'fx_start_a_item10', count: 1 }] }],
+      },
+    };
+    const startB = {
+      ...sampleStart,
+      id: 'fx_s_b10',
+      site: 'fx_city10',
+      kit: [],
+      recipes: ['fx_use_start_a10', 'fx_need_two_common10'],
+      placement: {
+        ...basePlacement,
+        fixedLoot: [{ at: [0, 0, 1] as [number, number, number], items: [{ item: 'fx_start_b_item10', count: 1 }] }],
+      },
+    };
+
+    // Negative control: without fixedLoot override, fx_start_a_item10 is absent.
+    expect(
+      checkStartReachability(reg, startNoFixed, { mode: 'any-alternative' }).presentItems.has('fx_start_a_item10'),
+    ).toBe(false);
+
+    // Positive control: single start with placement.fixedLoot reaches fx_start_a_item10 and admits its recipe.
+    const singleRes = checkStartReachability(reg, startA, { mode: 'any-alternative' });
+    expect(singleRes.presentItems.has('fx_start_a_item10')).toBe(true);
+    expect(singleRes.executableRecipes.has('fx_use_start_a10')).toBe(true);
+
+    // Catalogue mode across two starts sharing fx_city10 unions BOTH start placements without duplicating common site stock.
+    const catRes = checkCatalogueReachability(reg, [startA, startB], { mode: 'any-alternative' });
+    expect(catRes.presentItems.has('fx_start_a_item10')).toBe(true);
+    expect(catRes.presentItems.has('fx_start_b_item10')).toBe(true);
+    expect(catRes.presentItems.has('fx_city_common10')).toBe(true);
+    expect(catRes.executableRecipes.has('fx_need_two_common10')).toBe(false);
+  });
+
+  it('resolves start fire and damage cells in half-metre block coordinates and covers admitted assembly variants (R2 Finding 11)', () => {
+    const reg = baseRegistry();
+    reg.recipes.clear();
+    const baseBlock = structuredClone(reg.blocks.find((b) => b && b.id !== 'air')!);
+    const addBlk = (id: string) => {
+      const idx = reg.blocks.length;
+      reg.blocks.push({ ...baseBlock, id, name: id, solid: true });
+      reg.blockIds.set(id, idx);
+    };
+    addBlk('fx_tpl_blk11');
+    addBlk('fx_var_a_blk11');
+    addBlk('fx_var_b_blk11');
+    addBlk('fx_var_zero_blk11');
+
+    // Literal template at [2, 1, 2] metres (groundLayer = 0) -> stands at block [4, 2, 4], NOT [2, 1, 2].
+    reg.templates.set('fx_tpl11', {
+      id: 'fx_tpl11',
+      lootContext: { tier: 'Tier1', usage: ['Residential'] },
+      size: [1, 1, 1],
+      palette: { b: 'fx_tpl_blk11' },
+      layers: [['b']],
+    });
+    // Assembly at [4, 1, 4] metres -> stands at block [8, 2, 8] with two admitted variants + one zero-odds variant.
+    reg.mapStyles.set('fx_style11', {
+      id: 'fx_style11',
+      bindings: {
+        matA: { role: 'shell', block: 'fx_var_a_blk11' },
+        matB: { role: 'shell', block: 'fx_var_b_blk11' },
+        matZ: { role: 'shell', block: 'fx_var_zero_blk11' },
+      },
+    });
+    reg.mapPieces.set('fx_p_a11', {
+      id: 'fx_p_a11',
+      lootContext: { tier: 'Tier1', usage: ['Residential'] },
+      size: [1, 1, 1],
+      style: 'fx_style11',
+      palette: { a: { role: 'shell', material: 'matA' } },
+      layers: [['a']],
+      ownership: { layers: [['S']] },
+      anchors: {},
+      ports: [],
+    });
+    reg.mapPieces.set('fx_p_b11', {
+      id: 'fx_p_b11',
+      lootContext: { tier: 'Tier1', usage: ['Residential'] },
+      size: [1, 1, 1],
+      style: 'fx_style11',
+      palette: { b: { role: 'shell', material: 'matB' } },
+      layers: [['b']],
+      ownership: { layers: [['S']] },
+      anchors: {},
+      ports: [],
+    });
+    reg.mapPieces.set('fx_p_zero11', {
+      id: 'fx_p_zero11',
+      lootContext: { tier: 'Tier1', usage: ['Residential'] },
+      size: [1, 1, 1],
+      style: 'fx_style11',
+      aftermath: ['fxZeroTag11'],
+      palette: { z: { role: 'shell', material: 'matZ' } },
+      layers: [['z']],
+      ownership: { layers: [['S']] },
+      anchors: {},
+      ports: [],
+    });
+    reg.mapAssemblies.set('fx_asm11', {
+      id: 'fx_asm11',
+      lootContext: { tier: 'Tier1', usage: ['Residential'] },
+      aftermathOdds: { fxZeroTag11: 0 },
+      size: [1, 1, 1],
+      slots: [
+        {
+          id: 'core',
+          at: [0, 0, 0],
+          size: [1, 1, 1],
+          turn: 0,
+          choices: [
+            { ref: { kind: 'piece', id: 'fx_p_a11' }, weight: 1 },
+            { ref: { kind: 'piece', id: 'fx_p_b11' }, weight: 1 },
+            { ref: { kind: 'piece', id: 'fx_p_zero11' }, weight: 1 },
+          ],
+        },
+      ],
+      joins: [],
+      anchors: {},
+      ports: [],
+    });
+
+    const sampleLayout = structuredClone(reg.layouts.values().next().value!);
+    reg.layouts.set('fx_lay11', {
+      ...sampleLayout,
+      id: 'fx_lay11',
+      ground: 0.5,
+      buildings: [
+        { template: 'fx_tpl11', position: [2, 1, 2], rotation: 0 },
+        { template: 'fx_asm11', position: [4, 1, 4], rotation: 0 },
+      ],
+      vehicles: [],
+      actors: [],
+      hordes: [],
+      showroom: undefined,
+    });
+    const sampleStart = structuredClone(reg.starts.values().next().value!);
+    const start = {
+      ...sampleStart,
+      id: 'fx_s11',
+      site: 'fx_lay11',
+      kit: [],
+      fires: [
+        { cell: [4, 2, 4] as [number, number, number], strength: 5 },
+        { cell: [8, 2, 8] as [number, number, number], strength: 4 },
+      ],
+      blockDamage: [{ cell: [8, 2, 8] as [number, number, number], damage: 12 }],
+    };
+
+    const resolver = resolveStartBlockAtCell(reg, start)!;
+    expect(resolver).toBeDefined();
+    expect(resolver([4, 2, 4])).toEqual(['fx_tpl_blk11']);
+    expect(resolver([2, 1, 2])).not.toContain('fx_tpl_blk11');
+    const asmBlocks = resolver([8, 2, 8]);
+    expect(asmBlocks).toContain('fx_var_a_blk11');
+    expect(asmBlocks).toContain('fx_var_b_blk11');
+    expect(asmBlocks).not.toContain('fx_var_zero_blk11');
+
+    const bounds = createWorldBounds();
+    addStartKitBounds({ registry: reg }, bounds, start, resolver);
+    expect(bounds.startFireStrengthByBlock.get('fx_tpl_blk11')).toBe(5);
+    expect(bounds.startFireStrengthByBlock.get('fx_var_a_blk11')).toBe(4);
+    expect(bounds.startFireStrengthByBlock.get('fx_var_b_blk11')).toBe(4);
+    expect(bounds.startFireStrengthByBlock.has('fx_var_zero_blk11')).toBe(false);
+    expect(bounds.blockDamagePoints.get('fx_var_a_blk11')).toBe(12);
+    expect(bounds.blockDamagePoints.get('fx_var_b_blk11')).toBe(12);
   });
 });

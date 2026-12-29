@@ -1,9 +1,13 @@
-import type { ItemDef, Registry } from '@skelly/engine/content';
+import type { FurnitureDef, ItemDef, Registry } from '@skelly/engine/content';
 import { claimed } from '@skelly/engine/internal/core/capabilities.ts';
 import { ONE_RAT, type Rational } from '@skelly/engine/internal/core/exactLinear.ts';
 import { damageAtCondition } from '@skelly/engine/internal/core/items.ts';
 import { solveBalance } from '@skelly/engine/internal/core/reachability/balance.ts';
-import { addItemToBounds, createWorldBounds } from '@skelly/engine/internal/core/reachability/bounds.ts';
+import {
+  addItemToBounds,
+  addPlacedToBounds,
+  createWorldBounds,
+} from '@skelly/engine/internal/core/reachability/bounds.ts';
 import { computeClosure } from '@skelly/engine/internal/core/reachability/closure.ts';
 import {
   entityOrBlockRepairGap,
@@ -22,7 +26,7 @@ import {
   ZERO_STRICT,
 } from '@skelly/engine/internal/core/reachability/contract.ts';
 import { diagnoseRecipes } from '@skelly/engine/internal/core/reachability/diagnostics.ts';
-import { buildOperations } from '@skelly/engine/internal/core/reachability/operations.ts';
+import { buildOperations, compatibleAttachmentsForGun } from '@skelly/engine/internal/core/reachability/operations.ts';
 import { buildWorldClosureInput } from '@skelly/engine/internal/core/reachability/siteFold.ts';
 import { gameMinutes } from '@skelly/engine/internal/core/time.ts';
 import { describe, expect, it } from 'vitest';
@@ -351,5 +355,138 @@ describe('capability condition thresholds and repair bounds', () => {
     );
     expect(wearingClosure.damageableBy.get('fx_pristine_gear')?.has('environmentalImpact')).toBe(true);
     expect(wearingClosure.admittedRecipes.has('fx_repair_pristine')).toBe(true);
+  });
+
+  it('unlocks sub-ULP repair opportunities only after housing removal or attachment shot is admitted (R2 Finding 4)', () => {
+    const reg = baseRegistry();
+    reg.recipes.clear();
+    const baseCrafting = structuredClone(reg.skills.get('crafting')!);
+    reg.skills.set('crafting', { ...baseCrafting, training: { ...baseCrafting.training, craftingTierOffset: 3 } });
+    const prog = structuredClone(claimed(reg.skillProgression, 'progression')!);
+    reg.skillProgression.set(prog.id, { ...prog, practicePerLevel: 10 });
+
+    // Part A: worn removable housing part with Number.MIN_VALUE repair gain.
+    addItem(reg, 'fx_subulp_hpart');
+    addItem(reg, 'fx_subulp_mat');
+    addItem(reg, 'fx_subulp_wrench', { tool: { qualities: { fxSubUlpQ: 1 } } });
+    reg.partBlueprints.set('fx_subulp_bp', {
+      id: 'fx_subulp_bp',
+      slots: [
+        {
+          id: 'core',
+          name: 'Core',
+          accepts: ['fx_subulp_hpart'],
+          initial: { item: 'fx_subulp_hpart', condition: [0.5, 0.5] },
+          service: { timeGameMinutes: gameMinutes(1), skills: {}, qualities: { fxSubUlpQ: 1 } },
+        },
+      ],
+    });
+    const baseFurn = structuredClone(reg.furniture.values().next().value!);
+    const housingFurn: FurnitureDef = {
+      ...baseFurn,
+      id: 'fx_subulp_housing',
+      name: 'SubULP Housing',
+      workstation: undefined,
+      power: undefined,
+      charger: undefined,
+      takeApart: { parts: 'fx_subulp_bp' },
+    };
+    reg.furniture.set('fx_subulp_housing', housingFurn);
+    reg.recipes.set('fx_rep_subulp_hpart', {
+      id: 'fx_rep_subulp_hpart',
+      category: 'fixture_category',
+      tags: [],
+      searchTerms: [],
+      result: { item: 'fx_subulp_hpart', count: 1 },
+      kind: 'repair',
+      repair: { skill: 'crafting', amount: Number.MIN_VALUE, perSkill: 0 },
+      timeGameMinutes: gameMinutes(60),
+      skills: { crafting: 0 },
+      qualities: {},
+      components: [[{ item: 'fx_subulp_mat', count: 1 }]],
+    });
+
+    const runHousing = (withWrench: boolean) => {
+      const bounds = createWorldBounds();
+      addPlacedToBounds(bounds, {
+        furniture: 'fx_subulp_housing',
+        count: 1,
+        removable: false,
+        nonEssential: true,
+        origin: 'test',
+      });
+      addItemToBounds(bounds, { type: 'fx_subulp_mat', count: 5, origin: 'test' });
+      if (withWrench) {
+        addItemToBounds(bounds, { type: 'fx_subulp_wrench', count: 1, origin: 'test' });
+      }
+      return computeClosure(
+        buildWorldClosureInput({
+          registry: reg,
+          bounds,
+          startingKnownRecipes: new Set(['fx_rep_subulp_hpart']),
+        }),
+      );
+    };
+
+    // Negative control: without removal tool, worn part stays sealed and unbounded repair stays locked.
+    const sealed = runHousing(false);
+    expect(sealed.admittedRecipes.has('fx_rep_subulp_hpart')).toBe(false);
+    // Positive control: adding removal tool admits removal, unlocking unbounded sub-ULP repair & practice.
+    const removed = runHousing(true);
+    expect(removed.admittedRecipes.has('fx_rep_subulp_hpart')).toBe(true);
+    expect(removed.achievableSkillLevels.get('crafting') ?? 0).toBeGreaterThanOrEqual(1);
+
+    // Part B: gun attachment shot wear with Number.MIN_VALUE repair gain.
+    const attachment = [...reg.items.values()].find((i) => (i.firearmAttachmentEffects?.wearPerShot ?? 0) > 0)!;
+    expect(attachment).toBeDefined();
+    const gun = [...reg.items.values()].find(
+      (i) =>
+        i.firearm &&
+        i.model !== undefined &&
+        reg.models.get(i.model)?.gun?.calibre !== undefined &&
+        compatibleAttachmentsForGun(reg, i).includes(attachment.id),
+    )!;
+    expect(gun).toBeDefined();
+    const gunCalibre = reg.models.get(gun.model!)!.gun!.calibre!;
+    const ammo = [...reg.items.values()].find((i) => i.ammo?.calibre === gunCalibre)!;
+    expect(ammo).toBeDefined();
+
+    reg.recipes.set('fx_rep_subulp_att', {
+      id: 'fx_rep_subulp_att',
+      category: 'fixture_category',
+      tags: [],
+      searchTerms: [],
+      result: { item: attachment.id, count: 1 },
+      kind: 'repair',
+      repair: { skill: 'crafting', amount: Number.MIN_VALUE, perSkill: 0 },
+      timeGameMinutes: gameMinutes(60),
+      skills: { crafting: 0 },
+      qualities: {},
+      components: [[{ item: 'fx_subulp_mat', count: 1 }]],
+    });
+
+    const runShot = (withAmmo: boolean) => {
+      const bounds = createWorldBounds();
+      addItemToBounds(bounds, { type: gun.id, count: 1, origin: 'test' });
+      addItemToBounds(bounds, { type: attachment.id, count: 1, origin: 'test' });
+      addItemToBounds(bounds, { type: 'fx_subulp_mat', count: 5, origin: 'test' });
+      if (withAmmo) {
+        addItemToBounds(bounds, { type: ammo.id, count: 1, origin: 'test' });
+      }
+      return computeClosure(
+        buildWorldClosureInput({
+          registry: reg,
+          bounds,
+          startingKnownRecipes: new Set(['fx_rep_subulp_att']),
+        }),
+      );
+    };
+
+    // Negative control: without compatible ammo, shot op stays unadmitted and attachment repair stays blocked.
+    expect(runShot(false).admittedRecipes.has('fx_rep_subulp_att')).toBe(false);
+    // Positive control: adding ammo admits the shot op, unlocking unbounded sub-ULP attachment repair.
+    const shotRes = runShot(true);
+    expect(shotRes.admittedRecipes.has('fx_rep_subulp_att')).toBe(true);
+    expect(shotRes.achievableSkillLevels.get('crafting') ?? 0).toBeGreaterThanOrEqual(1);
   });
 });

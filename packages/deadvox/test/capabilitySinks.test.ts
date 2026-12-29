@@ -12,7 +12,7 @@ import { checkReachability } from '@skelly/engine/internal/core/reachability/ind
 import { buildWorldClosureInput } from '@skelly/engine/internal/core/reachability/siteFold.ts';
 import { checkSourceSinkLints } from '@skelly/engine/internal/core/reachability/sourceSinks.ts';
 import { spentCaseId } from '@skelly/engine/internal/core/reachability/staticIndex.ts';
-import { gameMinutes, simSeconds } from '@skelly/engine/internal/core/time.ts';
+import { gameMinutes, gamePerHour, simSeconds } from '@skelly/engine/internal/core/time.ts';
 import { describe, expect, it } from 'vitest';
 import { baseRegistry } from './baseRegistry.ts';
 
@@ -537,5 +537,185 @@ describe('evidence-based source and sink lints (Contract D)', () => {
       allowBooks: true,
     });
     expect(diag).toEqual([expect.objectContaining({ code: 'reachability-internal' })]);
+  });
+
+  it('credits admitted loose and filler vessel transfers under Contract D without requiring a liquid consumer (R2 Finding 13)', () => {
+    const reg = baseRegistry();
+    reg.recipes.clear();
+    const sampleLiq = structuredClone(reg.liquids.values().next().value!);
+    reg.liquids.set('fx_xfer_liq13', { ...sampleLiq, id: 'fx_xfer_liq13', name: 'Transfer Liq 13' });
+    const pour = { incrementMicrolitres: 100, microlitresPerSimSecond: 100 } as const;
+    addItem(reg, 'fx_src_jar13', {
+      vessel: {
+        capacityMicrolitres: 1000,
+        accepts: ['fx_xfer_liq13'],
+        pour,
+        initialContents: { kind: 'filled', liquid: 'fx_xfer_liq13', volumeMicrolitres: 500 },
+      },
+    });
+    addItem(reg, 'fx_np_src13', {
+      vessel: {
+        capacityMicrolitres: 1000,
+        accepts: ['fx_xfer_liq13'],
+        initialContents: { kind: 'filled', liquid: 'fx_xfer_liq13', volumeMicrolitres: 500 },
+      },
+    });
+    addItem(reg, 'fx_dst_jar13', {
+      vessel: {
+        capacityMicrolitres: 1000,
+        accepts: ['fx_xfer_liq13'],
+        initialContents: { kind: 'empty' },
+      },
+    });
+
+    // Positive 1: filled pourable source + distinct empty compatible receiver -> both credited via liquidPourLoose.
+    const pairBounds = createWorldBounds();
+    addItemToBounds(pairBounds, {
+      type: 'fx_src_jar13',
+      count: 1,
+      mayBeEmpty: false,
+      filledLiquid: { liquid: 'fx_xfer_liq13', minVolume: 500, maxVolume: 500 },
+      origin: 'test',
+    });
+    addItemToBounds(pairBounds, { type: 'fx_dst_jar13', count: 1, mayBeEmpty: true, origin: 'test' });
+    const pairClosure = computeClosure(buildWorldClosureInput({ registry: reg, bounds: pairBounds }));
+    expect(pairClosure.admittedOps.has('liquidPourLoose:fx_src_jar13:fx_xfer_liq13')).toBe(true);
+    const pairLints = checkSourceSinkLints(reg, { bounds: pairBounds, closure: pairClosure });
+    expect(pairLints.find((i) => i.path === 'items:fx_src_jar13')).toBeUndefined();
+    expect(pairLints.find((i) => i.path === 'items:fx_dst_jar13')).toBeUndefined();
+
+    // Negative 1: sole pourable vessel with no distinct receiver -> orphan-source.
+    const soloBounds = createWorldBounds();
+    addItemToBounds(soloBounds, {
+      type: 'fx_src_jar13',
+      count: 1,
+      mayBeEmpty: false,
+      filledLiquid: { liquid: 'fx_xfer_liq13', minVolume: 500, maxVolume: 500 },
+      origin: 'test',
+    });
+    const soloClosure = computeClosure(buildWorldClosureInput({ registry: reg, bounds: soloBounds }));
+    expect(soloClosure.admittedOps.has('liquidPourLoose:fx_src_jar13:fx_xfer_liq13')).toBe(false);
+    expect(checkSourceSinkLints(reg, { bounds: soloBounds, closure: soloClosure }).map((i) => i.path)).toContain(
+      'items:fx_src_jar13',
+    );
+
+    // Negative 2: non-pourable source + empty receiver -> transfer cannot run -> both remain orphans.
+    const npBounds = createWorldBounds();
+    addItemToBounds(npBounds, {
+      type: 'fx_np_src13',
+      count: 1,
+      mayBeEmpty: false,
+      filledLiquid: { liquid: 'fx_xfer_liq13', minVolume: 500, maxVolume: 500 },
+      origin: 'test',
+    });
+    addItemToBounds(npBounds, { type: 'fx_dst_jar13', count: 1, mayBeEmpty: true, origin: 'test' });
+    const npClosure = computeClosure(buildWorldClosureInput({ registry: reg, bounds: npBounds }));
+    const npLintPaths = checkSourceSinkLints(reg, { bounds: npBounds, closure: npClosure }).map((i) => i.path);
+    expect(npLintPaths).toContain('items:fx_np_src13');
+    expect(npLintPaths).toContain('items:fx_dst_jar13');
+
+    // Positive 2: filled pourable source + vehicle with filler port and fitted tank receiver -> donor credited via liquidPourFiller.
+    const sampleModel = structuredClone(reg.models.values().next().value!);
+    reg.models.set('fx_filler_m13', {
+      ...sampleModel,
+      id: 'fx_filler_m13',
+      fillers: [
+        {
+          id: 'port',
+          frame: { position: [0, 0, 0], normal: [0, 1, 0], up: [0, 0, 1] },
+          envelope: { min: [-0.1, -0.1, -0.1], max: [0.1, 0.1, 0.1] },
+        },
+      ],
+    });
+    addItem(reg, 'fx_body13', { model: 'fx_filler_m13', vehicle: { capabilities: [], obstruction: NO_OBSTRUCTION } });
+    addItem(reg, 'fx_fitted_tank13', {
+      vessel: { capacityMicrolitres: 5000, accepts: ['fx_xfer_liq13'], initialContents: { kind: 'empty' } },
+      vehicle: { capabilities: ['fuel'], obstruction: NO_OBSTRUCTION },
+    });
+    reg.vehicleBlueprints.set('fx_filler_car13', {
+      id: 'fx_filler_car13',
+      name: 'Filler Car 13',
+      fittings: [
+        { id: 'body', part: 'fx_body13', at: [0, 0, 0], supportedBy: [], fillers: { port: 'tank' } },
+        { id: 'tank', part: 'fx_fitted_tank13', at: [0, 0, 0], supportedBy: ['body'] },
+      ],
+    });
+    const fillerBounds = createWorldBounds();
+    addVehicleToBounds(fillerBounds, { blueprint: 'fx_filler_car13' }, 1);
+    addItemToBounds(fillerBounds, {
+      type: 'fx_src_jar13',
+      count: 1,
+      mayBeEmpty: false,
+      filledLiquid: { liquid: 'fx_xfer_liq13', minVolume: 500, maxVolume: 500 },
+      origin: 'test',
+    });
+    const fillerClosure = computeClosure(buildWorldClosureInput({ registry: reg, bounds: fillerBounds }));
+    expect([...fillerClosure.admittedOps.keys()].some((id) => id.startsWith('liquidPourFiller:fx_src_jar13:'))).toBe(
+      true,
+    );
+    const fillerLints = checkSourceSinkLints(reg, { bounds: fillerBounds, closure: fillerClosure });
+    expect(fillerLints.find((i) => i.path === 'items:fx_src_jar13')).toBeUndefined();
+  });
+
+  it('refuses Contract D tool credit for an unpowered slotted tool while exempting sharpening recipes (R2 Finding 14)', () => {
+    const reg = baseRegistry();
+    reg.recipes.clear();
+    addItem(reg, 'fx_hand_saw14', { tool: { qualities: { fxCut14: 1 } } });
+    addItem(reg, 'fx_saw_bat14', { consumable: { capacity: 100 } });
+    addItem(reg, 'fx_elec_saw14', {
+      tool: { qualities: { fxCut14: 1 } },
+      consumableSlot: {
+        accepts: ['fx_saw_bat14'],
+        swapSimSeconds: simSeconds(1),
+        drainPerGameHour: gamePerHour(60),
+      },
+    });
+    addItem(reg, 'fx_blade14');
+    addItem(reg, 'fx_meal14', { food: { calories: 100, water: 0, consumeSimSeconds: simSeconds(1) } });
+    addRecipe(reg, 'fx_cut_job14', {
+      result: { item: 'fx_meal14', count: 1 },
+      timeGameMinutes: gameMinutes(10),
+      qualities: { fxCut14: 1 },
+      components: [],
+    });
+
+    const run = (opts: { readonly withBattery: boolean; readonly sharpen?: boolean }) => {
+      const bounds = createWorldBounds();
+      addItemToBounds(bounds, { type: 'fx_hand_saw14', count: 1, origin: 'test' });
+      addItemToBounds(bounds, { type: 'fx_elec_saw14', count: 1, origin: 'test' });
+      if (opts.withBattery) {
+        addItemToBounds(bounds, { type: 'fx_saw_bat14', count: 1, maxCharge: 100, origin: 'test' });
+      }
+      const known = new Set<string>(['fx_cut_job14']);
+      if (opts.sharpen) {
+        addItemToBounds(bounds, { type: 'fx_blade14', count: 1, minCondition: 0.5, maxCondition: 0.5, origin: 'test' });
+        known.add('fx_sharpen_job14');
+      }
+      const closure = computeClosure(buildWorldClosureInput({ registry: reg, bounds, startingKnownRecipes: known }));
+      return { closure, lints: checkSourceSinkLints(reg, { bounds, closure }) };
+    };
+
+    // Negative control: recipe admits via manual fx_hand_saw14, but unpowered fx_elec_saw14 cannot participate -> orphan!
+    const unpowered = run({ withBattery: false });
+    expect(unpowered.closure.admittedRecipes.has('fx_cut_job14')).toBe(true);
+    expect(unpowered.lints.map((i) => i.path)).toContain('items:fx_elec_saw14');
+    expect(unpowered.lints.find((i) => i.path === 'items:fx_hand_saw14')).toBeUndefined();
+
+    // Positive control: adding charged battery allows fx_elec_saw14 to participate -> no longer an orphan.
+    const powered = run({ withBattery: true });
+    expect(powered.lints.find((i) => i.path === 'items:fx_elec_saw14')).toBeUndefined();
+
+    // Sharpening exemption: sharpening recipes do not consume tool energy, so unpowered fx_elec_saw14 IS credited.
+    addRecipe(reg, 'fx_sharpen_job14', {
+      activation: 'sharpen',
+      result: { item: 'fx_blade14', count: 1 },
+      repair: { skill: 'crafting', amount: 0.2, perSkill: 0 },
+      timeGameMinutes: gameMinutes(10),
+      qualities: { fxCut14: 1 },
+      components: [],
+    });
+    const sharpened = run({ withBattery: false, sharpen: true });
+    expect(sharpened.closure.admittedRecipes.has('fx_sharpen_job14')).toBe(true);
+    expect(sharpened.lints.find((i) => i.path === 'items:fx_elec_saw14')).toBeUndefined();
   });
 });

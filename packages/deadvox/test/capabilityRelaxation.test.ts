@@ -43,7 +43,7 @@ import { ScenarioCitySite } from '@skelly/engine/internal/core/scenarioCity.ts';
 import type { StartDef } from '@skelly/engine/internal/core/schema/starts.ts';
 import type { Site } from '@skelly/engine/internal/core/site.ts';
 import { placementPower, type SitePower } from '@skelly/engine/internal/core/sitePower.ts';
-import { applyStartKit, startSkills } from '@skelly/engine/internal/core/startState.ts';
+import { applyStartKit, applyStartState, startSkills } from '@skelly/engine/internal/core/startState.ts';
 import { footprint, type Placement } from '@skelly/engine/internal/core/templates.ts';
 import { gamePerHour, gameSeconds, realSeconds, simSeconds, simTimestamp } from '@skelly/engine/internal/core/time.ts';
 import { batteriesOf, energyHeld } from '@skelly/engine/internal/core/vehicleBattery.ts';
@@ -69,24 +69,15 @@ import { selectPrimaryAction } from '@skelly/engine/internal/game/primaryAction.
 import { CraftCommands, HandlingQueue, Inventory, type Item } from '@skelly/engine/inventory';
 import { admitPacks, selectFolderClosure } from '@skelly/engine/packs';
 import { createSession, IDLE } from '@skelly/engine/session';
-import { bindReach, Character } from '@skelly/engine/sim';
-import {
-  BlockEntities,
-  CHUNK,
-  Chunk,
-  createTerrainEvaluator,
-  makeScale,
-  type TerrainPlan,
-  type Vec3,
-  World,
-} from '@skelly/engine/world';
+import { Body, bindReach, Character } from '@skelly/engine/sim';
+import { BlockEntities, CHUNK, Chunk, makeScale, type Vec3, World } from '@skelly/engine/world';
 import { describe, expect, it } from 'vitest';
 import { PRODUCT_ENTRY_PACK } from '../src/product/packSelection.ts';
 import { readAvailablePacks } from '../tools/readBundledPacks.ts';
 import { stackActorFigureFiles } from './baseContentFiles.ts';
 import { BASE_CLOCK } from './dayPhaseFixture.ts';
 import { FIXTURE_CHEST_METRES } from './fixtures/reacher.ts';
-import { fixtureTerrain } from './fixtures/terrain.ts';
+import { fixtureTerrain, terrainFor } from './fixtures/terrain.ts';
 import { ownDoorway } from './seatDoorwaySupport.ts';
 import { BODY_TUNING_FIXTURE, Simulation } from './simulationFixture.ts';
 
@@ -2909,49 +2900,23 @@ describe('Gate D: runtime-to-abstract relaxation proofs (37 cases)', () => {
       starts: [
         makeStartJson({
           recipes: ['fx_r37'],
-          fires: [{ cell: [2, 1, 2], strength: 5 }],
+          fires: [{ cell: [4, 2, 4], strength: 5 }],
         }),
       ],
     });
 
+    const layout = registry.layouts.get(start.site)!;
+    const scale = { ...makeScale(0.5), minCy: 0, maxCy: 1 };
+    const site = new AuthoredSite(1, registry, scale, layout);
+    const evaluator = terrainFor(site, registry, scale, 1);
     const world = new World();
-    const scale = { blockSize: 0.5, minCy: 0, maxCy: 0 };
-    const burnIdx = registry.blockIds.get('fx_burn_blk37')!;
-    const grassIdx = registry.blockIds.get('grass')!;
-    const cell: Vec3 = [2, 1, 2];
-    const plan: TerrainPlan = {
-      seed: 1,
-      scale,
-      blocks: { grass: grassIdx, dirt: grassIdx, rock: grassIdx, sand: grassIdx, water: grassIdx },
-      shape: {
-        minHeightMetres: 0,
-        maxHeightMetres: 0,
-        beachBelowMetres: 0,
-        dirtDepthMetres: 1,
-        featureSizeMetres: 1,
-        octaves: 1,
-      },
-      site: {
-        kind: 'weathering-pad',
-        data: {
-          blockSize: 0.5,
-          padTop: 0,
-          heightPad: { x0: 0, x1: 0, z0: 0, z1: 0 },
-          materialPad: { x0: 0, x1: 0, z0: 0, z1: 0 },
-          concrete: grassIdx,
-          structures: [],
-        },
-      },
-      structures: [{ min: cell, max: [3, 2, 3], block: burnIdx }],
-    };
-    const evaluator = createTerrainEvaluator(plan);
     const terrain = new CanonicalTerrain(world, evaluator);
     installColumn(world, evaluator.generateColumn(0, 0));
-    const fire = new Fire(world);
-    expect(fire.ignite(terrain, registry, cell, 5)).toBe(true);
-    fire.tick(terrain, registry, gameSeconds(120), 10);
-    expect(standingRubble(world, registry, cell)).toBe('fx_char_blk37');
+    const cell: Vec3 = [4, 2, 4];
+    expect(world.getBlock(cell[0], cell[1], cell[2])).toBe(registry.blockIds.get('fx_burn_blk37'));
+    expect(world.getBlock(2, 1, 2)).not.toBe(registry.blockIds.get('fx_burn_blk37'));
 
+    const fire = new Fire(world);
     const rubbleClearing = worldRubbleClearing(world, registry);
     const clearRubble = (target: Readonly<Vec3>): string | undefined => {
       const edited = world.setBlock(target[0], target[1], target[2], 0);
@@ -2962,10 +2927,21 @@ describe('Gate D: runtime-to-abstract relaxation proofs (37 cases)', () => {
       return undefined;
     };
     const h = createCraftHarness(registry, start, {
-      position: [2, 1, 1],
+      position: [4, 2, 3],
       rubble: rubbleClearing,
       clearRubble,
     });
+    applyStartState(h.inventory, start, {
+      fresh: true,
+      calendar: h.sim.calendar,
+      character: h.character,
+      body: new Body(claimed(registry.body, 'player')!),
+      damageCell: (target, amount) => world.blockDamage.record(terrain, registry, target, amount),
+      igniteCell: (target, strength) => fire.ignite(terrain, registry, target, strength),
+    });
+    fire.tick(terrain, registry, gameSeconds(120), 10);
+    expect(standingRubble(world, registry, cell)).toBe('fx_char_blk37');
+
     const preview = h.commands.previewTakeApartCell(cell);
     expect(preview.refusal).toBeUndefined();
     expect(preview.identity).toBeDefined();

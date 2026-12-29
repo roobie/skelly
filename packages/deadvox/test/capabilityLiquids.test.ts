@@ -10,7 +10,7 @@ import { computeClosure } from '@skelly/engine/internal/core/reachability/closur
 import { itemStock, ZERO_INCLUSIVE } from '@skelly/engine/internal/core/reachability/contract.ts';
 import { addStartKitBounds } from '@skelly/engine/internal/core/reachability/lootBounds.ts';
 import { buildWorldClosureInput } from '@skelly/engine/internal/core/reachability/siteFold.ts';
-import { gameHours, gameMinutes, simSeconds } from '@skelly/engine/internal/core/time.ts';
+import { gameHours, gameMinutes, gamePerHour, simSeconds } from '@skelly/engine/internal/core/time.ts';
 import { describe, expect, it } from 'vitest';
 import { baseRegistry } from './baseRegistry.ts';
 
@@ -763,5 +763,74 @@ describe('capability liquids, vessels, fitted tanks, and lights', () => {
     );
     expect(noDrainRes.presentItems.has('fx_rem_tank9')).toBe(true);
     expect(noDrainRes.admittedRecipes.has('fx_consume_empty_tank9')).toBe(false);
+  });
+
+  it('extracts worn start-kit filled vessels, lit lights, and fitted children without quantity validation errors (R2 Finding 12)', () => {
+    const reg = baseRegistry();
+    reg.recipes.clear();
+    addLiquid(reg, 'fx_oil12');
+    addItem(reg, 'fx_worn_flask12', {
+      vessel: {
+        capacityMicrolitres: 1000,
+        accepts: ['fx_oil12'],
+        pour: POUR,
+        initialContents: { kind: 'filled', liquid: 'fx_oil12', volumeMicrolitres: 1000 },
+      },
+    });
+    addItem(reg, 'fx_worn_cell12', {
+      consumable: { capacity: 100 },
+    });
+    addItem(reg, 'fx_worn_torch12', {
+      consumableSlot: {
+        accepts: ['fx_worn_cell12'],
+        swapSimSeconds: simSeconds(1),
+        drainPerGameHour: gamePerHour(10),
+      },
+      light: {
+        radius: 4,
+        seenFrom: 8,
+        intensity: 1,
+        color: '#ffffff',
+        fuelPerGameHour: gamePerHour(10),
+      },
+    });
+
+    const sampleStart = structuredClone(reg.starts.values().next().value!);
+    const start = {
+      ...sampleStart,
+      id: 'fx_worn_kit12',
+      kit: [
+        {
+          id: 'flask',
+          item: 'fx_worn_flask12',
+          condition: 0.5,
+          fill: 0.4,
+          destination: { kind: 'pile' as const, pos: [0, 0, 0] as [number, number, number] },
+        },
+        {
+          id: 'torch',
+          item: 'fx_worn_torch12',
+          condition: 0.5,
+          lit: true as const,
+          destination: { kind: 'pile' as const, pos: [0, 0, 0] as [number, number, number] },
+        },
+        {
+          id: 'cell',
+          item: 'fx_worn_cell12',
+          condition: 0.5,
+          fill: 0.6,
+          destination: { kind: 'slot' as const, parent: 'torch', slot: 'consumable' },
+        },
+      ],
+    };
+
+    const bounds = createWorldBounds();
+    expect(() => addStartKitBounds({ registry: reg }, bounds, start)).not.toThrow();
+    expect(bounds.items.get('fx_worn_flask12')?.minCondition).toBe(0.5);
+    expect(bounds.items.get('fx_worn_flask12')?.filledLiquids.has('fx_oil12')).toBe(true);
+    expect(bounds.liquids.get('fx_oil12')).toBe(400);
+    expect(bounds.litLights.has('fx_worn_torch12')).toBe(true);
+    expect(bounds.items.get('fx_worn_cell12')?.minCondition).toBe(0.5);
+    expect(bounds.items.get('fx_worn_cell12')?.maxCharge).toBe(60);
   });
 });

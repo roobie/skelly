@@ -5,11 +5,15 @@ import {
   addItemToBounds,
   addPlacedToBounds,
   addVehicleToBounds,
+  boundPoolDraws,
   createWorldBounds,
+  mergeWorldBounds,
+  scaleWorldBounds,
 } from '@skelly/engine/internal/core/reachability/bounds.ts';
 import { computeClosure } from '@skelly/engine/internal/core/reachability/closure.ts';
+import { diagnoseRecipes } from '@skelly/engine/internal/core/reachability/diagnostics.ts';
 import { evaluateCompetingLoadNotes } from '@skelly/engine/internal/core/reachability/power.ts';
-import { buildWorldClosureInput } from '@skelly/engine/internal/core/reachability/siteFold.ts';
+import { buildWorldClosureInput, foldSiteBounds } from '@skelly/engine/internal/core/reachability/siteFold.ts';
 import { partNeedsLiftingGear } from '@skelly/engine/internal/core/reachability/staticIndex.ts';
 import { gameMinutes, gamePerHour, simSeconds } from '@skelly/engine/internal/core/time.ts';
 import { describe, expect, it } from 'vitest';
@@ -41,6 +45,11 @@ const addFurniture = (reg: Registry, id: string, extra: Partial<FurnitureDef> = 
     power: undefined,
     charger: undefined,
     takeApart: undefined,
+    mount: undefined,
+    door: undefined,
+    window: undefined,
+    climbable: undefined,
+    scenarioGoal: undefined,
     ...extra,
   });
 };
@@ -824,6 +833,429 @@ describe('capability power, housings, tool energy, and vehicle-engine charging',
     const twoKits = runWithKits(2);
     expect(twoKits.operationalMachines.has('fx_mach_f11')).toBe(true);
     expect(twoKits.admittedRecipes.has('fx_mach_job11')).toBe(true);
+  });
+
+  it('restores a single housing via repair-and-return of its own worn part without spares (R2 Finding 5)', () => {
+    const reg = baseRegistry();
+    reg.recipes.clear();
+    addItem(reg, 'fx_worn_core5');
+    addItem(reg, 'fx_rep_kit5');
+    reg.powerDevices.set('fx_sup5', { id: 'fx_sup5', kind: 'inexhaustible', priority: 1, outputWatts: 500 });
+    reg.powerDevices.set('fx_load5', { id: 'fx_load5', kind: 'consumer', priority: 1, demandWatts: 200 });
+    reg.partBlueprints.set('fx_bp5', {
+      id: 'fx_bp5',
+      slots: [
+        {
+          id: 'core',
+          name: 'Core',
+          accepts: ['fx_worn_core5'],
+          initial: { item: 'fx_worn_core5', condition: [1, 1] },
+          failed: { item: 'fx_worn_core5', condition: [0.3, 0.3] },
+          service: { timeGameMinutes: gameMinutes(1), skills: {}, qualities: {} },
+        },
+      ],
+      failure: { among: ['core'] },
+    });
+    addFurniture(reg, 'fx_hgen5', {
+      takeApart: { parts: 'fx_bp5' },
+      power: {
+        device: 'fx_sup5',
+        fuelLitres: 0,
+        enabled: true,
+        requires: [{ slot: 'core', parts: ['fx_worn_core5'], minimum: 0.7, critical: true }],
+      },
+    });
+    addFurniture(reg, 'fx_mach5', {
+      workstation: { id: 'fx_ws5', qualities: {}, workFactorBonus: 0 },
+      power: { device: 'fx_load5', fuelLitres: 0, enabled: true },
+    });
+    addRecipe(reg, 'fx_rep_core5', {
+      result: { item: 'fx_worn_core5', count: 1 },
+      repair: { skill: 'crafting', amount: 0.5, perSkill: 0, ceiling: 'pristine' },
+      skills: { crafting: 0 },
+      components: [[{ item: 'fx_rep_kit5', count: 1 }]],
+    });
+    addRecipe(reg, 'fx_rep_low_ceil5', {
+      result: { item: 'fx_worn_core5', count: 1 },
+      repair: { skill: 'crafting', amount: 0.5, perSkill: 0 },
+      skills: { crafting: 0 },
+      components: [[{ item: 'fx_rep_kit5', count: 1 }]],
+    });
+
+    const run = (repairKits: number, known: readonly string[] = ['fx_rep_core5']) => {
+      const bounds = createWorldBounds();
+      bounds.power.wiredGrids.add('g5');
+      addPlacedToBounds(bounds, { furniture: 'fx_hgen5', count: 1, removable: false, nonEssential: true, origin: 't' });
+      addPlacedToBounds(bounds, { furniture: 'fx_mach5', count: 1, removable: false, nonEssential: true, origin: 't' });
+      bounds.power.authoredDevices.set('d_h5', {
+        id: 'd_h5',
+        furniture: 'fx_hgen5',
+        grid: 'g5',
+        unwired: false,
+        stored: undefined,
+        wear: 0,
+        fixed: true,
+        origin: 't',
+      });
+      bounds.power.authoredDevices.set('d_m5', {
+        id: 'd_m5',
+        furniture: 'fx_mach5',
+        grid: 'g5',
+        unwired: false,
+        stored: undefined,
+        wear: 0,
+        fixed: true,
+        origin: 't',
+      });
+      if (repairKits > 0) {
+        addItemToBounds(bounds, { type: 'fx_rep_kit5', count: repairKits, origin: 't' });
+      }
+      return computeClosure(
+        buildWorldClosureInput({
+          registry: reg,
+          bounds,
+          startingKnownRecipes: new Set(known),
+        }),
+      );
+    };
+
+    // Negative controls: 0 repair kits cannot restore the worn core, and default worn ceiling (0.6 < 0.7) cannot meet 0.7.
+    expect(run(0).operationalMachines.has('fx_mach5')).toBe(false);
+    expect(run(1, ['fx_rep_low_ceil5']).operationalMachines.has('fx_mach5')).toBe(false);
+    // Positive control: with 1 repair kit and a pristine-ceiling repair, removing, repairing, and reinstalling restores it.
+    expect(run(1).operationalMachines.has('fx_mach5')).toBe(true);
+  });
+
+  it('preserves authored power producer multiplicity across scaling, pool bounds, and repeated assembly slots (R2 Finding 8)', () => {
+    const reg = baseRegistry();
+    reg.recipes.clear();
+    reg.powerDevices.set('fx_mov_gen8', { id: 'fx_mov_gen8', kind: 'inexhaustible', priority: 1, outputWatts: 300 });
+    reg.powerDevices.set('fx_load500_8', { id: 'fx_load500_8', kind: 'consumer', priority: 1, demandWatts: 500 });
+    addFurniture(reg, 'fx_gen_f8', {
+      size: [1, 1, 1],
+      power: { device: 'fx_mov_gen8', fuelLitres: 0, enabled: true },
+    });
+    addFurniture(reg, 'fx_mach_f8', {
+      size: [1, 1, 1],
+      workstation: { id: 'fx_ws8', qualities: {}, workFactorBonus: 0 },
+      power: { device: 'fx_load500_8', fuelLitres: 0, enabled: true },
+    });
+
+    // Runtime PowerNetwork control: 1x300W refuses 500W, 2x300W serves 500W.
+    const tuning = claimed(reg.powerTuning, 'power')!;
+    const runtimeServes = (copies: number) => {
+      const devices = [
+        {
+          id: 'mach',
+          type: 'fx_load500_8',
+          enabled: true,
+          fuelUnits: 0,
+          storedMicrojoules: 0,
+          powered: false,
+          restartBlocked: false,
+          running: false,
+          starts: 0,
+        },
+        ...Array.from({ length: copies }, (_, i) => ({
+          id: `g${i}`,
+          type: 'fx_mov_gen8',
+          enabled: true,
+          fuelUnits: 0,
+          storedMicrojoules: 0,
+          powered: false,
+          restartBlocked: false,
+          running: false,
+          starts: 0,
+        })),
+      ];
+      const net = new PowerNetwork(
+        { registry: reg, tuning, cycle: BASE_DAY_CYCLE, clock: BASE_CLOCK, available: () => true },
+        {
+          atGameMilliseconds: 0,
+          devices,
+          links: Array.from({ length: copies }, (_, i) => ({ from: 'mach', to: `g${i}` })),
+        },
+      );
+      net.rebalance();
+      return net.wouldServe('mach');
+    };
+    expect(runtimeServes(1)).toBe(false);
+    expect(runtimeServes(2)).toBe(true);
+
+    // 1. Repeated template via scaleWorldBounds and boundPoolDraws (no producer recipe).
+    reg.templates.set('fx_gen_tpl8', {
+      id: 'fx_gen_tpl8',
+      lootContext: { tier: 'Tier1', usage: ['Industrial'] },
+      size: [1, 1, 1],
+      palette: { g: { furniture: 'fx_gen_f8' } },
+      layers: [['g']],
+    });
+    reg.templates.set('fx_mach_tpl8', {
+      id: 'fx_mach_tpl8',
+      lootContext: { tier: 'Tier1', usage: ['Industrial'] },
+      size: [1, 1, 1],
+      palette: { m: { furniture: 'fx_mach_f8' } },
+      layers: [['m']],
+    });
+    const sampleLayout = structuredClone(reg.layouts.values().next().value!);
+    reg.layouts.set('fx_gen_lay8', {
+      ...sampleLayout,
+      id: 'fx_gen_lay8',
+      buildings: [{ template: 'fx_gen_tpl8', position: [0, 0.5, 0], rotation: 0 }],
+      vehicles: [],
+      actors: [],
+      hordes: [],
+      showroom: undefined,
+    });
+    reg.layouts.set('fx_mach_lay8', {
+      ...sampleLayout,
+      id: 'fx_mach_lay8',
+      buildings: [{ template: 'fx_mach_tpl8', position: [0, 0.5, 0], rotation: 0 }],
+      vehicles: [],
+      actors: [],
+      hordes: [],
+      showroom: undefined,
+    });
+
+    const oneGenBounds = foldSiteBounds(reg, 'fx_gen_lay8').bounds;
+    const machBounds = foldSiteBounds(reg, 'fx_mach_lay8').bounds;
+    expect(oneGenBounds.power.authoredDevices.size).toBe(1);
+    expect(machBounds.power.authoredDevices.size).toBe(1);
+
+    const evalWithGenBounds = (genB: ReturnType<typeof createWorldBounds>) => {
+      const combined = createWorldBounds();
+      mergeWorldBounds(combined, machBounds, 'add');
+      mergeWorldBounds(combined, genB, 'add');
+      return computeClosure(buildWorldClosureInput({ registry: reg, bounds: combined })).operationalMachines.has(
+        'fx_mach_f8',
+      );
+    };
+    expect(evalWithGenBounds(scaleWorldBounds(oneGenBounds, 1))).toBe(false);
+    expect(evalWithGenBounds(scaleWorldBounds(oneGenBounds, 2))).toBe(true);
+    expect(
+      evalWithGenBounds(boundPoolDraws([{ weight: 1, atLeast: 0, atMost: undefined, bounds: oneGenBounds }], 2)),
+    ).toBe(true);
+
+    // 2. Repeated assembly slots placing the same piece on one assembly grid.
+    const styleId = reg.mapStyles.keys().next().value!;
+    reg.mapPieces.set('fx_gen_piece8', {
+      id: 'fx_gen_piece8',
+      lootContext: { tier: 'Tier1', usage: ['Industrial'] },
+      size: [1, 1, 1],
+      style: styleId,
+      palette: { g: { furniture: 'fx_gen_f8' } },
+      layers: [['g']],
+      ownership: { layers: [['S']] },
+      anchors: {},
+      ports: [],
+    });
+    reg.mapPieces.set('fx_mach_piece8', {
+      id: 'fx_mach_piece8',
+      lootContext: { tier: 'Tier1', usage: ['Industrial'] },
+      size: [1, 1, 1],
+      style: styleId,
+      palette: { m: { furniture: 'fx_mach_f8' } },
+      layers: [['m']],
+      ownership: { layers: [['S']] },
+      anchors: {},
+      ports: [],
+    });
+    reg.mapAssemblies.set('fx_asm8', {
+      id: 'fx_asm8',
+      lootContext: { tier: 'Tier1', usage: ['Industrial'] },
+      size: [3, 1, 1],
+      slots: [
+        {
+          id: 's0',
+          at: [0, 0, 0],
+          size: [1, 1, 1],
+          turn: 0,
+          choices: [{ ref: { kind: 'piece', id: 'fx_gen_piece8' }, weight: 1 }],
+        },
+        {
+          id: 's1',
+          at: [1, 0, 0],
+          size: [1, 1, 1],
+          turn: 0,
+          choices: [{ ref: { kind: 'piece', id: 'fx_gen_piece8' }, weight: 1 }],
+        },
+        {
+          id: 's2',
+          at: [2, 0, 0],
+          size: [1, 1, 1],
+          turn: 0,
+          choices: [{ ref: { kind: 'piece', id: 'fx_mach_piece8' }, weight: 1 }],
+        },
+      ],
+      joins: [],
+      anchors: {},
+      ports: [],
+    });
+    reg.layouts.set('fx_asm_lay8', {
+      ...sampleLayout,
+      id: 'fx_asm_lay8',
+      buildings: [{ template: 'fx_asm8', position: [0, 0.5, 0], rotation: 0 }],
+      vehicles: [],
+      actors: [],
+      hordes: [],
+      showroom: undefined,
+    });
+    const asmRes = computeClosure(
+      buildWorldClosureInput({ registry: reg, bounds: foldSiteBounds(reg, 'fx_asm_lay8').bounds }),
+    );
+    expect(asmRes.operationalMachines.has('fx_mach_f8')).toBe(true);
+  });
+
+  it('surfaces scaled power rate overflow as reachability-internal instead of throwing uncaught (R2 Finding 9)', () => {
+    const reg = baseRegistry();
+    reg.recipes.clear();
+    reg.powerDevices.set('fx_huge_gen9', {
+      id: 'fx_huge_gen9',
+      kind: 'inexhaustible',
+      priority: 1,
+      outputWatts: 5_000_000_000_000,
+    });
+    reg.powerDevices.set('fx_huge_load9', {
+      id: 'fx_huge_load9',
+      kind: 'consumer',
+      priority: 1,
+      demandWatts: 6_000_000_000_000,
+    });
+    reg.powerDevices.set('fx_fit_load9', {
+      id: 'fx_fit_load9',
+      kind: 'consumer',
+      priority: 1,
+      demandWatts: 5_000_000_000_000,
+    });
+    addFurniture(reg, 'fx_huge_gen_f9', {
+      power: { device: 'fx_huge_gen9', fuelLitres: 0, enabled: true },
+    });
+    addFurniture(reg, 'fx_huge_mach9', {
+      workstation: { id: 'fx_huge_ws9', qualities: {}, workFactorBonus: 0 },
+      power: { device: 'fx_huge_load9', fuelLitres: 0, enabled: true },
+    });
+    addFurniture(reg, 'fx_fit_mach9a', {
+      workstation: { id: 'fx_fit_ws9a', qualities: {}, workFactorBonus: 0 },
+      power: { device: 'fx_fit_load9', fuelLitres: 0, enabled: true },
+    });
+    addFurniture(reg, 'fx_fit_mach9b', {
+      workstation: { id: 'fx_fit_ws9b', qualities: {}, workFactorBonus: 0 },
+      power: { device: 'fx_fit_load9', fuelLitres: 0, enabled: true },
+    });
+
+    // Overflow case: 2 x 5e12 W producer for a 6e12 W consumer exceeds exactUnits safe-integer limit -> reachability-internal.
+    const overBounds = createWorldBounds();
+    overBounds.power.wiredGrids.add('g9');
+    addPlacedToBounds(overBounds, {
+      furniture: 'fx_huge_gen_f9',
+      count: 2,
+      removable: false,
+      nonEssential: true,
+      origin: 't',
+    });
+    addPlacedToBounds(overBounds, {
+      furniture: 'fx_huge_mach9',
+      count: 1,
+      removable: false,
+      nonEssential: true,
+      origin: 't',
+    });
+    overBounds.power.authoredDevices.set('d_gen9', {
+      id: 'd_gen9',
+      furniture: 'fx_huge_gen_f9',
+      grid: 'g9',
+      unwired: false,
+      stored: undefined,
+      wear: 0,
+      fixed: false,
+      count: 2,
+      origin: 't',
+    });
+    overBounds.power.authoredDevices.set('d_mach9', {
+      id: 'd_mach9',
+      furniture: 'fx_huge_mach9',
+      grid: 'g9',
+      unwired: false,
+      stored: undefined,
+      wear: 0,
+      fixed: true,
+      count: 1,
+      origin: 't',
+    });
+    const overInput = buildWorldClosureInput({ registry: reg, bounds: overBounds });
+    const overClosure = computeClosure(overInput);
+    expect(overClosure.getInternalError()?.reason).toBe('magnitude-limit');
+    const overDiag = diagnoseRecipes({
+      registry: reg,
+      closureInput: overInput,
+      closure: overClosure,
+      diagnosedRecipeIds: [],
+      mode: 'any-alternative',
+      allowBooks: true,
+    });
+    expect(overDiag).toContainEqual(expect.objectContaining({ code: 'reachability-internal' }));
+
+    // Control: two switchable 5e12 W consumers only need 1 x 5e12 W producer each -> no false overflow!
+    const okBounds = createWorldBounds();
+    okBounds.power.wiredGrids.add('g9ok');
+    addPlacedToBounds(okBounds, {
+      furniture: 'fx_huge_gen_f9',
+      count: 2,
+      removable: false,
+      nonEssential: true,
+      origin: 't',
+    });
+    addPlacedToBounds(okBounds, {
+      furniture: 'fx_fit_mach9a',
+      count: 1,
+      removable: false,
+      nonEssential: true,
+      origin: 't',
+    });
+    addPlacedToBounds(okBounds, {
+      furniture: 'fx_fit_mach9b',
+      count: 1,
+      removable: false,
+      nonEssential: true,
+      origin: 't',
+    });
+    okBounds.power.authoredDevices.set('d_gen9ok', {
+      id: 'd_gen9ok',
+      furniture: 'fx_huge_gen_f9',
+      grid: 'g9ok',
+      unwired: false,
+      stored: undefined,
+      wear: 0,
+      fixed: false,
+      count: 2,
+      origin: 't',
+    });
+    okBounds.power.authoredDevices.set('d_m9a', {
+      id: 'd_m9a',
+      furniture: 'fx_fit_mach9a',
+      grid: 'g9ok',
+      unwired: false,
+      stored: undefined,
+      wear: 0,
+      fixed: true,
+      count: 1,
+      origin: 't',
+    });
+    okBounds.power.authoredDevices.set('d_m9b', {
+      id: 'd_m9b',
+      furniture: 'fx_fit_mach9b',
+      grid: 'g9ok',
+      unwired: false,
+      stored: undefined,
+      wear: 0,
+      fixed: true,
+      count: 1,
+      origin: 't',
+    });
+    const okClosure = computeClosure(buildWorldClosureInput({ registry: reg, bounds: okBounds }));
+    expect(okClosure.getInternalError()).toBeUndefined();
+    expect(okClosure.operationalMachines.has('fx_fit_mach9a')).toBe(true);
+    expect(okClosure.operationalMachines.has('fx_fit_mach9b')).toBe(true);
   });
 });
 

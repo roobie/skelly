@@ -1,7 +1,8 @@
-import type { ItemDef, Registry } from '@skelly/engine/content';
+import type { FurnitureDef, ItemDef, RecipeDef, Registry } from '@skelly/engine/content';
 import { ONE_RAT } from '@skelly/engine/internal/core/exactLinear.ts';
 import {
   addItemToBounds,
+  addPlacedToBounds,
   addVehicleToBounds,
   createWorldBounds,
 } from '@skelly/engine/internal/core/reachability/bounds.ts';
@@ -10,6 +11,7 @@ import { itemStock, ZERO_INCLUSIVE } from '@skelly/engine/internal/core/reachabi
 import { buildWorldClosureInput } from '@skelly/engine/internal/core/reachability/siteFold.ts';
 import { partNeedsLiftingGear } from '@skelly/engine/internal/core/reachability/staticIndex.ts';
 import { gameMinutes, simSeconds } from '@skelly/engine/internal/core/time.ts';
+import { drawVehicleState } from '@skelly/engine/internal/core/vehicleState.ts';
 import { describe, expect, it } from 'vitest';
 import { baseRegistry } from './baseRegistry.ts';
 
@@ -24,6 +26,21 @@ const addItem = (reg: Registry, id: string, extra: Partial<ItemDef> = {}): void 
     category: 'material',
     weight: 1,
     size: [1, 1],
+    ...extra,
+  });
+};
+
+const addRecipe = (reg: Registry, id: string, extra: Partial<RecipeDef> = {}): void => {
+  reg.recipes.set(id, {
+    id,
+    category: 'fixture',
+    tags: [],
+    searchTerms: [],
+    result: { item: 'fx_out', count: 1 },
+    timeGameMinutes: gameMinutes(1),
+    skills: {},
+    qualities: {},
+    components: [],
     ...extra,
   });
 };
@@ -486,11 +503,404 @@ describe('capability vehicles: cargo, covers, supports, grouped wreck losses, an
     const swapRes = computeClosure(buildWorldClosureInput({ registry: reg, bounds: swapBounds }));
     expect(swapRes.runnableVehicles.size).toBe(1);
     expect(
+      [...swapRes.admittedOps.keys()].some(
+        (id) => id.startsWith('liquidPourFiller:fx_diesel_jug10:') && id.endsWith('fit:fx_alt_tank10:fx_diesel10'),
+      ),
+    ).toBe(true);
+    expect(
       swapRes.queryGoal({
         directDemands: [{ stock: itemStock('fx_diesel_jug10', ZERO_INCLUSIVE), amount: ONE_RAT, requireEmpty: true }],
         groups: [],
         requiredLevels: {},
       }).kind,
     ).toBe('feasible');
+
+    // Control (R2 Finding 15): identical compatible replacement inventory without a filler port on the body
+    // does NOT admit the player-fitted liquidPourFiller operation.
+    addItem(reg, 'fx_body_nofiller10', { vehicle: { capabilities: [], obstruction: NO_OBSTRUCTION } });
+    reg.vehicleBlueprints.set('fx_swap_car10_nofiller', {
+      ...structuredClone(reg.vehicleBlueprints.get('fx_swap_car10')!),
+      id: 'fx_swap_car10_nofiller',
+      fittings: reg.vehicleBlueprints
+        .get('fx_swap_car10')!
+        .fittings.map((f) => (f.id === 'body' ? { ...f, part: 'fx_body_nofiller10', fillers: undefined } : f)),
+    });
+    const noFillerBounds = createWorldBounds();
+    addVehicleToBounds(noFillerBounds, { blueprint: 'fx_swap_car10_nofiller', removed: ['eng', 'bat', 'tank'] }, 1);
+    addItemToBounds(noFillerBounds, { type: 'fx_alt_eng10', count: 1, origin: 'test' });
+    addItemToBounds(noFillerBounds, { type: 'fx_alt_bat10', count: 1, maxCharge: 100, origin: 'test' });
+    addItemToBounds(noFillerBounds, { type: 'fx_alt_tank10', count: 1, origin: 'test' });
+    addItemToBounds(noFillerBounds, {
+      type: 'fx_diesel_jug10',
+      count: 1,
+      mayBeEmpty: false,
+      filledLiquid: { liquid: 'fx_diesel10', minVolume: 1000, maxVolume: 1000 },
+      origin: 'test',
+    });
+    const noFillerRes = computeClosure(buildWorldClosureInput({ registry: reg, bounds: noFillerBounds }));
+    expect([...noFillerRes.admittedOps.keys()].some((id) => id.startsWith('liquidPourFiller:'))).toBe(false);
+  });
+
+  it('mints repair opportunities for removed worn vehicle parts and uses beta condition extrema (R2 Findings 2, 3)', () => {
+    const reg = baseRegistry();
+    reg.recipes.clear();
+    addItem(reg, 'fx_body23', { vehicle: { capabilities: [], obstruction: NO_OBSTRUCTION } });
+    addItem(reg, 'fx_trim23', { vehicle: { group: 'trim', capabilities: [], obstruction: NO_OBSTRUCTION } });
+    addItem(reg, 'fx_vpart23', { vehicle: { mount: 'fx_vp_m23', capabilities: [], obstruction: NO_OBSTRUCTION } });
+    addItem(reg, 'fx_rep_mat23');
+    addItem(reg, 'fx_out23');
+    addRecipe(reg, 'fx_rep_vpart23', {
+      result: { item: 'fx_vpart23', count: 1 },
+      repair: { skill: 'crafting', amount: 0.25, perSkill: 0 },
+      skills: { crafting: 0 },
+      components: [[{ item: 'fx_rep_mat23', count: 1 }]],
+    });
+    reg.vehicleBlueprints.set('fx_car23', {
+      id: 'fx_car23',
+      name: 'Car 23',
+      fittings: [
+        { id: 'body', part: 'fx_body23', at: [0, 0, 0], supportedBy: [] },
+        { id: 'trim', part: 'fx_trim23', at: [0, 0, 0], supportedBy: ['body'] },
+        {
+          id: 'part',
+          part: 'fx_vpart23',
+          at: [0, 0, 0],
+          supportedBy: ['body'],
+          service: { mount: 'fx_vp_m23', qualities: {}, timeGameMinutes: gameMinutes(1) },
+        },
+      ],
+    });
+    reg.vehicleStates.set('fx_const_half23', {
+      id: 'fx_const_half23',
+      severitySwing: 0,
+      groups: { trim: { gone: 1 } },
+      mustTake: ['trim'],
+      condition: { mean: 0.5, spread: 0 },
+      damaged: { share: 0, mean: 0.5, spread: 0 },
+      fuel: { dry: 1, most: 0 },
+      battery: { flat: 1, most: 0 },
+      kit: 0,
+    });
+    reg.vehicleStates.set('fx_beta_half23', {
+      id: 'fx_beta_half23',
+      severitySwing: 0,
+      groups: { trim: { gone: 1 } },
+      mustTake: ['trim'],
+      condition: { mean: 0.5, spread: 0.1 },
+      damaged: { share: 0, mean: 0.5, spread: 0.1 },
+      fuel: { dry: 1, most: 0 },
+      battery: { flat: 1, most: 0 },
+      kit: 0,
+    });
+    reg.vehicleStates.set('fx_const_one23', {
+      id: 'fx_const_one23',
+      severitySwing: 0,
+      groups: { trim: { gone: 1 } },
+      mustTake: ['trim'],
+      condition: { mean: 1, spread: 0.1 },
+      damaged: { share: 0, mean: 1, spread: 0.1 },
+      fuel: { dry: 1, most: 0 },
+      battery: { flat: 1, most: 0 },
+      kit: 0,
+    });
+
+    // R2 Finding 2: removed worn non-wearing part at condition 0.5 mints repair opportunities and admits repair.
+    const wornBounds = createWorldBounds();
+    addVehicleToBounds(wornBounds, { blueprint: 'fx_car23', state: 'fx_const_half23' }, 1);
+    addItemToBounds(wornBounds, { type: 'fx_rep_mat23', count: 2, origin: 'test' });
+    const wornRes = computeClosure(
+      buildWorldClosureInput({
+        registry: reg,
+        bounds: wornBounds,
+        startingKnownRecipes: new Set(['fx_rep_vpart23']),
+      }),
+    );
+    expect(wornRes.admittedRecipes.has('fx_rep_vpart23')).toBe(true);
+
+    // Negative control (also checks mean === 1 constant endpoint for R2 Finding 3): pristine part yields 0 repair opps.
+    const pristineBounds = createWorldBounds();
+    addVehicleToBounds(pristineBounds, { blueprint: 'fx_car23', state: 'fx_const_one23' }, 1);
+    addItemToBounds(pristineBounds, { type: 'fx_rep_mat23', count: 2, origin: 'test' });
+    const pristineRes = computeClosure(
+      buildWorldClosureInput({
+        registry: reg,
+        bounds: pristineBounds,
+        startingKnownRecipes: new Set(['fx_rep_vpart23']),
+      }),
+    );
+    expect(pristineRes.admittedRecipes.has('fx_rep_vpart23')).toBe(false);
+
+    // R2 Finding 3: Beta distribution with mean 0.5, spread 0.1 can reach > 0.7 and satisfy a 0.7 housing requirement,
+    // whereas spread 0 is exact constant 0.5 and cannot satisfy 0.7 without a repair recipe.
+    reg.recipes.clear();
+    reg.powerDevices.set('fx_sup23', { id: 'fx_sup23', kind: 'inexhaustible', priority: 1, outputWatts: 500 });
+    reg.powerDevices.set('fx_load23', { id: 'fx_load23', kind: 'consumer', priority: 1, demandWatts: 200 });
+    reg.partBlueprints.set('fx_hbp23', {
+      id: 'fx_hbp23',
+      slots: [
+        {
+          id: 'core',
+          name: 'Core',
+          accepts: ['fx_vpart23'],
+          service: { timeGameMinutes: gameMinutes(1), skills: {}, qualities: {} },
+        },
+      ],
+    });
+    const baseFurn = structuredClone(reg.furniture.values().next().value!);
+    const housingFurn: FurnitureDef = {
+      ...baseFurn,
+      id: 'fx_hgen23',
+      name: 'Housing Gen 23',
+      workstation: undefined,
+      charger: undefined,
+      takeApart: { parts: 'fx_hbp23' },
+      power: {
+        device: 'fx_sup23',
+        fuelLitres: 0,
+        enabled: true,
+        requires: [{ slot: 'core', parts: ['fx_vpart23'], minimum: 0.7, critical: true }],
+      },
+    };
+    const machFurn: FurnitureDef = {
+      ...baseFurn,
+      id: 'fx_mach23',
+      name: 'Machine 23',
+      charger: undefined,
+      takeApart: undefined,
+      workstation: { id: 'fx_ws23', qualities: {}, workFactorBonus: 0 },
+      power: { device: 'fx_load23', fuelLitres: 0, enabled: true },
+    };
+    reg.furniture.set('fx_hgen23', housingFurn);
+    reg.furniture.set('fx_mach23', machFurn);
+
+    const runHousingWithState = (stateId: string) => {
+      const b = createWorldBounds();
+      b.power.wiredGrids.add('g23');
+      addPlacedToBounds(b, { furniture: 'fx_hgen23', count: 1, removable: false, nonEssential: true, origin: 't' });
+      addPlacedToBounds(b, { furniture: 'fx_mach23', count: 1, removable: false, nonEssential: true, origin: 't' });
+      b.power.authoredDevices.set('d_h23', {
+        id: 'd_h23',
+        furniture: 'fx_hgen23',
+        grid: 'g23',
+        unwired: false,
+        stored: undefined,
+        wear: 0,
+        fixed: true,
+        origin: 't',
+      });
+      b.power.authoredDevices.set('d_m23', {
+        id: 'd_m23',
+        furniture: 'fx_mach23',
+        grid: 'g23',
+        unwired: false,
+        stored: undefined,
+        wear: 0,
+        fixed: true,
+        origin: 't',
+      });
+      addVehicleToBounds(b, { blueprint: 'fx_car23', state: stateId }, 1);
+      return computeClosure(buildWorldClosureInput({ registry: reg, bounds: b }));
+    };
+
+    expect(runHousingWithState('fx_beta_half23').operationalMachines.has('fx_mach23')).toBe(true);
+    expect(runHousingWithState('fx_const_half23').operationalMachines.has('fx_mach23')).toBe(false);
+  });
+
+  it('grants engine-burn emptying credit for compatible player-fitted filled tanks without a filler (R2 Finding 6)', () => {
+    const reg = baseRegistry();
+    reg.recipes.clear();
+    const sampleLiq = structuredClone(reg.liquids.values().next().value!);
+    reg.liquids.set('fx_diesel6', { ...sampleLiq, id: 'fx_diesel6', name: 'Diesel 6' });
+    const sampleEng = [...reg.items.values()].find((i) => i.vehicle?.engine)!.vehicle!.engine!;
+    addItem(reg, 'fx_body6', { vehicle: { capabilities: [], obstruction: NO_OBSTRUCTION } });
+    addItem(reg, 'fx_seat6', { vehicle: { capabilities: ['seat'], obstruction: NO_OBSTRUCTION } });
+    addItem(reg, 'fx_eng6', {
+      vehicle: {
+        capabilities: ['power'],
+        obstruction: NO_OBSTRUCTION,
+        engine: { ...structuredClone(sampleEng), fuel: 'fx_diesel6' },
+      },
+    });
+    addItem(reg, 'fx_bat6', {
+      consumable: { capacity: 100, rechargeable: { microjoulesPerCharge: 1_000_000_000 } },
+      vehicle: { capabilities: ['battery'], obstruction: NO_OBSTRUCTION },
+    });
+    addItem(reg, 'fx_orig_tank6', {
+      vessel: { capacityMicrolitres: 5000, accepts: ['fx_diesel6'], initialContents: { kind: 'empty' } },
+      vehicle: { mount: 'fx_tank_m6', capabilities: ['fuel'], obstruction: NO_OBSTRUCTION },
+    });
+    // Non-pourable compatible replacement tank filled with diesel; no filler port or loose receiver exists.
+    addItem(reg, 'fx_fit_tank6', {
+      vessel: {
+        capacityMicrolitres: 5000,
+        accepts: ['fx_diesel6'],
+        initialContents: { kind: 'filled', liquid: 'fx_diesel6', volumeMicrolitres: 1000 },
+      },
+      vehicle: { mount: 'fx_tank_m6', capabilities: ['fuel'], obstruction: NO_OBSTRUCTION },
+    });
+    addItem(reg, 'fx_wrench6', { tool: { qualities: { fxTankQ6: 1 } } });
+    addItem(reg, 'fx_out6');
+    addRecipe(reg, 'fx_consume_empty_tank6', {
+      result: { item: 'fx_out6', count: 1 },
+      components: [[{ item: 'fx_fit_tank6', count: 1 }]],
+    });
+    addRecipe(reg, 'fx_double_use6', {
+      result: { item: 'fx_out6', count: 1 },
+      components: [[{ item: 'fx_fit_tank6', count: 1 }], [{ liquid: 'fx_diesel6', volumeMicrolitres: 1000 }]],
+    });
+    reg.vehicleBlueprints.set('fx_burn_fit_car6', {
+      id: 'fx_burn_fit_car6',
+      name: 'Burn Fit Car 6',
+      fittings: [
+        { id: 'body', part: 'fx_body6', at: [0, 0, 0], supportedBy: [] },
+        { id: 'seat', part: 'fx_seat6', at: [0, 0, 0], supportedBy: ['body'] },
+        { id: 'eng', part: 'fx_eng6', at: [0, 0, 0], supportedBy: ['body'] },
+        { id: 'bat', part: 'fx_bat6', at: [0, 0, 0], supportedBy: ['body'] },
+        {
+          id: 'tank',
+          part: 'fx_orig_tank6',
+          at: [0, 0, 0],
+          supportedBy: ['body'],
+          service: { mount: 'fx_tank_m6', qualities: { fxTankQ6: 1 }, timeGameMinutes: gameMinutes(1) },
+        },
+      ],
+    });
+
+    const run = (withWrench: boolean) => {
+      const b = createWorldBounds();
+      addVehicleToBounds(b, { blueprint: 'fx_burn_fit_car6', removed: ['tank'], charge: { bat: 1 } }, 1);
+      addItemToBounds(b, {
+        type: 'fx_fit_tank6',
+        count: 1,
+        mayBeEmpty: false,
+        filledLiquid: { liquid: 'fx_diesel6', minVolume: 1000, maxVolume: 1000 },
+        origin: 'test',
+      });
+      if (withWrench) {
+        addItemToBounds(b, { type: 'fx_wrench6', count: 1, origin: 'test' });
+      }
+      return computeClosure(
+        buildWorldClosureInput({
+          registry: reg,
+          bounds: b,
+          startingKnownRecipes: new Set(['fx_consume_empty_tank6', 'fx_double_use6']),
+        }),
+      );
+    };
+
+    // Negative control: missing mount service quality prevents fitting/removing the replacement tank.
+    const locked = run(false);
+    expect(locked.admittedRecipes.has('fx_consume_empty_tank6')).toBe(false);
+
+    // Positive control: wrench enables fit + engine burn + removal, emptying the tank without double-spending its fuel.
+    const open = run(true);
+    expect([...open.admittedOps.keys()].some((id) => id.startsWith('vehicleEngineBurnFit:'))).toBe(true);
+    expect(open.admittedRecipes.has('fx_consume_empty_tank6')).toBe(true);
+    expect(open.admittedRecipes.has('fx_double_use6')).toBe(false);
+  });
+
+  it('preserves dry-draw factory tank fallback fuel for compatible replacement engines (R2 Finding 7)', () => {
+    const reg = baseRegistry();
+    reg.recipes.clear();
+    const sampleLiq = structuredClone(reg.liquids.values().next().value!);
+    reg.liquids.set('fx_gas7', { ...sampleLiq, id: 'fx_gas7', name: 'Gas 7' });
+    reg.liquids.set('fx_diesel7', { ...sampleLiq, id: 'fx_diesel7', name: 'Diesel 7' });
+    const sampleEng = [...reg.items.values()].find((i) => i.vehicle?.engine)!.vehicle!.engine!;
+    addItem(reg, 'fx_body7', { vehicle: { capabilities: [], obstruction: NO_OBSTRUCTION } });
+    addItem(reg, 'fx_trim7', { vehicle: { group: 'trim', capabilities: [], obstruction: NO_OBSTRUCTION } });
+    addItem(reg, 'fx_seat7', { vehicle: { capabilities: ['seat'], obstruction: NO_OBSTRUCTION } });
+    addItem(reg, 'fx_bat7', {
+      consumable: { capacity: 100, rechargeable: { microjoulesPerCharge: 1_000_000_000 } },
+      vehicle: { capabilities: ['battery'], obstruction: NO_OBSTRUCTION },
+    });
+    addItem(reg, 'fx_gas_eng7', {
+      vehicle: {
+        mount: 'fx_eng_m7',
+        capabilities: ['power'],
+        obstruction: NO_OBSTRUCTION,
+        engine: { ...structuredClone(sampleEng), fuel: 'fx_gas7' },
+      },
+    });
+    addItem(reg, 'fx_diesel_eng7', {
+      vehicle: {
+        mount: 'fx_eng_m7',
+        capabilities: ['power'],
+        obstruction: NO_OBSTRUCTION,
+        engine: { ...structuredClone(sampleEng), fuel: 'fx_diesel7' },
+      },
+    });
+    // Permanently fitted dual-fuel tank whose factory fill is diesel; no filler port or loose diesel exists.
+    addItem(reg, 'fx_dual_tank7', {
+      vessel: {
+        capacityMicrolitres: 5000,
+        accepts: ['fx_gas7', 'fx_diesel7'],
+        initialContents: { kind: 'filled', liquid: 'fx_diesel7', volumeMicrolitres: 2000 },
+      },
+      vehicle: { capabilities: ['fuel'], obstruction: NO_OBSTRUCTION },
+    });
+    const dualBp = {
+      id: 'fx_dual_car7',
+      name: 'Dual Car 7',
+      fittings: [
+        { id: 'body', part: 'fx_body7', at: [0, 0, 0] as [number, number, number], supportedBy: [] },
+        { id: 'trim', part: 'fx_trim7', at: [0, 0, 0] as [number, number, number], supportedBy: ['body'] },
+        { id: 'seat', part: 'fx_seat7', at: [0, 0, 0] as [number, number, number], supportedBy: ['body'] },
+        { id: 'bat', part: 'fx_bat7', at: [0, 0, 0] as [number, number, number], supportedBy: ['body'] },
+        { id: 'tank', part: 'fx_dual_tank7', at: [0, 0, 0] as [number, number, number], supportedBy: ['body'] },
+        {
+          id: 'eng',
+          part: 'fx_gas_eng7',
+          at: [0, 0, 0] as [number, number, number],
+          supportedBy: ['body'],
+          service: { mount: 'fx_eng_m7', qualities: {}, timeGameMinutes: gameMinutes(1) },
+        },
+      ],
+    };
+    reg.vehicleBlueprints.set('fx_dual_car7', dualBp);
+    const mayDryState = {
+      id: 'fx_may_dry7',
+      severitySwing: 0,
+      groups: { trim: { gone: 1 } },
+      mustTake: ['trim'],
+      condition: { mean: 1, spread: 0 },
+      damaged: { share: 0, mean: 1, spread: 0 },
+      fuel: { dry: 0.5, most: 0.5 },
+      battery: { flat: 0, most: 1 },
+      kit: 0,
+    };
+    reg.vehicleStates.set('fx_may_dry7', mayDryState);
+
+    // Runtime control: drawVehicleState omits tank from drawn.liquids on a dry roll, leaving factory diesel intact.
+    let sawDryRoll = false;
+    for (let seed = 1; seed <= 64; seed += 1) {
+      const drawn = drawVehicleState(
+        reg,
+        { state: mayDryState, blueprint: dualBp, placementKey: 'p7', hand: { removed: ['eng'], charge: { bat: 1 } } },
+        seed,
+      );
+      if (drawn.liquids.tank === undefined) {
+        sawDryRoll = true;
+        break;
+      }
+    }
+    expect(sawDryRoll).toBe(true);
+
+    const runWithSpec = (extraSpec: { liquids?: Record<string, { liquid: string; volumeMicrolitres: number }> }) => {
+      const b = createWorldBounds();
+      addVehicleToBounds(
+        b,
+        { blueprint: 'fx_dual_car7', state: 'fx_may_dry7', removed: ['eng'], charge: { bat: 1 }, ...extraSpec },
+        1,
+      );
+      addItemToBounds(b, { type: 'fx_diesel_eng7', count: 1, origin: 'test' });
+      return computeClosure(buildWorldClosureInput({ registry: reg, bounds: b }));
+    };
+
+    // Positive control: dry roll preserves factory diesel, so the replacement diesel engine runs without loose diesel.
+    expect(runWithSpec({}).runnableVehicles.size).toBe(1);
+    // Negative control: hand-authored gasoline overrides factory diesel unconditionally -> replacement diesel cannot run.
+    expect(
+      runWithSpec({ liquids: { tank: { liquid: 'fx_gas7', volumeMicrolitres: 1000 } } }).runnableVehicles.size,
+    ).toBe(0);
   });
 });

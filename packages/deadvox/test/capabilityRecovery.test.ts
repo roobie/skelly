@@ -580,4 +580,59 @@ describe('capability recovery, mayHaveTwo, and sink evidence', () => {
       type: 'fx_twin_bench',
     });
   });
+
+  it('retains a spare copy when multiple consumed tool providers supply required qualities (R2 Finding 1)', () => {
+    const reg = baseRegistry();
+    reg.recipes.clear();
+    addItem(reg, 'fx_prov_a', { tool: { qualities: { fxSharedQ1: 1, fxSharedQ2: 1 } } });
+    addItem(reg, 'fx_prov_b', { tool: { qualities: { fxSharedQ1: 1, fxSharedQ2: 1 } } });
+    addItem(reg, 'fx_two_prov_out');
+    reg.recipes.set('fx_two_prov_craft', {
+      id: 'fx_two_prov_craft',
+      category: 'fixture',
+      tags: [],
+      searchTerms: [],
+      result: { item: 'fx_two_prov_out', count: 1 },
+      timeGameMinutes: gameMinutes(1),
+      skills: {},
+      qualities: { fxSharedQ1: 1, fxSharedQ2: 1 },
+      components: [[{ item: 'fx_prov_a', count: 1 }], [{ item: 'fx_prov_b', count: 1 }]],
+    });
+    const ops = buildOperations({ registry: reg });
+    const aTotal = itemStock('fx_prov_a', ZERO_INCLUSIVE);
+    const aUsable = itemStock('fx_prov_a', ZERO_STRICT);
+    const bTotal = itemStock('fx_prov_b', ZERO_INCLUSIVE);
+    const bUsable = itemStock('fx_prov_b', ZERO_STRICT);
+    const outStock = itemStock('fx_two_prov_out', ZERO_INCLUSIVE);
+
+    const runWithCounts = (aCount: number, bCount: number) =>
+      computeClosure({
+        registry: reg,
+        operations: ops,
+        finiteStockBounds: new Map([
+          [stockKey(aTotal), int(aCount)],
+          [stockKey(aUsable), int(aCount)],
+          [stockKey(bTotal), int(bCount)],
+          [stockKey(bUsable), int(bCount)],
+          [stockKey(outStock), int(0)],
+        ]),
+        finiteStocks: new Map<string, Stock>([
+          [stockKey(aTotal), aTotal],
+          [stockKey(aUsable), aUsable],
+          [stockKey(bTotal), bTotal],
+          [stockKey(bUsable), bUsable],
+          [stockKey(outStock), outStock],
+        ]),
+        initialPresentItems: new Set(['fx_prov_a', 'fx_prov_b']),
+        initialUsableItems: new Set(['fx_prov_a', 'fx_prov_b']),
+        initialPlacedTypes: new Set(),
+        startingKnownRecipes: new Set(['fx_two_prov_craft']),
+      });
+
+    // Negative control: 1A + 1B leaves no unconsumed tool copy after reserving a tool UID.
+    expect(runWithCounts(1, 1).admittedRecipes.has('fx_two_prov_craft')).toBe(false);
+    // Positive controls: a single extra copy of either A or B covers both qualities and admits the recipe.
+    expect(runWithCounts(2, 1).admittedRecipes.has('fx_two_prov_craft')).toBe(true);
+    expect(runWithCounts(1, 2).admittedRecipes.has('fx_two_prov_craft')).toBe(true);
+  });
 });
