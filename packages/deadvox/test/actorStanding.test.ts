@@ -295,8 +295,7 @@ describe('where the members of a release stand', () => {
   it('moves a member off furniture whose column arrives after the release', () => {
     const block = registry.blockIds.get('concrete')!;
     const piece = [...registry.furniture.values()].find(
-      ({ solid, door, shape, vehicle, size }) =>
-        solid !== false && !(door || shape || vehicle) && size[0] === 1 && size[2] === 1,
+      ({ solid, door, shape, size }) => solid !== false && !(door || shape) && size[0] === 1 && size[2] === 1,
     )!;
     const evaluator = createTerrainEvaluator({
       seed: 11,

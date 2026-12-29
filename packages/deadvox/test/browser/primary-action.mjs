@@ -1814,7 +1814,6 @@ const verifyGroundPickup = async (browserInstance, port, renderOverride) => {
           !def.mount &&
           !def.door &&
           !def.climbable &&
-          !def.vehicle &&
           !def.scenarioGoal &&
           !def.cover &&
           r.liftsWhole(def) === (kind === 'small');

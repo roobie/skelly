@@ -488,7 +488,7 @@ it('pairs emitted hearing stimuli with one positioned sound across movement, doo
     );
     const { slide } = registry.inventory.get(fixtureIds.player)!.furnitureMove;
     const unliftable = [...registry.furniture.values()].find((def) => {
-      if (!def.container || def.door || def.mount || def.vehicle || def.climbable) {
+      if (!def.container || def.door || def.mount || def.climbable) {
         return false;
       }
       const probe = new Inventory(registry);

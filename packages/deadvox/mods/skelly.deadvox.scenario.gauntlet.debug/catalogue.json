@@ -1,38 +1,7 @@
 {
   "catalogueRows": [
     {
-      "furniture": [
-        "gauntlet_button",
-        "gauntlet_car_wreck_box_van_front",
-        "gauntlet_car_wreck_box_van_intact",
-        "gauntlet_car_wreck_box_van_roof",
-        "gauntlet_car_wreck_box_van_shell",
-        "gauntlet_car_wreck_box_van_sides",
-        "gauntlet_car_wreck_hatchback_doors",
-        "gauntlet_car_wreck_hatchback_front",
-        "gauntlet_car_wreck_hatchback_intact",
-        "gauntlet_car_wreck_hatchback_rear",
-        "gauntlet_car_wreck_hatchback_shell",
-        "gauntlet_car_wreck_hatchback_wheels",
-        "gauntlet_car_wreck_muscle_car_doors",
-        "gauntlet_car_wreck_muscle_car_front",
-        "gauntlet_car_wreck_muscle_car_intact",
-        "gauntlet_car_wreck_muscle_car_rear",
-        "gauntlet_car_wreck_muscle_car_shell",
-        "gauntlet_car_wreck_muscle_car_wheels",
-        "gauntlet_car_wreck_police_car_doors",
-        "gauntlet_car_wreck_police_car_front",
-        "gauntlet_car_wreck_police_car_intact",
-        "gauntlet_car_wreck_police_car_rear",
-        "gauntlet_car_wreck_police_car_shell",
-        "gauntlet_car_wreck_police_car_wheels",
-        "gauntlet_car_wreck_taxi_doors",
-        "gauntlet_car_wreck_taxi_front",
-        "gauntlet_car_wreck_taxi_intact",
-        "gauntlet_car_wreck_taxi_rear",
-        "gauntlet_car_wreck_taxi_shell",
-        "gauntlet_car_wreck_taxi_wheels"
-      ],
+      "furniture": ["gauntlet_button"],
       "id": "gauntlet_debug"
     }
   ]

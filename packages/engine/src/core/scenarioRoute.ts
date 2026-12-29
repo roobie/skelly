@@ -1,8 +1,11 @@
+import type { ModelBox } from '@skelly/thing-core/schema';
 import { BlockEntities, type BlockEntity } from './blockEntities.ts';
 import type { CitySite } from './citySite.ts';
-import { worldOpaque, worldSolid } from './collision.ts';
+import { terrainSolid, worldOpaque, worldSolid } from './collision.ts';
 import { CHUNK, toChunk, type Vec3 } from './coords.ts';
 import { authoredBodyPos, humanBodySearchBox } from './deadBody.ts';
+import { Inventory } from './inventory.ts';
+import { registerLayoutVehicles, resolveSiteVehicles } from './layoutVehicles.ts';
 import { raycast } from './raycast.ts';
 import { type Box, bodyBox, pileDistance, reachTuning, standingChestMetres } from './reach.ts';
 import { makeScale } from './scale.ts';
@@ -12,6 +15,7 @@ import { sitePalette, terrainShapeOf } from './sitePalette.ts';
 import { STAIR_BODY_HALF_WIDTH, STAIR_BODY_HEIGHT } from './stairFlight.ts';
 import { footprint, type Placement } from './templates.ts';
 import { createTerrainEvaluator } from './terrainEvaluator.ts';
+import { VehicleParts } from './vehicleParts.ts';
 import { World } from './world.ts';
 
 const key = (point: readonly number[]) => point.join(',');
@@ -49,12 +53,18 @@ export class ScenarioRouteSpace {
   private readonly clearCache = new Map<string, boolean>();
   private readonly furnitureReach: number;
   private readonly terrain;
+  /** The ground's height in metres, as the game's own. */
+  get groundAt() {
+    return this.terrain.groundAt;
+  }
+  private readonly parked: Inventory;
+  private readonly ground;
   private readonly solid;
   private readonly opaque;
 
   constructor(site: CitySite) {
     this.site = site;
-    this.entities = new BlockEntities(site.registry);
+    this.entities = new BlockEntities(site.registry, site.seed);
     this.furnitureReach = Math.ceil(
       Math.max(
         ...site.placements.flatMap((placement) =>
@@ -71,8 +81,15 @@ export class ScenarioRouteSpace {
       site: site.terrain,
       structures: [],
     });
-    this.solid = worldSolid(this.world, site.registry, this.entities);
-    this.opaque = worldOpaque(this.world, site.registry, this.entities);
+    // The parked vehicles stand as play stands them, so a way one blocks does not pass as clear.
+    const inventory = new Inventory(site.registry, undefined, this.entities);
+    const ground = { blockSize: TEMPLATE_BLOCK_SIZE, seed: site.seed, groundAt: this.terrain.groundAt };
+    registerLayoutVehicles(inventory, resolveSiteVehicles(site.registry, site, ground).vehicles);
+    this.parked = inventory;
+    const parked = { vehicles: inventory.vehicles, blockSize: TEMPLATE_BLOCK_SIZE };
+    this.ground = terrainSolid(this.world, site.registry);
+    this.solid = worldSolid(this.world, site.registry, this.entities, parked);
+    this.opaque = worldOpaque(this.world, site.registry, this.entities, parked);
   }
 
   private load(x: number, y: number, z: number): void {
@@ -148,6 +165,19 @@ export class ScenarioRouteSpace {
   blocked(x: number, y: number, z: number): boolean {
     this.load(x, y, z);
     return this.solid(x, y, z);
+  }
+
+  /** Whether the built ground is solid at a cell, with no regard for what furniture or vehicles stand there. */
+  built(x: number, y: number, z: number): boolean {
+    this.load(x, y, z);
+    return this.ground(x, y, z);
+  }
+
+  /** The boxes a parked vehicle blocks with as it was built; none for a placement that built none. */
+  vehicleBoxes(placementKey: string): readonly ModelBox[] {
+    const { registry, vehicles } = this.parked;
+    const id = vehicles.idForPlacementKey(placementKey);
+    return id === undefined ? [] : VehicleParts.of(registry, vehicles, TEMPLATE_BLOCK_SIZE).boxesOf(id);
   }
 
   clear(point: Readonly<Vec3>): boolean {

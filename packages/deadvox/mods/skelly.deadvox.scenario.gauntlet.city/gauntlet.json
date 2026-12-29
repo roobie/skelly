@@ -125,923 +125,6 @@
   "furniture": [
     {
       "breach": {
-        "durability": 300,
-        "minimumStrength": 9
-      },
-      "color": "#5b605c",
-      "id": "gauntlet_car_wreck_police_car_intact",
-      "massKg": 1600,
-      "material": "steel",
-      "moveSounds": {
-        "drag": "furniture_drag",
-        "lift": "furniture_scrape"
-      },
-      "name": "Police car",
-      "size": [4, 4, 10],
-      "vehicle": {
-        "blueprint": "police_car",
-        "removed": [],
-        "solidFill": 0.40000000000000002
-      }
-    },
-    {
-      "breach": {
-        "durability": 300,
-        "minimumStrength": 9
-      },
-      "color": "#5b605c",
-      "id": "gauntlet_car_wreck_police_car_doors",
-      "massKg": 1600,
-      "material": "steel",
-      "moveSounds": {
-        "drag": "furniture_drag",
-        "lift": "furniture_scrape"
-      },
-      "name": "Stripped police car",
-      "size": [4, 4, 10],
-      "vehicle": {
-        "blueprint": "police_car",
-        "removed": [
-          "front_door_near",
-          "front_door_far",
-          "rear_door_near",
-          "rear_door_far",
-          "door_mirror_near",
-          "door_mirror_far"
-        ],
-        "solidFill": 0.40000000000000002
-      }
-    },
-    {
-      "breach": {
-        "durability": 300,
-        "minimumStrength": 9
-      },
-      "color": "#5b605c",
-      "id": "gauntlet_car_wreck_police_car_wheels",
-      "massKg": 1600,
-      "material": "steel",
-      "moveSounds": {
-        "drag": "furniture_drag",
-        "lift": "furniture_scrape"
-      },
-      "name": "Stripped police car",
-      "size": [4, 4, 10],
-      "vehicle": {
-        "blueprint": "police_car",
-        "removed": ["front_wheel_near", "front_wheel_far", "rear_wheel_near", "rear_wheel_far"],
-        "solidFill": 0.40000000000000002
-      }
-    },
-    {
-      "breach": {
-        "durability": 300,
-        "minimumStrength": 9
-      },
-      "color": "#5b605c",
-      "id": "gauntlet_car_wreck_police_car_front",
-      "massKg": 1600,
-      "material": "steel",
-      "moveSounds": {
-        "drag": "furniture_drag",
-        "lift": "furniture_scrape"
-      },
-      "name": "Stripped police car",
-      "size": [4, 4, 10],
-      "vehicle": {
-        "blueprint": "police_car",
-        "removed": [
-          "bonnet",
-          "front_wing_near",
-          "front_wing_far",
-          "headlamp_near",
-          "headlamp_far",
-          "front_bumper",
-          "rear_bumper"
-        ],
-        "solidFill": 0.40000000000000002
-      }
-    },
-    {
-      "breach": {
-        "durability": 300,
-        "minimumStrength": 9
-      },
-      "color": "#5b605c",
-      "id": "gauntlet_car_wreck_police_car_rear",
-      "massKg": 1600,
-      "material": "steel",
-      "moveSounds": {
-        "drag": "furniture_drag",
-        "lift": "furniture_scrape"
-      },
-      "name": "Stripped police car",
-      "size": [4, 4, 10],
-      "vehicle": {
-        "blueprint": "police_car",
-        "removed": ["front_bumper", "rear_bumper", "rear_wheel_near", "rear_wheel_far"],
-        "solidFill": 0.40000000000000002
-      }
-    },
-    {
-      "breach": {
-        "durability": 300,
-        "minimumStrength": 9
-      },
-      "color": "#5b605c",
-      "id": "gauntlet_car_wreck_police_car_shell",
-      "massKg": 1600,
-      "material": "steel",
-      "moveSounds": {
-        "drag": "furniture_drag",
-        "lift": "furniture_scrape"
-      },
-      "name": "Wrecked police car",
-      "size": [4, 4, 10],
-      "vehicle": {
-        "blueprint": "police_car",
-        "removed": [
-          "front_door_near",
-          "front_door_far",
-          "rear_door_near",
-          "rear_door_far",
-          "front_wheel_near",
-          "front_wheel_far",
-          "rear_wheel_near",
-          "rear_wheel_far",
-          "bonnet",
-          "front_wing_near",
-          "front_wing_far",
-          "headlamp_near",
-          "headlamp_far",
-          "front_bumper",
-          "rear_bumper",
-          "engine",
-          "battery",
-          "light_bar",
-          "push_bar",
-          "beacon_near",
-          "beacon_far",
-          "alternator",
-          "starter_motor",
-          "air_box",
-          "fuel_pump",
-          "drive_belt",
-          "gearbox",
-          "radiator_hose_upper",
-          "radiator_hose_lower",
-          "exhaust_front_pipe",
-          "door_mirror_near",
-          "door_mirror_far",
-          "catalytic_converter",
-          "exhaust_mid_pipe",
-          "muffler",
-          "exhaust_tailpipe"
-        ],
-        "solidFill": 0.40000000000000002
-      }
-    },
-    {
-      "breach": {
-        "durability": 300,
-        "minimumStrength": 9
-      },
-      "color": "#5b605c",
-      "id": "gauntlet_car_wreck_taxi_intact",
-      "massKg": 1600,
-      "material": "steel",
-      "moveSounds": {
-        "drag": "furniture_drag",
-        "lift": "furniture_scrape"
-      },
-      "name": "Taxi",
-      "size": [4, 4, 10],
-      "vehicle": {
-        "blueprint": "taxi",
-        "removed": [],
-        "solidFill": 0.40000000000000002
-      }
-    },
-    {
-      "breach": {
-        "durability": 300,
-        "minimumStrength": 9
-      },
-      "color": "#5b605c",
-      "id": "gauntlet_car_wreck_taxi_doors",
-      "massKg": 1600,
-      "material": "steel",
-      "moveSounds": {
-        "drag": "furniture_drag",
-        "lift": "furniture_scrape"
-      },
-      "name": "Stripped taxi",
-      "size": [4, 4, 10],
-      "vehicle": {
-        "blueprint": "taxi",
-        "removed": [
-          "front_door_near",
-          "front_door_far",
-          "rear_door_near",
-          "rear_door_far",
-          "door_mirror_near",
-          "door_mirror_far",
-          "front_door_band_near",
-          "front_door_band_far",
-          "rear_door_band_near",
-          "rear_door_band_far"
-        ],
-        "solidFill": 0.40000000000000002
-      }
-    },
-    {
-      "breach": {
-        "durability": 300,
-        "minimumStrength": 9
-      },
-      "color": "#5b605c",
-      "id": "gauntlet_car_wreck_taxi_wheels",
-      "massKg": 1600,
-      "material": "steel",
-      "moveSounds": {
-        "drag": "furniture_drag",
-        "lift": "furniture_scrape"
-      },
-      "name": "Stripped taxi",
-      "size": [4, 4, 10],
-      "vehicle": {
-        "blueprint": "taxi",
-        "removed": ["front_wheel_near", "front_wheel_far", "rear_wheel_near", "rear_wheel_far"],
-        "solidFill": 0.40000000000000002
-      }
-    },
-    {
-      "breach": {
-        "durability": 300,
-        "minimumStrength": 9
-      },
-      "color": "#5b605c",
-      "id": "gauntlet_car_wreck_taxi_front",
-      "massKg": 1600,
-      "material": "steel",
-      "moveSounds": {
-        "drag": "furniture_drag",
-        "lift": "furniture_scrape"
-      },
-      "name": "Stripped taxi",
-      "size": [4, 4, 10],
-      "vehicle": {
-        "blueprint": "taxi",
-        "removed": [
-          "bonnet",
-          "front_wing_near",
-          "front_wing_far",
-          "headlamp_near",
-          "headlamp_far",
-          "front_bumper",
-          "rear_bumper"
-        ],
-        "solidFill": 0.40000000000000002
-      }
-    },
-    {
-      "breach": {
-        "durability": 300,
-        "minimumStrength": 9
-      },
-      "color": "#5b605c",
-      "id": "gauntlet_car_wreck_taxi_rear",
-      "massKg": 1600,
-      "material": "steel",
-      "moveSounds": {
-        "drag": "furniture_drag",
-        "lift": "furniture_scrape"
-      },
-      "name": "Stripped taxi",
-      "size": [4, 4, 10],
-      "vehicle": {
-        "blueprint": "taxi",
-        "removed": ["front_bumper", "rear_bumper", "rear_wheel_near", "rear_wheel_far"],
-        "solidFill": 0.40000000000000002
-      }
-    },
-    {
-      "breach": {
-        "durability": 300,
-        "minimumStrength": 9
-      },
-      "color": "#5b605c",
-      "id": "gauntlet_car_wreck_taxi_shell",
-      "massKg": 1600,
-      "material": "steel",
-      "moveSounds": {
-        "drag": "furniture_drag",
-        "lift": "furniture_scrape"
-      },
-      "name": "Wrecked taxi",
-      "size": [4, 4, 10],
-      "vehicle": {
-        "blueprint": "taxi",
-        "removed": [
-          "front_door_near",
-          "front_door_far",
-          "rear_door_near",
-          "rear_door_far",
-          "front_wheel_near",
-          "front_wheel_far",
-          "rear_wheel_near",
-          "rear_wheel_far",
-          "bonnet",
-          "front_wing_near",
-          "front_wing_far",
-          "headlamp_near",
-          "headlamp_far",
-          "front_bumper",
-          "rear_bumper",
-          "engine",
-          "battery",
-          "roof_sign",
-          "alternator",
-          "starter_motor",
-          "air_box",
-          "fuel_pump",
-          "drive_belt",
-          "gearbox",
-          "radiator_hose_upper",
-          "radiator_hose_lower",
-          "exhaust_front_pipe",
-          "door_mirror_near",
-          "door_mirror_far",
-          "front_door_band_near",
-          "front_door_band_far",
-          "rear_door_band_near",
-          "rear_door_band_far",
-          "catalytic_converter",
-          "exhaust_mid_pipe",
-          "muffler",
-          "exhaust_tailpipe"
-        ],
-        "solidFill": 0.40000000000000002
-      }
-    },
-    {
-      "breach": {
-        "durability": 300,
-        "minimumStrength": 9
-      },
-      "color": "#5b605c",
-      "id": "gauntlet_car_wreck_muscle_car_intact",
-      "massKg": 1600,
-      "material": "steel",
-      "moveSounds": {
-        "drag": "furniture_drag",
-        "lift": "furniture_scrape"
-      },
-      "name": "Muscle car",
-      "size": [4, 4, 10],
-      "vehicle": {
-        "blueprint": "muscle_car",
-        "removed": [],
-        "solidFill": 0.40000000000000002
-      }
-    },
-    {
-      "breach": {
-        "durability": 300,
-        "minimumStrength": 9
-      },
-      "color": "#5b605c",
-      "id": "gauntlet_car_wreck_muscle_car_doors",
-      "massKg": 1600,
-      "material": "steel",
-      "moveSounds": {
-        "drag": "furniture_drag",
-        "lift": "furniture_scrape"
-      },
-      "name": "Stripped muscle car",
-      "size": [4, 4, 10],
-      "vehicle": {
-        "blueprint": "muscle_car",
-        "removed": ["front_door_near", "front_door_far", "door_mirror_near", "door_mirror_far"],
-        "solidFill": 0.40000000000000002
-      }
-    },
-    {
-      "breach": {
-        "durability": 300,
-        "minimumStrength": 9
-      },
-      "color": "#5b605c",
-      "id": "gauntlet_car_wreck_muscle_car_wheels",
-      "massKg": 1600,
-      "material": "steel",
-      "moveSounds": {
-        "drag": "furniture_drag",
-        "lift": "furniture_scrape"
-      },
-      "name": "Stripped muscle car",
-      "size": [4, 4, 10],
-      "vehicle": {
-        "blueprint": "muscle_car",
-        "removed": ["front_wheel_near", "front_wheel_far", "rear_wheel_near", "rear_wheel_far"],
-        "solidFill": 0.40000000000000002
-      }
-    },
-    {
-      "breach": {
-        "durability": 300,
-        "minimumStrength": 9
-      },
-      "color": "#5b605c",
-      "id": "gauntlet_car_wreck_muscle_car_front",
-      "massKg": 1600,
-      "material": "steel",
-      "moveSounds": {
-        "drag": "furniture_drag",
-        "lift": "furniture_scrape"
-      },
-      "name": "Stripped muscle car",
-      "size": [4, 4, 10],
-      "vehicle": {
-        "blueprint": "muscle_car",
-        "removed": [
-          "bonnet",
-          "front_wing_near",
-          "front_wing_far",
-          "headlamp_near",
-          "headlamp_far",
-          "front_bumper",
-          "rear_bumper"
-        ],
-        "solidFill": 0.40000000000000002
-      }
-    },
-    {
-      "breach": {
-        "durability": 300,
-        "minimumStrength": 9
-      },
-      "color": "#5b605c",
-      "id": "gauntlet_car_wreck_muscle_car_rear",
-      "massKg": 1600,
-      "material": "steel",
-      "moveSounds": {
-        "drag": "furniture_drag",
-        "lift": "furniture_scrape"
-      },
-      "name": "Stripped muscle car",
-      "size": [4, 4, 10],
-      "vehicle": {
-        "blueprint": "muscle_car",
-        "removed": ["front_bumper", "rear_bumper", "rear_wheel_near", "rear_wheel_far"],
-        "solidFill": 0.40000000000000002
-      }
-    },
-    {
-      "breach": {
-        "durability": 300,
-        "minimumStrength": 9
-      },
-      "color": "#5b605c",
-      "id": "gauntlet_car_wreck_muscle_car_shell",
-      "massKg": 1600,
-      "material": "steel",
-      "moveSounds": {
-        "drag": "furniture_drag",
-        "lift": "furniture_scrape"
-      },
-      "name": "Wrecked muscle car",
-      "size": [4, 4, 10],
-      "vehicle": {
-        "blueprint": "muscle_car",
-        "removed": [
-          "front_door_near",
-          "front_door_far",
-          "front_wheel_near",
-          "front_wheel_far",
-          "rear_wheel_near",
-          "rear_wheel_far",
-          "bonnet",
-          "front_wing_near",
-          "front_wing_far",
-          "headlamp_near",
-          "headlamp_far",
-          "front_bumper",
-          "rear_bumper",
-          "engine",
-          "battery",
-          "alternator",
-          "starter_motor",
-          "air_box",
-          "fuel_pump",
-          "drive_belt",
-          "gearbox",
-          "door_mirror_near",
-          "door_mirror_far",
-          "prop_shaft"
-        ],
-        "solidFill": 0.40000000000000002
-      }
-    },
-    {
-      "breach": {
-        "durability": 300,
-        "minimumStrength": 9
-      },
-      "color": "#5b605c",
-      "id": "gauntlet_car_wreck_hatchback_intact",
-      "massKg": 1440,
-      "material": "steel",
-      "moveSounds": {
-        "drag": "furniture_drag",
-        "lift": "furniture_scrape"
-      },
-      "name": "Hatchback",
-      "size": [4, 4, 9],
-      "vehicle": {
-        "blueprint": "hatchback",
-        "removed": [],
-        "solidFill": 0.40000000000000002
-      }
-    },
-    {
-      "breach": {
-        "durability": 300,
-        "minimumStrength": 9
-      },
-      "color": "#5b605c",
-      "id": "gauntlet_car_wreck_hatchback_doors",
-      "massKg": 1440,
-      "material": "steel",
-      "moveSounds": {
-        "drag": "furniture_drag",
-        "lift": "furniture_scrape"
-      },
-      "name": "Stripped hatchback",
-      "size": [4, 4, 9],
-      "vehicle": {
-        "blueprint": "hatchback",
-        "removed": [
-          "front_door_near",
-          "front_door_far",
-          "rear_door_near",
-          "rear_door_far",
-          "door_mirror_near",
-          "door_mirror_far"
-        ],
-        "solidFill": 0.40000000000000002
-      }
-    },
-    {
-      "breach": {
-        "durability": 300,
-        "minimumStrength": 9
-      },
-      "color": "#5b605c",
-      "id": "gauntlet_car_wreck_hatchback_wheels",
-      "massKg": 1440,
-      "material": "steel",
-      "moveSounds": {
-        "drag": "furniture_drag",
-        "lift": "furniture_scrape"
-      },
-      "name": "Stripped hatchback",
-      "size": [4, 4, 9],
-      "vehicle": {
-        "blueprint": "hatchback",
-        "removed": ["front_wheel_near", "front_wheel_far", "rear_wheel_near", "rear_wheel_far"],
-        "solidFill": 0.40000000000000002
-      }
-    },
-    {
-      "breach": {
-        "durability": 300,
-        "minimumStrength": 9
-      },
-      "color": "#5b605c",
-      "id": "gauntlet_car_wreck_hatchback_front",
-      "massKg": 1440,
-      "material": "steel",
-      "moveSounds": {
-        "drag": "furniture_drag",
-        "lift": "furniture_scrape"
-      },
-      "name": "Stripped hatchback",
-      "size": [4, 4, 9],
-      "vehicle": {
-        "blueprint": "hatchback",
-        "removed": [
-          "bonnet",
-          "front_wing_near",
-          "front_wing_far",
-          "headlamp_near",
-          "headlamp_far",
-          "front_bumper",
-          "rear_bumper"
-        ],
-        "solidFill": 0.40000000000000002
-      }
-    },
-    {
-      "breach": {
-        "durability": 300,
-        "minimumStrength": 9
-      },
-      "color": "#5b605c",
-      "id": "gauntlet_car_wreck_hatchback_rear",
-      "massKg": 1440,
-      "material": "steel",
-      "moveSounds": {
-        "drag": "furniture_drag",
-        "lift": "furniture_scrape"
-      },
-      "name": "Stripped hatchback",
-      "size": [4, 4, 9],
-      "vehicle": {
-        "blueprint": "hatchback",
-        "removed": ["tailgate", "front_bumper", "rear_bumper", "rear_wheel_near", "rear_wheel_far"],
-        "solidFill": 0.40000000000000002
-      }
-    },
-    {
-      "breach": {
-        "durability": 300,
-        "minimumStrength": 9
-      },
-      "color": "#5b605c",
-      "id": "gauntlet_car_wreck_hatchback_shell",
-      "massKg": 1440,
-      "material": "steel",
-      "moveSounds": {
-        "drag": "furniture_drag",
-        "lift": "furniture_scrape"
-      },
-      "name": "Wrecked hatchback",
-      "size": [4, 4, 9],
-      "vehicle": {
-        "blueprint": "hatchback",
-        "removed": [
-          "front_door_near",
-          "front_door_far",
-          "rear_door_near",
-          "rear_door_far",
-          "front_wheel_near",
-          "front_wheel_far",
-          "rear_wheel_near",
-          "rear_wheel_far",
-          "bonnet",
-          "front_wing_near",
-          "front_wing_far",
-          "headlamp_near",
-          "headlamp_far",
-          "tailgate",
-          "front_bumper",
-          "rear_bumper",
-          "engine",
-          "battery",
-          "gearbox",
-          "exhaust",
-          "door_mirror_near",
-          "door_mirror_far",
-          "half_shaft_near",
-          "half_shaft_far"
-        ],
-        "solidFill": 0.40000000000000002
-      }
-    },
-    {
-      "breach": {
-        "durability": 300,
-        "minimumStrength": 9
-      },
-      "color": "#5b605c",
-      "id": "gauntlet_car_wreck_light_tactical_vehicle_intact",
-      "massKg": 2750,
-      "material": "steel",
-      "moveSounds": {
-        "drag": "furniture_drag",
-        "lift": "furniture_scrape"
-      },
-      "name": "Tactical vehicle",
-      "size": [5, 5, 11],
-      "vehicle": {
-        "blueprint": "light_tactical_vehicle",
-        "removed": [],
-        "solidFill": 0.40000000000000002
-      }
-    },
-    {
-      "breach": {
-        "durability": 300,
-        "minimumStrength": 9
-      },
-      "color": "#5b605c",
-      "id": "gauntlet_car_wreck_light_tactical_vehicle_doors",
-      "massKg": 2750,
-      "material": "steel",
-      "moveSounds": {
-        "drag": "furniture_drag",
-        "lift": "furniture_scrape"
-      },
-      "name": "Stripped tactical vehicle",
-      "size": [5, 5, 11],
-      "vehicle": {
-        "blueprint": "light_tactical_vehicle",
-        "removed": ["front_door_near", "front_door_far", "rear_door_near", "rear_door_far"],
-        "solidFill": 0.40000000000000002
-      }
-    },
-    {
-      "breach": {
-        "durability": 300,
-        "minimumStrength": 9
-      },
-      "color": "#5b605c",
-      "id": "gauntlet_car_wreck_light_tactical_vehicle_wheels",
-      "massKg": 2750,
-      "material": "steel",
-      "moveSounds": {
-        "drag": "furniture_drag",
-        "lift": "furniture_scrape"
-      },
-      "name": "Stripped tactical vehicle",
-      "size": [5, 5, 11],
-      "vehicle": {
-        "blueprint": "light_tactical_vehicle",
-        "removed": ["front_wheel_near", "front_wheel_far", "rear_wheel_near", "rear_wheel_far"],
-        "solidFill": 0.40000000000000002
-      }
-    },
-    {
-      "breach": {
-        "durability": 300,
-        "minimumStrength": 9
-      },
-      "color": "#5b605c",
-      "id": "gauntlet_car_wreck_light_tactical_vehicle_front",
-      "massKg": 2750,
-      "material": "steel",
-      "moveSounds": {
-        "drag": "furniture_drag",
-        "lift": "furniture_scrape"
-      },
-      "name": "Stripped tactical vehicle",
-      "size": [5, 5, 11],
-      "vehicle": {
-        "blueprint": "light_tactical_vehicle",
-        "removed": ["bonnet", "brush_guard", "grille", "headlamp_near", "headlamp_far"],
-        "solidFill": 0.40000000000000002
-      }
-    },
-    {
-      "breach": {
-        "durability": 300,
-        "minimumStrength": 9
-      },
-      "color": "#5b605c",
-      "id": "gauntlet_car_wreck_light_tactical_vehicle_shell",
-      "massKg": 2750,
-      "material": "steel",
-      "moveSounds": {
-        "drag": "furniture_drag",
-        "lift": "furniture_scrape"
-      },
-      "name": "Wrecked tactical vehicle",
-      "size": [5, 5, 11],
-      "vehicle": {
-        "blueprint": "light_tactical_vehicle",
-        "removed": [
-          "front_door_near",
-          "front_door_far",
-          "rear_door_near",
-          "rear_door_far",
-          "front_wheel_near",
-          "front_wheel_far",
-          "rear_wheel_near",
-          "rear_wheel_far",
-          "bonnet",
-          "brush_guard",
-          "grille",
-          "headlamp_near",
-          "headlamp_far",
-          "tailgate",
-          "engine",
-          "battery",
-          "gearbox",
-          "exhaust",
-          "rear_prop_shaft",
-          "front_prop_shaft"
-        ],
-        "solidFill": 0.40000000000000002
-      }
-    },
-    {
-      "breach": {
-        "durability": 300,
-        "minimumStrength": 9
-      },
-      "color": "#5b605c",
-      "id": "gauntlet_car_wreck_box_van_intact",
-      "massKg": 3850,
-      "material": "steel",
-      "moveSounds": {
-        "drag": "furniture_drag",
-        "lift": "furniture_scrape"
-      },
-      "name": "Box van",
-      "size": [5, 7, 11],
-      "vehicle": {
-        "blueprint": "box_van",
-        "removed": [],
-        "solidFill": 0.40000000000000002
-      }
-    },
-    {
-      "breach": {
-        "durability": 300,
-        "minimumStrength": 9
-      },
-      "color": "#5b605c",
-      "id": "gauntlet_car_wreck_box_van_sides",
-      "massKg": 3850,
-      "material": "steel",
-      "moveSounds": {
-        "drag": "furniture_drag",
-        "lift": "furniture_scrape"
-      },
-      "name": "Stripped box van",
-      "size": [5, 7, 11],
-      "vehicle": {
-        "blueprint": "box_van",
-        "removed": ["box_side_near", "box_side_far", "box_roof"],
-        "solidFill": 0.40000000000000002
-      }
-    },
-    {
-      "breach": {
-        "durability": 300,
-        "minimumStrength": 9
-      },
-      "color": "#5b605c",
-      "id": "gauntlet_car_wreck_box_van_front",
-      "massKg": 3850,
-      "material": "steel",
-      "moveSounds": {
-        "drag": "furniture_drag",
-        "lift": "furniture_scrape"
-      },
-      "name": "Stripped box van",
-      "size": [5, 7, 11],
-      "vehicle": {
-        "blueprint": "box_van",
-        "removed": ["box_front", "box_roof"],
-        "solidFill": 0.40000000000000002
-      }
-    },
-    {
-      "breach": {
-        "durability": 300,
-        "minimumStrength": 9
-      },
-      "color": "#5b605c",
-      "id": "gauntlet_car_wreck_box_van_roof",
-      "massKg": 3850,
-      "material": "steel",
-      "moveSounds": {
-        "drag": "furniture_drag",
-        "lift": "furniture_scrape"
-      },
-      "name": "Stripped box van",
-      "size": [5, 7, 11],
-      "vehicle": {
-        "blueprint": "box_van",
-        "removed": ["box_roof"],
-        "solidFill": 0.40000000000000002
-      }
-    },
-    {
-      "breach": {
-        "durability": 300,
-        "minimumStrength": 9
-      },
-      "color": "#5b605c",
-      "id": "gauntlet_car_wreck_box_van_shell",
-      "massKg": 3850,
-      "material": "steel",
-      "moveSounds": {
-        "drag": "furniture_drag",
-        "lift": "furniture_scrape"
-      },
-      "name": "Wrecked box van",
-      "size": [5, 7, 11],
-      "vehicle": {
-        "blueprint": "box_van",
-        "removed": ["box_front", "box_side_near", "box_side_far", "box_roof"],
-        "solidFill": 0.40000000000000002
-      }
-    },
-    {
-      "breach": {
         "durability": 60,
         "minimumStrength": 3.5
       },
@@ -11204,7 +10287,7 @@
           "turn": 0
         },
         {
-          "at": [30, 0, 15],
+          "at": [29, 0, 15],
           "choices": [
             {
               "ref": {
@@ -11215,7 +10298,7 @@
             }
           ],
           "id": "van",
-          "size": [4, 5, 9],
+          "size": [5, 4, 9],
           "turn": 0
         }
       ]
@@ -41018,15 +40101,15 @@
           "#........#...............#...#.....SS#",
           "#........#...............#...#.......#",
           "#######DD#...............#...#.......#",
-          "#........#..##############...#..VVVV.#",
-          "#........#..#............#...#..VVVV.#",
-          "#..TTTT..O..#.........LL.#...#..VVVV.#",
-          "#..TTTT..O..#............#...#..VVVV.#",
-          "#........#..#............#...O..VVVV.#",
-          "#........#..#............#...O..VVVV.#",
-          "##########..#............##UU#..VVVV.#",
-          "#...........O..WWW.......#M..#..VVVV.#",
-          "#.ssss......O..WWW.......#M..#..VVVV.#",
+          "#........#..##############...#..VVVVV#",
+          "#........#..#............#...#..VVVVV#",
+          "#..TTTT..O..#.........LL.#...#..VVVVV#",
+          "#..TTTT..O..#............#...#..VVVVV#",
+          "#........#..#............#...O..VVVVV#",
+          "#........#..#............#...O..VVVVV#",
+          "##########..#............##UU#..VVVVV#",
+          "#...........O..WWW.......#M..#..VVVVV#",
+          "#.ssss......O..WWW.......#M..#..VVVVV#",
           "#.ssss......#............#...#.......#",
           "#...........#............#AA.#.......#",
           "##########DD##################GGGGGG##"
@@ -41050,15 +40133,15 @@
           "#........#...............#...#.....SS#",
           "#........#...............#...#.......#",
           "#######DD#...............#...#.......#",
-          "#........#..##############...#..VVVV.#",
-          "#........#..#............#...#..VVVV.#",
-          "#..TTTT..O..#.........LL.#...#..VVVV.#",
-          "#..TTTT..O..#............#...#..VVVV.#",
-          "#........#..#............#...O..VVVV.#",
-          "#........#..#............#...O..VVVV.#",
-          "##########..#............##UU#..VVVV.#",
-          "#...........O..WWW.......#M..#..VVVV.#",
-          "#.ssss......O..WWW.......#M..#..VVVV.#",
+          "#........#..##############...#..VVVVV#",
+          "#........#..#............#...#..VVVVV#",
+          "#..TTTT..O..#.........LL.#...#..VVVVV#",
+          "#..TTTT..O..#............#...#..VVVVV#",
+          "#........#..#............#...O..VVVVV#",
+          "#........#..#............#...O..VVVVV#",
+          "##########..#............##UU#..VVVVV#",
+          "#...........O..WWW.......#M..#..VVVVV#",
+          "#.ssss......O..WWW.......#M..#..VVVVV#",
           "#.ssss......#............#...#.......#",
           "#...........#............#AA.#.......#",
           "##########DD##################GGGGGG##"
@@ -41082,15 +40165,15 @@
           "#........#...............#...#.....SS#",
           "#........#...............#...#.......#",
           "#######DD#...............#...#.......#",
-          "#........#..##############...#..VVVV.#",
-          "#........#..#............#...#..VVVV.#",
-          "#........O..#.........LL.#...#..VVVV.#",
-          "#........O..#............#...#..VVVV.#",
-          "#........#..#............#...O..VVVV.#",
-          "#........#..#............#...O..VVVV.#",
-          "##########..#............##UU#..VVVV.#",
-          "#...........O..rr........#M..#..VVVV.#",
-          "#...........O............#M..#..VVVV.#",
+          "#........#..##############...#..VVVVV#",
+          "#........#..#............#...#..VVVVV#",
+          "#........O..#.........LL.#...#..VVVVV#",
+          "#........O..#............#...#..VVVVV#",
+          "#........#..#............#...O..VVVVV#",
+          "#........#..#............#...O..VVVVV#",
+          "##########..#............##UU#..VVVVV#",
+          "#...........O..rr........#M..#..VVVVV#",
+          "#...........O............#M..#..VVVVV#",
           "#...........#............#...#.......#",
           "#...........#............#AA.#.......#",
           "##===#####DD##===###===###==##GGGGGG=#"
@@ -41114,15 +40197,15 @@
           "#........#...............#...#.....SS#",
           "#........#...............#...#.......#",
           "#######DD#...............#...#.......#",
-          "#........#..##############...#..VVVV.#",
-          "#........#..#............#...#..VVVV.#",
-          "#........O..#.........LL.#...#..VVVV.#",
-          "#........O..#............#...#..VVVV.#",
-          "#........#..#............#...O..VVVV.#",
-          "#........#..#............#...O..VVVV.#",
-          "##########..#............##UU#..VVVV.#",
-          "#...........O............#M..#..VVVV.#",
-          "#...........O............#M..#..VVVV.#",
+          "#........#..##############...#.......#",
+          "#........#..#............#...#.......#",
+          "#........O..#.........LL.#...#.......#",
+          "#........O..#............#...#.......#",
+          "#........#..#............#...O.......#",
+          "#........#..#............#...O.......#",
+          "##########..#............##UU#.......#",
+          "#...........O............#M..#.......#",
+          "#...........O............#M..#.......#",
           "#...........#............#...#.......#",
           "#...........#............#AA.#.......#",
           "##...#####DD##...###...###..##GGGGGG.#"
@@ -41409,15 +40492,15 @@
             "SRRRRRRRRSRRR..RRR..RRRRRSRRRSRRRRRSSS",
             "SRRRRRRRRSRRRRRRRRRRRRRRRSRRRSRRRRRRRS",
             "SSSSSSSSSSRRRRRRRRRRRRRRRSRRRSRRRRRRRS",
-            "SRRRRRRRRSRRSSSSSSSSSSSSSSRRRSRRSSSSRS",
-            "SRRRRRRRRSRRSRRRRRRRRRRRRSRRRSRRSSSSRS",
-            "SRRSSSSRRSRRSRRRRRRRRRSSRSRRRSRRSSSSRS",
-            "SRRSSSSRRSRRSRRRRRRRRRRRRSRRRSRRSSSSRS",
-            "SRRRRR..RSRRSRRRRRRRRRRRRSRRRSRRSSSSRS",
-            "SRRRRR..RSRRSRRRRRRRRRRRRSRRRSRRSSSSRS",
-            "SSSSSSSSSSRRSRRRRRRRRRRRRSSSSSRRSSSSRS",
-            "SRRRRRRRRRRRSRRSSSRRRRRRRSSRRSRRSSSSRS",
-            "SRSSSSRRRRRRSRRSSSRRRRRRRSSRRSRRSSSSRS",
+            "SRRRRRRRRSRRSSSSSSSSSSSSSSRRRSRRSSSSSS",
+            "SRRRRRRRRSRRSRRRRRRRRRRRRSRRRSRRSSSSSS",
+            "SRRSSSSRRSRRSRRRRRRRRRSSRSRRRSRRSSSSSS",
+            "SRRSSSSRRSRRSRRRRRRRRRRRRSRRRSRRSSSSSS",
+            "SRRRRR..RSRRSRRRRRRRRRRRRSRRRSRRSSSSSS",
+            "SRRRRR..RSRRSRRRRRRRRRRRRSRRRSRRSSSSSS",
+            "SSSSSSSSSSRRSRRRRRRRRRRRRSSSSSRRSSSSSS",
+            "SRRRRRRRRRRRSRRSSSRRRRRRRSSRRSRRSSSSSS",
+            "SRSSSSRRRRRRSRRSSSRRRRRRRSSRRSRRSSSSSS",
             "SRSSSSRRRRRRSRRR..RRRRRRRSRRRSRRRRRRRS",
             "SRRRRRRRRRRRSRRR..RRRRRRRSSSRSRRRRRRRS",
             "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS"
@@ -41441,15 +40524,15 @@
             "SRRRRRRRRSRRR..RRR..RRRRRSRRRSRRRRRSSS",
             "SRRRRRRRRSRRRRRRRRRRRRRRRSRRRSRRRRRRRS",
             "SSSSSSSSSSRRRRRRRRRRRRRRRSRRRSRRRRRRRS",
-            "SRRRRRRRRSRRSSSSSSSSSSSSSSRRRSRRSSSSRS",
-            "SRRRRRRRRSRRSRRRRRRRRRRRRSRRRSRRSSSSRS",
-            "SRRSSSSRRSRRSRRRRRRRRRSSRSRRRSRRSSSSRS",
-            "SRRSSSSRRSRRSRRRRRRRRRRRRSRRRSRRSSSSRS",
-            "SRRRRR..RSRRSRRRRRRRRRRRRSRRRSRRSSSSRS",
-            "SRRRRR..RSRRSRRRRRRRRRRRRSRRRSRRSSSSRS",
-            "SSSSSSSSSSRRSRRRRRRRRRRRRSSSSSRRSSSSRS",
-            "SRRRRRRRRRRRSRRSSSRRRRRRRSSRRSRRSSSSRS",
-            "SRSSSSRRRRRRSRRSSSRRRRRRRSSRRSRRSSSSRS",
+            "SRRRRRRRRSRRSSSSSSSSSSSSSSRRRSRRSSSSSS",
+            "SRRRRRRRRSRRSRRRRRRRRRRRRSRRRSRRSSSSSS",
+            "SRRSSSSRRSRRSRRRRRRRRRSSRSRRRSRRSSSSSS",
+            "SRRSSSSRRSRRSRRRRRRRRRRRRSRRRSRRSSSSSS",
+            "SRRRRR..RSRRSRRRRRRRRRRRRSRRRSRRSSSSSS",
+            "SRRRRR..RSRRSRRRRRRRRRRRRSRRRSRRSSSSSS",
+            "SSSSSSSSSSRRSRRRRRRRRRRRRSSSSSRRSSSSSS",
+            "SRRRRRRRRRRRSRRSSSRRRRRRRSSRRSRRSSSSSS",
+            "SRSSSSRRRRRRSRRSSSRRRRRRRSSRRSRRSSSSSS",
             "SRSSSSRRRRRRSRRR..RRRRRRRSRRRSRRRRRRRS",
             "SRRRRRRRRRRRSRRR..RRRRRRRSSSRSRRRRRRRS",
             "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS"
@@ -41473,15 +40556,15 @@
             "SRRRRRRRRSRRRRRRRRRRRRRRRSRRRSRRRRRSSS",
             "SRRRRRRRRSRRRRRRRRRRRRRRRSRRRSRRRRRRRS",
             "SSSSSSSSSSRRRRRRRRRRRRRRRSRRRSRRRRRRRS",
-            "SRRRRRRRRSRRSSSSSSSSSSSSSSRRRSRRSSSSRS",
-            "SRRRRRRRRSRRSRRRRRRRRRRRRSRRRSRRSSSSRS",
-            "SRRRRRRRRSRRSRRRRRRRRRSSRSRRRSRRSSSSRS",
-            "SRRRRRRRRSRRSRRRRRRRRRRRRSRRRSRRSSSSRS",
-            "SRRRRRRRRSRRSRRRRRRRRRRRRSRRRSRRSSSSRS",
-            "SRRRRRRRRSRRSRRRRRRRRRRRRSRRRSRRSSSSRS",
-            "SSSSSSSSSSRRSRRRRRRRRRRRRSSSSSRRSSSSRS",
-            "SRRRRRRRRRRRSRRSSRRRRRRRRSSRRSRRSSSSRS",
-            "SRRRRRRRRRRRSRRRRRRRRRRRRSSRRSRRSSSSRS",
+            "SRRRRRRRRSRRSSSSSSSSSSSSSSRRRSRRSSSSSS",
+            "SRRRRRRRRSRRSRRRRRRRRRRRRSRRRSRRSSSSSS",
+            "SRRRRRRRRSRRSRRRRRRRRRSSRSRRRSRRSSSSSS",
+            "SRRRRRRRRSRRSRRRRRRRRRRRRSRRRSRRSSSSSS",
+            "SRRRRRRRRSRRSRRRRRRRRRRRRSRRRSRRSSSSSS",
+            "SRRRRRRRRSRRSRRRRRRRRRRRRSRRRSRRSSSSSS",
+            "SSSSSSSSSSRRSRRRRRRRRRRRRSSSSSRRSSSSSS",
+            "SRRRRRRRRRRRSRRSSRRRRRRRRSSRRSRRSSSSSS",
+            "SRRRRRRRRRRRSRRRRRRRRRRRRSSRRSRRSSSSSS",
             "SRRRRRRRRRRRSRRRRRRRRRRRRSRRRSRRRRRRRS",
             "SRRRRRRRRRRRSRRRRRRRRRRRRSSSRSRRRRRRRS",
             "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS"
@@ -41505,15 +40588,15 @@
             "SRRRRRRRRSRRRRRRRRRRRRRRRSRRRSRRRRRSSS",
             "SRRRRRRRRSRRRRRRRRRRRRRRRSRRRSRRRRRRRS",
             "SSSSSSSSSSRRRRRRRRRRRRRRRSRRRSRRRRRRRS",
-            "SRRRRRRRRSRRSSSSSSSSSSSSSSRRRSRRSSSSRS",
-            "SRRRRRRRRSRRSRRRRRRRRRRRRSRRRSRRSSSSRS",
-            "SRRRRRRRRSRRSRRRRRRRRRSSRSRRRSRRSSSSRS",
-            "SRRRRRRRRSRRSRRRRRRRRRRRRSRRRSRRSSSSRS",
-            "SRRRRRRRRSRRSRRRRRRRRRRRRSRRRSRRSSSSRS",
-            "SRRRRRRRRSRRSRRRRRRRRRRRRSRRRSRRSSSSRS",
-            "SSSSSSSSSSRRSRRRRRRRRRRRRSSSSSRRSSSSRS",
-            "SRRRRRRRRRRRSRRRRRRRRRRRRSSRRSRRSSSSRS",
-            "SRRRRRRRRRRRSRRRRRRRRRRRRSSRRSRRSSSSRS",
+            "SRRRRRRRRSRRSSSSSSSSSSSSSSRRRSRRRRRRRS",
+            "SRRRRRRRRSRRSRRRRRRRRRRRRSRRRSRRRRRRRS",
+            "SRRRRRRRRSRRSRRRRRRRRRSSRSRRRSRRRRRRRS",
+            "SRRRRRRRRSRRSRRRRRRRRRRRRSRRRSRRRRRRRS",
+            "SRRRRRRRRSRRSRRRRRRRRRRRRSRRRSRRRRRRRS",
+            "SRRRRRRRRSRRSRRRRRRRRRRRRSRRRSRRRRRRRS",
+            "SSSSSSSSSSRRSRRRRRRRRRRRRSSSSSRRRRRRRS",
+            "SRRRRRRRRRRRSRRRRRRRRRRRRSSRRSRRRRRRRS",
+            "SRRRRRRRRRRRSRRRRRRRRRRRRSSRRSRRRRRRRS",
             "SRRRRRRRRRRRSRRRRRRRRRRRRSRRRSRRRRRRRS",
             "SRRRRRRRRRRRSRRRRRRRRRRRRSSSRSRRRRRRRS",
             "SSRRRSSSSSSSSSRRRSSSRRRSSSRRSSSSSSSSRS"
@@ -41825,7 +40908,11 @@
           }
         },
         "V": {
-          "furniture": "gauntlet_car_wreck_hatchback_intact"
+          "vehicle": {
+            "blueprint": "hatchback",
+            "facing": "e",
+            "state": "roadside"
+          }
         },
         "W": {
           "furniture": "desk",
@@ -43630,9 +42717,6 @@
           "facing": "s",
           "furniture": "substation_transformer"
         },
-        "V": {
-          "furniture": "gauntlet_car_wreck_hatchback_intact"
-        },
         "a": {
           "material": "asphalt",
           "role": "shell"
@@ -43725,9 +42809,6 @@
           "facing": "s",
           "furniture": "substation_transformer"
         },
-        "V": {
-          "furniture": "gauntlet_car_wreck_hatchback_intact"
-        },
         "a": {
           "material": "asphalt",
           "role": "shell"
@@ -43757,11 +42838,10 @@
       "anchors": {},
       "id": "gauntlet_rural_substation_van_spot_body",
       "layers": [
-        ["....", "....", "....", "....", "....", "....", "....", "....", "...."],
-        ["VVVV", "VVVV", "VVVV", "VVVV", "VVVV", "VVVV", "VVVV", "VVVV", "VVVV"],
-        ["VVVV", "VVVV", "VVVV", "VVVV", "VVVV", "VVVV", "VVVV", "VVVV", "VVVV"],
-        ["VVVV", "VVVV", "VVVV", "VVVV", "VVVV", "VVVV", "VVVV", "VVVV", "VVVV"],
-        ["VVVV", "VVVV", "VVVV", "VVVV", "VVVV", "VVVV", "VVVV", "VVVV", "VVVV"]
+        [".....", ".....", ".....", ".....", ".....", ".....", ".....", ".....", "....."],
+        ["VVVVV", "VVVVV", "VVVVV", "VVVVV", "VVVVV", "VVVVV", "VVVVV", "VVVVV", "VVVVV"],
+        ["VVVVV", "VVVVV", "VVVVV", "VVVVV", "VVVVV", "VVVVV", "VVVVV", "VVVVV", "VVVVV"],
+        ["VVVVV", "VVVVV", "VVVVV", "VVVVV", "VVVVV", "VVVVV", "VVVVV", "VVVVV", "VVVVV"]
       ],
       "lootContext": {
         "tier": "Tier1",
@@ -43769,11 +42849,10 @@
       },
       "ownership": {
         "layers": [
-          ["....", "....", "....", "....", "....", "....", "....", "....", "...."],
-          ["SSSS", "SSSS", "SSSS", "SSSS", "SSSS", "SSSS", "SSSS", "SSSS", "SSSS"],
-          ["SSSS", "SSSS", "SSSS", "SSSS", "SSSS", "SSSS", "SSSS", "SSSS", "SSSS"],
-          ["SSSS", "SSSS", "SSSS", "SSSS", "SSSS", "SSSS", "SSSS", "SSSS", "SSSS"],
-          ["SSSS", "SSSS", "SSSS", "SSSS", "SSSS", "SSSS", "SSSS", "SSSS", "SSSS"]
+          [".....", ".....", ".....", ".....", ".....", ".....", ".....", ".....", "....."],
+          ["SSSSS", "SSSSS", "SSSSS", "SSSSS", "SSSSS", "SSSSS", "SSSSS", "SSSSS", "SSSSS"],
+          ["SSSSS", "SSSSS", "SSSSS", "SSSSS", "SSSSS", "SSSSS", "SSSSS", "SSSSS", "SSSSS"],
+          ["SSSSS", "SSSSS", "SSSSS", "SSSSS", "SSSSS", "SSSSS", "SSSSS", "SSSSS", "SSSSS"]
         ]
       },
       "palette": {
@@ -43789,7 +42868,11 @@
           "furniture": "substation_transformer"
         },
         "V": {
-          "furniture": "gauntlet_car_wreck_hatchback_intact"
+          "vehicle": {
+            "blueprint": "hatchback",
+            "facing": "e",
+            "state": "roadside"
+          }
         },
         "a": {
           "material": "asphalt",
@@ -43813,7 +42896,7 @@
         }
       },
       "ports": [],
-      "size": [4, 5, 9],
+      "size": [5, 4, 9],
       "style": "gauntlet_authored_masonry"
     },
     {
@@ -49744,241 +48827,52 @@
       "choices": [
         {
           "ref": {
-            "id": "gauntlet_car_wreck_police_car_intact",
+            "id": "gauntlet_street_car_police_car",
             "kind": "template"
           },
-          "weight": 1
+          "weight": 6
         },
         {
           "ref": {
-            "id": "gauntlet_car_wreck_police_car_doors",
+            "id": "gauntlet_street_car_taxi",
             "kind": "template"
           },
-          "weight": 1
+          "weight": 6
         },
         {
           "ref": {
-            "id": "gauntlet_car_wreck_police_car_wheels",
+            "id": "gauntlet_street_car_muscle_car",
             "kind": "template"
           },
-          "weight": 1
+          "weight": 6
         },
         {
           "ref": {
-            "id": "gauntlet_car_wreck_police_car_front",
+            "id": "gauntlet_street_car_hatchback",
             "kind": "template"
           },
-          "weight": 1
+          "weight": 6
         },
         {
           "ref": {
-            "id": "gauntlet_car_wreck_police_car_rear",
+            "id": "gauntlet_street_car_saloon",
             "kind": "template"
           },
-          "weight": 1
+          "weight": 3
         },
         {
           "ref": {
-            "id": "gauntlet_car_wreck_police_car_shell",
+            "id": "gauntlet_street_car_light_tactical_vehicle",
             "kind": "template"
           },
-          "weight": 1
+          "weight": 5
         },
         {
           "ref": {
-            "id": "gauntlet_car_wreck_taxi_intact",
+            "id": "gauntlet_street_car_hoist",
             "kind": "template"
           },
-          "weight": 1
-        },
-        {
-          "ref": {
-            "id": "gauntlet_car_wreck_taxi_doors",
-            "kind": "template"
-          },
-          "weight": 1
-        },
-        {
-          "ref": {
-            "id": "gauntlet_car_wreck_taxi_wheels",
-            "kind": "template"
-          },
-          "weight": 1
-        },
-        {
-          "ref": {
-            "id": "gauntlet_car_wreck_taxi_front",
-            "kind": "template"
-          },
-          "weight": 1
-        },
-        {
-          "ref": {
-            "id": "gauntlet_car_wreck_taxi_rear",
-            "kind": "template"
-          },
-          "weight": 1
-        },
-        {
-          "ref": {
-            "id": "gauntlet_car_wreck_taxi_shell",
-            "kind": "template"
-          },
-          "weight": 1
-        },
-        {
-          "ref": {
-            "id": "gauntlet_car_wreck_muscle_car_intact",
-            "kind": "template"
-          },
-          "weight": 1
-        },
-        {
-          "ref": {
-            "id": "gauntlet_car_wreck_muscle_car_doors",
-            "kind": "template"
-          },
-          "weight": 1
-        },
-        {
-          "ref": {
-            "id": "gauntlet_car_wreck_muscle_car_wheels",
-            "kind": "template"
-          },
-          "weight": 1
-        },
-        {
-          "ref": {
-            "id": "gauntlet_car_wreck_muscle_car_front",
-            "kind": "template"
-          },
-          "weight": 1
-        },
-        {
-          "ref": {
-            "id": "gauntlet_car_wreck_muscle_car_rear",
-            "kind": "template"
-          },
-          "weight": 1
-        },
-        {
-          "ref": {
-            "id": "gauntlet_car_wreck_muscle_car_shell",
-            "kind": "template"
-          },
-          "weight": 1
-        },
-        {
-          "ref": {
-            "id": "gauntlet_car_wreck_hatchback_intact",
-            "kind": "template"
-          },
-          "weight": 1
-        },
-        {
-          "ref": {
-            "id": "gauntlet_car_wreck_hatchback_doors",
-            "kind": "template"
-          },
-          "weight": 1
-        },
-        {
-          "ref": {
-            "id": "gauntlet_car_wreck_hatchback_wheels",
-            "kind": "template"
-          },
-          "weight": 1
-        },
-        {
-          "ref": {
-            "id": "gauntlet_car_wreck_hatchback_front",
-            "kind": "template"
-          },
-          "weight": 1
-        },
-        {
-          "ref": {
-            "id": "gauntlet_car_wreck_hatchback_rear",
-            "kind": "template"
-          },
-          "weight": 1
-        },
-        {
-          "ref": {
-            "id": "gauntlet_car_wreck_hatchback_shell",
-            "kind": "template"
-          },
-          "weight": 1
-        },
-        {
-          "ref": {
-            "id": "gauntlet_car_wreck_light_tactical_vehicle_intact",
-            "kind": "template"
-          },
-          "weight": 1
-        },
-        {
-          "ref": {
-            "id": "gauntlet_car_wreck_light_tactical_vehicle_doors",
-            "kind": "template"
-          },
-          "weight": 1
-        },
-        {
-          "ref": {
-            "id": "gauntlet_car_wreck_light_tactical_vehicle_wheels",
-            "kind": "template"
-          },
-          "weight": 1
-        },
-        {
-          "ref": {
-            "id": "gauntlet_car_wreck_light_tactical_vehicle_front",
-            "kind": "template"
-          },
-          "weight": 1
-        },
-        {
-          "ref": {
-            "id": "gauntlet_car_wreck_light_tactical_vehicle_shell",
-            "kind": "template"
-          },
-          "weight": 1
-        },
-        {
-          "ref": {
-            "id": "gauntlet_car_wreck_box_van_intact",
-            "kind": "template"
-          },
-          "weight": 1
-        },
-        {
-          "ref": {
-            "id": "gauntlet_car_wreck_box_van_sides",
-            "kind": "template"
-          },
-          "weight": 1
-        },
-        {
-          "ref": {
-            "id": "gauntlet_car_wreck_box_van_front",
-            "kind": "template"
-          },
-          "weight": 1
-        },
-        {
-          "ref": {
-            "id": "gauntlet_car_wreck_box_van_roof",
-            "kind": "template"
-          },
-          "weight": 1
-        },
-        {
-          "ref": {
-            "id": "gauntlet_car_wreck_box_van_shell",
-            "kind": "template"
-          },
-          "weight": 1
+          "weight": 2
         }
       ],
       "id": "gauntlet_street_cars"
@@ -50361,13 +49255,13 @@
           ]
         }
       ],
-      "id": "gauntlet_car_wreck_police_car_intact",
+      "id": "gauntlet_street_car_police_car",
       "layers": [
-        ["====", "====", "====", "====", "====", "====", "====", "====", "====", "===="],
-        ["WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW"],
-        ["WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW"],
-        ["WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW"],
-        ["WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW"]
+        ["=====", "=====", "=====", "=====", "=====", "=====", "=====", "=====", "=====", "====="],
+        ["WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW"],
+        ["WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW"],
+        ["WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW"],
+        ["WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW"]
       ],
       "lootContext": {
         "tier": "Tier1",
@@ -50378,11 +49272,14 @@
           "ground": true
         },
         "W": {
-          "facing": "n",
-          "furniture": "gauntlet_car_wreck_police_car_intact"
+          "vehicle": {
+            "blueprint": "police_car",
+            "facing": "e",
+            "state": "roadside"
+          }
         }
       },
-      "size": [4, 5, 10]
+      "size": [5, 5, 10]
     },
     {
       "decals": [
@@ -50417,13 +49314,13 @@
           ]
         }
       ],
-      "id": "gauntlet_car_wreck_police_car_doors",
+      "id": "gauntlet_street_car_taxi",
       "layers": [
-        ["====", "====", "====", "====", "====", "====", "====", "====", "====", "===="],
-        ["WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW"],
-        ["WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW"],
-        ["WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW"],
-        ["WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW"]
+        ["=====", "=====", "=====", "=====", "=====", "=====", "=====", "=====", "=====", "====="],
+        ["WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW"],
+        ["WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW"],
+        ["WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW"],
+        ["WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW"]
       ],
       "lootContext": {
         "tier": "Tier1",
@@ -50434,11 +49331,14 @@
           "ground": true
         },
         "W": {
-          "facing": "n",
-          "furniture": "gauntlet_car_wreck_police_car_doors"
+          "vehicle": {
+            "blueprint": "taxi",
+            "facing": "e",
+            "state": "roadside"
+          }
         }
       },
-      "size": [4, 5, 10]
+      "size": [5, 5, 10]
     },
     {
       "decals": [
@@ -50473,13 +49373,12 @@
           ]
         }
       ],
-      "id": "gauntlet_car_wreck_police_car_wheels",
+      "id": "gauntlet_street_car_muscle_car",
       "layers": [
-        ["====", "====", "====", "====", "====", "====", "====", "====", "====", "===="],
-        ["WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW"],
-        ["WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW"],
-        ["WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW"],
-        ["WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW"]
+        ["=====", "=====", "=====", "=====", "=====", "=====", "=====", "=====", "=====", "====="],
+        ["WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW"],
+        ["WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW"],
+        ["WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW"]
       ],
       "lootContext": {
         "tier": "Tier1",
@@ -50490,11 +49389,14 @@
           "ground": true
         },
         "W": {
-          "facing": "n",
-          "furniture": "gauntlet_car_wreck_police_car_wheels"
+          "vehicle": {
+            "blueprint": "muscle_car",
+            "facing": "e",
+            "state": "roadside"
+          }
         }
       },
-      "size": [4, 5, 10]
+      "size": [5, 4, 10]
     },
     {
       "decals": [
@@ -50529,13 +49431,12 @@
           ]
         }
       ],
-      "id": "gauntlet_car_wreck_police_car_front",
+      "id": "gauntlet_street_car_hatchback",
       "layers": [
-        ["====", "====", "====", "====", "====", "====", "====", "====", "====", "===="],
-        ["WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW"],
-        ["WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW"],
-        ["WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW"],
-        ["WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW"]
+        ["=====", "=====", "=====", "=====", "=====", "=====", "=====", "=====", "====="],
+        ["WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW"],
+        ["WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW"],
+        ["WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW"]
       ],
       "lootContext": {
         "tier": "Tier1",
@@ -50546,11 +49447,14 @@
           "ground": true
         },
         "W": {
-          "facing": "n",
-          "furniture": "gauntlet_car_wreck_police_car_front"
+          "vehicle": {
+            "blueprint": "hatchback",
+            "facing": "e",
+            "state": "roadside"
+          }
         }
       },
-      "size": [4, 5, 10]
+      "size": [5, 4, 9]
     },
     {
       "decals": [
@@ -50585,13 +49489,12 @@
           ]
         }
       ],
-      "id": "gauntlet_car_wreck_police_car_rear",
+      "id": "gauntlet_street_car_saloon",
       "layers": [
-        ["====", "====", "====", "====", "====", "====", "====", "====", "====", "===="],
-        ["WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW"],
-        ["WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW"],
-        ["WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW"],
-        ["WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW"]
+        ["=====", "=====", "=====", "=====", "=====", "=====", "=====", "=====", "=====", "====="],
+        ["WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW"],
+        ["WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW"],
+        ["WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW"]
       ],
       "lootContext": {
         "tier": "Tier1",
@@ -50602,11 +49505,14 @@
           "ground": true
         },
         "W": {
-          "facing": "n",
-          "furniture": "gauntlet_car_wreck_police_car_rear"
+          "vehicle": {
+            "blueprint": "saloon",
+            "facing": "e",
+            "state": "roadside"
+          }
         }
       },
-      "size": [4, 5, 10]
+      "size": [5, 4, 10]
     },
     {
       "decals": [
@@ -50641,13 +49547,14 @@
           ]
         }
       ],
-      "id": "gauntlet_car_wreck_police_car_shell",
+      "id": "gauntlet_street_car_light_tactical_vehicle",
       "layers": [
-        ["====", "====", "====", "====", "====", "====", "====", "====", "====", "===="],
-        ["WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW"],
-        ["WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW"],
-        ["WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW"],
-        ["WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW"]
+        ["=====", "=====", "=====", "=====", "=====", "=====", "=====", "=====", "=====", "====="],
+        ["WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW"],
+        ["WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW"],
+        ["WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW"],
+        ["WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW"],
+        ["WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW"]
       ],
       "lootContext": {
         "tier": "Tier1",
@@ -50658,11 +49565,14 @@
           "ground": true
         },
         "W": {
-          "facing": "n",
-          "furniture": "gauntlet_car_wreck_police_car_shell"
+          "vehicle": {
+            "blueprint": "light_tactical_vehicle",
+            "facing": "e",
+            "state": "army"
+          }
         }
       },
-      "size": [4, 5, 10]
+      "size": [5, 6, 10]
     },
     {
       "decals": [
@@ -50697,13 +49607,14 @@
           ]
         }
       ],
-      "id": "gauntlet_car_wreck_taxi_intact",
+      "id": "gauntlet_street_car_hoist",
       "layers": [
-        ["====", "====", "====", "====", "====", "====", "====", "====", "====", "===="],
-        ["WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW"],
-        ["WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW"],
-        ["WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW"],
-        ["WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW"]
+        ["====", "====", "====", "====", "====", "====", "====", "====", "====", "====", "====", "===="],
+        ["WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW"],
+        ["WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW"],
+        ["WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW"],
+        ["WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW"],
+        ["WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW"]
       ],
       "lootContext": {
         "tier": "Tier1",
@@ -50714,1543 +49625,14 @@
           "ground": true
         },
         "W": {
-          "facing": "n",
-          "furniture": "gauntlet_car_wreck_taxi_intact"
+          "vehicle": {
+            "blueprint": "hoist",
+            "facing": "e",
+            "state": "roadside"
+          }
         }
       },
-      "size": [4, 5, 10]
-    },
-    {
-      "decals": [
-        {
-          "at": [3.6000000000000001, 1, 3],
-          "kind": "scorch",
-          "normal": "up",
-          "rotation": 0,
-          "variants": [
-            {
-              "agedColor": "#39342e",
-              "agedOpacity": 0.5,
-              "ageingGameHours": 8760,
-              "color": "#211d1a",
-              "edgeRaggedness": 0.40000000000000002,
-              "noiseScale": 6,
-              "opacity": 0.80000000000000004,
-              "sizeMetres": [1.8, 1.3],
-              "strokes": []
-            },
-            {
-              "agedColor": "#39342e",
-              "agedOpacity": 0.5,
-              "ageingGameHours": 8760,
-              "color": "#211d1a",
-              "edgeRaggedness": 0.40000000000000002,
-              "noiseScale": 9,
-              "opacity": 0.80000000000000004,
-              "sizeMetres": [1.5, 1.7],
-              "strokes": []
-            }
-          ]
-        }
-      ],
-      "id": "gauntlet_car_wreck_taxi_doors",
-      "layers": [
-        ["====", "====", "====", "====", "====", "====", "====", "====", "====", "===="],
-        ["WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW"],
-        ["WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW"],
-        ["WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW"],
-        ["WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW"]
-      ],
-      "lootContext": {
-        "tier": "Tier1",
-        "usage": []
-      },
-      "palette": {
-        "=": {
-          "ground": true
-        },
-        "W": {
-          "facing": "n",
-          "furniture": "gauntlet_car_wreck_taxi_doors"
-        }
-      },
-      "size": [4, 5, 10]
-    },
-    {
-      "decals": [
-        {
-          "at": [3.6000000000000001, 1, 3],
-          "kind": "scorch",
-          "normal": "up",
-          "rotation": 0,
-          "variants": [
-            {
-              "agedColor": "#39342e",
-              "agedOpacity": 0.5,
-              "ageingGameHours": 8760,
-              "color": "#211d1a",
-              "edgeRaggedness": 0.40000000000000002,
-              "noiseScale": 6,
-              "opacity": 0.80000000000000004,
-              "sizeMetres": [1.8, 1.3],
-              "strokes": []
-            },
-            {
-              "agedColor": "#39342e",
-              "agedOpacity": 0.5,
-              "ageingGameHours": 8760,
-              "color": "#211d1a",
-              "edgeRaggedness": 0.40000000000000002,
-              "noiseScale": 9,
-              "opacity": 0.80000000000000004,
-              "sizeMetres": [1.5, 1.7],
-              "strokes": []
-            }
-          ]
-        }
-      ],
-      "id": "gauntlet_car_wreck_taxi_wheels",
-      "layers": [
-        ["====", "====", "====", "====", "====", "====", "====", "====", "====", "===="],
-        ["WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW"],
-        ["WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW"],
-        ["WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW"],
-        ["WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW"]
-      ],
-      "lootContext": {
-        "tier": "Tier1",
-        "usage": []
-      },
-      "palette": {
-        "=": {
-          "ground": true
-        },
-        "W": {
-          "facing": "n",
-          "furniture": "gauntlet_car_wreck_taxi_wheels"
-        }
-      },
-      "size": [4, 5, 10]
-    },
-    {
-      "decals": [
-        {
-          "at": [3.6000000000000001, 1, 3],
-          "kind": "scorch",
-          "normal": "up",
-          "rotation": 0,
-          "variants": [
-            {
-              "agedColor": "#39342e",
-              "agedOpacity": 0.5,
-              "ageingGameHours": 8760,
-              "color": "#211d1a",
-              "edgeRaggedness": 0.40000000000000002,
-              "noiseScale": 6,
-              "opacity": 0.80000000000000004,
-              "sizeMetres": [1.8, 1.3],
-              "strokes": []
-            },
-            {
-              "agedColor": "#39342e",
-              "agedOpacity": 0.5,
-              "ageingGameHours": 8760,
-              "color": "#211d1a",
-              "edgeRaggedness": 0.40000000000000002,
-              "noiseScale": 9,
-              "opacity": 0.80000000000000004,
-              "sizeMetres": [1.5, 1.7],
-              "strokes": []
-            }
-          ]
-        }
-      ],
-      "id": "gauntlet_car_wreck_taxi_front",
-      "layers": [
-        ["====", "====", "====", "====", "====", "====", "====", "====", "====", "===="],
-        ["WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW"],
-        ["WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW"],
-        ["WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW"],
-        ["WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW"]
-      ],
-      "lootContext": {
-        "tier": "Tier1",
-        "usage": []
-      },
-      "palette": {
-        "=": {
-          "ground": true
-        },
-        "W": {
-          "facing": "n",
-          "furniture": "gauntlet_car_wreck_taxi_front"
-        }
-      },
-      "size": [4, 5, 10]
-    },
-    {
-      "decals": [
-        {
-          "at": [3.6000000000000001, 1, 3],
-          "kind": "scorch",
-          "normal": "up",
-          "rotation": 0,
-          "variants": [
-            {
-              "agedColor": "#39342e",
-              "agedOpacity": 0.5,
-              "ageingGameHours": 8760,
-              "color": "#211d1a",
-              "edgeRaggedness": 0.40000000000000002,
-              "noiseScale": 6,
-              "opacity": 0.80000000000000004,
-              "sizeMetres": [1.8, 1.3],
-              "strokes": []
-            },
-            {
-              "agedColor": "#39342e",
-              "agedOpacity": 0.5,
-              "ageingGameHours": 8760,
-              "color": "#211d1a",
-              "edgeRaggedness": 0.40000000000000002,
-              "noiseScale": 9,
-              "opacity": 0.80000000000000004,
-              "sizeMetres": [1.5, 1.7],
-              "strokes": []
-            }
-          ]
-        }
-      ],
-      "id": "gauntlet_car_wreck_taxi_rear",
-      "layers": [
-        ["====", "====", "====", "====", "====", "====", "====", "====", "====", "===="],
-        ["WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW"],
-        ["WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW"],
-        ["WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW"],
-        ["WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW"]
-      ],
-      "lootContext": {
-        "tier": "Tier1",
-        "usage": []
-      },
-      "palette": {
-        "=": {
-          "ground": true
-        },
-        "W": {
-          "facing": "n",
-          "furniture": "gauntlet_car_wreck_taxi_rear"
-        }
-      },
-      "size": [4, 5, 10]
-    },
-    {
-      "decals": [
-        {
-          "at": [3.6000000000000001, 1, 3],
-          "kind": "scorch",
-          "normal": "up",
-          "rotation": 0,
-          "variants": [
-            {
-              "agedColor": "#39342e",
-              "agedOpacity": 0.5,
-              "ageingGameHours": 8760,
-              "color": "#211d1a",
-              "edgeRaggedness": 0.40000000000000002,
-              "noiseScale": 6,
-              "opacity": 0.80000000000000004,
-              "sizeMetres": [1.8, 1.3],
-              "strokes": []
-            },
-            {
-              "agedColor": "#39342e",
-              "agedOpacity": 0.5,
-              "ageingGameHours": 8760,
-              "color": "#211d1a",
-              "edgeRaggedness": 0.40000000000000002,
-              "noiseScale": 9,
-              "opacity": 0.80000000000000004,
-              "sizeMetres": [1.5, 1.7],
-              "strokes": []
-            }
-          ]
-        }
-      ],
-      "id": "gauntlet_car_wreck_taxi_shell",
-      "layers": [
-        ["====", "====", "====", "====", "====", "====", "====", "====", "====", "===="],
-        ["WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW"],
-        ["WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW"],
-        ["WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW"],
-        ["WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW"]
-      ],
-      "lootContext": {
-        "tier": "Tier1",
-        "usage": []
-      },
-      "palette": {
-        "=": {
-          "ground": true
-        },
-        "W": {
-          "facing": "n",
-          "furniture": "gauntlet_car_wreck_taxi_shell"
-        }
-      },
-      "size": [4, 5, 10]
-    },
-    {
-      "decals": [
-        {
-          "at": [3.6000000000000001, 1, 3],
-          "kind": "scorch",
-          "normal": "up",
-          "rotation": 0,
-          "variants": [
-            {
-              "agedColor": "#39342e",
-              "agedOpacity": 0.5,
-              "ageingGameHours": 8760,
-              "color": "#211d1a",
-              "edgeRaggedness": 0.40000000000000002,
-              "noiseScale": 6,
-              "opacity": 0.80000000000000004,
-              "sizeMetres": [1.8, 1.3],
-              "strokes": []
-            },
-            {
-              "agedColor": "#39342e",
-              "agedOpacity": 0.5,
-              "ageingGameHours": 8760,
-              "color": "#211d1a",
-              "edgeRaggedness": 0.40000000000000002,
-              "noiseScale": 9,
-              "opacity": 0.80000000000000004,
-              "sizeMetres": [1.5, 1.7],
-              "strokes": []
-            }
-          ]
-        }
-      ],
-      "id": "gauntlet_car_wreck_muscle_car_intact",
-      "layers": [
-        ["====", "====", "====", "====", "====", "====", "====", "====", "====", "===="],
-        ["WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW"],
-        ["WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW"],
-        ["WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW"],
-        ["WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW"]
-      ],
-      "lootContext": {
-        "tier": "Tier1",
-        "usage": []
-      },
-      "palette": {
-        "=": {
-          "ground": true
-        },
-        "W": {
-          "facing": "n",
-          "furniture": "gauntlet_car_wreck_muscle_car_intact"
-        }
-      },
-      "size": [4, 5, 10]
-    },
-    {
-      "decals": [
-        {
-          "at": [3.6000000000000001, 1, 3],
-          "kind": "scorch",
-          "normal": "up",
-          "rotation": 0,
-          "variants": [
-            {
-              "agedColor": "#39342e",
-              "agedOpacity": 0.5,
-              "ageingGameHours": 8760,
-              "color": "#211d1a",
-              "edgeRaggedness": 0.40000000000000002,
-              "noiseScale": 6,
-              "opacity": 0.80000000000000004,
-              "sizeMetres": [1.8, 1.3],
-              "strokes": []
-            },
-            {
-              "agedColor": "#39342e",
-              "agedOpacity": 0.5,
-              "ageingGameHours": 8760,
-              "color": "#211d1a",
-              "edgeRaggedness": 0.40000000000000002,
-              "noiseScale": 9,
-              "opacity": 0.80000000000000004,
-              "sizeMetres": [1.5, 1.7],
-              "strokes": []
-            }
-          ]
-        }
-      ],
-      "id": "gauntlet_car_wreck_muscle_car_doors",
-      "layers": [
-        ["====", "====", "====", "====", "====", "====", "====", "====", "====", "===="],
-        ["WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW"],
-        ["WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW"],
-        ["WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW"],
-        ["WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW"]
-      ],
-      "lootContext": {
-        "tier": "Tier1",
-        "usage": []
-      },
-      "palette": {
-        "=": {
-          "ground": true
-        },
-        "W": {
-          "facing": "n",
-          "furniture": "gauntlet_car_wreck_muscle_car_doors"
-        }
-      },
-      "size": [4, 5, 10]
-    },
-    {
-      "decals": [
-        {
-          "at": [3.6000000000000001, 1, 3],
-          "kind": "scorch",
-          "normal": "up",
-          "rotation": 0,
-          "variants": [
-            {
-              "agedColor": "#39342e",
-              "agedOpacity": 0.5,
-              "ageingGameHours": 8760,
-              "color": "#211d1a",
-              "edgeRaggedness": 0.40000000000000002,
-              "noiseScale": 6,
-              "opacity": 0.80000000000000004,
-              "sizeMetres": [1.8, 1.3],
-              "strokes": []
-            },
-            {
-              "agedColor": "#39342e",
-              "agedOpacity": 0.5,
-              "ageingGameHours": 8760,
-              "color": "#211d1a",
-              "edgeRaggedness": 0.40000000000000002,
-              "noiseScale": 9,
-              "opacity": 0.80000000000000004,
-              "sizeMetres": [1.5, 1.7],
-              "strokes": []
-            }
-          ]
-        }
-      ],
-      "id": "gauntlet_car_wreck_muscle_car_wheels",
-      "layers": [
-        ["====", "====", "====", "====", "====", "====", "====", "====", "====", "===="],
-        ["WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW"],
-        ["WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW"],
-        ["WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW"],
-        ["WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW"]
-      ],
-      "lootContext": {
-        "tier": "Tier1",
-        "usage": []
-      },
-      "palette": {
-        "=": {
-          "ground": true
-        },
-        "W": {
-          "facing": "n",
-          "furniture": "gauntlet_car_wreck_muscle_car_wheels"
-        }
-      },
-      "size": [4, 5, 10]
-    },
-    {
-      "decals": [
-        {
-          "at": [3.6000000000000001, 1, 3],
-          "kind": "scorch",
-          "normal": "up",
-          "rotation": 0,
-          "variants": [
-            {
-              "agedColor": "#39342e",
-              "agedOpacity": 0.5,
-              "ageingGameHours": 8760,
-              "color": "#211d1a",
-              "edgeRaggedness": 0.40000000000000002,
-              "noiseScale": 6,
-              "opacity": 0.80000000000000004,
-              "sizeMetres": [1.8, 1.3],
-              "strokes": []
-            },
-            {
-              "agedColor": "#39342e",
-              "agedOpacity": 0.5,
-              "ageingGameHours": 8760,
-              "color": "#211d1a",
-              "edgeRaggedness": 0.40000000000000002,
-              "noiseScale": 9,
-              "opacity": 0.80000000000000004,
-              "sizeMetres": [1.5, 1.7],
-              "strokes": []
-            }
-          ]
-        }
-      ],
-      "id": "gauntlet_car_wreck_muscle_car_front",
-      "layers": [
-        ["====", "====", "====", "====", "====", "====", "====", "====", "====", "===="],
-        ["WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW"],
-        ["WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW"],
-        ["WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW"],
-        ["WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW"]
-      ],
-      "lootContext": {
-        "tier": "Tier1",
-        "usage": []
-      },
-      "palette": {
-        "=": {
-          "ground": true
-        },
-        "W": {
-          "facing": "n",
-          "furniture": "gauntlet_car_wreck_muscle_car_front"
-        }
-      },
-      "size": [4, 5, 10]
-    },
-    {
-      "decals": [
-        {
-          "at": [3.6000000000000001, 1, 3],
-          "kind": "scorch",
-          "normal": "up",
-          "rotation": 0,
-          "variants": [
-            {
-              "agedColor": "#39342e",
-              "agedOpacity": 0.5,
-              "ageingGameHours": 8760,
-              "color": "#211d1a",
-              "edgeRaggedness": 0.40000000000000002,
-              "noiseScale": 6,
-              "opacity": 0.80000000000000004,
-              "sizeMetres": [1.8, 1.3],
-              "strokes": []
-            },
-            {
-              "agedColor": "#39342e",
-              "agedOpacity": 0.5,
-              "ageingGameHours": 8760,
-              "color": "#211d1a",
-              "edgeRaggedness": 0.40000000000000002,
-              "noiseScale": 9,
-              "opacity": 0.80000000000000004,
-              "sizeMetres": [1.5, 1.7],
-              "strokes": []
-            }
-          ]
-        }
-      ],
-      "id": "gauntlet_car_wreck_muscle_car_rear",
-      "layers": [
-        ["====", "====", "====", "====", "====", "====", "====", "====", "====", "===="],
-        ["WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW"],
-        ["WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW"],
-        ["WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW"],
-        ["WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW"]
-      ],
-      "lootContext": {
-        "tier": "Tier1",
-        "usage": []
-      },
-      "palette": {
-        "=": {
-          "ground": true
-        },
-        "W": {
-          "facing": "n",
-          "furniture": "gauntlet_car_wreck_muscle_car_rear"
-        }
-      },
-      "size": [4, 5, 10]
-    },
-    {
-      "decals": [
-        {
-          "at": [3.6000000000000001, 1, 3],
-          "kind": "scorch",
-          "normal": "up",
-          "rotation": 0,
-          "variants": [
-            {
-              "agedColor": "#39342e",
-              "agedOpacity": 0.5,
-              "ageingGameHours": 8760,
-              "color": "#211d1a",
-              "edgeRaggedness": 0.40000000000000002,
-              "noiseScale": 6,
-              "opacity": 0.80000000000000004,
-              "sizeMetres": [1.8, 1.3],
-              "strokes": []
-            },
-            {
-              "agedColor": "#39342e",
-              "agedOpacity": 0.5,
-              "ageingGameHours": 8760,
-              "color": "#211d1a",
-              "edgeRaggedness": 0.40000000000000002,
-              "noiseScale": 9,
-              "opacity": 0.80000000000000004,
-              "sizeMetres": [1.5, 1.7],
-              "strokes": []
-            }
-          ]
-        }
-      ],
-      "id": "gauntlet_car_wreck_muscle_car_shell",
-      "layers": [
-        ["====", "====", "====", "====", "====", "====", "====", "====", "====", "===="],
-        ["WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW"],
-        ["WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW"],
-        ["WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW"],
-        ["WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW"]
-      ],
-      "lootContext": {
-        "tier": "Tier1",
-        "usage": []
-      },
-      "palette": {
-        "=": {
-          "ground": true
-        },
-        "W": {
-          "facing": "n",
-          "furniture": "gauntlet_car_wreck_muscle_car_shell"
-        }
-      },
-      "size": [4, 5, 10]
-    },
-    {
-      "decals": [
-        {
-          "at": [3.6000000000000001, 1, 3],
-          "kind": "scorch",
-          "normal": "up",
-          "rotation": 0,
-          "variants": [
-            {
-              "agedColor": "#39342e",
-              "agedOpacity": 0.5,
-              "ageingGameHours": 8760,
-              "color": "#211d1a",
-              "edgeRaggedness": 0.40000000000000002,
-              "noiseScale": 6,
-              "opacity": 0.80000000000000004,
-              "sizeMetres": [1.8, 1.3],
-              "strokes": []
-            },
-            {
-              "agedColor": "#39342e",
-              "agedOpacity": 0.5,
-              "ageingGameHours": 8760,
-              "color": "#211d1a",
-              "edgeRaggedness": 0.40000000000000002,
-              "noiseScale": 9,
-              "opacity": 0.80000000000000004,
-              "sizeMetres": [1.5, 1.7],
-              "strokes": []
-            }
-          ]
-        }
-      ],
-      "id": "gauntlet_car_wreck_hatchback_intact",
-      "layers": [
-        ["====", "====", "====", "====", "====", "====", "====", "====", "===="],
-        ["WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW"],
-        ["WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW"],
-        ["WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW"],
-        ["WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW"]
-      ],
-      "lootContext": {
-        "tier": "Tier1",
-        "usage": []
-      },
-      "palette": {
-        "=": {
-          "ground": true
-        },
-        "W": {
-          "facing": "n",
-          "furniture": "gauntlet_car_wreck_hatchback_intact"
-        }
-      },
-      "size": [4, 5, 9]
-    },
-    {
-      "decals": [
-        {
-          "at": [3.6000000000000001, 1, 3],
-          "kind": "scorch",
-          "normal": "up",
-          "rotation": 0,
-          "variants": [
-            {
-              "agedColor": "#39342e",
-              "agedOpacity": 0.5,
-              "ageingGameHours": 8760,
-              "color": "#211d1a",
-              "edgeRaggedness": 0.40000000000000002,
-              "noiseScale": 6,
-              "opacity": 0.80000000000000004,
-              "sizeMetres": [1.8, 1.3],
-              "strokes": []
-            },
-            {
-              "agedColor": "#39342e",
-              "agedOpacity": 0.5,
-              "ageingGameHours": 8760,
-              "color": "#211d1a",
-              "edgeRaggedness": 0.40000000000000002,
-              "noiseScale": 9,
-              "opacity": 0.80000000000000004,
-              "sizeMetres": [1.5, 1.7],
-              "strokes": []
-            }
-          ]
-        }
-      ],
-      "id": "gauntlet_car_wreck_hatchback_doors",
-      "layers": [
-        ["====", "====", "====", "====", "====", "====", "====", "====", "===="],
-        ["WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW"],
-        ["WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW"],
-        ["WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW"],
-        ["WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW"]
-      ],
-      "lootContext": {
-        "tier": "Tier1",
-        "usage": []
-      },
-      "palette": {
-        "=": {
-          "ground": true
-        },
-        "W": {
-          "facing": "n",
-          "furniture": "gauntlet_car_wreck_hatchback_doors"
-        }
-      },
-      "size": [4, 5, 9]
-    },
-    {
-      "decals": [
-        {
-          "at": [3.6000000000000001, 1, 3],
-          "kind": "scorch",
-          "normal": "up",
-          "rotation": 0,
-          "variants": [
-            {
-              "agedColor": "#39342e",
-              "agedOpacity": 0.5,
-              "ageingGameHours": 8760,
-              "color": "#211d1a",
-              "edgeRaggedness": 0.40000000000000002,
-              "noiseScale": 6,
-              "opacity": 0.80000000000000004,
-              "sizeMetres": [1.8, 1.3],
-              "strokes": []
-            },
-            {
-              "agedColor": "#39342e",
-              "agedOpacity": 0.5,
-              "ageingGameHours": 8760,
-              "color": "#211d1a",
-              "edgeRaggedness": 0.40000000000000002,
-              "noiseScale": 9,
-              "opacity": 0.80000000000000004,
-              "sizeMetres": [1.5, 1.7],
-              "strokes": []
-            }
-          ]
-        }
-      ],
-      "id": "gauntlet_car_wreck_hatchback_wheels",
-      "layers": [
-        ["====", "====", "====", "====", "====", "====", "====", "====", "===="],
-        ["WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW"],
-        ["WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW"],
-        ["WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW"],
-        ["WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW"]
-      ],
-      "lootContext": {
-        "tier": "Tier1",
-        "usage": []
-      },
-      "palette": {
-        "=": {
-          "ground": true
-        },
-        "W": {
-          "facing": "n",
-          "furniture": "gauntlet_car_wreck_hatchback_wheels"
-        }
-      },
-      "size": [4, 5, 9]
-    },
-    {
-      "decals": [
-        {
-          "at": [3.6000000000000001, 1, 3],
-          "kind": "scorch",
-          "normal": "up",
-          "rotation": 0,
-          "variants": [
-            {
-              "agedColor": "#39342e",
-              "agedOpacity": 0.5,
-              "ageingGameHours": 8760,
-              "color": "#211d1a",
-              "edgeRaggedness": 0.40000000000000002,
-              "noiseScale": 6,
-              "opacity": 0.80000000000000004,
-              "sizeMetres": [1.8, 1.3],
-              "strokes": []
-            },
-            {
-              "agedColor": "#39342e",
-              "agedOpacity": 0.5,
-              "ageingGameHours": 8760,
-              "color": "#211d1a",
-              "edgeRaggedness": 0.40000000000000002,
-              "noiseScale": 9,
-              "opacity": 0.80000000000000004,
-              "sizeMetres": [1.5, 1.7],
-              "strokes": []
-            }
-          ]
-        }
-      ],
-      "id": "gauntlet_car_wreck_hatchback_front",
-      "layers": [
-        ["====", "====", "====", "====", "====", "====", "====", "====", "===="],
-        ["WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW"],
-        ["WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW"],
-        ["WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW"],
-        ["WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW"]
-      ],
-      "lootContext": {
-        "tier": "Tier1",
-        "usage": []
-      },
-      "palette": {
-        "=": {
-          "ground": true
-        },
-        "W": {
-          "facing": "n",
-          "furniture": "gauntlet_car_wreck_hatchback_front"
-        }
-      },
-      "size": [4, 5, 9]
-    },
-    {
-      "decals": [
-        {
-          "at": [3.6000000000000001, 1, 3],
-          "kind": "scorch",
-          "normal": "up",
-          "rotation": 0,
-          "variants": [
-            {
-              "agedColor": "#39342e",
-              "agedOpacity": 0.5,
-              "ageingGameHours": 8760,
-              "color": "#211d1a",
-              "edgeRaggedness": 0.40000000000000002,
-              "noiseScale": 6,
-              "opacity": 0.80000000000000004,
-              "sizeMetres": [1.8, 1.3],
-              "strokes": []
-            },
-            {
-              "agedColor": "#39342e",
-              "agedOpacity": 0.5,
-              "ageingGameHours": 8760,
-              "color": "#211d1a",
-              "edgeRaggedness": 0.40000000000000002,
-              "noiseScale": 9,
-              "opacity": 0.80000000000000004,
-              "sizeMetres": [1.5, 1.7],
-              "strokes": []
-            }
-          ]
-        }
-      ],
-      "id": "gauntlet_car_wreck_hatchback_rear",
-      "layers": [
-        ["====", "====", "====", "====", "====", "====", "====", "====", "===="],
-        ["WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW"],
-        ["WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW"],
-        ["WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW"],
-        ["WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW"]
-      ],
-      "lootContext": {
-        "tier": "Tier1",
-        "usage": []
-      },
-      "palette": {
-        "=": {
-          "ground": true
-        },
-        "W": {
-          "facing": "n",
-          "furniture": "gauntlet_car_wreck_hatchback_rear"
-        }
-      },
-      "size": [4, 5, 9]
-    },
-    {
-      "decals": [
-        {
-          "at": [3.6000000000000001, 1, 3],
-          "kind": "scorch",
-          "normal": "up",
-          "rotation": 0,
-          "variants": [
-            {
-              "agedColor": "#39342e",
-              "agedOpacity": 0.5,
-              "ageingGameHours": 8760,
-              "color": "#211d1a",
-              "edgeRaggedness": 0.40000000000000002,
-              "noiseScale": 6,
-              "opacity": 0.80000000000000004,
-              "sizeMetres": [1.8, 1.3],
-              "strokes": []
-            },
-            {
-              "agedColor": "#39342e",
-              "agedOpacity": 0.5,
-              "ageingGameHours": 8760,
-              "color": "#211d1a",
-              "edgeRaggedness": 0.40000000000000002,
-              "noiseScale": 9,
-              "opacity": 0.80000000000000004,
-              "sizeMetres": [1.5, 1.7],
-              "strokes": []
-            }
-          ]
-        }
-      ],
-      "id": "gauntlet_car_wreck_hatchback_shell",
-      "layers": [
-        ["====", "====", "====", "====", "====", "====", "====", "====", "===="],
-        ["WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW"],
-        ["WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW"],
-        ["WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW"],
-        ["WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW", "WWWW"]
-      ],
-      "lootContext": {
-        "tier": "Tier1",
-        "usage": []
-      },
-      "palette": {
-        "=": {
-          "ground": true
-        },
-        "W": {
-          "facing": "n",
-          "furniture": "gauntlet_car_wreck_hatchback_shell"
-        }
-      },
-      "size": [4, 5, 9]
-    },
-    {
-      "decals": [
-        {
-          "at": [3.6000000000000001, 1, 3],
-          "kind": "scorch",
-          "normal": "up",
-          "rotation": 0,
-          "variants": [
-            {
-              "agedColor": "#39342e",
-              "agedOpacity": 0.5,
-              "ageingGameHours": 8760,
-              "color": "#211d1a",
-              "edgeRaggedness": 0.40000000000000002,
-              "noiseScale": 6,
-              "opacity": 0.80000000000000004,
-              "sizeMetres": [1.8, 1.3],
-              "strokes": []
-            },
-            {
-              "agedColor": "#39342e",
-              "agedOpacity": 0.5,
-              "ageingGameHours": 8760,
-              "color": "#211d1a",
-              "edgeRaggedness": 0.40000000000000002,
-              "noiseScale": 9,
-              "opacity": 0.80000000000000004,
-              "sizeMetres": [1.5, 1.7],
-              "strokes": []
-            }
-          ]
-        }
-      ],
-      "id": "gauntlet_car_wreck_light_tactical_vehicle_intact",
-      "layers": [
-        ["=====", "=====", "=====", "=====", "=====", "=====", "=====", "=====", "=====", "=====", "====="],
-        ["WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW"],
-        ["WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW"],
-        ["WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW"],
-        ["WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW"],
-        ["WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW"]
-      ],
-      "lootContext": {
-        "tier": "Tier1",
-        "usage": []
-      },
-      "palette": {
-        "=": {
-          "ground": true
-        },
-        "W": {
-          "facing": "n",
-          "furniture": "gauntlet_car_wreck_light_tactical_vehicle_intact"
-        }
-      },
-      "size": [5, 6, 11]
-    },
-    {
-      "decals": [
-        {
-          "at": [3.6000000000000001, 1, 3],
-          "kind": "scorch",
-          "normal": "up",
-          "rotation": 0,
-          "variants": [
-            {
-              "agedColor": "#39342e",
-              "agedOpacity": 0.5,
-              "ageingGameHours": 8760,
-              "color": "#211d1a",
-              "edgeRaggedness": 0.40000000000000002,
-              "noiseScale": 6,
-              "opacity": 0.80000000000000004,
-              "sizeMetres": [1.8, 1.3],
-              "strokes": []
-            },
-            {
-              "agedColor": "#39342e",
-              "agedOpacity": 0.5,
-              "ageingGameHours": 8760,
-              "color": "#211d1a",
-              "edgeRaggedness": 0.40000000000000002,
-              "noiseScale": 9,
-              "opacity": 0.80000000000000004,
-              "sizeMetres": [1.5, 1.7],
-              "strokes": []
-            }
-          ]
-        }
-      ],
-      "id": "gauntlet_car_wreck_light_tactical_vehicle_doors",
-      "layers": [
-        ["=====", "=====", "=====", "=====", "=====", "=====", "=====", "=====", "=====", "=====", "====="],
-        ["WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW"],
-        ["WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW"],
-        ["WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW"],
-        ["WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW"],
-        ["WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW"]
-      ],
-      "lootContext": {
-        "tier": "Tier1",
-        "usage": []
-      },
-      "palette": {
-        "=": {
-          "ground": true
-        },
-        "W": {
-          "facing": "n",
-          "furniture": "gauntlet_car_wreck_light_tactical_vehicle_doors"
-        }
-      },
-      "size": [5, 6, 11]
-    },
-    {
-      "decals": [
-        {
-          "at": [3.6000000000000001, 1, 3],
-          "kind": "scorch",
-          "normal": "up",
-          "rotation": 0,
-          "variants": [
-            {
-              "agedColor": "#39342e",
-              "agedOpacity": 0.5,
-              "ageingGameHours": 8760,
-              "color": "#211d1a",
-              "edgeRaggedness": 0.40000000000000002,
-              "noiseScale": 6,
-              "opacity": 0.80000000000000004,
-              "sizeMetres": [1.8, 1.3],
-              "strokes": []
-            },
-            {
-              "agedColor": "#39342e",
-              "agedOpacity": 0.5,
-              "ageingGameHours": 8760,
-              "color": "#211d1a",
-              "edgeRaggedness": 0.40000000000000002,
-              "noiseScale": 9,
-              "opacity": 0.80000000000000004,
-              "sizeMetres": [1.5, 1.7],
-              "strokes": []
-            }
-          ]
-        }
-      ],
-      "id": "gauntlet_car_wreck_light_tactical_vehicle_wheels",
-      "layers": [
-        ["=====", "=====", "=====", "=====", "=====", "=====", "=====", "=====", "=====", "=====", "====="],
-        ["WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW"],
-        ["WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW"],
-        ["WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW"],
-        ["WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW"],
-        ["WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW"]
-      ],
-      "lootContext": {
-        "tier": "Tier1",
-        "usage": []
-      },
-      "palette": {
-        "=": {
-          "ground": true
-        },
-        "W": {
-          "facing": "n",
-          "furniture": "gauntlet_car_wreck_light_tactical_vehicle_wheels"
-        }
-      },
-      "size": [5, 6, 11]
-    },
-    {
-      "decals": [
-        {
-          "at": [3.6000000000000001, 1, 3],
-          "kind": "scorch",
-          "normal": "up",
-          "rotation": 0,
-          "variants": [
-            {
-              "agedColor": "#39342e",
-              "agedOpacity": 0.5,
-              "ageingGameHours": 8760,
-              "color": "#211d1a",
-              "edgeRaggedness": 0.40000000000000002,
-              "noiseScale": 6,
-              "opacity": 0.80000000000000004,
-              "sizeMetres": [1.8, 1.3],
-              "strokes": []
-            },
-            {
-              "agedColor": "#39342e",
-              "agedOpacity": 0.5,
-              "ageingGameHours": 8760,
-              "color": "#211d1a",
-              "edgeRaggedness": 0.40000000000000002,
-              "noiseScale": 9,
-              "opacity": 0.80000000000000004,
-              "sizeMetres": [1.5, 1.7],
-              "strokes": []
-            }
-          ]
-        }
-      ],
-      "id": "gauntlet_car_wreck_light_tactical_vehicle_front",
-      "layers": [
-        ["=====", "=====", "=====", "=====", "=====", "=====", "=====", "=====", "=====", "=====", "====="],
-        ["WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW"],
-        ["WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW"],
-        ["WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW"],
-        ["WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW"],
-        ["WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW"]
-      ],
-      "lootContext": {
-        "tier": "Tier1",
-        "usage": []
-      },
-      "palette": {
-        "=": {
-          "ground": true
-        },
-        "W": {
-          "facing": "n",
-          "furniture": "gauntlet_car_wreck_light_tactical_vehicle_front"
-        }
-      },
-      "size": [5, 6, 11]
-    },
-    {
-      "decals": [
-        {
-          "at": [3.6000000000000001, 1, 3],
-          "kind": "scorch",
-          "normal": "up",
-          "rotation": 0,
-          "variants": [
-            {
-              "agedColor": "#39342e",
-              "agedOpacity": 0.5,
-              "ageingGameHours": 8760,
-              "color": "#211d1a",
-              "edgeRaggedness": 0.40000000000000002,
-              "noiseScale": 6,
-              "opacity": 0.80000000000000004,
-              "sizeMetres": [1.8, 1.3],
-              "strokes": []
-            },
-            {
-              "agedColor": "#39342e",
-              "agedOpacity": 0.5,
-              "ageingGameHours": 8760,
-              "color": "#211d1a",
-              "edgeRaggedness": 0.40000000000000002,
-              "noiseScale": 9,
-              "opacity": 0.80000000000000004,
-              "sizeMetres": [1.5, 1.7],
-              "strokes": []
-            }
-          ]
-        }
-      ],
-      "id": "gauntlet_car_wreck_light_tactical_vehicle_shell",
-      "layers": [
-        ["=====", "=====", "=====", "=====", "=====", "=====", "=====", "=====", "=====", "=====", "====="],
-        ["WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW"],
-        ["WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW"],
-        ["WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW"],
-        ["WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW"],
-        ["WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW"]
-      ],
-      "lootContext": {
-        "tier": "Tier1",
-        "usage": []
-      },
-      "palette": {
-        "=": {
-          "ground": true
-        },
-        "W": {
-          "facing": "n",
-          "furniture": "gauntlet_car_wreck_light_tactical_vehicle_shell"
-        }
-      },
-      "size": [5, 6, 11]
-    },
-    {
-      "decals": [
-        {
-          "at": [3.6000000000000001, 1, 3],
-          "kind": "scorch",
-          "normal": "up",
-          "rotation": 0,
-          "variants": [
-            {
-              "agedColor": "#39342e",
-              "agedOpacity": 0.5,
-              "ageingGameHours": 8760,
-              "color": "#211d1a",
-              "edgeRaggedness": 0.40000000000000002,
-              "noiseScale": 6,
-              "opacity": 0.80000000000000004,
-              "sizeMetres": [1.8, 1.3],
-              "strokes": []
-            },
-            {
-              "agedColor": "#39342e",
-              "agedOpacity": 0.5,
-              "ageingGameHours": 8760,
-              "color": "#211d1a",
-              "edgeRaggedness": 0.40000000000000002,
-              "noiseScale": 9,
-              "opacity": 0.80000000000000004,
-              "sizeMetres": [1.5, 1.7],
-              "strokes": []
-            }
-          ]
-        }
-      ],
-      "id": "gauntlet_car_wreck_box_van_intact",
-      "layers": [
-        ["=====", "=====", "=====", "=====", "=====", "=====", "=====", "=====", "=====", "=====", "====="],
-        ["WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW"],
-        ["WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW"],
-        ["WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW"],
-        ["WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW"],
-        ["WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW"],
-        ["WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW"],
-        ["WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW"]
-      ],
-      "lootContext": {
-        "tier": "Tier1",
-        "usage": []
-      },
-      "palette": {
-        "=": {
-          "ground": true
-        },
-        "W": {
-          "facing": "n",
-          "furniture": "gauntlet_car_wreck_box_van_intact"
-        }
-      },
-      "size": [5, 8, 11]
-    },
-    {
-      "decals": [
-        {
-          "at": [3.6000000000000001, 1, 3],
-          "kind": "scorch",
-          "normal": "up",
-          "rotation": 0,
-          "variants": [
-            {
-              "agedColor": "#39342e",
-              "agedOpacity": 0.5,
-              "ageingGameHours": 8760,
-              "color": "#211d1a",
-              "edgeRaggedness": 0.40000000000000002,
-              "noiseScale": 6,
-              "opacity": 0.80000000000000004,
-              "sizeMetres": [1.8, 1.3],
-              "strokes": []
-            },
-            {
-              "agedColor": "#39342e",
-              "agedOpacity": 0.5,
-              "ageingGameHours": 8760,
-              "color": "#211d1a",
-              "edgeRaggedness": 0.40000000000000002,
-              "noiseScale": 9,
-              "opacity": 0.80000000000000004,
-              "sizeMetres": [1.5, 1.7],
-              "strokes": []
-            }
-          ]
-        }
-      ],
-      "id": "gauntlet_car_wreck_box_van_sides",
-      "layers": [
-        ["=====", "=====", "=====", "=====", "=====", "=====", "=====", "=====", "=====", "=====", "====="],
-        ["WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW"],
-        ["WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW"],
-        ["WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW"],
-        ["WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW"],
-        ["WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW"],
-        ["WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW"],
-        ["WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW"]
-      ],
-      "lootContext": {
-        "tier": "Tier1",
-        "usage": []
-      },
-      "palette": {
-        "=": {
-          "ground": true
-        },
-        "W": {
-          "facing": "n",
-          "furniture": "gauntlet_car_wreck_box_van_sides"
-        }
-      },
-      "size": [5, 8, 11]
-    },
-    {
-      "decals": [
-        {
-          "at": [3.6000000000000001, 1, 3],
-          "kind": "scorch",
-          "normal": "up",
-          "rotation": 0,
-          "variants": [
-            {
-              "agedColor": "#39342e",
-              "agedOpacity": 0.5,
-              "ageingGameHours": 8760,
-              "color": "#211d1a",
-              "edgeRaggedness": 0.40000000000000002,
-              "noiseScale": 6,
-              "opacity": 0.80000000000000004,
-              "sizeMetres": [1.8, 1.3],
-              "strokes": []
-            },
-            {
-              "agedColor": "#39342e",
-              "agedOpacity": 0.5,
-              "ageingGameHours": 8760,
-              "color": "#211d1a",
-              "edgeRaggedness": 0.40000000000000002,
-              "noiseScale": 9,
-              "opacity": 0.80000000000000004,
-              "sizeMetres": [1.5, 1.7],
-              "strokes": []
-            }
-          ]
-        }
-      ],
-      "id": "gauntlet_car_wreck_box_van_front",
-      "layers": [
-        ["=====", "=====", "=====", "=====", "=====", "=====", "=====", "=====", "=====", "=====", "====="],
-        ["WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW"],
-        ["WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW"],
-        ["WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW"],
-        ["WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW"],
-        ["WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW"],
-        ["WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW"],
-        ["WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW"]
-      ],
-      "lootContext": {
-        "tier": "Tier1",
-        "usage": []
-      },
-      "palette": {
-        "=": {
-          "ground": true
-        },
-        "W": {
-          "facing": "n",
-          "furniture": "gauntlet_car_wreck_box_van_front"
-        }
-      },
-      "size": [5, 8, 11]
-    },
-    {
-      "decals": [
-        {
-          "at": [3.6000000000000001, 1, 3],
-          "kind": "scorch",
-          "normal": "up",
-          "rotation": 0,
-          "variants": [
-            {
-              "agedColor": "#39342e",
-              "agedOpacity": 0.5,
-              "ageingGameHours": 8760,
-              "color": "#211d1a",
-              "edgeRaggedness": 0.40000000000000002,
-              "noiseScale": 6,
-              "opacity": 0.80000000000000004,
-              "sizeMetres": [1.8, 1.3],
-              "strokes": []
-            },
-            {
-              "agedColor": "#39342e",
-              "agedOpacity": 0.5,
-              "ageingGameHours": 8760,
-              "color": "#211d1a",
-              "edgeRaggedness": 0.40000000000000002,
-              "noiseScale": 9,
-              "opacity": 0.80000000000000004,
-              "sizeMetres": [1.5, 1.7],
-              "strokes": []
-            }
-          ]
-        }
-      ],
-      "id": "gauntlet_car_wreck_box_van_roof",
-      "layers": [
-        ["=====", "=====", "=====", "=====", "=====", "=====", "=====", "=====", "=====", "=====", "====="],
-        ["WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW"],
-        ["WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW"],
-        ["WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW"],
-        ["WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW"],
-        ["WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW"],
-        ["WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW"],
-        ["WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW"]
-      ],
-      "lootContext": {
-        "tier": "Tier1",
-        "usage": []
-      },
-      "palette": {
-        "=": {
-          "ground": true
-        },
-        "W": {
-          "facing": "n",
-          "furniture": "gauntlet_car_wreck_box_van_roof"
-        }
-      },
-      "size": [5, 8, 11]
-    },
-    {
-      "decals": [
-        {
-          "at": [3.6000000000000001, 1, 3],
-          "kind": "scorch",
-          "normal": "up",
-          "rotation": 0,
-          "variants": [
-            {
-              "agedColor": "#39342e",
-              "agedOpacity": 0.5,
-              "ageingGameHours": 8760,
-              "color": "#211d1a",
-              "edgeRaggedness": 0.40000000000000002,
-              "noiseScale": 6,
-              "opacity": 0.80000000000000004,
-              "sizeMetres": [1.8, 1.3],
-              "strokes": []
-            },
-            {
-              "agedColor": "#39342e",
-              "agedOpacity": 0.5,
-              "ageingGameHours": 8760,
-              "color": "#211d1a",
-              "edgeRaggedness": 0.40000000000000002,
-              "noiseScale": 9,
-              "opacity": 0.80000000000000004,
-              "sizeMetres": [1.5, 1.7],
-              "strokes": []
-            }
-          ]
-        }
-      ],
-      "id": "gauntlet_car_wreck_box_van_shell",
-      "layers": [
-        ["=====", "=====", "=====", "=====", "=====", "=====", "=====", "=====", "=====", "=====", "====="],
-        ["WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW"],
-        ["WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW"],
-        ["WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW"],
-        ["WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW"],
-        ["WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW"],
-        ["WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW"],
-        ["WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW"]
-      ],
-      "lootContext": {
-        "tier": "Tier1",
-        "usage": []
-      },
-      "palette": {
-        "=": {
-          "ground": true
-        },
-        "W": {
-          "facing": "n",
-          "furniture": "gauntlet_car_wreck_box_van_shell"
-        }
-      },
-      "size": [5, 8, 11]
+      "size": [4, 6, 12]
     },
     {
       "id": "gauntlet_perimeter_lining",

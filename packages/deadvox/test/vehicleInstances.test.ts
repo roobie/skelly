@@ -1,9 +1,9 @@
 import type { Registry } from '@skelly/engine/content';
 import { coreMessage } from '@skelly/engine/internal/core/coreText.ts';
 import { savedItemTree } from '@skelly/engine/internal/core/itemTree.ts';
+import { layoutVehiclePlacements } from '@skelly/engine/internal/core/layoutVehicles.ts';
 import { simSeconds, simToGameSeconds } from '@skelly/engine/internal/core/time.ts';
 import { terrainHeight } from '@skelly/engine/internal/core/worldgen.ts';
-import { layoutVehiclePlacements } from '@skelly/engine/internal/game/layoutVehicles.ts';
 import type { Inventory } from '@skelly/engine/inventory';
 import { decodeSave, type SaveSnapshot } from '@skelly/engine/save';
 import { IDLE } from '@skelly/engine/session';

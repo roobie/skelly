@@ -299,9 +299,9 @@ stack loads them without present-day surfaces, while the industrial surfaces sta
 `skelly.manufactured-blocks`. See `packages/mods/skelly.building-blocks/pack/manifest.content.ts`, `dependencies`, and
 `packages/mods/skelly.manufactured-blocks/pack/manifest.content.ts`, `dependencies`. A site's distribution and authored run remain
 product or scenario content even when its component definitions are shared. A scenario
-that wants a wreck in a base site places it there, so the wreck family keeps one owner,
-with no hole in its generated set and no twin row; the cost is that base sites have no
-car. See `mods/skelly.deadvox.scenario.gauntlet.city/gauntlet-authored-sites.libsonnet`, `wreck`. Reusable
+that wants a wreck in a base site parks it in its own copy of that site, so the base site
+needs no vehicle content; the cost is that base sites have no car. See
+`mods/skelly.deadvox.scenario.gauntlet.city/gauntlet-authored-sites.libsonnet`, `wreck`. Reusable
 transport and parts are shared; a product's own vehicles remain product content.
 Classify references entry by entry rather than moving every vehicle or furnished house
 into one tier.

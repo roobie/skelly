@@ -15,7 +15,6 @@ import {
   record,
   safeInteger,
   strictObject,
-  string,
   tuple,
   boolean as vBoolean,
 } from 'valibot';
@@ -440,19 +439,6 @@ export const FurnitureSchema = pipe(
      * this fraction, so a player can walk where it looks open.
      */
     solidFill: optional(Fraction),
-    /**
-     * Rendered as a content vehicle blueprint (`packages/mods/skelly.ground-vehicles/vehicles.jsonnet`), whose
-     * finishes its fittings author. `removed` names fittings the wreck is without (checked against the blueprint in
-     * `packages/engine/src/core/content.ts`, `checkFurnitureVehicle`), and its blocks stop movement and light where
-     * its parts fill at least `solidFill` of them, so a low bonnet can be climbed while the cabin still blocks.
-     */
-    vehicle: optional(
-      strictObject({
-        blueprint: string(),
-        removed: array(string()),
-        solidFill: Fraction,
-      }),
-    ),
     power: optional(
       strictObject({
         device: Id,
@@ -537,9 +523,9 @@ export const FurnitureSchema = pipe(
     ),
   }),
   check(
-    ({ window, door, shape, container, vehicle, corpse, mount, climbable, cover, appearance, size }) =>
+    ({ window, door, shape, container, corpse, mount, climbable, cover, appearance, size }) =>
       !window ||
-      (!(door || shape || container || vehicle || corpse || mount || climbable || cover || appearance) &&
+      (!(door || shape || container || corpse || mount || climbable || cover || appearance) &&
         size[2] === 1 &&
         window.thicknessBlocks <= size[2] &&
         2 * (window.frameWidthBlocks + window.sashWidthBlocks) < Math.min(size[0], size[1]) &&
@@ -547,14 +533,13 @@ export const FurnitureSchema = pipe(
     'a window is an upright fitted opening with room for its frame, sash and pane, not another furniture mechanism',
   ),
   check(
-    ({ stockAppearance, container, shape, door, appearance, corpse, vehicle, size }) =>
+    ({ stockAppearance, container, shape, door, appearance, corpse, size }) =>
       !stockAppearance ||
       (container?.accepts !== undefined &&
         shape !== undefined &&
         !door &&
         !appearance &&
         !corpse &&
-        !vehicle &&
         stockAppearance.steps.every((step) => boxesWithin(step.shape, size))),
     'stock looks need a filtered shaped container and boxes within its size',
   ),
@@ -606,13 +591,12 @@ export const FurnitureSchema = pipe(
   ),
   check(({ door, shape }) => !(door?.hatch && shape), 'a hatch is its own panel and cannot have a shape'),
   check(
-    ({ power, corpse, vehicle }) => power?.light?.emissive === undefined || !(corpse || vehicle),
-    'body glow belongs on furniture meshes, not separately rendered corpses or vehicles',
+    ({ power, corpse }) => power?.light?.emissive === undefined || !corpse,
+    'body glow belongs on furniture meshes, not separately rendered corpses',
   ),
   check(
-    ({ corpse, shape, appearance, door, vehicle, solid }) =>
-      !corpse || (!(shape || appearance || door || vehicle) && solid === false),
-    'a corpse is drawn as its figure, so it is non-solid and has no shape, appearance, door or vehicle',
+    ({ corpse, shape, appearance, door, solid }) => !corpse || (!(shape || appearance || door) && solid === false),
+    'a corpse is drawn as its figure, so it is non-solid and has no shape, appearance or door',
   ),
   // The same reading as `src/core/blockEntities.ts`, `isBodyDoor`: a body door is the front of its own drawn body.
   check(

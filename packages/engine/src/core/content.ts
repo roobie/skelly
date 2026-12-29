@@ -82,14 +82,13 @@ import {
   type SharedOperationWeight,
 } from './materialCycles.ts';
 import { modelBodyMassKg } from './modelMass.ts';
-import { parkedVehicleIssues, removedIssues } from './parkedVehicles.ts';
+import { parkedVehicleIssues } from './parkedVehicles.ts';
 import { templateStockIssues } from './placementLoot.ts';
 import { POWER_UNITS, type PowerDeviceDef } from './powerContent.ts';
 import { powerInstrumentIssues } from './powerInstruments.ts';
 import { RegistryReadMemo } from './registryReads.ts';
 import { reversibleFamilyIssues } from './reversibleFamilies.ts';
 import { blockTransitions, rubbleBlockIds } from './rubble.ts';
-import { BLOCK_SIZE } from './scale.ts';
 import { scenarioSources } from './scenarioComposition.ts';
 import {
   type ActorBody,
@@ -151,7 +150,6 @@ import {
 import { cellsOf, compileTemplate, findPieces, pieceSize, templateLockIds, templateResolves } from './templates.ts';
 import { paletteVehicleIssues } from './templateVehicles.ts';
 import { vehicleContentIssues } from './vehicleBlueprint.ts';
-import { contentVehicleBlocks } from './vehicleShapeSolid.ts';
 import { checkWearSlots } from './wearSlotContent.ts';
 import { MESH_REACH } from './world.ts';
 import { validateWornState, wornSlotOf } from './wornState.ts';
@@ -2813,7 +2811,6 @@ const checkFurniture = (registry: Registry, report: Report) => {
         report('furniture', furniture.id, '.window.shards.item', 'pane shards need a sharp ground-hazard item');
       }
     }
-    checkFurnitureVehicle(registry, furniture, report);
     const takeApart = furniture.takeApart?.yield;
     if (takeApart) {
       checkRecoveryWork(
@@ -2831,40 +2828,6 @@ const checkFurniture = (registry: Registry, report: Report) => {
     checkCorpse(registry, furniture, report);
   }
   checkBoardingRecovery(registry, qualities, report);
-};
-
-/** A furniture vehicle look over a content blueprint: the blueprint must exist, what `removed` takes must leave a vehicle that stands together, and its parts must block within the piece. */
-const checkFurnitureVehicle = (registry: Registry, furniture: FurnitureDef, report: Report) => {
-  const look = furniture.vehicle;
-  if (!look) {
-    return;
-  }
-  const blueprint = registry.vehicleBlueprints.get(look.blueprint);
-  if (!blueprint) {
-    report('furniture', furniture.id, '.vehicle.blueprint', `no vehicle blueprint "${look.blueprint}"`);
-    return;
-  }
-  const gone = removedIssues(look, blueprint);
-  if (gone.length > 0) {
-    for (const [path, message] of gone) {
-      report('furniture', furniture.id, `.vehicle${path}`, message);
-    }
-    return;
-  }
-  if (
-    blueprint.fittings.some(({ part }) => {
-      const item = registry.items.get(part);
-      const parts = item?.model === undefined ? undefined : registry.models.get(item.model)?.parts;
-      return !(item?.vehicle && parts) || Object.values(parts).some(({ collision }) => collision === undefined);
-    })
-  ) {
-    report('furniture', furniture.id, '.vehicle.blueprint', 'vehicle blueprint has an unsound part');
-    return;
-  }
-  const blocks = contentVehicleBlocks(registry, look, furniture.size, BLOCK_SIZE);
-  if (blocks.length === 0 || blocks.some((block) => block.some((at, axis) => at < 0 || at >= furniture.size[axis]!))) {
-    report('furniture', furniture.id, '.vehicle', 'vehicle piece must block somewhere, and only within its size');
-  }
 };
 
 const checkCorpse = (registry: Registry, furniture: FurnitureDef, report: Report) => {

@@ -16,7 +16,7 @@ import type { RegistryReadMemo } from '../registryReads.ts';
 import type { ComposedSiteDef } from '../schema/scenarios.ts';
 import type { StartDef } from '../schema/starts.ts';
 import type { CityScenarioDef, FixedLootOverrideDef, SiteLayoutDef } from '../schema.ts';
-import { admittedChoices, cityRowDepth, frontFacingTurn } from '../settlementPools.ts';
+import { admittedChoices, cityRowDepth, frontFacingTurn, streetPropRows } from '../settlementPools.ts';
 import { HORDE_MEMBERS, ordinarySpawnWeights } from '../settlementSpawns.ts';
 import { slotPlacement } from '../showroom.ts';
 import { sitePalette } from '../sitePalette.ts';
@@ -1036,17 +1036,6 @@ const foldCityLotsAndComposition = (
   }
 };
 
-const streetPropChoices = (view: Registry, propId: string) => {
-  const pool = view.mapPools.get(propId);
-  if (pool) {
-    return pool.choices;
-  }
-  if (view.templates.has(propId)) {
-    return [{ ref: { kind: 'template' as const, id: propId }, weight: 1 }];
-  }
-  return [];
-};
-
 const foldCityFillsAndProps = (
   view: Registry,
   city: CityScenarioDef['city'],
@@ -1095,7 +1084,7 @@ const foldCityFillsAndProps = (
     }
   }
   for (const propId of city.streetProps ?? []) {
-    const choices = streetPropChoices(view, propId);
+    const choices = streetPropRows(view, propId).map((c) => ({ ...c, atLeast: 0 }));
     if (choices.length > 0 && cells > 0) {
       mergeWorldBounds(bounds, foldPoolChoices(view, choices, cells, walk(`${origin}:streetProp:${propId}`)), 'add');
     }

@@ -1,4 +1,5 @@
 // Content-side acceptance of an authored layout; shape/units are checked by schema.ts.
+import type { ModelBox } from '@skelly/thing-core/schema';
 import {
   blocks,
   buildingFootprint,
@@ -13,18 +14,22 @@ import { isFullCube } from './blockShape.ts';
 import { claimed } from './capabilities.ts';
 import type { Registry } from './content.ts';
 import { CHUNK, type Vec3 } from './coords.ts';
+import { startingHordeStance } from './hordeSpread.ts';
 import { placementLootIssues } from './placementLoot.ts';
 import { WORLD_BOTTOM_M, WORLD_TOP_M } from './scale.ts';
 import type { LayoutVehicle, SiteLayoutDef } from './schema.ts';
-import { TEMPLATE_BLOCK_SIZE } from './settlementSpawns.ts';
+import { HORDE_MEMBERS, TEMPLATE_BLOCK_SIZE } from './settlementSpawns.ts';
 import { loadedCatalogue, slotPlacement, slotProps } from './showroom.ts';
 import { grow, type Rect, rectContains, rectDistance, rectsOverlap } from './site.ts';
 import {
   actorBodyDimensions,
+  footprintReach,
   humanBodyDimensions,
   type SpawnBody,
+  spawnFootprint,
   spawnOverlappingSolidBlock,
 } from './spawnClearance.ts';
+import type { BlockBox } from './structure.ts';
 import {
   type CompiledTemplate,
   cellsOf,
@@ -34,6 +39,7 @@ import {
   placedPieces,
   placedSpawns,
   placedVehicles,
+  placementBounds,
   templateResolves,
 } from './templates.ts';
 import { parkedBoxes, parkedOutline } from './vehicleProjection.ts';
@@ -311,6 +317,8 @@ interface ClearanceSpace {
   readonly layout: SiteLayoutDef;
   readonly profile: GroundProfile;
   readonly footprints: readonly { rect: Rect; index: number }[];
+  /** The lot-levelled ground's height in metres. */
+  readonly groundAt: GroundProfile;
   readonly placements: readonly Placement[];
   readonly solidAt: (x: number, y: number, z: number) => boolean;
   /** Reports a position that does not stand on the ground or a solid floor. */
@@ -320,12 +328,8 @@ interface ClearanceSpace {
 /** Room the collision boxes leave the surface they rest on, so wheels on a floor do not count as in it. */
 const RESTING_SLACK_M = 0.05;
 
-/** The first solid cell a parked vehicle's collision cuts, if any. */
-const vehicleSolidCell = (
-  registry: Registry,
-  vehicle: LayoutVehicle,
-  solidAt: ClearanceSpace['solidAt'],
-): Vec3 | undefined => {
+/** The first solid cell a parked vehicle's collision boxes cut, if any. */
+export const solidCellOf = (boxes: readonly ModelBox[], solidAt: ClearanceSpace['solidAt']): Vec3 | undefined => {
   const cells = (min: number, max: number) => {
     const span: number[] = [];
     for (let cell = Math.floor((min + RESTING_SLACK_M) * 2); cell <= Math.floor((max - RESTING_SLACK_M) * 2); cell++) {
@@ -333,7 +337,7 @@ const vehicleSolidCell = (
     }
     return span;
   };
-  for (const { min, max } of parkedBoxes(registry, vehicle)) {
+  for (const { min, max } of boxes) {
     for (const x of cells(min[0], max[0])) {
       for (const y of cells(min[1], max[1])) {
         for (const z of cells(min[2], max[2])) {
@@ -361,56 +365,133 @@ const parkedSpan = (registry: Registry, vehicle: LayoutVehicle): Span => {
 const bodyHeight = (type: SpawnBody | undefined): number =>
   (type ? actorBodyDimensions(type, 1) : humanBodyDimensions(1)).height;
 
-/** A spawn's column, and the heights its body takes. */
-interface SpawnPoint {
+/** A body that stands somewhere as the site starts: what an issue calls it, and its feet in metres. */
+export interface Spawned {
   readonly label: string;
-  readonly at: LayoutPoint;
-  readonly span: Span;
+  readonly type: SpawnBody | undefined;
+  readonly feet: Readonly<Vec3>;
 }
 
-const spawnPoint = (label: string, [x, y, z]: Readonly<Vec3>, height: number): SpawnPoint => ({
-  label,
-  at: [x, z],
-  span: [y, y + height],
-});
+/** The room a body takes where it stands, in metres; a turned one is given its reach, whichever way it faces. */
+export const spawnedBox = ({ type, feet: [x, y, z] }: Pick<Spawned, 'type' | 'feet'>): ModelBox => {
+  const footprint = type
+    ? spawnFootprint(type, 1, x, z)
+    : { x, z, halfWidth: humanBodyDimensions(1).halfWidth, halfDepth: humanBodyDimensions(1).halfWidth, turned: false };
+  const reach = footprint.turned ? footprintReach(footprint) : undefined;
+  const halfWidth = reach ?? footprint.halfWidth;
+  const halfDepth = reach ?? footprint.halfDepth;
+  return { min: [x - halfWidth, y, z - halfDepth], max: [x + halfWidth, y + bodyHeight(type), z + halfDepth] };
+};
+
+/** A parked vehicle to prove clear:what an issue about another calls it, and where its own are reported. */
+export interface Parking {
+  readonly vehicle: LayoutVehicle;
+  readonly name: string;
+  readonly path: string;
+}
+
+/** What of a site a parked vehicle must stand clear of. */
+export interface ClearOf {
+  readonly inside: (outline: Rect) => boolean;
+  readonly solidAt: (x: number, y: number, z: number) => boolean;
+  readonly spawns: readonly Spawned[];
+}
 
 /**
- * Whether each parked vehicle stands clear: inside the bounds, off every solid cell of the buildings, off the spawns and
- * the other vehicles, and, on its own lot, within the levelling a building's foundation may take. A vehicle sunk in a
- * wall or parked on a spawn is otherwise noticed only by eye. A parked vehicle stands rigid where it is placed, so one
- * nosed into a building rests on the building's floor and on its own lot at once, and the two must be level.
+ * Whether each parked vehicle stands inside the site and off every solid cell, the spawns and the other vehicles.
+ * `more` adds what one kind of site alone asks of a vehicle that has an outline.
+ */
+export const parkedClearanceIssues = <T extends Parking>(
+  registry: Registry,
+  vehicles: readonly T[],
+  { inside, solidAt, spawns }: ClearOf,
+  more: (entry: T, outline: Rect) => [path: string, message: string][],
+): [path: string, message: string][] => {
+  const parked = vehicles.map((entry) => {
+    // A blueprint content lacks has no outline, and its own issue names it.
+    const known = registry.vehicleBlueprints.has(entry.vehicle.blueprint);
+    return {
+      entry,
+      outline: known ? parkedOutline(registry, entry.vehicle) : undefined,
+      span: known ? parkedSpan(registry, entry.vehicle) : undefined,
+    };
+  });
+  const bodies = spawns.map(({ label, type, feet: [x, y, z] }) => ({
+    label,
+    at: [x, z] as const,
+    span: [y, y + bodyHeight(type)] as const,
+  }));
+  return parked.flatMap(({ entry, outline, span }, i) => {
+    if (!(outline && span)) {
+      return [];
+    }
+    const { vehicle, path } = entry;
+    const own = more(entry, outline);
+    const solid = solidCellOf(parkedBoxes(registry, vehicle), solidAt);
+    return [
+      ...(inside(outline) ? [] : [[`${path}.position`, 'outside site bounds'] as Issue]),
+      ...parked
+        .slice(0, i)
+        .flatMap(({ entry: other, outline: there, span: heights }): Issue[] =>
+          there && heights && rectsOverlap(there, outline) && spansMeet(heights, span)
+            ? [[path, `overlaps ${other.name}`]]
+            : [],
+        ),
+      ...bodies
+        .filter(
+          ({ at: [x, z], span: body }) =>
+            x > outline.x0 && x < outline.x1 && z > outline.z0 && z < outline.z1 && spansMeet(body, span),
+        )
+        .map(({ label }): Issue => [path, `stands on ${label}`]),
+      ...(solid ? [[`${path}.position`, `collision overlaps solid cell [${solid.join(',')}]`] as Issue] : []),
+      ...own,
+    ];
+  });
+};
+
+/**
+ * A layout's vehicles stand clear, and one on its own lot within the levelling a building's foundation may take. A
+ * vehicle sunk in a wall or parked on a spawn is otherwise noticed only by eye. A parked vehicle stands rigid where it
+ * is placed, so one nosed into a building rests on the building's floor and on its own lot at once, and the two must be
+ * level.
  */
 const vehicleClearanceIssues = ({
   registry,
   layout,
   profile,
+  groundAt,
   footprints,
   placements,
   solidAt,
   supported,
 }: ClearanceSpace): Issue[] => {
   const s = TEMPLATE_BLOCK_SIZE;
-  const spawns: SpawnPoint[] = [
-    spawnPoint('the player spawn', layout.player.position, bodyHeight(undefined)),
-    ...layout.actors.map(({ type, position }, i) =>
-      spawnPoint(`actors[${i}]`, position, bodyHeight(registry.actors.get(type))),
+  const hordeType = (type: string | undefined) =>
+    type === undefined ? claimed(registry.actors, 'settlementHorde') : registry.actors.get(type);
+  const spawns: Spawned[] = [
+    { label: 'the player spawn', type: undefined, feet: layout.player.position },
+    ...layout.actors.map(({ type, position }, i) => ({
+      label: `actors[${i}]`,
+      type: registry.actors.get(type),
+      feet: position,
+    })),
+    // The draw of a horde's size needs a world's seed, so the largest stands: a smaller one takes its first places.
+    ...(layout.hordes ?? []).flatMap(({ type, position, members = HORDE_MEMBERS }, i) =>
+      startingHordeStance(
+        hordeType(type),
+        { pos: position.map((value) => value / s) as Vec3, members: members[1]! },
+        { blockSize: s, groundAt },
+      ).map((pos, member) => ({
+        label: `member ${member} of hordes[${i}]`,
+        type: hordeType(type),
+        feet: pos.map((value) => value * s) as Vec3,
+      })),
     ),
-    ...(layout.hordes ?? []).map(({ type, position }, i) =>
-      spawnPoint(
-        `hordes[${i}]`,
-        position,
-        bodyHeight(type === undefined ? claimed(registry.actors, 'settlementHorde') : registry.actors.get(type)),
-      ),
-    ),
-    ...placements
-      .flatMap(placedSpawns)
-      .map(({ actor, pos }) =>
-        spawnPoint(
-          `a template spawn at [${pos.join(',')}]`,
-          [(pos[0] + 0.5) * s, pos[1] * s, (pos[2] + 0.5) * s],
-          bodyHeight(registry.actors.get(actor)),
-        ),
-      ),
+    ...placements.flatMap(placedSpawns).map(({ actor, pos }) => ({
+      label: `a template spawn at [${pos.join(',')}]`,
+      type: registry.actors.get(actor),
+      feet: [(pos[0] + 0.5) * s, pos[1] * s, (pos[2] + 0.5) * s] as Vec3,
+    })),
   ];
   // A template's vehicle stands on its template's floor, so it holds no lot of its own.
   const parked = [
@@ -426,15 +507,7 @@ const vehicleClearanceIssues = ({
       path: `.buildings.vehicle[${vehicle.placementKey}]`,
       ownLot: false,
     })),
-  ].map((entry) => {
-    // A blueprint content lacks has no outline, and its own issue names it.
-    const known = registry.vehicleBlueprints.has(entry.vehicle.blueprint);
-    return {
-      ...entry,
-      outline: known ? parkedOutline(registry, entry.vehicle) : undefined,
-      span: known ? parkedSpan(registry, entry.vehicle) : undefined,
-    };
-  });
+  ];
   const lotIssues = (vehicle: LayoutVehicle, outline: Rect, path: string): Issue[] => {
     const floor = vehicle.position[1] - s;
     const under = footprints.filter(({ rect }) => rectsOverlap(rect, outline));
@@ -452,33 +525,19 @@ const vehicleClearanceIssues = ({
         : [[`${path}.position`, `foundation cut or fill exceeds ${FOUNDATION_TOLERANCE} m`] as Issue]),
     ];
   };
-  return parked.flatMap(({ vehicle, path, outline, span, ownLot }, i) => {
-    if (!(outline && span)) {
-      return [];
-    }
-    supported(vehicle.position, `${path}.position`, 'vehicle');
-    const inside =
-      insideLayout(layout.bounds, [outline.x0, outline.z0]) && insideLayout(layout.bounds, [outline.x1, outline.z1]);
-    const solid = vehicleSolidCell(registry, vehicle, solidAt);
-    return [
-      ...(inside ? [] : [[`${path}.position`, 'outside site bounds'] as Issue]),
-      ...parked
-        .slice(0, i)
-        .flatMap(({ outline: other, span: heights, name }): Issue[] =>
-          other && heights && rectsOverlap(other, outline) && spansMeet(heights, span)
-            ? [[path, `overlaps ${name}`]]
-            : [],
-        ),
-      ...spawns
-        .filter(
-          ({ at: [x, z], span: body }) =>
-            x > outline.x0 && x < outline.x1 && z > outline.z0 && z < outline.z1 && spansMeet(body, span),
-        )
-        .map(({ label }): Issue => [path, `stands on ${label}`]),
-      ...(solid ? [[`${path}.position`, `collision overlaps solid cell [${solid.join(',')}]`] as Issue] : []),
-      ...(ownLot ? lotIssues(vehicle, outline, path) : []),
-    ];
-  });
+  return parkedClearanceIssues(
+    registry,
+    parked,
+    {
+      inside: ({ x0, z0, x1, z1 }) => insideLayout(layout.bounds, [x0, z0]) && insideLayout(layout.bounds, [x1, z1]),
+      solidAt,
+      spawns,
+    },
+    ({ vehicle, path, ownLot }, outline) => {
+      supported(vehicle.position, `${path}.position`, 'vehicle');
+      return ownLot ? lotIssues(vehicle, outline, path) : [];
+    },
+  );
 };
 
 /** Why a block cannot pave: paving replaces the land's top block, so it must be ground. */
@@ -490,26 +549,58 @@ export const pavingSurfaceProblem = (registry: Registry, surface: string): strin
   return isFullCube(registry.blocks[index]!) ? undefined : `block "${surface}" is not ground: paving takes a full cube`;
 };
 
-/** Whether a cell is in a wall or a solid fixture of these placements, as they were planned. */
-export const placementSolidAt = (registry: Registry, placements: readonly Placement[]) => {
-  const solidFurniture = placements.flatMap(placedPieces).filter((piece) => {
-    const furniture = registry.furniture.get(piece.furniture);
-    return furniture && furniture.solid !== false;
-  });
-  return (x: number, y: number, z: number): boolean =>
-    placements.some((placement) => {
-      const block = placedBlockAt(placement, [x, y, z]);
-      return block !== undefined && registry.blocks[block]?.solid === true;
-    }) ||
-    solidFurniture.some(
-      (piece) =>
-        x >= piece.pos[0] &&
-        x < piece.pos[0] + piece.size[0] &&
-        y >= piece.pos[1] &&
-        y < piece.pos[1] + piece.size[1] &&
-        z >= piece.pos[2] &&
-        z < piece.pos[2] + piece.size[2],
+/** How many blocks a square of the solid index is across: a site's walls are asked for near one part at a time. */
+const WALL_BUCKET = 16;
+
+interface Walls {
+  readonly placements: Placement[];
+  readonly boxes: { readonly min: Vec3; readonly max: Vec3 }[];
+}
+
+/** Whether a cell is in a wall or a solid fixture of these placements, as they were planned, or in a solid structure. */
+export const placementSolidAt = (
+  registry: Registry,
+  placements: readonly Placement[],
+  structures: readonly BlockBox[] = [],
+) => {
+  const buckets = new Map<string, Walls>();
+  const filed = (min: Vec3, max: Vec3, file: (walls: Walls) => void): void => {
+    for (let x = Math.floor(min[0] / WALL_BUCKET); x * WALL_BUCKET < max[0]; x++) {
+      for (let z = Math.floor(min[2] / WALL_BUCKET); z * WALL_BUCKET < max[2]; z++) {
+        const key = `${x},${z}`;
+        const walls = buckets.get(key) ?? { placements: [], boxes: [] };
+        buckets.set(key, walls);
+        file(walls);
+      }
+    }
+  };
+  for (const placement of placements) {
+    const { min, max } = placementBounds(placement);
+    filed(min, max, (walls) => walls.placements.push(placement));
+  }
+  const fixtures = placements
+    .flatMap(placedPieces)
+    .filter((piece) => {
+      const furniture = registry.furniture.get(piece.furniture);
+      return furniture && furniture.solid !== false;
+    })
+    .map(({ pos, size }) => ({ min: pos, max: pos.map((value, axis) => value + size[axis]!) as Vec3 }));
+  for (const box of [...fixtures, ...structures.filter(({ block }) => registry.blocks[block]?.solid)]) {
+    filed(box.min, box.max, (walls) => walls.boxes.push(box));
+  }
+  return (x: number, y: number, z: number): boolean => {
+    const walls = buckets.get(`${Math.floor(x / WALL_BUCKET)},${Math.floor(z / WALL_BUCKET)}`);
+    return (
+      walls !== undefined &&
+      (walls.placements.some((placement) => {
+        const block = placedBlockAt(placement, [x, y, z]);
+        return block !== undefined && registry.blocks[block]?.solid === true;
+      }) ||
+        walls.boxes.some(
+          ({ min, max }) => x >= min[0] && x < max[0] && y >= min[1] && y < max[1] && z >= min[2] && z < max[2],
+        ))
     );
+  };
 };
 
 /**
@@ -694,6 +785,7 @@ export const authoredLayoutIssues = (
       registry,
       layout,
       profile,
+      groundAt: standing,
       footprints,
       placements,
       solidAt,

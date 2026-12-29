@@ -7,9 +7,9 @@ local substation = import 'packages/deadvox/mods/skelly.deadvox.rural-sites/rura
 local hq = import 'packages/deadvox/mods/skelly.deadvox.crisis-hq/crisis-hq.jsonnet';
 local find(templates, id) = std.filter(function(t) t.id == id, templates)[0];
 // The base sites carry no car; the gauntlet parks its wreck in the police garage bay and on the substation's van spot.
-// Both bays are four by nine cells, the hatchback's footprint.
-local wreck = { V: { furniture: 'gauntlet_car_wreck_hatchback_intact' } };
-local garageBay = { x: 32, width: 4, z0: 18, z1: 26, y0: 1, y1: 4 };
+// Both bays are the room a hatchback parks in, five blocks by three high by nine long.
+local wreck = { V: { vehicle: { blueprint: 'hatchback', facing: 'e', state: 'roadside' } } };
+local garageBay = { x: 32, width: 5, z0: 18, z1: 26, y0: 1, y1: 3 };
 local inGarageBay(y, z) = y >= garageBay.y0 && y <= garageBay.y1 && z >= garageBay.z0 && z <= garageBay.z1;
 local policeMain = police.templates[0] + {
   palette+: { Z: 'shop_blue' } + wreck,
@@ -64,7 +64,6 @@ local policeRight = fence(find(police.templates, 'rural_police_side_fence'), 'ff
 local policeFront = find(police.templates, 'rural_police_front_fence');
 local policeBack = fence(find(police.templates, 'rural_police_back_fence'), 'ffffffffffffffffffff....ffffffffffffffffffffffffffffff');
 local subYard = find(substation.templates, 'rural_substation_yard') + {
-  palette+: wreck,
   layers: [
     substation.templates[1].layers[0],
   ] + [
@@ -83,10 +82,10 @@ local subYard = find(substation.templates, 'rural_substation_yard') + {
     ] for y in std.range(1, 4)
   ] + find(substation.templates, 'rural_substation_yard').layers[5:],
 };
-local subPole = find(substation.templates, 'rural_substation_pole') + { palette+: wreck };
+local subPole = find(substation.templates, 'rural_substation_pole');
 local subVan = {
-  id: 'rural_substation_van_spot', size: [4, 5, 9], lootContext: subYard.lootContext, palette: subYard.palette,
-  layers: [[std.repeat('.', 4) for z in std.range(1, 9)]] + [[std.repeat('V', 4) for z in std.range(1, 9)] for y in std.range(1, 4)],
+  id: 'rural_substation_van_spot', size: [5, 4, 9], lootContext: subYard.lootContext, palette: subYard.palette + wreck,
+  layers: [[std.repeat('.', 5) for z in std.range(1, 9)]] + [[std.repeat('V', 5) for z in std.range(1, 9)] for y in std.range(1, 3)],
 };
 local medicalGrounds = find(medical.templates, 'rural_medical_grounds') + { palette+: { '.': { ground: true } } };
 local medicalFences = import 'gauntlet-yard-fences.libsonnet';
@@ -131,7 +130,7 @@ local compound(id, size, context, slots, entrance) = {
     ], [9, 1, 12]),
     compound('gauntlet_rural_substation', [34, std.foldl(function(height, t) std.max(height, t.size[1]), [subMain, subYard, subPole, subVan], 0), 26], subMain.lootContext, [
       furnishedSlot(subMain, [4, 0, 0]), kit.slot('yard', subYard, [4, 0, 15]),
-      kit.slot('pole', subPole, [0, 0, 19]), kit.slot('van', subVan, [30, 0, 15]),
+      kit.slot('pole', subPole, [0, 0, 19]), kit.slot('van', subVan, [29, 0, 15]),
     ], [4 + subMain.access.entrance[0], subMain.access.entrance[1], subMain.access.entrance[2]]),
     compound('gauntlet_crisis_hq', [60, 10, 60], hqMain.lootContext, [
       furnishedSlot(hqMain, hqAt), kit.slot('vault', hqVault, vaultAt), kit.slot('back_wall', hqBack, [0, 0, 0]),

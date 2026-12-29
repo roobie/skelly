@@ -128,6 +128,7 @@ import {
   restKindForFurniture,
   selectPrimaryAction,
   stageMarkArea,
+  terrainFloorOf,
   unarmedMeleeWeapon,
   windowOperation,
 } from '@skelly/engine/sim';
@@ -1470,7 +1471,7 @@ const startPlayWith = (
     entities: engine.entities,
     skyFields: engine.skyFields,
     registerVehicles: (owner) => registerLayoutVehicles(owner, engine.vehicles),
-    terrainFloor: (x, z) => engine.groundAt(x * s, z * s) / s,
+    terrainFloor: terrainFloorOf(engine.groundAt, s),
     ...(options.restore ? { restore: options.restore } : {}),
     ready: (x, z) => engine.simulationWorld.ready(x, z),
     actorReady: (x, z) => engine.simulationWorld.ready(x, z),
