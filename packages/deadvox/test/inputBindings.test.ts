@@ -3,8 +3,10 @@
 import type { Binding, Chord, InputContext } from '@skelly/engine/input';
 import {
   BindingRegistry,
+  bindingIsDebugOnly,
   bindingsFromControls,
   chordIssue,
+  contextsForRun,
   controlRowIssue,
   DriveControls,
   debugSpawnActorRow,
@@ -505,6 +507,36 @@ describe('keyboard registry', () => {
   });
   it.each(['movement.jump', 'inventory.view-item'])('takes a free mouse button for %s', (action) => {
     expect(new BindingRegistry(INPUT_BINDINGS, storage()).rebind(action, [{ code: 'Mouse3' }])).toBeUndefined();
+  });
+  it('refuses a mouse button to an action used both in play and on a screen, which it could not close', () => {
+    const both = INPUT_BINDINGS.filter((binding) => {
+      const contexts = contextsForRun(binding, false);
+      const player = !(bindingIsDebugOnly(binding) || binding.readsMouse);
+      return player && contexts.includes('play') && contexts.includes('inventory');
+    });
+    expect(both).not.toEqual([]);
+    for (const { id } of both) {
+      for (const debugRun of [false, true]) {
+        const bindings = new BindingRegistry(INPUT_BINDINGS, storage());
+        expect(bindings.rebind(id, [{ code: 'Mouse3' }], debugRun)).toEqual({ why: 'screenOnly', action: id });
+      }
+    }
+  });
+  it('counts a debug-only screen against a mouse button only in a debug run', () => {
+    const action: Binding = { ...fixture[0]!, contexts: ['play', 'debug-panel'] };
+    const rebind = (debugRun: boolean) =>
+      new BindingRegistry([action], storage()).rebind(action.id, [{ code: 'Mouse3' }], debugRun);
+    expect(rebind(false)).toBeUndefined();
+    expect(rebind(true)).toEqual({ why: 'screenOnly', action: action.id });
+  });
+  it('lets every shipped mouse default stand', () => {
+    const shipped = INPUT_BINDINGS.filter(({ defaults }) => defaults.some(({ code }) => POINTER_CODE.test(code)));
+    expect(shipped).not.toEqual([]);
+    for (const { id, defaults } of shipped) {
+      for (const debugRun of [false, true]) {
+        expect(new BindingRegistry(INPUT_BINDINGS, storage()).rebind(id, defaults, debugRun)).toBeUndefined();
+      }
+    }
   });
   it('rebinds the ADS pointer action to another mouse button or a key', () => {
     const bindings = new BindingRegistry(INPUT_BINDINGS, storage());

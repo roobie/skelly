@@ -4,6 +4,7 @@ import {
   type Binding,
   bindingIsDebugOnly,
   type Chord,
+  contextsForRun,
   debugSpawnActorRow,
   debugSpawnActorType,
   FIXED_BUTTONS,
@@ -127,8 +128,8 @@ export const isHeld = (binding: Binding): boolean => binding.commands.some(({ ki
 /** Whether how long the key stays down picks what the action does, so a tap and a hold of it differ. */
 export const isTimed = ({ commands }: Pick<Binding, 'commands'>): boolean =>
   commands.some(({ kind }) => kind !== 'press' && kind !== 'held-state');
-/** Why a mouse button cannot be `a`'s: it would fire beside a fixed use, or never fire at all. */
-const mouseIssue = (a: Binding, { code }: Chord): Refusal | undefined => {
+/** Why a mouse button cannot be `a`'s: it would fire beside a fixed use, or not fire everywhere the action works. */
+const mouseIssue = (a: Binding, { code }: Chord, debugRun: boolean): Refusal | undefined => {
   if (!pointerPattern.test(code)) {
     return undefined;
   }
@@ -141,14 +142,19 @@ const mouseIssue = (a: Binding, { code }: Chord): Refusal | undefined => {
   if (fixed) {
     return { why: 'fixedButton', action: a.id, code: fixed.code, key: codeLabel(code) };
   }
-  if (!(a.readsMouse || a.contexts.some((context) => LOCKED_POINTER_CONTEXTS.includes(context)))) {
+  if (!(a.readsMouse || contextsForRun(a, debugRun).every((context) => LOCKED_POINTER_CONTEXTS.includes(context)))) {
     return { why: 'screenOnly', action: a.id };
   }
   return undefined;
 };
-const ownBindingIssue = (a: Binding, bindings: readonly Binding[], overrides: BindingMap): Refusal | undefined => {
+const ownBindingIssue = (
+  a: Binding,
+  bindings: readonly Binding[],
+  overrides: BindingMap,
+  debugRun: boolean,
+): Refusal | undefined => {
   const ac = chordsFor(a, overrides);
-  const unusable = ac.map((chord) => mouseIssue(a, chord)).find(Boolean);
+  const unusable = ac.map((chord) => mouseIssue(a, chord, debugRun)).find(Boolean);
   if (unusable) {
     return unusable;
   }
@@ -200,7 +206,7 @@ interface Clash {
 const findClash = (bindings: readonly Binding[], overrides: BindingMap, debugRun: boolean): Clash | undefined => {
   const live = debugRun ? bindings : bindings.filter((binding) => !bindingIsDebugOnly(binding));
   for (const [i, a] of live.entries()) {
-    const issue = ownBindingIssue(a, bindings, overrides);
+    const issue = ownBindingIssue(a, bindings, overrides, debugRun);
     if (issue) {
       return { issue, ids: a.gate ? [a.gate, a.id] : [a.id] };
     }

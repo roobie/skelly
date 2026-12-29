@@ -139,7 +139,7 @@
     fixedMouse4: 'uses the off hand',
     refusedConflict: '{action} conflicts with {other}',
     refusedFixedButton: '{action}: {key} already {use}',
-    refusedScreenOnly: '{action}: works only on screens, where the mouse moves the cursor',
+    refusedScreenOnly: '{action}: used on screens, where the mouse moves the cursor',
     refusedPlainKey: '{action}: requires an unmodified, non-modifier key',
     refusedDuplicate: '{action}: the same key twice',
     refusedMissingGate: '{action}: its gate key is missing',

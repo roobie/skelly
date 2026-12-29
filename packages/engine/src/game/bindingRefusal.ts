@@ -54,7 +54,7 @@ const OF_ACTION = {
   duplicate: 'duplicate alternative',
   missingGate: 'missing gate',
   gateKey: 'cannot share its gate key',
-  screenOnly: 'works only on screens, where the mouse moves the cursor',
+  screenOnly: 'used on screens, where the mouse moves the cursor',
   storedInvalid: 'invalid stored binding',
 } as const;
 

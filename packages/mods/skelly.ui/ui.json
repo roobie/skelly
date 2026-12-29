@@ -733,7 +733,7 @@
           "refusedNotRead": "The stored keys could not be read, so nothing was changed",
           "refusedNotStored": "The browser could not store the change",
           "refusedPlainKey": "{action}: requires an unmodified, non-modifier key",
-          "refusedScreenOnly": "{action}: works only on screens, where the mouse moves the cursor",
+          "refusedScreenOnly": "{action}: used on screens, where the mouse moves the cursor",
           "refusedStoredInvalid": "{action}: invalid stored binding",
           "refusedTwoModifiers": "Choose at most one modifier",
           "refusedUnreadable": "Keyboard preferences could not be read",
