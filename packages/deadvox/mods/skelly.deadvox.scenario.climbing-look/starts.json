@@ -274,7 +274,9 @@
       },
       "seed": 1,
       "site": "climbingLook",
-      "skills": {},
+      "skills": {
+        "athletics": 0
+      },
       "startTimeGameTimeOfDay": "12:00",
       "storeys": 1,
       "viewRadiusM": 64,

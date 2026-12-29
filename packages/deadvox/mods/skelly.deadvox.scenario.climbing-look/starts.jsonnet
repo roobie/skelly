@@ -15,6 +15,8 @@ local start = kit.fixture + kit.notSiteDefault;
     site: 'climbingLook',
     startTimeGameTimeOfDay: kit.day.noonGameTimeOfDay,
     viewRadiusM: 64,
+    // A fixture knows every skill; this one climbs unpractised, so what the climb costs can be judged.
+    skills+: { athletics: 0 },
     kit: start.kit + [
       { id: 'revolver', item: 'revolver_357', destination: { kind: 'hand', role: 'dominant' } },
       { id: 'hammer', item: 'sledgehammer', destination: onGround(-4) },
