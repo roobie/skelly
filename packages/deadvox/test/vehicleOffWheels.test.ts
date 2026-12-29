@@ -284,6 +284,28 @@ describe('taking a car off its wheels and putting it back', () => {
     expect(misses(finish(stood))).toEqual([]);
   });
 
+  it('lies on its belly short of a strut and an axle, stays so through a save and goes together again', async () => {
+    const stood = leftAs('saloon', 'flat');
+    const wheels = takeOff(stood.game, stood.ids);
+    const parts = [
+      'front_wheel_brake_disc_near',
+      'front_wheel_caliper_near',
+      'front_strut_near',
+      'rear_wheel_brake_disc_near',
+      'rear_wheel_brake_disc_far',
+      'rear_wheel_caliper_near',
+      'rear_wheel_caliper_far',
+      'rear_axle',
+    ];
+    const taken = takeOff(stood.game, parts);
+    const later = await reloaded({ ...stood, wheels: new Map([...wheels, ...taken]) }, 'saloon');
+    later.game.until(() => later.game.inventory.vehicles.stands(later.game.id), 1200);
+    expect(Math.abs(gap(corners(later.game), later.ground))).toBeLessThanOrEqual(TOUCHING);
+    expect(lean(later.game, later.ground)).toBeLessThanOrEqual(LEVEL);
+    putOn(later.game, parts.toReversed(), later.wheels);
+    expect(misses(finish(later))).toEqual([]);
+  });
+
   it('takes every wheel of a build whose axles repeat, each from its own named place, and puts them back', () => {
     const stood = stripped('apc', 'flat');
     const names = wheelSites(stood.game).map(({ site }) => vehicleSiteName(registry, site!));

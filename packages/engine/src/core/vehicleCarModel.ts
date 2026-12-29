@@ -6,6 +6,7 @@ import { type PlacedFitting, rollingRadius } from './vehicleBlueprint.ts';
 import { brakesOf, type WheelBrake } from './vehicleBrakes.ts';
 import { type DrivePlan, type DriveTopology, drivePlanOf } from './vehicleDriveline.ts';
 import { buildDrive, type VehicleInstance } from './vehicleInstances.ts';
+import { unfilledPlaces } from './vehicleNeeds.ts';
 import type { ParkedPlacement } from './vehiclePose.ts';
 import { assembledBuild, yawForFacing } from './vehicleProjection.ts';
 import { type AntiRollBar, type SuspensionBeam, springsOf, suspensionOf } from './vehicleSuspension.ts';
@@ -229,7 +230,16 @@ export const driveReachOf = <Part extends RunningPart>(drive: DriveTopology, par
  */
 export const carModelOf = (registry: Registry, vehicle: VehicleInstance): CarModel => {
   const { fittings: placed, massKg, centreOfMass, inertiaDiagonal } = assembledBuild(registry, vehicle);
-  const steered = resting(placed, 'steered');
+  // A steered part short of what it needs steers nothing that rests on it.
+  const steered = resting(
+    placed.map((part) => {
+      const needs = registry.items.get(part.part)?.vehicle?.steeringNeeds;
+      return needs && unfilledPlaces(vehicle, part.id, needs).length > 0
+        ? { ...part, capabilities: part.capabilities.filter((capability) => capability !== 'steered') }
+        : part;
+    }),
+    'steered',
+  );
   const { plan: drive, roadWheels: onRoad, runs: onTracks } = driveReachOf(buildDrive(vehicle, placed), placed);
   const authored = registry.vehicleBlueprints.get(vehicle.blueprint ?? '')?.fittings ?? [];
   const tracks = placed.filter(({ capabilities }) => capabilities.includes('track'));
@@ -309,7 +319,11 @@ export const carModelOf = (registry: Registry, vehicle: VehicleInstance): CarMod
     drive,
     beams,
     bars,
-    brakes: brakesOf(placed, turning),
+    brakes: brakesOf(placed, turning, (holder, wheel) => {
+      const needs = placed.find(({ id }) => id === holder)?.brake?.needs;
+      const position = vehicle.sites.find(({ id }) => id === wheel)?.site?.position;
+      return !needs || unfilledPlaces(vehicle, holder, needs, position).length === 0;
+    }),
   };
 };
 

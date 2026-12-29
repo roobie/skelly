@@ -442,7 +442,17 @@ costs performance, the cost is what gets solved.
   `sharesOf`.
 - **A part on the same mount stands in for the one a place is named by,** so exchanging a box keeps the places that rest
   on it. See `packages/engine/src/core/vehicleBlueprint.ts`, `vehicleSitesIssues`.
-- **A bulky part of the drive takes both hands,** as nobody carries a gearbox with one. See
+- **The part that provides a wheel's place is its strut or axle,** so validation asks work of it where the wheel rests
+  on it, even where its item names no kind. The exception is a build's only part that rests on nothing: that is its
+  body, which may carry its own wheels. That is all this check promises: of the other parts a wheel rests on it asks
+  nothing, so a carrier that neither provides the place nor names its kind goes unseen. A strut or axle comes off by
+  what rests on it, never by what drives it.
+- **A part taken off stops doing its job.** A part that brakes or steers through parts of its own names, in content, the
+  places it needs filled. A wheel short of a brake part is braked by neither pedal nor handbrake, and the torque of the
+  other wheels stays as it was, so nothing missing on one side strengthens the other. A car short of its steering gear
+  holds its wheels straight. A part that draws no such parts names none. "Work on" names the empty places, as it does for
+  a car that cannot drive. See `packages/engine/src/core/vehicleNeeds.ts`, `unfilledPlaces`.
+- **A bulky part takes both hands,** as nobody carries a gearbox or an axle with one. See
   `packages/mods/skelly.ground-vehicles/vehicles.libsonnet`, `bulky`.
 - **Drive work waits for a stopped engine.** A player does not undo a drive that is turning, and the job never stops the
   engine for them. A running engine whose drive is lost some other way goes on idling. A box taken out takes the chosen

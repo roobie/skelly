@@ -4054,7 +4054,7 @@
       "name": "Compact brake disc",
       "size": [3, 3],
       "vehicle": {
-        "capabilities": ["structure"],
+        "capabilities": ["structure", "brake"],
         "drops": {
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
@@ -4077,7 +4077,7 @@
       "name": "Compact brake caliper",
       "size": [2, 2],
       "vehicle": {
-        "capabilities": ["structure"],
+        "capabilities": ["structure", "brake"],
         "drops": {
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
@@ -4100,7 +4100,7 @@
       "name": "Compact brake drum",
       "size": [3, 3],
       "vehicle": {
-        "capabilities": ["structure"],
+        "capabilities": ["structure", "brake"],
         "drops": {
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
@@ -4123,7 +4123,7 @@
       "name": "Compact brake shoes",
       "size": [3, 3],
       "vehicle": {
-        "capabilities": ["structure"],
+        "capabilities": ["structure", "brake"],
         "drops": {
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
@@ -4500,11 +4500,20 @@
       "model": "hatchback_front_strut",
       "name": "Hatchback front strut",
       "size": [4, 6],
+      "twoHanded": true,
       "vehicle": {
         "brake": {
+          "needs": [
+            {
+              "key": "brake_disc"
+            },
+            {
+              "key": "brake_caliper"
+            }
+          ],
           "torqueNewtonMetres": 950
         },
-        "capabilities": ["steered", "structure"],
+        "capabilities": ["steered", "structure", "strut"],
         "drops": {
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
@@ -4542,6 +4551,7 @@
       "model": "hatchback_rear_axle",
       "name": "Hatchback rear axle",
       "size": [12, 4],
+      "twoHanded": true,
       "vehicle": {
         "antiRoll": {
           "dampingNewtonSimSecondsPerMetre": 1000,
@@ -4549,9 +4559,17 @@
         },
         "brake": {
           "handbrakeNewtonMetres": 2000,
+          "needs": [
+            {
+              "key": "brake_drum"
+            },
+            {
+              "key": "brake_shoes"
+            }
+          ],
           "torqueNewtonMetres": 800
         },
-        "capabilities": ["structure"],
+        "capabilities": ["structure", "axle"],
         "drops": {
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
@@ -5119,6 +5137,10 @@
           "light": 0.34999999999999998,
           "sight": true,
           "sound": true
+        },
+        "sites": {
+          "front_axle": "Front axle",
+          "rear_axle": "Rear axle"
         }
       },
       "workInProgress": false
@@ -5255,15 +5277,17 @@
       "model": "hoist_front_axle",
       "name": "Truck front axle",
       "size": [12, 4],
+      "twoHanded": true,
       "vehicle": {
         "brake": {
           "torqueNewtonMetres": 3900
         },
-        "capabilities": ["steered", "structure"],
+        "capabilities": ["steered", "structure", "axle"],
         "drops": {
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
         },
+        "mount": "hoist_front_axle",
         "obstruction": {
           "combat": true,
           "light": 0.34999999999999998,
@@ -5286,17 +5310,19 @@
       "model": "hoist_rear_axle",
       "name": "Truck rear axle",
       "size": [12, 4],
+      "twoHanded": true,
       "vehicle": {
         "brake": {
           "handbrakeNewtonMetres": 2900,
           "torqueNewtonMetres": 1100
         },
-        "capabilities": ["structure"],
+        "capabilities": ["structure", "axle"],
         "drops": {
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
         },
         "finalDrive": 5.0999999999999996,
+        "mount": "hoist_rear_axle",
         "obstruction": {
           "combat": true,
           "light": 0.34999999999999998,
@@ -6424,6 +6450,7 @@
       "model": "beam_axle_light",
       "name": "Live axle",
       "size": [12, 3],
+      "twoHanded": true,
       "vehicle": {
         "antiRoll": {
           "dampingNewtonSimSecondsPerMetre": 1000,
@@ -6433,12 +6460,13 @@
           "handbrakeNewtonMetres": 3400,
           "torqueNewtonMetres": 1700
         },
-        "capabilities": ["structure"],
+        "capabilities": ["structure", "axle"],
         "drops": {
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
         },
         "finalDrive": 3.5,
+        "mount": "beam_axle_light",
         "obstruction": {
           "combat": true,
           "light": 0.34999999999999998,
@@ -6669,16 +6697,26 @@
       "model": "front_strut",
       "name": "Front strut",
       "size": [4, 6],
+      "twoHanded": true,
       "vehicle": {
         "brake": {
+          "needs": [
+            {
+              "key": "brake_disc"
+            },
+            {
+              "key": "brake_caliper"
+            }
+          ],
           "torqueNewtonMetres": 900
         },
-        "capabilities": ["steered", "structure"],
+        "capabilities": ["steered", "structure", "strut"],
         "drops": {
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
         },
         "finalDrive": 4.0999999999999996,
+        "mount": "strut_car_front",
         "obstruction": {
           "combat": true,
           "light": 0.34999999999999998,
@@ -6686,6 +6724,14 @@
           "sound": true
         },
         "sites": {
+          "brake_caliper": {
+            "far": "Far front brake caliper",
+            "near": "Near front brake caliper"
+          },
+          "brake_disc": {
+            "far": "Far front brake disc",
+            "near": "Near front brake disc"
+          },
           "wheel": {
             "far": "Far front wheel",
             "near": "Near front wheel"
@@ -7080,7 +7126,12 @@
           "sound": true
         },
         "sites": {
-          "bonnet": "Bonnet"
+          "bonnet": "Bonnet",
+          "front_strut": {
+            "far": "Far front strut",
+            "near": "Near front strut"
+          },
+          "rear_axle": "Rear axle"
         }
       },
       "workInProgress": false
@@ -7237,7 +7288,12 @@
           "sound": true
         },
         "sites": {
-          "bonnet": "Bonnet"
+          "bonnet": "Bonnet",
+          "front_strut": {
+            "far": "Far front strut",
+            "near": "Near front strut"
+          },
+          "rear_axle": "Rear axle"
         }
       },
       "workInProgress": false
@@ -7448,7 +7504,12 @@
           "sound": true
         },
         "sites": {
-          "bonnet": "Bonnet"
+          "bonnet": "Bonnet",
+          "front_strut": {
+            "far": "Far front strut",
+            "near": "Near front strut"
+          },
+          "rear_axle": "Rear axle"
         }
       },
       "workInProgress": false
@@ -7614,6 +7675,7 @@
       "model": "twist_beam",
       "name": "Twist beam axle",
       "size": [12, 3],
+      "twoHanded": true,
       "vehicle": {
         "antiRoll": {
           "dampingNewtonSimSecondsPerMetre": 1000,
@@ -7621,13 +7683,22 @@
         },
         "brake": {
           "handbrakeNewtonMetres": 2800,
+          "needs": [
+            {
+              "key": "brake_disc"
+            },
+            {
+              "key": "brake_caliper"
+            }
+          ],
           "torqueNewtonMetres": 1300
         },
-        "capabilities": ["structure"],
+        "capabilities": ["structure", "axle"],
         "drops": {
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
         },
+        "mount": "twist_beam_car",
         "obstruction": {
           "combat": true,
           "light": 0.34999999999999998,
@@ -7635,6 +7706,14 @@
           "sound": true
         },
         "sites": {
+          "brake_caliper": {
+            "far": "Far rear brake caliper",
+            "near": "Near rear brake caliper"
+          },
+          "brake_disc": {
+            "far": "Far rear brake disc",
+            "near": "Near rear brake disc"
+          },
           "wheel": {
             "far": "Far rear wheel",
             "near": "Near rear wheel"
@@ -7765,6 +7844,11 @@
           "light": 0.34999999999999998,
           "sight": true,
           "sound": true
+        },
+        "sites": {
+          "front_axle": "Front axle",
+          "rear_axle": "Rear axle",
+          "steering_box": "Steering box"
         }
       },
       "workInProgress": false
@@ -8028,11 +8112,12 @@
       "name": "Tactical vehicle steering box",
       "size": [4, 3],
       "vehicle": {
-        "capabilities": ["steered"],
+        "capabilities": ["steered", "suspension"],
         "drops": {
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
         },
+        "mount": "steering_box_tactical",
         "obstruction": {
           "combat": true,
           "light": 0.34999999999999998,
@@ -8049,17 +8134,19 @@
       "model": "light_tactical_vehicle_portal_axle",
       "name": "Portal axle",
       "size": [12, 4],
+      "twoHanded": true,
       "vehicle": {
         "brake": {
           "handbrakeNewtonMetres": 2500,
           "torqueNewtonMetres": 3600
         },
-        "capabilities": ["structure"],
+        "capabilities": ["structure", "axle"],
         "drops": {
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
         },
         "finalDrive": 4.5999999999999996,
+        "mount": "portal_axle",
         "obstruction": {
           "combat": true,
           "light": 0.34999999999999998,
@@ -8642,6 +8729,34 @@
           "sound": true
         },
         "sites": {
+          "road_arm_0": {
+            "far": "Far seventh road arm",
+            "near": "Near seventh road arm"
+          },
+          "road_arm_1": {
+            "far": "Far sixth road arm",
+            "near": "Near sixth road arm"
+          },
+          "road_arm_2": {
+            "far": "Far fifth road arm",
+            "near": "Near fifth road arm"
+          },
+          "road_arm_3": {
+            "far": "Far fourth road arm",
+            "near": "Near fourth road arm"
+          },
+          "road_arm_4": {
+            "far": "Far third road arm",
+            "near": "Near third road arm"
+          },
+          "road_arm_5": {
+            "far": "Far second road arm",
+            "near": "Near second road arm"
+          },
+          "road_arm_6": {
+            "far": "Far first road arm",
+            "near": "Near first road arm"
+          },
           "transmission": "Transmission"
         }
       },
@@ -9529,11 +9644,12 @@
       "name": "Fighting vehicle road arm",
       "size": [5, 3],
       "vehicle": {
-        "capabilities": ["structure"],
+        "capabilities": ["structure", "suspension"],
         "drops": {
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
         },
+        "mount": "road_arm_cv9040",
         "obstruction": {
           "combat": true,
           "light": 0.34999999999999998,
@@ -9718,6 +9834,10 @@
           "light": 0.34999999999999998,
           "sight": true,
           "sound": true
+        },
+        "sites": {
+          "front_axle": "Front axle",
+          "rear_axle": "Rear axle"
         }
       },
       "workInProgress": false
@@ -9742,7 +9862,8 @@
           "sound": true
         },
         "sites": {
-          "bonnet": "Bonnet"
+          "bonnet": "Bonnet",
+          "brakes": "Brake gear"
         }
       },
       "workInProgress": false
@@ -10689,20 +10810,28 @@
       "model": "classic_4x4_front_axle",
       "name": "4×4 front axle",
       "size": [12, 3],
+      "twoHanded": true,
       "vehicle": {
         "antiRoll": {
           "dampingNewtonSimSecondsPerMetre": 1000,
           "stiffnessNewtonsPerMetre": 20000
         },
         "brake": {
+          "needs": [
+            {
+              "key": "brakes",
+              "provider": "classic_4x4_shell"
+            }
+          ],
           "torqueNewtonMetres": 1800
         },
-        "capabilities": ["steered", "structure"],
+        "capabilities": ["steered", "structure", "axle"],
         "drops": {
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
         },
         "finalDrive": 3.5,
+        "mount": "classic_4x4_front_axle",
         "obstruction": {
           "combat": true,
           "light": 0.34999999999999998,
@@ -10710,11 +10839,26 @@
           "sound": true
         },
         "sites": {
+          "front_spring": {
+            "far": "Far front spring",
+            "near": "Near front spring"
+          },
+          "panhard_rod": "Panhard rod",
+          "radius_arm": {
+            "far": "Far radius arm",
+            "near": "Near radius arm"
+          },
+          "steering": "Steering gear",
           "wheel": {
             "far": "Far front wheel",
             "near": "Near front wheel"
           }
         },
+        "steeringNeeds": [
+          {
+            "key": "steering"
+          }
+        ],
         "suspension": {
           "articulationMetres": 0.40000000000000002,
           "kind": "solid",
@@ -10730,6 +10874,7 @@
       "model": "classic_4x4_rear_axle",
       "name": "4×4 rear axle",
       "size": [12, 3],
+      "twoHanded": true,
       "vehicle": {
         "antiRoll": {
           "dampingNewtonSimSecondsPerMetre": 1000,
@@ -10737,14 +10882,21 @@
         },
         "brake": {
           "handbrakeNewtonMetres": 3400,
+          "needs": [
+            {
+              "key": "brakes",
+              "provider": "classic_4x4_shell"
+            }
+          ],
           "torqueNewtonMetres": 1700
         },
-        "capabilities": ["structure"],
+        "capabilities": ["structure", "axle"],
         "drops": {
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
         },
         "finalDrive": 3.5,
+        "mount": "classic_4x4_rear_axle",
         "obstruction": {
           "combat": true,
           "light": 0.34999999999999998,
@@ -10752,6 +10904,15 @@
           "sound": true
         },
         "sites": {
+          "a_frame": "A-frame",
+          "rear_spring": {
+            "far": "Far rear spring",
+            "near": "Near rear spring"
+          },
+          "trailing_link": {
+            "far": "Far trailing link",
+            "near": "Near trailing link"
+          },
           "wheel": {
             "far": "Far rear wheel",
             "near": "Near rear wheel"
@@ -10773,11 +10934,12 @@
       "name": "4×4 front spring",
       "size": [2, 4],
       "vehicle": {
-        "capabilities": [],
+        "capabilities": ["suspension"],
         "drops": {
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
         },
+        "mount": "classic_4x4_front_spring",
         "obstruction": {
           "combat": true,
           "light": 0.34999999999999998,
@@ -10795,11 +10957,12 @@
       "name": "4×4 rear spring",
       "size": [2, 4],
       "vehicle": {
-        "capabilities": [],
+        "capabilities": ["suspension"],
         "drops": {
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
         },
+        "mount": "classic_4x4_rear_spring",
         "obstruction": {
           "combat": true,
           "light": 0.34999999999999998,
@@ -10816,12 +10979,14 @@
       "model": "classic_4x4_radius_arm",
       "name": "4×4 radius arm",
       "size": [10, 2],
+      "twoHanded": true,
       "vehicle": {
-        "capabilities": ["structure"],
+        "capabilities": ["structure", "suspension"],
         "drops": {
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
         },
+        "mount": "classic_4x4_radius_arm",
         "obstruction": {
           "combat": true,
           "light": 0.34999999999999998,
@@ -10838,12 +11003,14 @@
       "model": "classic_4x4_trailing_link",
       "name": "4×4 trailing link",
       "size": [8, 2],
+      "twoHanded": true,
       "vehicle": {
-        "capabilities": ["structure"],
+        "capabilities": ["structure", "suspension"],
         "drops": {
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
         },
+        "mount": "classic_4x4_trailing_link",
         "obstruction": {
           "combat": true,
           "light": 0.34999999999999998,
@@ -10860,17 +11027,22 @@
       "model": "classic_4x4_a_frame",
       "name": "4×4 A-frame",
       "size": [6, 4],
+      "twoHanded": true,
       "vehicle": {
-        "capabilities": ["structure"],
+        "capabilities": ["structure", "suspension"],
         "drops": {
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
         },
+        "mount": "classic_4x4_a_frame",
         "obstruction": {
           "combat": true,
           "light": 0.34999999999999998,
           "sight": true,
           "sound": true
+        },
+        "sites": {
+          "levelling_unit": "Levelling unit"
         }
       },
       "workInProgress": false
@@ -10883,11 +11055,12 @@
       "name": "4×4 levelling unit",
       "size": [2, 4],
       "vehicle": {
-        "capabilities": [],
+        "capabilities": ["suspension"],
         "drops": {
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
         },
+        "mount": "classic_4x4_levelling_unit",
         "obstruction": {
           "combat": true,
           "light": 0.34999999999999998,
@@ -10904,12 +11077,14 @@
       "model": "classic_4x4_steering",
       "name": "4×4 steering gear",
       "size": [8, 4],
+      "twoHanded": true,
       "vehicle": {
-        "capabilities": [],
+        "capabilities": ["suspension"],
         "drops": {
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
         },
+        "mount": "classic_4x4_steering",
         "obstruction": {
           "combat": true,
           "light": 0.34999999999999998,
@@ -10926,12 +11101,14 @@
       "model": "classic_4x4_panhard_rod",
       "name": "4×4 panhard rod",
       "size": [10, 1],
+      "twoHanded": true,
       "vehicle": {
-        "capabilities": ["structure"],
+        "capabilities": ["structure", "suspension"],
         "drops": {
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
         },
+        "mount": "classic_4x4_panhard_rod",
         "obstruction": {
           "combat": true,
           "light": 0.34999999999999998,
@@ -10949,11 +11126,12 @@
       "name": "4×4 brake gear",
       "size": [6, 4],
       "vehicle": {
-        "capabilities": [],
+        "capabilities": ["brake"],
         "drops": {
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
         },
+        "mount": "classic_4x4_brakes",
         "obstruction": {
           "combat": true,
           "light": 0.34999999999999998,
@@ -11751,11 +11929,12 @@
       "name": "Brake disc",
       "size": [3, 3],
       "vehicle": {
-        "capabilities": [],
+        "capabilities": ["brake"],
         "drops": {
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
         },
+        "mount": "brake_disc_light",
         "obstruction": {
           "combat": true,
           "light": 0.34999999999999998,
@@ -11773,11 +11952,12 @@
       "name": "Brake caliper",
       "size": [2, 2],
       "vehicle": {
-        "capabilities": [],
+        "capabilities": ["brake"],
         "drops": {
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
         },
+        "mount": "brake_caliper_light",
         "obstruction": {
           "combat": true,
           "light": 0.34999999999999998,
@@ -11805,6 +11985,12 @@
           "light": 0.34999999999999998,
           "sight": true,
           "sound": true
+        },
+        "sites": {
+          "axle_0": "First axle",
+          "axle_1": "Second axle",
+          "axle_2": "Third axle",
+          "axle_3": "Rear axle"
         }
       },
       "workInProgress": false
@@ -12493,15 +12679,17 @@
       "model": "apc_axle_steered",
       "name": "Steered axle",
       "size": [12, 4],
+      "twoHanded": true,
       "vehicle": {
         "brake": {
           "torqueNewtonMetres": 11500
         },
-        "capabilities": ["steered", "structure"],
+        "capabilities": ["steered", "structure", "axle"],
         "drops": {
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
         },
+        "mount": "apc_axle_steered",
         "obstruction": {
           "combat": true,
           "light": 0.34999999999999998,
@@ -12528,17 +12716,19 @@
       "model": "apc_axle_driven",
       "name": "Driven axle",
       "size": [12, 4],
+      "twoHanded": true,
       "vehicle": {
         "brake": {
           "handbrakeNewtonMetres": 6000,
           "torqueNewtonMetres": 4000
         },
-        "capabilities": ["structure"],
+        "capabilities": ["structure", "axle"],
         "drops": {
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
         },
         "finalDrive": 5.7999999999999998,
+        "mount": "apc_axle_driven",
         "obstruction": {
           "combat": true,
           "light": 0.34999999999999998,
@@ -12741,15 +12931,25 @@
       "model": "steered_axle_heavy_bare",
       "name": "Heavy steered axle",
       "size": [12, 4],
+      "twoHanded": true,
       "vehicle": {
         "brake": {
+          "needs": [
+            {
+              "key": "brake_disc"
+            },
+            {
+              "key": "brake_caliper"
+            }
+          ],
           "torqueNewtonMetres": 23000
         },
-        "capabilities": ["steered", "structure"],
+        "capabilities": ["steered", "structure", "axle"],
         "drops": {
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
         },
+        "mount": "steered_axle_heavy",
         "obstruction": {
           "combat": true,
           "light": 0.34999999999999998,
@@ -12757,6 +12957,14 @@
           "sound": true
         },
         "sites": {
+          "brake_caliper": {
+            "far": "Far front brake caliper",
+            "near": "Near front brake caliper"
+          },
+          "brake_disc": {
+            "far": "Far front brake disc",
+            "near": "Near front brake disc"
+          },
           "wheel": {
             "far": "Far front wheel",
             "near": "Near front wheel"
@@ -12772,17 +12980,27 @@
       "model": "beam_axle_truck_bare",
       "name": "Heavy drive axle",
       "size": [12, 3],
+      "twoHanded": true,
       "vehicle": {
         "brake": {
           "handbrakeNewtonMetres": 16000,
+          "needs": [
+            {
+              "key": "brake_disc"
+            },
+            {
+              "key": "brake_caliper"
+            }
+          ],
           "torqueNewtonMetres": 16000
         },
-        "capabilities": ["structure"],
+        "capabilities": ["structure", "axle"],
         "drops": {
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
         },
         "finalDrive": 5.5999999999999996,
+        "mount": "beam_axle_truck",
         "obstruction": {
           "combat": true,
           "light": 0.34999999999999998,
@@ -12790,6 +13008,14 @@
           "sound": true
         },
         "sites": {
+          "brake_caliper": {
+            "far": "Far rear inner brake caliper",
+            "near": "Near rear inner brake caliper"
+          },
+          "brake_disc": {
+            "far": "Far rear inner brake disc",
+            "near": "Near rear inner brake disc"
+          },
           "rear_inner_wheel": {
             "far": "Far rear inner wheel",
             "near": "Near rear inner wheel"
@@ -13135,11 +13361,12 @@
       "name": "Heavy brake disc",
       "size": [4, 4],
       "vehicle": {
-        "capabilities": [],
+        "capabilities": ["brake"],
         "drops": {
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
         },
+        "mount": "brake_disc_heavy",
         "obstruction": {
           "combat": true,
           "light": 0.34999999999999998,
@@ -13157,11 +13384,12 @@
       "name": "Heavy brake caliper",
       "size": [2, 4],
       "vehicle": {
-        "capabilities": [],
+        "capabilities": ["brake"],
         "drops": {
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
         },
+        "mount": "brake_caliper_heavy",
         "obstruction": {
           "combat": true,
           "light": 0.34999999999999998,
@@ -13258,6 +13486,8 @@
           "sound": true
         },
         "sites": {
+          "front_axle": "Front axle",
+          "rear_axle": "Rear axle",
           "transfer_case": "Transfer case"
         }
       },
@@ -13717,17 +13947,19 @@
       "model": "cab_over_field_car_axle",
       "name": "Cab-over 4×4 rear axle",
       "size": [12, 4],
+      "twoHanded": true,
       "vehicle": {
         "brake": {
           "handbrakeNewtonMetres": 5100,
           "torqueNewtonMetres": 2550
         },
-        "capabilities": ["structure"],
+        "capabilities": ["structure", "axle"],
         "drops": {
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
         },
         "finalDrive": 8.3064392715838817,
+        "mount": "cab_over_rear_axle",
         "obstruction": {
           "combat": true,
           "light": 0.34999999999999998,
@@ -13755,16 +13987,18 @@
       "model": "cab_over_field_car_axle",
       "name": "Cab-over 4×4 front axle",
       "size": [12, 4],
+      "twoHanded": true,
       "vehicle": {
         "brake": {
           "torqueNewtonMetres": 2700
         },
-        "capabilities": ["steered", "structure"],
+        "capabilities": ["steered", "structure", "axle"],
         "drops": {
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
         },
         "finalDrive": 8.3064392715838817,
+        "mount": "cab_over_front_axle",
         "obstruction": {
           "combat": true,
           "light": 0.34999999999999998,
@@ -184461,9 +184695,10 @@
           "service": {
             "mount": "hatchback_rear_axle",
             "qualities": {
+              "jacking": 1,
               "wrenching": 1
             },
-            "timeGameMinutes": 6
+            "timeGameMinutes": 10
           },
           "site": {
             "key": "rear_axle",
@@ -184652,6 +184887,7 @@
           "service": {
             "mount": "hatchback_front_strut",
             "qualities": {
+              "jacking": 1,
               "wrenching": 1
             },
             "timeGameMinutes": 4
@@ -184674,6 +184910,7 @@
           "service": {
             "mount": "hatchback_front_strut",
             "qualities": {
+              "jacking": 1,
               "wrenching": 1
             },
             "timeGameMinutes": 4
@@ -185209,6 +185446,18 @@
           "at": [0, 0, 0],
           "id": "front_axle",
           "part": "hoist_front_axle",
+          "service": {
+            "mount": "hoist_front_axle",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 10
+          },
+          "site": {
+            "key": "front_axle",
+            "provider": "hoist_frame_rail"
+          },
           "supportedBy": ["frame_rail_near", "frame_rail_far"]
         },
         {
@@ -185218,6 +185467,18 @@
           },
           "id": "rear_axle",
           "part": "hoist_rear_axle",
+          "service": {
+            "mount": "hoist_rear_axle",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 10
+          },
+          "site": {
+            "key": "rear_axle",
+            "provider": "hoist_frame_rail"
+          },
           "supportedBy": ["frame_rail_near", "frame_rail_far"]
         },
         {
@@ -185844,6 +186105,18 @@
           "at": [0, 0, -1.3500000000000001],
           "id": "rear_axle",
           "part": "twist_beam",
+          "service": {
+            "mount": "twist_beam_car",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 10
+          },
+          "site": {
+            "key": "rear_axle",
+            "provider": "police_car_shell"
+          },
           "supportedBy": ["shell"]
         },
         {
@@ -185962,6 +186235,19 @@
           },
           "id": "front_strut_near",
           "part": "front_strut",
+          "service": {
+            "mount": "strut_car_front",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "front_strut",
+            "position": "near",
+            "provider": "police_car_shell"
+          },
           "supportedBy": ["shell"]
         },
         {
@@ -185972,6 +186258,19 @@
           "id": "front_strut_far",
           "mirror": true,
           "part": "front_strut",
+          "service": {
+            "mount": "strut_car_front",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "front_strut",
+            "position": "far",
+            "provider": "police_car_shell"
+          },
           "supportedBy": ["shell"]
         },
         {
@@ -186019,6 +186318,18 @@
           "at": [-0.82500000000000007, 0.316, 1.3999999999999999],
           "id": "front_wheel_brake_disc_near",
           "part": "brake_disc_light",
+          "service": {
+            "mount": "brake_disc_light",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "brake_disc",
+            "position": "near",
+            "provider": "front_strut"
+          },
           "spin": true,
           "supportedBy": ["front_strut_near"]
         },
@@ -186027,6 +186338,18 @@
           "id": "front_wheel_brake_disc_far",
           "mirror": true,
           "part": "brake_disc_light",
+          "service": {
+            "mount": "brake_disc_light",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "brake_disc",
+            "position": "far",
+            "provider": "front_strut"
+          },
           "spin": true,
           "supportedBy": ["front_strut_far"]
         },
@@ -186034,6 +186357,18 @@
           "at": [-0.78250000000000008, 0.316, 1.3999999999999999],
           "id": "front_wheel_caliper_near",
           "part": "brake_caliper_light",
+          "service": {
+            "mount": "brake_caliper_light",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "brake_caliper",
+            "position": "near",
+            "provider": "front_strut"
+          },
           "supportedBy": ["front_strut_near"]
         },
         {
@@ -186041,6 +186376,18 @@
           "id": "front_wheel_caliper_far",
           "mirror": true,
           "part": "brake_caliper_light",
+          "service": {
+            "mount": "brake_caliper_light",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "brake_caliper",
+            "position": "far",
+            "provider": "front_strut"
+          },
           "supportedBy": ["front_strut_far"]
         },
         {
@@ -186088,6 +186435,18 @@
           "at": [-0.82500000000000007, 0.316, -1.3500000000000001],
           "id": "rear_wheel_brake_disc_near",
           "part": "brake_disc_light",
+          "service": {
+            "mount": "brake_disc_light",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "brake_disc",
+            "position": "near",
+            "provider": "twist_beam"
+          },
           "spin": true,
           "supportedBy": ["rear_axle"]
         },
@@ -186096,6 +186455,18 @@
           "id": "rear_wheel_brake_disc_far",
           "mirror": true,
           "part": "brake_disc_light",
+          "service": {
+            "mount": "brake_disc_light",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "brake_disc",
+            "position": "far",
+            "provider": "twist_beam"
+          },
           "spin": true,
           "supportedBy": ["rear_axle"]
         },
@@ -186103,6 +186474,18 @@
           "at": [-0.78250000000000008, 0.316, -1.3500000000000001],
           "id": "rear_wheel_caliper_near",
           "part": "brake_caliper_light",
+          "service": {
+            "mount": "brake_caliper_light",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "brake_caliper",
+            "position": "near",
+            "provider": "twist_beam"
+          },
           "supportedBy": ["rear_axle"]
         },
         {
@@ -186110,6 +186493,18 @@
           "id": "rear_wheel_caliper_far",
           "mirror": true,
           "part": "brake_caliper_light",
+          "service": {
+            "mount": "brake_caliper_light",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "brake_caliper",
+            "position": "far",
+            "provider": "twist_beam"
+          },
           "supportedBy": ["rear_axle"]
         },
         {
@@ -186401,6 +186796,18 @@
           "at": [0, 0, -1.3500000000000001],
           "id": "rear_axle",
           "part": "twist_beam",
+          "service": {
+            "mount": "twist_beam_car",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 10
+          },
+          "site": {
+            "key": "rear_axle",
+            "provider": "saloon_shell"
+          },
           "supportedBy": ["shell"]
         },
         {
@@ -186494,6 +186901,19 @@
           },
           "id": "front_strut_near",
           "part": "front_strut",
+          "service": {
+            "mount": "strut_car_front",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "front_strut",
+            "position": "near",
+            "provider": "saloon_shell"
+          },
           "supportedBy": ["shell"]
         },
         {
@@ -186504,6 +186924,19 @@
           "id": "front_strut_far",
           "mirror": true,
           "part": "front_strut",
+          "service": {
+            "mount": "strut_car_front",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "front_strut",
+            "position": "far",
+            "provider": "saloon_shell"
+          },
           "supportedBy": ["shell"]
         },
         {
@@ -186551,6 +186984,18 @@
           "at": [-0.82500000000000007, 0.316, 1.3999999999999999],
           "id": "front_wheel_brake_disc_near",
           "part": "brake_disc_light",
+          "service": {
+            "mount": "brake_disc_light",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "brake_disc",
+            "position": "near",
+            "provider": "front_strut"
+          },
           "spin": true,
           "supportedBy": ["front_strut_near"]
         },
@@ -186559,6 +187004,18 @@
           "id": "front_wheel_brake_disc_far",
           "mirror": true,
           "part": "brake_disc_light",
+          "service": {
+            "mount": "brake_disc_light",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "brake_disc",
+            "position": "far",
+            "provider": "front_strut"
+          },
           "spin": true,
           "supportedBy": ["front_strut_far"]
         },
@@ -186566,6 +187023,18 @@
           "at": [-0.78250000000000008, 0.316, 1.3999999999999999],
           "id": "front_wheel_caliper_near",
           "part": "brake_caliper_light",
+          "service": {
+            "mount": "brake_caliper_light",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "brake_caliper",
+            "position": "near",
+            "provider": "front_strut"
+          },
           "supportedBy": ["front_strut_near"]
         },
         {
@@ -186573,6 +187042,18 @@
           "id": "front_wheel_caliper_far",
           "mirror": true,
           "part": "brake_caliper_light",
+          "service": {
+            "mount": "brake_caliper_light",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "brake_caliper",
+            "position": "far",
+            "provider": "front_strut"
+          },
           "supportedBy": ["front_strut_far"]
         },
         {
@@ -186620,6 +187101,18 @@
           "at": [-0.82500000000000007, 0.316, -1.3500000000000001],
           "id": "rear_wheel_brake_disc_near",
           "part": "brake_disc_light",
+          "service": {
+            "mount": "brake_disc_light",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "brake_disc",
+            "position": "near",
+            "provider": "twist_beam"
+          },
           "spin": true,
           "supportedBy": ["rear_axle"]
         },
@@ -186628,6 +187121,18 @@
           "id": "rear_wheel_brake_disc_far",
           "mirror": true,
           "part": "brake_disc_light",
+          "service": {
+            "mount": "brake_disc_light",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "brake_disc",
+            "position": "far",
+            "provider": "twist_beam"
+          },
           "spin": true,
           "supportedBy": ["rear_axle"]
         },
@@ -186635,6 +187140,18 @@
           "at": [-0.78250000000000008, 0.316, -1.3500000000000001],
           "id": "rear_wheel_caliper_near",
           "part": "brake_caliper_light",
+          "service": {
+            "mount": "brake_caliper_light",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "brake_caliper",
+            "position": "near",
+            "provider": "twist_beam"
+          },
           "supportedBy": ["rear_axle"]
         },
         {
@@ -186642,6 +187159,18 @@
           "id": "rear_wheel_caliper_far",
           "mirror": true,
           "part": "brake_caliper_light",
+          "service": {
+            "mount": "brake_caliper_light",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "brake_caliper",
+            "position": "far",
+            "provider": "twist_beam"
+          },
           "supportedBy": ["rear_axle"]
         },
         {
@@ -186885,6 +187414,18 @@
           },
           "id": "rear_axle",
           "part": "beam_axle_light",
+          "service": {
+            "mount": "beam_axle_light",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 10
+          },
+          "site": {
+            "key": "rear_axle",
+            "provider": "muscle_car_shell"
+          },
           "supportedBy": ["shell"]
         },
         {
@@ -186994,6 +187535,19 @@
           "at": [-0.76000000000000001, 0.33100000000000002, 1.55],
           "id": "front_strut_near",
           "part": "front_strut",
+          "service": {
+            "mount": "strut_car_front",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "front_strut",
+            "position": "near",
+            "provider": "muscle_car_shell"
+          },
           "supportedBy": ["shell"]
         },
         {
@@ -187001,6 +187555,19 @@
           "id": "front_strut_far",
           "mirror": true,
           "part": "front_strut",
+          "service": {
+            "mount": "strut_car_front",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "front_strut",
+            "position": "far",
+            "provider": "muscle_car_shell"
+          },
           "supportedBy": ["shell"]
         },
         {
@@ -187273,6 +187840,18 @@
           "finish": "paint-fde",
           "id": "steering_box",
           "part": "light_tactical_vehicle_steering_box",
+          "service": {
+            "mount": "steering_box_tactical",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 6
+          },
+          "site": {
+            "key": "steering_box",
+            "provider": "light_tactical_vehicle_frame"
+          },
           "supportedBy": ["frame"]
         },
         {
@@ -187283,6 +187862,18 @@
           "finish": "paint-fde",
           "id": "front_axle",
           "part": "light_tactical_vehicle_portal_axle",
+          "service": {
+            "mount": "portal_axle",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 10
+          },
+          "site": {
+            "key": "front_axle",
+            "provider": "light_tactical_vehicle_frame"
+          },
           "supportedBy": ["frame"]
         },
         {
@@ -187293,6 +187884,18 @@
           "finish": "paint-fde",
           "id": "rear_axle",
           "part": "light_tactical_vehicle_portal_axle",
+          "service": {
+            "mount": "portal_axle",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 10
+          },
+          "site": {
+            "key": "rear_axle",
+            "provider": "light_tactical_vehicle_frame"
+          },
           "supportedBy": ["frame"]
         },
         {
@@ -188377,6 +188980,19 @@
           "finish": "paint-olive",
           "id": "road_arm_0_near",
           "part": "cv9040_road_arm",
+          "service": {
+            "mount": "road_arm_cv9040",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 6
+          },
+          "site": {
+            "key": "road_arm_0",
+            "position": "near",
+            "provider": "cv9040_hull_belly"
+          },
           "supportedBy": ["belly"]
         },
         {
@@ -188385,6 +189001,19 @@
           "id": "road_arm_0_far",
           "mirror": true,
           "part": "cv9040_road_arm",
+          "service": {
+            "mount": "road_arm_cv9040",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 6
+          },
+          "site": {
+            "key": "road_arm_0",
+            "position": "far",
+            "provider": "cv9040_hull_belly"
+          },
           "supportedBy": ["belly"]
         },
         {
@@ -188392,6 +189021,19 @@
           "finish": "paint-olive",
           "id": "road_arm_1_near",
           "part": "cv9040_road_arm",
+          "service": {
+            "mount": "road_arm_cv9040",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 6
+          },
+          "site": {
+            "key": "road_arm_1",
+            "position": "near",
+            "provider": "cv9040_hull_belly"
+          },
           "supportedBy": ["belly"]
         },
         {
@@ -188400,6 +189042,19 @@
           "id": "road_arm_1_far",
           "mirror": true,
           "part": "cv9040_road_arm",
+          "service": {
+            "mount": "road_arm_cv9040",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 6
+          },
+          "site": {
+            "key": "road_arm_1",
+            "position": "far",
+            "provider": "cv9040_hull_belly"
+          },
           "supportedBy": ["belly"]
         },
         {
@@ -188407,6 +189062,19 @@
           "finish": "paint-olive",
           "id": "road_arm_2_near",
           "part": "cv9040_road_arm",
+          "service": {
+            "mount": "road_arm_cv9040",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 6
+          },
+          "site": {
+            "key": "road_arm_2",
+            "position": "near",
+            "provider": "cv9040_hull_belly"
+          },
           "supportedBy": ["belly"]
         },
         {
@@ -188415,6 +189083,19 @@
           "id": "road_arm_2_far",
           "mirror": true,
           "part": "cv9040_road_arm",
+          "service": {
+            "mount": "road_arm_cv9040",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 6
+          },
+          "site": {
+            "key": "road_arm_2",
+            "position": "far",
+            "provider": "cv9040_hull_belly"
+          },
           "supportedBy": ["belly"]
         },
         {
@@ -188422,6 +189103,19 @@
           "finish": "paint-olive",
           "id": "road_arm_3_near",
           "part": "cv9040_road_arm",
+          "service": {
+            "mount": "road_arm_cv9040",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 6
+          },
+          "site": {
+            "key": "road_arm_3",
+            "position": "near",
+            "provider": "cv9040_hull_belly"
+          },
           "supportedBy": ["belly"]
         },
         {
@@ -188430,6 +189124,19 @@
           "id": "road_arm_3_far",
           "mirror": true,
           "part": "cv9040_road_arm",
+          "service": {
+            "mount": "road_arm_cv9040",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 6
+          },
+          "site": {
+            "key": "road_arm_3",
+            "position": "far",
+            "provider": "cv9040_hull_belly"
+          },
           "supportedBy": ["belly"]
         },
         {
@@ -188437,6 +189144,19 @@
           "finish": "paint-olive",
           "id": "road_arm_4_near",
           "part": "cv9040_road_arm",
+          "service": {
+            "mount": "road_arm_cv9040",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 6
+          },
+          "site": {
+            "key": "road_arm_4",
+            "position": "near",
+            "provider": "cv9040_hull_belly"
+          },
           "supportedBy": ["belly"]
         },
         {
@@ -188445,6 +189165,19 @@
           "id": "road_arm_4_far",
           "mirror": true,
           "part": "cv9040_road_arm",
+          "service": {
+            "mount": "road_arm_cv9040",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 6
+          },
+          "site": {
+            "key": "road_arm_4",
+            "position": "far",
+            "provider": "cv9040_hull_belly"
+          },
           "supportedBy": ["belly"]
         },
         {
@@ -188452,6 +189185,19 @@
           "finish": "paint-olive",
           "id": "road_arm_5_near",
           "part": "cv9040_road_arm",
+          "service": {
+            "mount": "road_arm_cv9040",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 6
+          },
+          "site": {
+            "key": "road_arm_5",
+            "position": "near",
+            "provider": "cv9040_hull_belly"
+          },
           "supportedBy": ["belly"]
         },
         {
@@ -188460,6 +189206,19 @@
           "id": "road_arm_5_far",
           "mirror": true,
           "part": "cv9040_road_arm",
+          "service": {
+            "mount": "road_arm_cv9040",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 6
+          },
+          "site": {
+            "key": "road_arm_5",
+            "position": "far",
+            "provider": "cv9040_hull_belly"
+          },
           "supportedBy": ["belly"]
         },
         {
@@ -188467,6 +189226,19 @@
           "finish": "paint-olive",
           "id": "road_arm_6_near",
           "part": "cv9040_road_arm",
+          "service": {
+            "mount": "road_arm_cv9040",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 6
+          },
+          "site": {
+            "key": "road_arm_6",
+            "position": "near",
+            "provider": "cv9040_hull_belly"
+          },
           "supportedBy": ["belly"]
         },
         {
@@ -188475,6 +189247,19 @@
           "id": "road_arm_6_far",
           "mirror": true,
           "part": "cv9040_road_arm",
+          "service": {
+            "mount": "road_arm_cv9040",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 6
+          },
+          "site": {
+            "key": "road_arm_6",
+            "position": "far",
+            "provider": "cv9040_hull_belly"
+          },
           "supportedBy": ["belly"]
         },
         {
@@ -188912,6 +189697,18 @@
           "finish": "paint-sand",
           "id": "front_axle",
           "part": "classic_4x4_front_axle",
+          "service": {
+            "mount": "classic_4x4_front_axle",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 10
+          },
+          "site": {
+            "key": "front_axle",
+            "provider": "classic_4x4_chassis"
+          },
           "supportedBy": ["chassis"]
         },
         {
@@ -188922,6 +189719,18 @@
           "finish": "paint-sand",
           "id": "rear_axle",
           "part": "classic_4x4_rear_axle",
+          "service": {
+            "mount": "classic_4x4_rear_axle",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 10
+          },
+          "site": {
+            "key": "rear_axle",
+            "provider": "classic_4x4_chassis"
+          },
           "supportedBy": ["chassis"]
         },
         {
@@ -188936,6 +189745,18 @@
           "finish": "paint-sand",
           "id": "a_frame",
           "part": "classic_4x4_a_frame",
+          "service": {
+            "mount": "classic_4x4_a_frame",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 6
+          },
+          "site": {
+            "key": "a_frame",
+            "provider": "classic_4x4_rear_axle"
+          },
           "supportedBy": ["rear_axle", "chassis"]
         },
         {
@@ -188943,6 +189764,18 @@
           "finish": "paint-sand",
           "id": "levelling_unit",
           "part": "classic_4x4_levelling_unit",
+          "service": {
+            "mount": "classic_4x4_levelling_unit",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 6
+          },
+          "site": {
+            "key": "levelling_unit",
+            "provider": "classic_4x4_a_frame"
+          },
           "supportedBy": ["a_frame", "chassis"]
         },
         {
@@ -188950,6 +189783,18 @@
           "finish": "paint-sand",
           "id": "steering",
           "part": "classic_4x4_steering",
+          "service": {
+            "mount": "classic_4x4_steering",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 6
+          },
+          "site": {
+            "key": "steering",
+            "provider": "classic_4x4_front_axle"
+          },
           "supportedBy": ["front_axle", "chassis"]
         },
         {
@@ -188957,6 +189802,18 @@
           "finish": "paint-sand",
           "id": "panhard_rod",
           "part": "classic_4x4_panhard_rod",
+          "service": {
+            "mount": "classic_4x4_panhard_rod",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 6
+          },
+          "site": {
+            "key": "panhard_rod",
+            "provider": "classic_4x4_front_axle"
+          },
           "supportedBy": ["front_axle", "chassis"]
         },
         {
@@ -188964,6 +189821,17 @@
           "finish": "paint-sand",
           "id": "brakes",
           "part": "classic_4x4_brakes",
+          "service": {
+            "mount": "classic_4x4_brakes",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "brakes",
+            "provider": "classic_4x4_shell"
+          },
           "supportedBy": ["shell"]
         },
         {
@@ -189132,6 +190000,19 @@
           "finish": "paint-sand",
           "id": "front_spring_near",
           "part": "classic_4x4_front_spring",
+          "service": {
+            "mount": "classic_4x4_front_spring",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 6
+          },
+          "site": {
+            "key": "front_spring",
+            "position": "near",
+            "provider": "classic_4x4_front_axle"
+          },
           "supportedBy": ["front_axle"]
         },
         {
@@ -189140,6 +190021,19 @@
           "id": "front_spring_far",
           "mirror": true,
           "part": "classic_4x4_front_spring",
+          "service": {
+            "mount": "classic_4x4_front_spring",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 6
+          },
+          "site": {
+            "key": "front_spring",
+            "position": "far",
+            "provider": "classic_4x4_front_axle"
+          },
           "supportedBy": ["front_axle"]
         },
         {
@@ -189147,6 +190041,19 @@
           "finish": "paint-sand",
           "id": "rear_spring_near",
           "part": "classic_4x4_rear_spring",
+          "service": {
+            "mount": "classic_4x4_rear_spring",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 6
+          },
+          "site": {
+            "key": "rear_spring",
+            "position": "near",
+            "provider": "classic_4x4_rear_axle"
+          },
           "supportedBy": ["rear_axle"]
         },
         {
@@ -189155,6 +190062,19 @@
           "id": "rear_spring_far",
           "mirror": true,
           "part": "classic_4x4_rear_spring",
+          "service": {
+            "mount": "classic_4x4_rear_spring",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 6
+          },
+          "site": {
+            "key": "rear_spring",
+            "position": "far",
+            "provider": "classic_4x4_rear_axle"
+          },
           "supportedBy": ["rear_axle"]
         },
         {
@@ -189162,6 +190082,19 @@
           "finish": "paint-sand",
           "id": "radius_arm_near",
           "part": "classic_4x4_radius_arm",
+          "service": {
+            "mount": "classic_4x4_radius_arm",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 6
+          },
+          "site": {
+            "key": "radius_arm",
+            "position": "near",
+            "provider": "classic_4x4_front_axle"
+          },
           "supportedBy": ["front_axle", "chassis"]
         },
         {
@@ -189170,6 +190103,19 @@
           "id": "radius_arm_far",
           "mirror": true,
           "part": "classic_4x4_radius_arm",
+          "service": {
+            "mount": "classic_4x4_radius_arm",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 6
+          },
+          "site": {
+            "key": "radius_arm",
+            "position": "far",
+            "provider": "classic_4x4_front_axle"
+          },
           "supportedBy": ["front_axle", "chassis"]
         },
         {
@@ -189177,6 +190123,19 @@
           "finish": "paint-sand",
           "id": "trailing_link_near",
           "part": "classic_4x4_trailing_link",
+          "service": {
+            "mount": "classic_4x4_trailing_link",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 6
+          },
+          "site": {
+            "key": "trailing_link",
+            "position": "near",
+            "provider": "classic_4x4_rear_axle"
+          },
           "supportedBy": ["rear_axle", "chassis"]
         },
         {
@@ -189185,6 +190144,19 @@
           "id": "trailing_link_far",
           "mirror": true,
           "part": "classic_4x4_trailing_link",
+          "service": {
+            "mount": "classic_4x4_trailing_link",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 6
+          },
+          "site": {
+            "key": "trailing_link",
+            "position": "far",
+            "provider": "classic_4x4_rear_axle"
+          },
           "supportedBy": ["rear_axle", "chassis"]
         },
         {
@@ -189685,6 +190657,18 @@
           "finish": "paint-silver",
           "id": "rear_axle",
           "part": "twist_beam",
+          "service": {
+            "mount": "twist_beam_car",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 10
+          },
+          "site": {
+            "key": "rear_axle",
+            "provider": "saloon_shell"
+          },
           "supportedBy": ["shell"]
         },
         {
@@ -189784,6 +190768,19 @@
           "finish": "paint-silver",
           "id": "front_strut_near",
           "part": "front_strut",
+          "service": {
+            "mount": "strut_car_front",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "front_strut",
+            "position": "near",
+            "provider": "saloon_shell"
+          },
           "supportedBy": ["shell"]
         },
         {
@@ -189795,6 +190792,19 @@
           "id": "front_strut_far",
           "mirror": true,
           "part": "front_strut",
+          "service": {
+            "mount": "strut_car_front",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "front_strut",
+            "position": "far",
+            "provider": "saloon_shell"
+          },
           "supportedBy": ["shell"]
         },
         {
@@ -189845,6 +190855,18 @@
           "finish": "paint-silver",
           "id": "front_wheel_brake_disc_near",
           "part": "brake_disc_light",
+          "service": {
+            "mount": "brake_disc_light",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "brake_disc",
+            "position": "near",
+            "provider": "front_strut"
+          },
           "spin": true,
           "supportedBy": ["front_strut_near"]
         },
@@ -189854,6 +190876,18 @@
           "id": "front_wheel_brake_disc_far",
           "mirror": true,
           "part": "brake_disc_light",
+          "service": {
+            "mount": "brake_disc_light",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "brake_disc",
+            "position": "far",
+            "provider": "front_strut"
+          },
           "spin": true,
           "supportedBy": ["front_strut_far"]
         },
@@ -189862,6 +190896,18 @@
           "finish": "paint-silver",
           "id": "front_wheel_caliper_near",
           "part": "brake_caliper_light",
+          "service": {
+            "mount": "brake_caliper_light",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "brake_caliper",
+            "position": "near",
+            "provider": "front_strut"
+          },
           "supportedBy": ["front_strut_near"]
         },
         {
@@ -189870,6 +190916,18 @@
           "id": "front_wheel_caliper_far",
           "mirror": true,
           "part": "brake_caliper_light",
+          "service": {
+            "mount": "brake_caliper_light",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "brake_caliper",
+            "position": "far",
+            "provider": "front_strut"
+          },
           "supportedBy": ["front_strut_far"]
         },
         {
@@ -189920,6 +190978,18 @@
           "finish": "paint-silver",
           "id": "rear_wheel_brake_disc_near",
           "part": "brake_disc_light",
+          "service": {
+            "mount": "brake_disc_light",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "brake_disc",
+            "position": "near",
+            "provider": "twist_beam"
+          },
           "spin": true,
           "supportedBy": ["rear_axle"]
         },
@@ -189929,6 +190999,18 @@
           "id": "rear_wheel_brake_disc_far",
           "mirror": true,
           "part": "brake_disc_light",
+          "service": {
+            "mount": "brake_disc_light",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "brake_disc",
+            "position": "far",
+            "provider": "twist_beam"
+          },
           "spin": true,
           "supportedBy": ["rear_axle"]
         },
@@ -189937,6 +191019,18 @@
           "finish": "paint-silver",
           "id": "rear_wheel_caliper_near",
           "part": "brake_caliper_light",
+          "service": {
+            "mount": "brake_caliper_light",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "brake_caliper",
+            "position": "near",
+            "provider": "twist_beam"
+          },
           "supportedBy": ["rear_axle"]
         },
         {
@@ -189945,6 +191039,18 @@
           "id": "rear_wheel_caliper_far",
           "mirror": true,
           "part": "brake_caliper_light",
+          "service": {
+            "mount": "brake_caliper_light",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "brake_caliper",
+            "position": "far",
+            "provider": "twist_beam"
+          },
           "supportedBy": ["rear_axle"]
         },
         {
@@ -190193,6 +191299,18 @@
           "finish": "paint-olive",
           "id": "front_axle",
           "part": "cab_over_field_car_front_axle",
+          "service": {
+            "mount": "cab_over_front_axle",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 10
+          },
+          "site": {
+            "key": "front_axle",
+            "provider": "cab_over_field_car_frame"
+          },
           "supportedBy": ["frame"]
         },
         {
@@ -190203,6 +191321,18 @@
           "finish": "paint-olive",
           "id": "rear_axle",
           "part": "cab_over_field_car_rear_axle",
+          "service": {
+            "mount": "cab_over_rear_axle",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 10
+          },
+          "site": {
+            "key": "rear_axle",
+            "provider": "cab_over_field_car_frame"
+          },
           "supportedBy": ["frame"]
         },
         {
@@ -190679,34 +191809,179 @@
       "name": "track run"
     },
     {
-      "capability": "structure",
+      "capability": "strut",
       "id": "hatchback_front_strut",
       "name": "hatchback front strut mount"
     },
     {
-      "capability": "structure",
+      "capability": "strut",
+      "id": "strut_car_front",
+      "name": "car front strut mount"
+    },
+    {
+      "capability": "axle",
       "id": "hatchback_rear_axle",
       "name": "hatchback rear axle mount"
     },
     {
-      "capability": "structure",
+      "capability": "axle",
+      "id": "twist_beam_car",
+      "name": "car twist beam mount"
+    },
+    {
+      "capability": "axle",
+      "id": "beam_axle_light",
+      "name": "live axle mount"
+    },
+    {
+      "capability": "axle",
+      "id": "hoist_front_axle",
+      "name": "truck front axle mount"
+    },
+    {
+      "capability": "axle",
+      "id": "hoist_rear_axle",
+      "name": "truck rear axle mount"
+    },
+    {
+      "capability": "axle",
+      "id": "portal_axle",
+      "name": "portal axle mount"
+    },
+    {
+      "capability": "axle",
+      "id": "classic_4x4_front_axle",
+      "name": "4×4 front axle mount"
+    },
+    {
+      "capability": "axle",
+      "id": "classic_4x4_rear_axle",
+      "name": "4×4 rear axle mount"
+    },
+    {
+      "capability": "axle",
+      "id": "cab_over_front_axle",
+      "name": "cab-over front axle mount"
+    },
+    {
+      "capability": "axle",
+      "id": "cab_over_rear_axle",
+      "name": "cab-over rear axle mount"
+    },
+    {
+      "capability": "axle",
+      "id": "apc_axle_steered",
+      "name": "steered axle mount"
+    },
+    {
+      "capability": "axle",
+      "id": "apc_axle_driven",
+      "name": "driven axle mount"
+    },
+    {
+      "capability": "axle",
+      "id": "steered_axle_heavy",
+      "name": "heavy steered axle mount"
+    },
+    {
+      "capability": "axle",
+      "id": "beam_axle_truck",
+      "name": "heavy drive axle mount"
+    },
+    {
+      "capability": "brake",
       "id": "brake_disc_compact",
       "name": "compact brake disc mount"
     },
     {
-      "capability": "structure",
+      "capability": "brake",
       "id": "brake_caliper_compact",
       "name": "compact brake caliper mount"
     },
     {
-      "capability": "structure",
+      "capability": "brake",
       "id": "brake_drum_compact",
       "name": "compact brake drum mount"
     },
     {
-      "capability": "structure",
+      "capability": "brake",
       "id": "brake_shoe_assembly_compact",
       "name": "compact brake shoes mount"
+    },
+    {
+      "capability": "brake",
+      "id": "brake_disc_light",
+      "name": "brake disc mount"
+    },
+    {
+      "capability": "brake",
+      "id": "brake_caliper_light",
+      "name": "brake caliper mount"
+    },
+    {
+      "capability": "brake",
+      "id": "brake_disc_heavy",
+      "name": "heavy brake disc mount"
+    },
+    {
+      "capability": "brake",
+      "id": "brake_caliper_heavy",
+      "name": "heavy brake caliper mount"
+    },
+    {
+      "capability": "brake",
+      "id": "classic_4x4_brakes",
+      "name": "4×4 brake gear mount"
+    },
+    {
+      "capability": "suspension",
+      "id": "steering_box_tactical",
+      "name": "tactical vehicle steering box mount"
+    },
+    {
+      "capability": "suspension",
+      "id": "road_arm_cv9040",
+      "name": "fighting vehicle road arm mount"
+    },
+    {
+      "capability": "suspension",
+      "id": "classic_4x4_front_spring",
+      "name": "4×4 front spring mount"
+    },
+    {
+      "capability": "suspension",
+      "id": "classic_4x4_rear_spring",
+      "name": "4×4 rear spring mount"
+    },
+    {
+      "capability": "suspension",
+      "id": "classic_4x4_radius_arm",
+      "name": "4×4 radius arm mount"
+    },
+    {
+      "capability": "suspension",
+      "id": "classic_4x4_trailing_link",
+      "name": "4×4 trailing link mount"
+    },
+    {
+      "capability": "suspension",
+      "id": "classic_4x4_a_frame",
+      "name": "4×4 A-frame mount"
+    },
+    {
+      "capability": "suspension",
+      "id": "classic_4x4_levelling_unit",
+      "name": "4×4 levelling unit mount"
+    },
+    {
+      "capability": "suspension",
+      "id": "classic_4x4_steering",
+      "name": "4×4 steering gear mount"
+    },
+    {
+      "capability": "suspension",
+      "id": "classic_4x4_panhard_rod",
+      "name": "4×4 panhard rod mount"
     },
     {
       "capability": "battery",
@@ -190876,6 +192151,11 @@
   ],
   "vehiclePartKinds": [
     {
+      "capability": "axle",
+      "handKilograms": 60,
+      "id": "axle"
+    },
+    {
       "capability": "battery",
       "handKilograms": 120,
       "id": "battery"
@@ -190886,6 +192166,11 @@
       "id": "bonnet"
     },
     {
+      "capability": "brake",
+      "handKilograms": 60,
+      "id": "brake"
+    },
+    {
       "capability": "shaft",
       "handKilograms": 60,
       "id": "shaft"
@@ -190894,6 +192179,16 @@
       "capability": "sprocket",
       "handKilograms": 60,
       "id": "sprocket"
+    },
+    {
+      "capability": "strut",
+      "handKilograms": 60,
+      "id": "strut"
+    },
+    {
+      "capability": "suspension",
+      "handKilograms": 60,
+      "id": "suspension"
     },
     {
       "capability": "track",

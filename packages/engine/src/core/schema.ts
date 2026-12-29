@@ -89,6 +89,7 @@ export type {
   VehicleDriveLink,
   VehicleEngine,
   VehicleGearbox,
+  VehiclePlaceNeeds,
   VehicleSplit,
   VehicleSuspension,
   VehicleTyre,

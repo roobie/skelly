@@ -99,6 +99,14 @@ const VEHICLE_CAPABILITIES = [
   'shaft',
   /** The driven wheel a track runs round. */
   'sprocket',
+  /** A car's sprung leg that carries one wheel. */
+  'strut',
+  /** A beam that carries the wheels of one end. */
+  'axle',
+  /** A part of a wheel's brake. */
+  'brake',
+  /** A link, spring, arm or steering linkage of the suspension. */
+  'suspension',
   /** Makes the drive: an engine. */
   'power',
   'fuel',
@@ -948,13 +956,26 @@ const VehicleAntiRollSchema = strictObject({
 export type VehicleAntiRoll = InferOutput<typeof VehicleAntiRollSchema>;
 
 /**
+ * Places a part needs filled to do a job: the site `key` of the part itself, or of the part `provider` names. A build
+ * that has no such place needs nothing there (`src/core/vehicleNeeds.ts`, `unfilledPlaces`).
+ */
+const VehiclePlaceNeedsSchema = pipe(
+  array(strictObject({ key: Id, provider: optional(Id) })),
+  nonEmpty('must name a place'),
+);
+
+export type VehiclePlaceNeeds = InferOutput<typeof VehiclePlaceNeedsSchema>;
+
+/**
  * The brakes of the wheels that rest on the part, or of the track that runs round it: the most torque they hold those
  * wheels back with together, with the pedal fully down and, where the part has a handbrake, with that on. A torque,
- * not a deceleration, so the same brakes stop a laden build later.
+ * not a deceleration, so the same brakes stop a laden build later. A wheel whose side lacks a part in a needed place is
+ * not braked.
  */
 const VehicleBrakeSchema = strictObject({
   torqueNewtonMetres: Positive,
   handbrakeNewtonMetres: optional(Positive),
+  needs: optional(VehiclePlaceNeedsSchema),
 });
 
 export type VehicleBrake = InferOutput<typeof VehicleBrakeSchema>;
@@ -1372,6 +1393,8 @@ export const ItemSchema = strictObject({
       springCyclesPerSimSecond: optional(Positive),
       /** How the part brakes what turns on it (`src/core/vehicleBrakes.ts`, `brakesOf`); a wheel on no such part is unbraked. */
       brake: optional(VehicleBrakeSchema),
+      /** The places a `steered` part needs filled to steer what rests on it; with one empty it holds straight. */
+      steeringNeeds: optional(VehiclePlaceNeedsSchema),
       /** How a wheel or a track grips the ground; a `wheel` or `track` part has one, and no other part. */
       tyre: optional(VehicleTyreSchema),
       /** An engine's torque and speed range; only a `power` part has one (`src/core/vehicleDriveline.ts`, `drivePlanOf`). */

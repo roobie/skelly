@@ -59,6 +59,7 @@ export type {
   VehicleMotionPort,
   Velocity,
 } from './core/vehicleMotionPort.ts';
+export { type MissingForControl, missingForControl } from './core/vehicleNeeds.ts';
 export {
   NO_OBSTACLES,
   type ObstacleReach,
