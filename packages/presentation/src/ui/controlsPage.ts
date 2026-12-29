@@ -191,9 +191,7 @@ export const mountControlsPage = ({ root, text, keyboard, address }: ControlsPag
         return;
       }
       spent = chord.code;
-      const chords = [...registry.chords(id)];
-      chords[alternative] = chord;
-      const issue = registry.rebind(id, chords, debug);
+      const issue = registry.rebindAlternative(id, alternative, chord, debug);
       if (issue) {
         notice = { id, said: shortRefusal(issue, rows()), refused: true };
         draw();

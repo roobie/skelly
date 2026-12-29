@@ -502,7 +502,33 @@ export class BindingRegistry {
     const prefix = binding.gate ? `${this.label(binding.gate)} + ` : '';
     return `${prefix}${chord.modifier ? `${modifierName[chord.modifier]} + ` : ''}${codeLabel(chord.code, this.layout)}`;
   }
+  /**
+   * Sets one alternative and leaves the others as stored. Another page may have written since this one last heard
+   * of it, so a change goes onto what is stored now, never onto the caller's copy.
+   */
+  rebindAlternative(id: string, index: number, chord: Chord, debugRun = true): string | undefined {
+    const stale = this.takeInStored();
+    if (stale) {
+      return stale;
+    }
+    return this.put(id, this.chords(id).with(index, chord), debugRun);
+  }
   rebind(id: string, chords: readonly Chord[], debugRun = true): string | undefined {
+    return this.takeInStored() ?? this.put(id, chords, debugRun);
+  }
+  /** Returns why the store cannot be built on; without a store, memory is all there is. */
+  private takeInStored(): string | undefined {
+    if (!this.storage) {
+      return undefined;
+    }
+    const read = this.readStored();
+    if ('failed' in read) {
+      return NOT_READ;
+    }
+    this.takeIn(read);
+    return undefined;
+  }
+  private put(id: string, chords: readonly Chord[], debugRun: boolean): string | undefined {
     const binding = this.binding(id);
     if (!binding) {
       return 'Unknown action';
@@ -513,14 +539,6 @@ export class BindingRegistry {
     }
     if (!parseChords(chords, binding.defaults.length)) {
       return 'Invalid binding alternatives';
-    }
-    // Another page may have written since this one last heard of it, so the change goes onto what is stored now.
-    if (this.storage) {
-      const read = this.readStored();
-      if ('failed' in read) {
-        return NOT_READ;
-      }
-      this.takeIn(read);
     }
     const candidate = new Map(this.overrides).set(
       binding.id,

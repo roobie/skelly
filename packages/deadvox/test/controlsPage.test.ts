@@ -358,6 +358,18 @@ describe('stored bindings', () => {
     }
   });
 
+  it('changes one alternative and keeps what another page stored for the other', () => {
+    const twoKeys = [{ ...fixture('fixture.first', 'First', 'KeyJ'), defaults: [{ code: 'KeyJ' }, { code: 'KeyK' }] }];
+    const storage = memoryStorage();
+    const stale = new BindingRegistry(twoKeys, storage);
+    expect(new BindingRegistry(twoKeys, storage).rebindAlternative('fixture.first', 1, { code: 'KeyL' })).toBe(
+      undefined,
+    );
+    expect(stale.rebindAlternative('fixture.first', 0, { code: 'KeyM' })).toBeUndefined();
+
+    expect(new BindingRegistry(twoKeys, storage).chords('fixture.first')).toEqual([{ code: 'KeyM' }, { code: 'KeyL' }]);
+  });
+
   it('does not bring back what another page reset', () => {
     const storage = memoryStorage();
     expect(new BindingRegistry(two, storage).rebind('fixture.first', [{ code: 'KeyL' }])).toBeUndefined();
