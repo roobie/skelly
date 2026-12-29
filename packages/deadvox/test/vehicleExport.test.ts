@@ -203,8 +203,8 @@ const fixtureEngine = (fuel: string) =>
     },
   });
 
-/** A fixture engine burning `burns`, beside a fixture tank that takes `takes`. */
 const engineMount = { id: 'fixture_engine_mount', name: 'fixture engine mount', capability: 'power' };
+/** A fixture engine burning `burns`, with an independently fitted tank that takes `takes`. */
 const fuelled = (burns: string, takes: string) => {
   const engine = fixtureEngine(burns);
   const tank = modPart('fixture_tank', ['fuel']);

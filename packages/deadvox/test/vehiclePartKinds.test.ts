@@ -496,7 +496,12 @@ describe('an engine accessory on another vehicle', () => {
     const { from, to, stranger } = found!;
     const place = to.fitting.id;
     const cover = from.fitting.behind ? [from.fitting.behind] : [];
-    const given = takeOff(carGame(from.blueprint), [...cover, place]).get(place)!;
+    const donor = carGame(from.blueprint);
+    const given = takeOff(donor, [...cover, place]).get(place)!;
+    expect(fittedAt(donor, place)).toBeUndefined();
+    const lies = donor.inventory.locate(given);
+    expect(lies).toBeDefined();
+    expect(lies!.kind).not.toBe('vehicle');
     const game = carGame(to.blueprint, undefined, { absent: [place] });
     const mountName = (id: string) => registry.vehicleMounts.get(id)!.name;
 
