@@ -115,6 +115,7 @@ interface DrawAnalysis {
   readonly state: VehicleStateDef | undefined;
   readonly handRemoved: ReadonlySet<string>;
   readonly units: readonly VehicleDrawUnit[];
+  readonly unitFallen: readonly ReadonlySet<string>[];
   readonly goneByHand: boolean;
   readonly surelyGoneSet: ReadonlySet<string>;
 }
@@ -162,20 +163,18 @@ const transitiveSupports = (byId: ReadonlyMap<string, VehicleFittingDef>, root: 
   return out;
 };
 
-const collectAllowedDrawUnits = (
-  analysis: DrawAnalysis,
-  mustKeep: readonly string[],
-): VehicleDrawUnit[] | undefined => {
-  const { fittings, state, handRemoved, units } = analysis;
-  const allowed: VehicleDrawUnit[] = [];
-  for (const unit of units) {
-    const fallen = fallenWith(fittings, [...handRemoved, ...unit.fittings]);
+const collectAllowedDrawUnits = (analysis: DrawAnalysis, mustKeep: readonly string[]): number[] | undefined => {
+  const { state, units, unitFallen } = analysis;
+  const allowed: number[] = [];
+  for (let i = 0; i < units.length; i += 1) {
+    const unit = units[i]!;
+    const fallen = unitFallen[i]!;
     const breaksKeep = mustKeep.some((id) => fallen.has(id));
     if (state!.groups[unit.group]!.gone >= 1 && breaksKeep) {
       return undefined;
     }
     if (!breaksKeep) {
-      allowed.push(unit);
+      allowed.push(i);
     }
   }
   return allowed;
@@ -191,26 +190,35 @@ const canAbsenceCoexistWithKept = (
   mustLose: readonly string[],
   mustKeep: readonly string[],
 ): boolean => {
-  const { fittings, state, handRemoved, goneByHand, surelyGoneSet } = analysis;
+  const { state, handRemoved, units, unitFallen, goneByHand, surelyGoneSet } = analysis;
   if (mustKeep.some((id) => handRemoved.has(id) || surelyGoneSet.has(id))) {
     return false;
   }
   if (!state) {
     return mustLose.every((id) => handRemoved.has(id));
   }
-  const allowedUnits = collectAllowedDrawUnits(analysis, mustKeep);
-  if (!allowedUnits) {
+  const allowedIndices = collectAllowedDrawUnits(analysis, mustKeep);
+  if (!allowedIndices) {
     return false;
   }
-  if (!goneByHand && state.mustTake.length > 0 && !allowedUnits.some((u) => state.mustTake.includes(u.group))) {
+  if (
+    !goneByHand &&
+    state.mustTake.length > 0 &&
+    !allowedIndices.some((i) => state.mustTake.includes(units[i]!.group))
+  ) {
     return false;
   }
-  const maxRemovable = fallenWith(fittings, [
-    ...handRemoved,
-    ...allowedUnits
-      .filter((u) => state.groups[u.group]!.gone > 0 || state.mustTake.includes(u.group))
-      .flatMap((u) => u.fittings),
-  ]);
+  // Because `fallenWith` is distributive over unions (`supportedBy.some`), the union of precomputed
+  // `unitFallen[i]` sets equals `fallenWith(fittings, handRemoved ∪ ⋃ allowedUnits)`.
+  const maxRemovable = new Set<string>(handRemoved);
+  for (const i of allowedIndices) {
+    const { group } = units[i]!;
+    if (state.groups[group]!.gone > 0 || state.mustTake.includes(group)) {
+      for (const id of unitFallen[i]!) {
+        maxRemovable.add(id);
+      }
+    }
+  }
   if (mustKeep.some((id) => maxRemovable.has(id))) {
     return false;
   }
@@ -830,6 +838,8 @@ const extractOneVehicle = (params: {
   }
   const handRemoved = fallenWith(blueprint.fittings, spec.removed ?? []);
   const drawInfo = state ? vehicleStateDrawInfo(registry, state, blueprint, spec) : undefined;
+  const units = drawInfo?.units ?? [];
+  const unitFallen = units.map((u) => fallenWith(blueprint.fittings, [...handRemoved, ...u.fittings]));
   const ctx: VehicleEvalContext = {
     registry,
     spec,
@@ -840,7 +850,8 @@ const extractOneVehicle = (params: {
       dependentsById: buildDependentsMap(blueprint.fittings),
       state,
       handRemoved,
-      units: drawInfo?.units ?? [],
+      units,
+      unitFallen,
       goneByHand: drawInfo?.goneByHand ?? false,
       surelyGoneSet: state ? surelyGone(registry, state, blueprint, spec) : handRemoved,
     },

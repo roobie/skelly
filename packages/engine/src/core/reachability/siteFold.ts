@@ -442,16 +442,12 @@ const foldTemplateOrAssembly = (
   ancestors: readonly string[] = [],
 ): WorldBounds => {
   const effectiveStyle = ref.style ?? params.style;
-  const memoKey =
-    params.fixedLoot?.length || params.grid
-      ? undefined
-      : `reachability:fold:${ref.kind}:${ref.id}:${effectiveStyle ?? ''}:${params.storeys ?? 1}:${params.wired !== false}:${params.includeAuthoredMarkers}:${params.outfitMix ?? ''}:${serializeKeyPart(params.lootContext)}:${params.siteTier ?? ''}:${serializeKeyPart(params.inheritedDepth)}:${serializeKeyPart(params.aftermathOdds)}:${withoutKey(params.withoutSources)}`;
+  const memoKey = params.fixedLoot?.length
+    ? undefined
+    : `reachability:fold:${ref.kind}:${ref.id}:${effectiveStyle ?? ''}:${params.storeys ?? 1}:${params.grid ?? ''}:${params.wired !== false}:${params.includeAuthoredMarkers}:${params.outfitMix ?? ''}:${serializeKeyPart(params.lootContext)}:${params.siteTier ?? ''}:${serializeKeyPart(params.inheritedDepth)}:${serializeKeyPart(params.aftermathOdds)}:${withoutKey(params.withoutSources)}`;
 
-  if (params.memo && memoKey && ancestors.length === 0) {
-    return scaleWorldBounds(
-      params.memo.run(registry, memoKey, (view) => computeTemplateOrAssembly(view, ref, params, ancestors)),
-      1,
-    );
+  if (params.memo && memoKey && (ancestors.length === 0 || ref.kind !== 'assembly')) {
+    return params.memo.run(registry, memoKey, (view) => computeTemplateOrAssembly(view, ref, params, ancestors));
   }
   return computeTemplateOrAssembly(registry, ref, params, ancestors);
 };
@@ -1193,28 +1189,46 @@ export const foldSiteBounds = (registry: Registry, siteId: string, opts: SiteFol
   return compute(registry);
 };
 
+const compiledLayoutAssembly = (
+  registry: Registry,
+  building: SiteLayoutDef['buildings'][number],
+  layout: SiteLayoutDef,
+  memo?: RegistryReadMemo,
+): CompiledTemplate | undefined => {
+  const aftermathOdds = innerAftermathOdds(layout.aftermathOdds, building.aftermathOdds);
+  const runCompile = (view: Registry): CompiledTemplate | undefined => {
+    const a = view.mapAssemblies.get(building.template);
+    return a
+      ? compileAssembly(view, a, {
+          siteId: layout.id,
+          seed: 0,
+          ...(building.style === undefined ? {} : { style: building.style }),
+          ...(aftermathOdds === undefined ? {} : { aftermathOdds }),
+        })
+      : undefined;
+  };
+  const key = `reachability:compiled:asm:${layout.id}:${building.template}:${building.style ?? ''}:${serializeKeyPart(aftermathOdds)}`;
+  return memo ? memo.run(registry, key, runCompile) : runCompile(registry);
+};
+
 const layoutBuildingTemplate = (
   registry: Registry,
   building: SiteLayoutDef['buildings'][number],
   layout: SiteLayoutDef,
+  memo?: RegistryReadMemo,
 ): CompiledTemplate | undefined => {
   const tpl = registry.templates.get(building.template);
+  let compiled: CompiledTemplate | undefined;
   if (tpl && templateResolves(registry, tpl)) {
-    const compiled = compileTemplate(registry, tpl);
-    return (building.storeys ?? 1) > 1 ? stackTemplate(compiled, building.storeys ?? 1) : compiled;
+    compiled = getCompiledTemplate(registry, building.template, memo) ?? compileTemplate(registry, tpl);
+  } else if (registry.mapAssemblies.has(building.template)) {
+    compiled = compiledLayoutAssembly(registry, building, layout, memo);
   }
-  const asm = registry.mapAssemblies.get(building.template);
-  if (asm) {
-    const aftermathOdds = innerAftermathOdds(layout.aftermathOdds, building.aftermathOdds);
-    const compiled = compileAssembly(registry, asm, {
-      siteId: layout.id,
-      seed: 0,
-      ...(building.style === undefined ? {} : { style: building.style }),
-      ...(aftermathOdds === undefined ? {} : { aftermathOdds }),
-    });
-    return (building.storeys ?? 1) > 1 ? stackTemplate(compiled, building.storeys ?? 1) : compiled;
+  if (!compiled) {
+    return undefined;
   }
-  return undefined;
+  const storeys = building.storeys ?? 1;
+  return storeys > 1 ? stackTemplate(compiled, storeys) : compiled;
 };
 
 /**
@@ -1224,6 +1238,7 @@ const layoutBuildingTemplate = (
 export const resolveStartBlockAtCell = (
   registry: Registry,
   start: StartDef,
+  memo?: RegistryReadMemo,
 ): ((cell: Vec3) => string | undefined) | undefined => {
   if ((start.fires?.length ?? 0) === 0 && (start.blockDamage?.length ?? 0) === 0) {
     return undefined;
@@ -1234,7 +1249,7 @@ export const resolveStartBlockAtCell = (
   }
   const placements: { readonly template: CompiledTemplate; readonly origin: Vec3; readonly turn: Turn }[] = [];
   for (const building of layout.buildings) {
-    const template = layoutBuildingTemplate(registry, building, layout);
+    const template = layoutBuildingTemplate(registry, building, layout, memo);
     if (template) {
       placements.push({
         template,

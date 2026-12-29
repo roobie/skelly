@@ -8,7 +8,13 @@ import { pieceRecoveryWork } from '../disassembly.ts';
 import { ONE_RAT, type Rational, ratCompare, ratDiv } from '../exactLinear.ts';
 import { isMachine } from '../machineWork.ts';
 import { SKILL_LEVEL_LEGENDARY } from '../skillLevels.ts';
-import { type BalanceContext, DEFAULT_BALANCE_LIMITS, solveBalance } from './balance.ts';
+import {
+  type BalanceContext,
+  type BalanceProducerIndex,
+  buildBalanceProducerIndex,
+  DEFAULT_BALANCE_LIMITS,
+  solveBalance,
+} from './balance.ts';
 import {
   collectItemThresholds,
   itemWornByEnvironmentalImpact,
@@ -250,8 +256,17 @@ class ClosureState {
 
   private readonly mayHaveTwoCache = new Map<string, boolean>();
   private readonly distinctLooseCache = new Map<string, boolean>();
+  private readonly skillFailVersion = new Map<string, number>();
+  private readonly opFailVersion = new Map<string, number>();
   private admittedVersion = 0;
+  private damageableVersion = 0;
+  private derivedVersion = 0;
   private cacheVersion = -1;
+  private cachedBoundsVersion = -1;
+  private cachedBounds: ReadonlyMap<string, Rational> | undefined;
+  private cachedIndexVersion = -1;
+  private cachedAdmittedList: readonly Operation[] = [];
+  private cachedProducerIndex: BalanceProducerIndex | undefined;
   internalError?: { readonly goalId: string; readonly reason: string } | undefined;
 
   constructor(input: ClosureInput) {
@@ -300,14 +315,18 @@ class ClosureState {
   }
 
   private ensureCacheCurrent(): void {
-    if (this.cacheVersion !== this.admittedVersion) {
+    const version = this.admittedVersion + this.damageableVersion;
+    if (this.cacheVersion !== version) {
       this.mayHaveTwoCache.clear();
       this.distinctLooseCache.clear();
-      this.cacheVersion = this.admittedVersion;
+      this.cacheVersion = version;
     }
   }
 
   private effectiveFiniteStockBounds(): ReadonlyMap<string, Rational> {
+    if (this.cachedBounds && this.cachedBoundsVersion === this.damageableVersion) {
+      return this.cachedBounds;
+    }
     let filtered: Map<string, Rational> | undefined;
     for (const [key, stock] of this.input.finiteStocks) {
       if (stock.dim !== 'repairOpportunity') {
@@ -319,18 +338,30 @@ class ClosureState {
         filtered.delete(key);
       }
     }
-    return filtered ?? this.input.finiteStockBounds;
+    this.cachedBounds = filtered ?? this.input.finiteStockBounds;
+    this.cachedBoundsVersion = this.damageableVersion;
+    return this.cachedBounds;
+  }
+
+  private ensureProducerIndex(): BalanceProducerIndex {
+    if (!this.cachedProducerIndex || this.cachedIndexVersion !== this.admittedVersion) {
+      this.cachedAdmittedList = [...this.admittedOps.values()];
+      this.cachedProducerIndex = buildBalanceProducerIndex({
+        admittedOps: this.cachedAdmittedList,
+        itemThresholds: this.itemThresholds,
+        vesselsNeedingEmptyRow: this.vesselsNeedingEmptyRow,
+      });
+      this.cachedIndexVersion = this.admittedVersion;
+    }
+    return this.cachedProducerIndex;
   }
 
   balanceContext(excludeOpId?: string): BalanceContext {
-    const admittedOps: Operation[] = [];
-    for (const [id, op] of this.admittedOps) {
-      if (id !== excludeOpId) {
-        admittedOps.push(op);
-      }
-    }
+    const producerIndex = this.ensureProducerIndex();
     return {
-      admittedOps,
+      admittedOps: this.cachedAdmittedList,
+      excludeOpId,
+      producerIndex,
       finiteStockBounds: this.effectiveFiniteStockBounds(),
       finiteStocks: this.input.finiteStocks,
       itemThresholds: this.itemThresholds,
@@ -576,6 +607,7 @@ class ClosureState {
       return false;
     }
     set.add(by);
+    this.damageableVersion += 1;
     return true;
   }
 
@@ -647,7 +679,11 @@ class ClosureState {
         changed = this.refreshItemDamageFacts(item.id) || changed;
       }
     }
-    return this.refreshPlacedDamageFacts() || changed;
+    const finalChanged = this.refreshPlacedDamageFacts() || changed;
+    if (finalChanged) {
+      this.derivedVersion += 1;
+    }
+    return finalChanged;
   }
 
   private skillLevelForRole(role: string | undefined): number {
@@ -868,11 +904,17 @@ class ClosureState {
   }
 
   tryAdmit(rawOp: Operation): boolean {
+    const version = this.admittedVersion + this.damageableVersion + this.derivedVersion;
+    if (this.opFailVersion.get(rawOp.id) === version) {
+      return false;
+    }
     if (!this.precheckAdmission(rawOp)) {
+      this.opFailVersion.set(rawOp.id, version);
       return false;
     }
     const op = this.materializeOperation(rawOp, false);
     if (op.consumes.some((g) => g.alternatives.length === 0)) {
+      this.opFailVersion.set(rawOp.id, version);
       return false;
     }
     for (const goal of this.goalVariantsForOp(op)) {
@@ -891,6 +933,7 @@ class ClosureState {
         return true;
       }
     }
+    this.opFailVersion.set(rawOp.id, version);
     return false;
   }
 
@@ -976,11 +1019,16 @@ class ClosureState {
         changed = true;
       }
     }
+    const skillVersion = this.admittedVersion + this.damageableVersion;
     for (const skill of this.registry.skills.keys()) {
+      if (this.skillFailVersion.get(skill) === skillVersion) {
+        continue;
+      }
       let current = this.achievableSkillLevels.get(skill) ?? 0;
       while (current < SKILL_LEVEL_LEGENDARY) {
         const res = this.queryGoal({ directDemands: [], groups: [], requiredLevels: { [skill]: current + 1 } });
         if (this.internalError || res.kind !== 'feasible') {
+          this.skillFailVersion.set(skill, skillVersion);
           break;
         }
         current += 1;

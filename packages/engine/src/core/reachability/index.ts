@@ -151,7 +151,7 @@ const runReachabilityCore = (
       { registry, withoutSources: scope.withoutSources },
       bounds,
       start,
-      resolveStartBlockAtCell(registry, start),
+      resolveStartBlockAtCell(registry, start, scope.memo),
     );
   }
   addSeedItemIds(registry, bounds, scope.itemIds, scope.withoutSources);
