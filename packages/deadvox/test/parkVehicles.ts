@@ -3,7 +3,7 @@ import {
   type ParkingSite,
   registerLayoutVehicles,
   resolveLayoutVehicles,
-} from '@skelly/engine/internal/game/layoutVehicles.ts';
+} from '@skelly/engine/internal/core/layoutVehicles.ts';
 import type { Inventory } from '@skelly/engine/inventory';
 
 /** Parks a site's vehicles as the game does: resolved as world setup resolves them, then built as the session builds. */

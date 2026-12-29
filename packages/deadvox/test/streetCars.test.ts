@@ -1,14 +1,13 @@
 import { buildRegistry, type Registry } from '@skelly/engine/content';
 import { buildCityPlan, type CityPlan, cityGridOf } from '@skelly/engine/internal/core/cityPlan.ts';
+import { parkedVehicleIssues } from '@skelly/engine/internal/core/parkedVehicles.ts';
 import type { CityScenarioDef, ContentFile, TemplateDef } from '@skelly/engine/internal/core/schema.ts';
-import { BLOCK_SIZE, CHUNK, type Chunk, CitySite, footprint, makeScale, toChunk } from '@skelly/engine/world';
+import { CHUNK, type Chunk, CitySite, footprint, makeScale, toChunk } from '@skelly/engine/world';
 import { expect, it } from 'vitest';
-import { baseSources } from '../src/product/content.ts';
 import { startupContent } from './baseRegistry.ts';
 import { FIXTURE_MATERIAL, fixtureBreach, fixtureLootContext, fixtureMaterialContent } from './economyFixtures.ts';
 import { defaultStartOf, fixtureScenario, fixtureScenarioSources } from './fixtures/scenario.ts';
 import { terrainFor } from './fixtures/terrain.ts';
-import { vehicleContent } from './fixtures/vehicleContent.ts';
 import { sweepGroup } from './sweeps.ts';
 
 const { registry } = startupContent();
@@ -139,71 +138,14 @@ sweepGroup('street surface in a production city plan', () => {
   });
 });
 
-// A wreck look over a content vehicle blueprint takes its finishes from the blueprint's fittings, and its blocks
-// from the same fitted collision the renderer draws, so it is refused when that collision blocks nowhere or
-// spills outside the piece.
-const vehicleFixtureSources = vehicleContent(baseSources);
-const wreckVehicle = { blueprint: 'police_car', removed: [] as string[], solidFill: 0.4 };
-const checkWreck = (
-  override: Partial<typeof wreckVehicle>,
-  size: [number, number, number] = [4, 4, 10],
-  sources = vehicleFixtureSources,
-) => {
-  const data: ContentFile = {
-    ...fixtureMaterialContent(),
-    furniture: [
-      {
-        id: 'fixture_wreck',
-        name: 'Wreck',
-        size,
-        color: '#5b605c',
-        vehicle: { ...wreckVehicle, ...override },
-        breach: fixtureBreach(),
-        material: FIXTURE_MATERIAL,
-      },
-    ],
-  };
-  return buildRegistry([...sources, { source: 'fixture-wreck.json', data }]).issues.filter(
-    ({ source }) => source === 'fixture-wreck.json',
-  );
-};
-
-it('accepts a content blueprint wreck look, and refuses one whose parts block nowhere or outside its size', () => {
-  // A pickup's lamp rests on nothing, so it may stand alone, and it is too small to fill a cell.
-  const allButALamp = buildRegistry(vehicleFixtureSources)
-    .registry.vehicleBlueprints.get('pickup')!
-    .fittings.map(({ id }) => id)
-    .filter((id) => id !== 'headlamp_near');
-  expect(checkWreck({})).toEqual([]);
-  expect(checkWreck({ removed: ['no-such-fitting'] }).length).toBeGreaterThan(0);
-  expect(checkWreck({ blueprint: 'no_such_blueprint' }).length).toBeGreaterThan(0);
-  for (const refused of [
-    checkWreck({ blueprint: 'pickup', removed: allButALamp, solidFill: 1 }),
-    checkWreck({}, [1, 1, 1]),
-  ]) {
-    expect(refused.some(({ message }) => message.includes('must block somewhere'))).toBe(true);
-  }
-});
-
-it('refuses a wreck look that takes a support and leaves what rests on it', () => {
-  const rider = buildRegistry(vehicleFixtureSources)
-    .registry.vehicleBlueprints.get('police_car')!
-    .fittings.find(({ supportedBy }) => supportedBy.length > 0)!;
+it('refuses a parked vehicle that takes a support and leaves what rests on it', () => {
+  const blueprint = registry.vehicleBlueprints.get('police_car')!;
+  const rider = blueprint.fittings.find(({ supportedBy }) => supportedBy.length > 0)!;
   const [support] = rider.supportedBy;
-  expect(checkWreck({ removed: [support!] }).map(({ message }) => message)).toContain(
-    `${rider.id} rests on absent ${support}`,
-  );
-});
-
-it('reports rather than throws when a furniture blueprint has an unsound part', () => {
-  const sources = vehicleFixtureSources.map(({ source, data }) => ({
-    source,
-    data: {
-      ...(data as ContentFile),
-      models: (data as ContentFile).models?.map((model) => ({ ...model, parts: undefined })),
-    },
-  }));
-  expect(checkWreck({}, [4, 4, 10], sources).some(({ message }) => message.includes('unsound part'))).toBe(true);
+  const issues = parkedVehicleIssues(registry, [
+    { placementKey: 'fixture', blueprint: blueprint.id, removed: [support!] },
+  ]);
+  expect(issues.map(([, , message]) => message)).toContain(`${rider.id} rests on absent ${support}`);
 });
 
 it('reflects paired vehicle parts across the centre plane rather than pointing both outboard', async () => {
@@ -227,64 +169,6 @@ it('reflects paired vehicle parts across the centre plane rather than pointing b
     }
   }
   expect(checked).toBeGreaterThan(0);
-});
-
-/** The `x,y,z` cells each column's span fills to at least `solidFill`, height included. */
-const solidCells = (spans: ReadonlyMap<string, readonly [number, number]>, solidFill: number): Set<string> => {
-  const solid = new Set<string>();
-  for (const [column, [low, high]] of spans) {
-    const [x, z] = column.split(',');
-    for (let y = Math.floor(low); y < Math.ceil(high); y += 1) {
-      if (Math.min(y + 1, high) - Math.max(y, low) >= solidFill) {
-        solid.add(`${x},${y},${z}`);
-      }
-    }
-  }
-  return solid;
-};
-
-it('blocks exactly the cells kept collision fills in every vehicle look', async () => {
-  const { contentVehicleBlocks, contentVehicleFrame } = await import(
-    '@skelly/engine/internal/core/vehicleShapeSolid.ts'
-  );
-  const { placeFitting } = await import('@skelly/engine/internal/core/vehicleBlueprint.ts');
-  const wrecks = [...registry.furniture.values()].filter(({ vehicle }) => vehicle);
-  expect(wrecks.length).toBeGreaterThan(0);
-  for (const def of wrecks) {
-    const vehicleLook = def.vehicle!;
-    const { cx, cy, cz } = contentVehicleFrame(registry, vehicleLook);
-    const blocked = new Set(contentVehicleBlocks(registry, vehicleLook, def.size, BLOCK_SIZE).map(String));
-    const spans = new Map<string, [number, number]>();
-    const boxes = registry.vehicleBlueprints
-      .get(vehicleLook.blueprint)!
-      .fittings.filter(({ id }) => !vehicleLook.removed.includes(id))
-      .flatMap((fitting) => placeFitting(registry, fitting).collision);
-    for (const { min, max } of boxes) {
-      for (
-        let x = Math.floor(def.size[0] / 2 - (max[0] - cx) / BLOCK_SIZE);
-        x < Math.ceil(def.size[0] / 2 - (min[0] - cx) / BLOCK_SIZE);
-        x += 1
-      ) {
-        for (
-          let z = Math.floor(def.size[2] / 2 - (max[2] - cz) / BLOCK_SIZE);
-          z < Math.ceil(def.size[2] / 2 - (min[2] - cz) / BLOCK_SIZE);
-          z += 1
-        ) {
-          const key = `${x},${z}`;
-          const previous = spans.get(key);
-          spans.set(key, [
-            Math.min(previous?.[0] ?? Number.POSITIVE_INFINITY, (min[1] - cy) / BLOCK_SIZE),
-            Math.max(previous?.[1] ?? Number.NEGATIVE_INFINITY, (max[1] - cy) / BLOCK_SIZE),
-          ]);
-        }
-      }
-    }
-    expect(spans.size, def.id).toBeGreaterThan(0);
-    const solid = solidCells(spans, vehicleLook.solidFill);
-    expect(solid.size, def.id).toBeGreaterThan(0);
-    // Exactly those cells, height included: a removed fitting's cells clear, and a kept one's stay.
-    expect(blocked, def.id).toEqual(solid);
-  }
 });
 
 const checkShaped = (solidFill: number, height = 0.5) => {

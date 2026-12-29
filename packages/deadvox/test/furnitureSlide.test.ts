@@ -533,9 +533,6 @@ describe('floor furniture steps', () => {
     mount: { mount: 'wall' },
     door: { door: { handlingSimSeconds: simSeconds(0.5), methods: {} } },
     climbable: { climbable: { speedMetresPerSimSecond: 1 } },
-    vehicle: {
-      vehicle: { blueprint: [...registry.vehicleBlueprints.keys()][0]!, removed: [], solidFill: 0.5 },
-    },
     scenarioGoal: { scenarioGoal: true },
   };
   it.each(Object.entries(fixedKinds))(

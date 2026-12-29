@@ -40,13 +40,11 @@ import {
 import { type Pose, rotatedSize, rotationOf, type Tip } from './orientation.ts';
 import { type Body, bodyOverlapsBlock } from './physics.ts';
 import { socketPoints, type WorldBox } from './powerInstruments.ts';
-import { BLOCK_SIZE } from './scale.ts';
 import type { BoardingDef, DoorLockDef, InventoryTuningDef, PartBlueprintDef } from './schema.ts';
 import { type ShapeBox, shapeBlocks } from './shapeSolid.ts';
 import { freezeSnapshot } from './snapshotData.ts';
 import { cellsOf, type Facing } from './templates.ts';
 import type { TurretState } from './turret.ts';
-import { contentVehicleBlocks } from './vehicleShapeSolid.ts';
 import { type WindowOperation, type WindowState, windowParts } from './windowParts.ts';
 import { type DoorSide, placementCells } from './worldDestination.ts';
 
@@ -465,14 +463,7 @@ export const restingGunhouse = ({ turret, power }: FurnitureDef): readonly Shape
 };
 
 /** The piece's own blocks that its drawn look fills, or undefined when the whole box blocks. */
-const drawnBlocks = (
-  def: FurnitureDef,
-  registry: Registry,
-  blockSize: number,
-): readonly Readonly<Vec3>[] | undefined => {
-  if (def.vehicle !== undefined) {
-    return contentVehicleBlocks(registry, def.vehicle, def.size, blockSize);
-  }
+const drawnBlocks = (def: FurnitureDef): readonly Readonly<Vec3>[] | undefined => {
   if (def.shape !== undefined && def.solidFill !== undefined) {
     // Armour flush with a face can round past it, and even that sliver would claim a block that is not the piece's own.
     return shapeBlocks([...def.shape, ...restingGunhouse(def)], def.solidFill).filter((block) =>
@@ -2021,7 +2012,7 @@ export class BlockEntities {
   private mask(def: FurnitureDef): ReadonlySet<string> | undefined {
     let mask = this.masks.get(def);
     if (mask === undefined) {
-      const blocks = drawnBlocks(def, this.registry, BLOCK_SIZE);
+      const blocks = drawnBlocks(def);
       if (blocks === undefined) {
         return undefined;
       }

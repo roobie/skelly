@@ -192,6 +192,11 @@ export const stepChaseMotion = (actor: Actor, dt: number, rng: Rng): { sway: num
   };
 };
 export type TerrainFloorAt = (x: number, z: number) => number;
+/** The generator's floor in blocks, from its ground in metres. */
+export const terrainFloorOf =
+  (groundAt: (xm: number, zm: number) => number, blockSize: number): TerrainFloorAt =>
+  (x, z) =>
+    groundAt(x * blockSize, z * blockSize) / blockSize;
 export interface HorizontalFootprint {
   halfWidth: number;
   halfDepth: number;

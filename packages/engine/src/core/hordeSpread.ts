@@ -1,6 +1,13 @@
+import { type TerrainFloorAt, terrainFloorOf, terrainStance } from './actorMotion.ts';
 import type { Vec3 } from './coords.ts';
 import type { ActorDef } from './schema.ts';
-import { footprintReach, footprintsTouch, type SpawnFootprint, spawnFootprint } from './spawnClearance.ts';
+import {
+  actorBodyDimensions,
+  footprintReach,
+  footprintsTouch,
+  type SpawnFootprint,
+  spawnFootprint,
+} from './spawnClearance.ts';
 
 export interface HordeKind {
   readonly type: ActorDef;
@@ -46,3 +53,43 @@ export const hordeSpread = (kinds: readonly HordeKind[], blockSize: number): Vec
   }
   return offsets;
 };
+
+/**
+ * Where each member of a release is placed, in blocks: at its offset from the centre, over the generator's floor under
+ * its body, keeping the centre's height over its own, such as a storey's. It reads no blocks, so it can't follow what
+ * is loaded. The game places hordes by this and the clearance checks ask it, so both stand a member in one place.
+ */
+export const hordeStance = (
+  type: ActorDef,
+  center: Readonly<Vec3>,
+  offsets: readonly Vec3[],
+  { blockSize, terrainFloor }: { blockSize: number; terrainFloor?: TerrainFloorAt | undefined },
+): Vec3[] => {
+  const { halfWidth, halfDepth = halfWidth } = actorBodyDimensions(type, blockSize);
+  return offsets.map(([dx, , dz]) => {
+    const [x, z] = [center[0] + dx, center[2] + dz];
+    if (!terrainFloor) {
+      return [x, center[1], z];
+    }
+    const rise =
+      terrainStance(x, z, terrainFloor, { halfWidth, halfDepth }) -
+      Math.round(terrainFloor(Math.floor(center[0]), Math.floor(center[2])));
+    return [x, center[1] + rise, z];
+  });
+};
+
+/**
+ * Where the game stands the members of a horde a site starts, in blocks, over ground in metres. A type that can join
+ * none has its own issue, and is taken to stand at the centre.
+ */
+export const startingHordeStance = (
+  type: ActorDef | undefined,
+  { pos, members }: { readonly pos: Readonly<Vec3>; readonly members: number },
+  { blockSize, groundAt }: { blockSize: number; groundAt?: ((xm: number, zm: number) => number) | undefined },
+): Vec3[] =>
+  type?.agent
+    ? hordeStance(type, pos, hordeSpread([{ type, count: members }], blockSize)[0]!, {
+        blockSize,
+        terrainFloor: groundAt && terrainFloorOf(groundAt, blockSize),
+      })
+    : [[...pos]];

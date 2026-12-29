@@ -68,7 +68,7 @@ export const SIMULATION_ENTRIES = [
   'engine/game/bundledMods.ts',
   'engine/game/commandRouter.ts',
   // Startup wiring that play.ts hands to the session and streamer, fingerprinted independently of that caller.
-  'engine/game/layoutVehicles.ts',
+  'engine/core/layoutVehicles.ts',
   'engine/game/columnArrival.ts',
   'engine/game/quickbar.ts',
   'engine/game/session.ts',

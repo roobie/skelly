@@ -243,7 +243,7 @@ describe('movable furniture', () => {
   describe('turned or tipped', () => {
     const tall = [...registry.furniture.values()].find(
       (def) =>
-        !(def.upright || def.mount || def.door || def.climbable || def.vehicle || def.scenarioGoal) &&
+        !(def.upright || def.mount || def.door || def.climbable || def.scenarioGoal) &&
         def.shape !== undefined &&
         def.size[1] > def.size[0] &&
         liftable(def),
@@ -346,7 +346,7 @@ describe('movable furniture', () => {
       const inventory = new Inventory(registry);
       const oblong = [...registry.furniture.values()].find(
         (def) =>
-          !(def.mount || def.door || def.climbable || def.vehicle || def.scenarioGoal) &&
+          !(def.mount || def.door || def.climbable || def.scenarioGoal) &&
           def.shape !== undefined &&
           def.size[0] !== def.size[2] &&
           liftable(def),

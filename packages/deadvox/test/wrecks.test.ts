@@ -2,26 +2,34 @@
 // (`packages/deadvox/docs/vehicles.md`, "Wrecks").
 
 import type { Registry } from '@skelly/engine/content';
+import type { EntitySpec } from '@skelly/engine/internal/core/blockEntities.ts';
+import type { CitySite } from '@skelly/engine/internal/core/citySite.ts';
 import { batteryCapacityMicrojoules, batteryEnergy } from '@skelly/engine/internal/core/consumable.ts';
+import { toChunk } from '@skelly/engine/internal/core/coords.ts';
+import {
+  cityVehicleIssues,
+  type LayoutVehicle,
+  type ParkingSite,
+  registerLayoutVehicles,
+  resolveLayoutVehicles,
+  resolveSiteVehicles,
+} from '@skelly/engine/internal/core/layoutVehicles.ts';
 import { parkedVehicleIssues } from '@skelly/engine/internal/core/parkedVehicles.ts';
+import { ScenarioRouteSpace } from '@skelly/engine/internal/core/scenarioRoute.ts';
 import { VehicleStateSchema } from '@skelly/engine/internal/core/schema/items.ts';
-import { compileTemplate, placedVehicles } from '@skelly/engine/internal/core/templates.ts';
+import type { Site } from '@skelly/engine/internal/core/site.ts';
+import { compileTemplate, type Placement, placedVehicles } from '@skelly/engine/internal/core/templates.ts';
 import { batteriesOf } from '@skelly/engine/internal/core/vehicleBattery.ts';
 import { placeFitting, vehicleContentIssues } from '@skelly/engine/internal/core/vehicleBlueprint.ts';
 import { sweepReach } from '@skelly/engine/internal/core/vehiclePose.ts';
 import {
   blockingBoxes,
+  parkedOutline,
   parkedRoom,
   projectBuild,
   vehiclePartBoxesAt,
 } from '@skelly/engine/internal/core/vehicleProjection.ts';
 import { drawVehicleState, type HandSet } from '@skelly/engine/internal/core/vehicleState.ts';
-import {
-  type LayoutVehicle,
-  type ParkingSite,
-  registerLayoutVehicles,
-  resolveLayoutVehicles,
-} from '@skelly/engine/internal/game/layoutVehicles.ts';
 import { Inventory } from '@skelly/engine/inventory';
 import { decodeSave } from '@skelly/engine/save';
 import { starterRefusal } from '@skelly/engine/vehicles';
@@ -429,6 +437,300 @@ describe('a wreck in the world', () => {
     // A car's width and a little over to each side, so a door has nowhere to go.
     park(flanked, [placement, alongside(-5), alongside(5)]);
     expect(openOf(flanked)).not.toContain(door);
+  });
+
+  /** A wall a block thick and `length` long, along x, its lowest corner at `origin`. */
+  const wallAt = (origin: Vec3, length: number): Placement => ({
+    template: compileTemplate(registry, {
+      id: 'fixture_wall',
+      lootContext: { usage: ['Residential'], tier: 'Tier1' },
+      size: [length, 3, 1],
+      palette: { '#': 'planks' },
+      layers: Array.from({ length: 3 }, () => ['#'.repeat(length)]),
+    }),
+    origin,
+    turn: 0,
+  });
+
+  type Walled = Pick<Site, 'placements' | 'terrain'>;
+
+  it.each([
+    [
+      'a building that parks no vehicle',
+      (walls: Vec3[], length: number): Walled => ({
+        placements: walls.map((origin) => wallAt(origin, length)),
+        terrain: { kind: 'natural' },
+      }),
+    ],
+    [
+      "a city's own structure",
+      (walls: Vec3[], length: number): Walled => ({
+        terrain: {
+          kind: 'city',
+          structures: walls.map(([x, y, z]) => ({
+            min: [x, y, z],
+            max: [x + length, y + 3, z + 1],
+            block: blockId('planks'),
+          })),
+        } as unknown as Walled['terrain'],
+      }),
+    ],
+  ])('keeps shut a side door a state stood open against %s', (_name, built) => {
+    const key = keyWhere(car, ({ open }) => open.some((id) => sideDoors.has(id)));
+    const placement = placed(car.id, 0, { placementKey: key, state: states[0]!.id });
+    const { x0, z0, x1, z1 } = parkedOutline(registry, placement);
+    const [west, north, east, south] = [x0, z0, x1, z1].map((value) => value / scale.blockSize);
+    // A wall hard against each side of the car, so a side door has nowhere to go.
+    const walls = [Math.floor(north!) - 1, Math.ceil(south!)].map((z): Vec3 => [Math.floor(west!), floor, z]);
+    const shutIn = (site: Walled) =>
+      resolveSiteVehicles(registry, { ...site, vehicles: [placement] }, { blockSize: scale.blockSize, seed, groundAt })
+        .vehicles[0]!.inputs.shut ?? [];
+
+    expect(shutIn({ terrain: { kind: 'natural' } }).filter((id) => sideDoors.has(id))).toEqual([]);
+    expect(shutIn(built(walls, Math.ceil(east!) - Math.floor(west!))).some((id) => sideDoors.has(id))).toBe(true);
+  });
+
+  /** A spot in metres where `door` of the car at `placement` swings to, outside everything the car takes shut. */
+  const besideTheOpen = (placement: LayoutVehicle, door: string): Vec3 => {
+    const runtime = session();
+    park(runtime, [{ ...placement, open: [door] }]);
+    const [[id]] = [...runtime.inventory.vehicles.records] as unknown as [[number]];
+    const [box] = vehiclePartBoxesAt(registry, runtime.inventory.vehicles, scale.blockSize, {
+      vehicleId: id,
+      fittingId: door,
+      clock: 1,
+    });
+    const { z0, z1 } = parkedOutline(registry, placement);
+    const [low, high] = [box!.min[2], box!.max[2]];
+    const z = high - z1 > z0 - low ? high : low;
+    if (z >= z0 && z <= z1) {
+      throw new Error(`The open ${door} stays inside the room the car takes shut`);
+    }
+    return [(box!.min[0] + box!.max[0]) / 2, floor * scale.blockSize, z];
+  };
+
+  type Starting = Partial<Pick<Site, 'spawn' | 'actorSpawns' | 'hordeSpawns'>>;
+  const horder = registry.actors.get('shambler')!;
+
+  /** Where the game stands each member of a horde it releases, in blocks from the centre it releases them at. */
+  const releasedAbout = (members: number): Vec3[] => {
+    const runtime = session();
+    runtime.actors.addHorde('probe', horder, spawn, members);
+    return [...runtime.actors.store.entries()]
+      .map(([, actor]) => actor)
+      .filter((actor) => actor.agent?.hordeId === 'probe')
+      .map(({ body: { pos } }) => [pos[0] - spawn[0], 0, pos[2] - spawn[2]]);
+  };
+
+  /** A horde whose member `member`, counted from the first, the game stands at `feet` metres; its centre elsewhere. */
+  const hordeWithMemberAt = (feet: Vec3, member: number, height = feet[1]): Starting => {
+    const [dx, , dz] = releasedAbout(member + 1)[member]!;
+    const pos: Vec3 = [feet[0] / scale.blockSize - dx, height / scale.blockSize, feet[2] / scale.blockSize - dz];
+    return { hordeSpawns: [{ id: 'fixture_horde', type: horder.id, members: member + 1, pos }] };
+  };
+
+  it.each<[string, (feet: Vec3) => Starting]>([
+    ['the player spawn', (feet) => ({ spawn: { pos: feet, yaw: 0 } })],
+    [
+      'an actor',
+      (feet) => ({
+        actorSpawns: [
+          {
+            spawn: { type: horder.id, pos: feet.map((value) => value / scale.blockSize) as Vec3 },
+            building: undefined,
+          },
+        ],
+      }),
+    ],
+    ["a horde's first member", (feet) => hordeWithMemberAt(feet, 0)],
+    ['a far member of a horde', (feet) => hordeWithMemberAt(feet, 80)],
+  ])('keeps shut a side door a state stood open into %s', (_name, standingThere) => {
+    const key = keyWhere(car, ({ open }) => open.some((id) => sideDoors.has(id)));
+    const placement = placed(car.id, 0, { placementKey: key, state: states[0]!.id });
+    const alone = session();
+    park(alone, [placement]);
+    const door = openOf(alone).find((id) => sideDoors.has(id))!;
+    const there = standingThere(besideTheOpen(placement, door));
+    const shutIn = (site: Starting) =>
+      resolveSiteVehicles(
+        registry,
+        { terrain: { kind: 'natural' }, ...site, vehicles: [placement] },
+        { blockSize: scale.blockSize, seed, groundAt },
+      ).vehicles[0]!.inputs.shut ?? [];
+
+    expect(shutIn({})).not.toContain(door);
+    expect(shutIn(there)).toContain(door);
+  });
+
+  describe('the clearance of a car a city stands', () => {
+    type Stood = Parameters<typeof cityVehicleIssues>[0];
+    const car0 = placed(car.id, 0);
+    const [x, , z] = car0.position.map((value) => value / scale.blockSize) as Vec3;
+    const clear: Stood = {
+      registry,
+      vehicles: [car0],
+      placements: [],
+      terrain: { kind: 'natural' },
+      bounds: { x0: x - 16, z0: z - 16, x1: x + 16, z1: z + 16 },
+      spawn: { pos: [car0.position[0] + 8, car0.position[1], car0.position[2]], yaw: 0 },
+      actorSpawns: [],
+      hordeSpawns: [],
+    };
+    const floored = { built: () => true, groundAt, vehicleBoxes: () => [] };
+    const actor = registry.actors.keys().next().value!;
+    const beneath = (type: string): Stood['actorSpawns'] => [
+      { spawn: { type, pos: [x, floor, z] }, building: undefined },
+    ];
+
+    it('finds nothing where it is clear', () => {
+      expect(cityVehicleIssues(clear, floored)).toEqual([]);
+    });
+
+    it.each<[string, Partial<Stood>, typeof floored]>([
+      ['in a wall', { placements: [wallAt([Math.floor(x) - 4, floor, Math.floor(z)], 8)] }, floored],
+      ['over another car', { vehicles: [car0, { ...car0, placementKey: 'wreck.other' }] }, floored],
+      ['on someone who starts there', { actorSpawns: beneath(actor) }, floored],
+      ['outside the city', { bounds: { x0: x, z0: z, x1: x + 1, z1: z + 1 } }, floored],
+      ['with no floor under it', {}, { ...floored, built: () => false }],
+    ])('reports a car that stands %s', (_name, over, under) => {
+      expect(cityVehicleIssues({ ...clear, ...over }, under)).not.toEqual([]);
+    });
+
+    /** A city of the natural ground with no buildings, as the certificate's route space reads one. */
+    const bare = (over: Partial<Stood>, furniture: readonly EntitySpec[] = []) =>
+      ({
+        ...clear,
+        seed,
+        furnitureIn: (cx: number, cz: number) =>
+          furniture
+            .filter(({ pos }) => toChunk(pos[0]) === cx && toChunk(pos[2]) === cz)
+            .map((spec) => ({ spec, loot: [] })),
+        ...over,
+      }) as unknown as CitySite;
+
+    // The car parks high in the air here, so nothing the generator built is under it.
+    it('takes no furniture for the floor of a car in the air', () => {
+      const def = [...registry.furniture.values()].find((piece) => !(piece.corpse || piece.door))!;
+      const up = floor + 40;
+      const car1 = { ...car0, position: [car0.position[0], up * scale.blockSize, car0.position[2]] as Vec3 };
+      const under: Vec3 = [Math.floor(x), up - 1, Math.floor(z)];
+      const site = bare({ vehicles: [car1] }, [{ type: def.id, pos: under, size: [...def.size] as Vec3, facing: 'n' }]);
+      const space = new ScenarioRouteSpace(site);
+      // Only the furniture is there.
+      expect([space.blocked(...under), space.world.getBlock(...under)]).toEqual([true, 0]);
+      expect(cityVehicleIssues(site, space)).toContainEqual([
+        `.vehicles[${car0.placementKey}].position`,
+        expect.any(String),
+      ]);
+    });
+
+    const high = floor + 40;
+    const parkedHigh = {
+      ...car0,
+      position: [car0.position[0], high * scale.blockSize, car0.position[2]] as [number, number, number],
+    };
+    const [door] = sideDoors;
+    /** The issues the certificate finds with a car parked high, its side door open by hand or shut. */
+    const found = (over: Partial<Stood>, open: boolean, ground = () => high * scale.blockSize) => {
+      const site = bare({ ...over, vehicles: [open ? { ...parkedHigh, open: [door!] } : parkedHigh] });
+      const space = new ScenarioRouteSpace(site);
+      return cityVehicleIssues(site, {
+        built: () => true,
+        groundAt: ground,
+        vehicleBoxes: (key) => space.vehicleBoxes(key),
+      });
+    };
+
+    // The centre is in a pit 4 blocks under the car's floor, so only the floor under the member lifts it to the door.
+    it('reports a car whose door, opened by hand, reaches a member of a horde the game lifts to its floor', () => {
+      const [dx, , dz] = besideTheOpen(car0, door!);
+      // A member released from well out beyond the door, so those released before it stand no nearer the car.
+      const outward = Math.sign(dz - car0.position[2]);
+      const member = releasedAbout(60).findIndex(([mx, , mz]) => mz * outward <= -4 && Math.abs(mx) < 1.5);
+      expect(member).toBeGreaterThan(-1);
+      const there = hordeWithMemberAt(
+        [dx, high * scale.blockSize, dz],
+        member,
+        (high - 4) * scale.blockSize,
+      ) as Partial<Stood>;
+      const centre = there.hordeSpawns![0]!.pos[2] * scale.blockSize;
+      const ground = (_xm = 0, zm = 0) => (Math.abs(zm - centre) < 0.75 ? high - 4 : high) * scale.blockSize;
+      expect(found(there, false, ground)).toEqual([]);
+      expect(found(there, true, ground)).not.toEqual([]);
+    });
+
+    it('reports a car whose door, opened by hand, reaches into another car standing clear of it shut', () => {
+      const [, , doorZ] = besideTheOpen(car0, door!);
+      const { z0, z1 } = parkedOutline(registry, parkedHigh);
+      const side = Math.sign(doorZ - parkedHigh.position[2]);
+      // Their reserved outlines are a hand's width apart, which the door swings well past.
+      const gap = (z1 - z0 + 0.1) * side;
+      const other = {
+        ...parkedHigh,
+        placementKey: 'wreck.other',
+        position: [parkedHigh.position[0], parkedHigh.position[1], parkedHigh.position[2] + gap] as Vec3,
+      };
+      const issues = (open: boolean) => {
+        const vehicles = [open ? { ...parkedHigh, open: [door!] } : parkedHigh, other];
+        const site = bare({ vehicles });
+        const space = new ScenarioRouteSpace(site);
+        return cityVehicleIssues(site, {
+          built: () => true,
+          groundAt,
+          vehicleBoxes: (key) => space.vehicleBoxes(key),
+        });
+      };
+      expect(issues(false)).toEqual([]);
+      expect(issues(true)).not.toEqual([]);
+    });
+
+    it('takes two cars whose boxes only touch as clear of each other, and not two that share room', () => {
+      const apart = {
+        ...car0,
+        placementKey: 'wreck.other',
+        position: [car0.position[0], car0.position[1], car0.position[2] + 6] as Vec3,
+      };
+      // A cube a metre across for each, the second's `from` metres along from the first's.
+      const cubes = (from: number) => ({
+        ...floored,
+        vehicleBoxes: (key: string) => {
+          const [west, under, north] = car0.position;
+          const at = north + (key === apart.placementKey ? from : 0);
+          return [{ min: [west, under, at] as Vec3, max: [west + 1, under + 1, at + 1] as Vec3 }];
+        },
+      });
+      const two: Stood = { ...clear, vehicles: [car0, apart] };
+      expect(cityVehicleIssues(two, cubes(1))).toEqual([]);
+      expect(cityVehicleIssues(two, cubes(0.99))).not.toEqual([]);
+    });
+
+    it('reports a car whose door, opened by hand, reaches out of the city', () => {
+      const { x0, z0, x1, z1 } = parkedOutline(registry, parkedHigh);
+      const [west, north, east, south] = [x0, z0, x1, z1].map((value) => value / scale.blockSize) as [
+        number,
+        number,
+        number,
+        number,
+      ];
+      const bounds = { x0: west, z0: north, x1: east, z1: south };
+      expect(found({ bounds }, false)).toEqual([]);
+      expect(found({ bounds }, true)).not.toEqual([]);
+    });
+
+    it('reports a car whose door, opened by hand, reaches into a wall', () => {
+      const { z0, z1 } = parkedOutline(registry, parkedHigh);
+      const sides = [Math.floor(z0 / scale.blockSize) - 1, Math.ceil(z1 / scale.blockSize)];
+      const placements = sides.map((wz) => wallAt([Math.floor(x) - 8, high, wz], 16));
+      expect(found({ placements }, false)).toEqual([]);
+      expect(found({ placements }, true)).not.toEqual([]);
+    });
+
+    it('reports a car whose door, opened by hand, reaches someone who starts there', () => {
+      const [dx, , dz] = besideTheOpen(car0, door!);
+      const there = { pos: [dx, high * scale.blockSize, dz] as Vec3, yaw: 0 };
+      expect(found({ spawn: there }, false)).toEqual([]);
+      expect(found({ spawn: there }, true)).not.toEqual([]);
+    });
   });
 
   it('opens the first of two doors that would strike each other, and keeps the other shut', () => {
