@@ -203,7 +203,7 @@ const fixtureEngine = (fuel: string) =>
     },
   });
 
-/** A fixture engine burning `burns`, with a fixture tank resting on it that takes `takes`. */
+/** A fixture engine burning `burns`, beside a fixture tank that takes `takes`. */
 const engineMount = { id: 'fixture_engine_mount', name: 'fixture engine mount', capability: 'power' };
 const fuelled = (burns: string, takes: string) => {
   const engine = fixtureEngine(burns);
@@ -218,7 +218,6 @@ const fuelled = (burns: string, takes: string) => {
         vessel: { capacityMicrolitres: 1_000_000, accepts: [takes], initialContents: { kind: 'empty' } },
       })),
     ],
-    // An engine comes off by its own work, so nothing without work may rest on it.
     vehicleMounts: [engineMount],
     ...blueprint(
       { ...fitting('engine', 'fixture_engine'), service: { ...fixtureService, mount: engineMount.id } },

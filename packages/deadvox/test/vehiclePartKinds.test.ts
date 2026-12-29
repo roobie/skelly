@@ -7,6 +7,7 @@ import type { Registry } from '@skelly/engine/content';
 import { coreMessage, refusalText } from '@skelly/engine/internal/core/coreText.ts';
 import { needsLiftingGear, vehicleContentIssues } from '@skelly/engine/internal/core/vehicleBlueprint.ts';
 import { buildProblem } from '@skelly/engine/internal/core/vehicleInstances.ts';
+import type { Item } from '@skelly/engine/inventory';
 import { carModelOf, vehicleSiteName } from '@skelly/engine/vehicles';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { ownDoorway } from './seatDoorwaySupport.ts';
@@ -288,8 +289,6 @@ describe('a pair of dual wheels', () => {
 describe('a part of the drive', () => {
   const running = coreMessage(registry, 'engineRunning');
   const drives = (game: CarGame) => drivesWheels(carModelOf(registry, game.inventory.vehicles.get(game.id)!));
-  const fittedAt = (game: CarGame, place: string) =>
-    game.inventory.vehicles.get(game.id)!.fittings.find(({ id }) => id === place)?.item;
   /** Gets in, does `deed` at the wheel, gets out and walks back to the tools. */
   const atTheWheel = (game: CarGame, deed: () => void) => {
     const { body } = game.session;
@@ -451,5 +450,96 @@ describe('a part too heavy to move by hand', () => {
     expect(vehicle().work).toBe(held);
     expect(game.session.crafting.act(held.uid, 'continue')).toBe(needsLifting);
     expect(vehicle().fittings.length).toBe(fitted);
+  });
+});
+
+/** Each shipped build's fittings that work takes off and that hold a part of `capability`. */
+const shippedFittings = (capability: 'engine_accessory' | 'exhaust') =>
+  fleet()
+    .filter(({ content }) => content === registry)
+    .flatMap(({ blueprint }) =>
+      registry.vehicleBlueprints
+        .get(blueprint)!
+        .fittings.filter(
+          ({ part, service }) => service && registry.items.get(part)!.vehicle!.capabilities.includes(capability),
+        )
+        .map((fitting) => ({ blueprint, fitting })),
+    );
+const fittedAt = (game: CarGame, place: string) =>
+  game.inventory.vehicles.get(game.id)!.fittings.find(({ id }) => id === place)?.item;
+/** What refuses to begin fitting `spare` at `place`, or taking off what is there. */
+const refusalOf = (game: CarGame, place: string, spare?: Item): string | undefined => {
+  run(game, () => game.inventory.vehicles.stands(game.id));
+  const refusal = game.session.sim.actions.beginCraft(planFor(game, place, spare));
+  return refusal === undefined ? undefined : refusalText(refusal);
+};
+const layDown = ({ inventory }: CarGame, item: Item): void => {
+  if (!inventory.move(item, { kind: 'pile', pos: inventory.dropFeet()! }).ok) {
+    throw new Error(`Fixture ${item.type} could not be laid down`);
+  }
+};
+
+describe('an engine accessory on another vehicle', () => {
+  it('goes on where the mounts agree and nowhere else', () => {
+    const all = shippedFittings('engine_accessory');
+    // The vehicle that receives has the place in the open, so no lid stands between the hand and the refusal.
+    const [found] = all
+      .filter(({ fitting }) => !fitting.behind)
+      .flatMap((into) => {
+        const same = all.filter(({ fitting }) => fitting.id === into.fitting.id);
+        const agrees = ({ fitting }: (typeof all)[number]) => fitting.service!.mount === into.fitting.service!.mount;
+        const from = same.find((other) => other.blueprint !== into.blueprint && agrees(other));
+        const stranger = same.find((other) => !agrees(other));
+        return from && stranger ? [{ from, to: into, stranger }] : [];
+      });
+    expect(found).toBeDefined();
+    const { from, to, stranger } = found!;
+    const place = to.fitting.id;
+    const cover = from.fitting.behind ? [from.fitting.behind] : [];
+    const given = takeOff(carGame(from.blueprint), [...cover, place]).get(place)!;
+    const game = carGame(to.blueprint, undefined, { absent: [place] });
+    const mountName = (id: string) => registry.vehicleMounts.get(id)!.name;
+
+    const wrong = game.inHand(stranger.fitting.part);
+    expect(refusalOf(game, place, wrong)).toBe(
+      coreMessage(registry, 'wrongMount', {
+        part: mountName(stranger.fitting.service!.mount),
+        place: mountName(to.fitting.service!.mount),
+      }),
+    );
+    layDown(game, wrong);
+    const spare = game.inHand(given.type);
+    job(game, place, spare);
+    expect(fittedAt(game, place)).toBe(spare);
+  });
+});
+
+describe('an exhaust in sections', () => {
+  it('comes off from its far end and goes back from the engine, until the build is whole', () => {
+    const exhausts = shippedFittings('exhaust');
+    const under = (section: (typeof exhausts)[number]) =>
+      exhausts.find(
+        (other) => other.blueprint === section.blueprint && section.fitting.supportedBy.includes(other.fitting.id),
+      );
+    const depth = (section: (typeof exhausts)[number]): number => {
+      const holder = under(section);
+      return holder ? depth(holder) + 1 : 0;
+    };
+    const rider = exhausts.find(under);
+    expect(rider).toBeDefined();
+    const { blueprint } = rider!;
+    const places = exhausts
+      .filter((section) => section.blueprint === blueprint)
+      .sort((a, b) => depth(a) - depth(b))
+      .map(({ fitting }) => fitting.id);
+    const game = carGame(blueprint);
+
+    expect(refusalOf(game, under(rider!)!.fitting.id)).toBe(coreMessage(registry, 'partSupportsOthers'));
+    const taken = takeOff(game, places.toReversed());
+    const early = game.inHand(rider!.fitting.part);
+    expect(refusalOf(game, rider!.fitting.id, early)).toBe(coreMessage(registry, 'partNeedsSupport'));
+    layDown(game, early);
+    putOn(game, places, taken);
+    expect(places.map((place) => fittedAt(game, place))).toEqual(places.map((place) => taken.get(place)));
   });
 });
