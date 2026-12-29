@@ -1809,6 +1809,13 @@ export const buildWorldClosureInput = (params: BuildWorldClosureParams): Closure
   addInitialRepairOpportunities(registry, workingBounds, sink);
   params.expandedBounds?.(workingBounds);
 
+  const initialItemFilledLiquids = new Map<string, Set<string>>();
+  for (const [itemId, entry] of workingBounds.items) {
+    if (entry.filledLiquids.size > 0) {
+      initialItemFilledLiquids.set(itemId, new Set(entry.filledLiquids));
+    }
+  }
+
   return {
     registry,
     operations,
@@ -1821,6 +1828,7 @@ export const buildWorldClosureInput = (params: BuildWorldClosureParams): Closure
     initialMinVesselFill,
     initialVesselsWithFilledSource,
     initialDrawableLiquids: workingBounds.drawableLiquids,
+    initialItemFilledLiquids,
     initialLitLights: workingBounds.litLights,
     initialItemCharge: itemSeed.initialItemCharge,
     startingSkills: params.startingSkills,

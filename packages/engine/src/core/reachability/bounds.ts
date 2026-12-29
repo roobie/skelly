@@ -216,6 +216,8 @@ export interface ItemSourceBound {
   filledCount: CountBound;
   /** Smallest positive initial fill per liquid carried in a copy of this vessel type. */
   readonly minFillByLiquid: Map<string, number>;
+  /** All liquids carried with positive maximum fill in any source of this vessel type. */
+  readonly filledLiquids: Set<string>;
   /** Maximum initial charge (in item's charge units) observed across sources of this type. */
   maxCharge: number | undefined;
   /** Per-condition-band counts `(condition, count)` for exact threshold aggregation. */
@@ -328,6 +330,7 @@ const ensureItemBound = (target: WorldBounds, add: ItemAddition, minCond: number
       emptyCount: 0,
       filledCount: 0,
       minFillByLiquid: new Map(),
+      filledLiquids: new Set(),
       maxCharge: add.maxCharge,
       conditionBands: new Map(),
       origins: new Set(),
@@ -346,6 +349,7 @@ const applyFilledLiquidAddition = (target: WorldBounds, entry: ItemSourceBound, 
     const prevMin = entry.minFillByLiquid.get(fl.liquid);
     entry.minFillByLiquid.set(fl.liquid, prevMin === undefined ? fl.minVolume : Math.min(prevMin, fl.minVolume));
   }
+  entry.filledLiquids.add(fl.liquid);
   const vol = mulCount(add.count, fl.maxVolume);
   target.liquids.set(fl.liquid, addCount(target.liquids.get(fl.liquid) ?? 0, vol));
   target.drawableLiquids.add(fl.liquid);
@@ -530,6 +534,7 @@ const combineItemBound = (dst: ItemSourceBound, src: ItemSourceBound, op: 'add' 
     const prev = dst.minFillByLiquid.get(liq);
     dst.minFillByLiquid.set(liq, prev === undefined ? minVol : Math.min(prev, minVol));
   }
+  addAll(dst.filledLiquids, src.filledLiquids);
   for (const [cond, cnt] of src.conditionBands) {
     mergeConditionBand(dst.conditionBands, cond, cnt, op);
   }
@@ -544,6 +549,7 @@ const cloneItemBound = (src: ItemSourceBound, factor: CountBound): ItemSourceBou
   emptyCount: mulCount(src.emptyCount, factor),
   filledCount: mulCount(src.filledCount, factor),
   minFillByLiquid: new Map(src.minFillByLiquid),
+  filledLiquids: new Set(src.filledLiquids),
   maxCharge: src.maxCharge,
   conditionBands: new Map([...src.conditionBands].map(([c, n]) => [c, mulCount(n, factor)])),
   origins: new Set(src.origins),
@@ -779,6 +785,7 @@ const foldPoolItemMetadata = (
     maxCondition: number;
     maxCharge: number | undefined;
     readonly minFillByLiquid: Map<string, number>;
+    readonly filledLiquids: Set<string>;
     readonly condKeys: Set<number>;
     readonly origins: Set<string>;
   },
@@ -793,6 +800,7 @@ const foldPoolItemMetadata = (
     const prev = acc.minFillByLiquid.get(l);
     acc.minFillByLiquid.set(l, prev === undefined ? v : Math.min(prev, v));
   }
+  addAll(acc.filledLiquids, it.filledLiquids);
   addAll(acc.condKeys, it.conditionBands.keys());
   addAll(acc.origins, it.origins);
 };
@@ -811,6 +819,7 @@ const aggregatePoolItem = (
     maxCondition: 0,
     maxCharge: undefined as number | undefined,
     minFillByLiquid: new Map<string, number>(),
+    filledLiquids: new Set<string>(),
     condKeys: new Set<number>(),
     origins: new Set<string>(),
   };
@@ -835,6 +844,7 @@ const aggregatePoolItem = (
     emptyCount: scalar((b) => b.items.get(type)?.emptyCount ?? 0),
     filledCount: scalar((b) => b.items.get(type)?.filledCount ?? 0),
     minFillByLiquid: acc.minFillByLiquid,
+    filledLiquids: acc.filledLiquids,
     maxCharge: acc.maxCharge,
     conditionBands,
     origins: acc.origins,

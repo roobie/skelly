@@ -135,7 +135,7 @@ export type AtomicRequirement =
   | { readonly kind: 'mayHaveTwo'; readonly type: string }
   | { readonly kind: 'distinctLooseCopy'; readonly type: string; readonly excludeRemovalOp?: string | undefined }
   | { readonly kind: 'litLight'; readonly item: string }
-  | { readonly kind: 'vehicleEngine'; readonly vehicle: string };
+  | { readonly kind: 'vehicleEngine'; readonly vehicle: string; readonly fuel?: string | undefined };
 
 export type Requirement = AtomicRequirement | { readonly anyOf: readonly AtomicRequirement[] };
 
@@ -229,6 +229,15 @@ export interface Operation {
     | { readonly vessel: string; readonly liquid: string; readonly consumesLiquid: boolean }
     | undefined;
   readonly unlocksDrawableLiquids?: readonly string[] | undefined;
+  readonly unlocksUnboundedRepairOpps?: readonly string[] | undefined;
+  readonly liquidTransfer?:
+    | {
+        readonly liquid: string;
+        readonly donorItem?: string | undefined;
+        readonly receiverItem?: string | undefined;
+        readonly looseReceivers?: readonly string[] | undefined;
+      }
+    | undefined;
   readonly embeddedLiquidSpec?:
     | {
         readonly item: string;
@@ -243,7 +252,15 @@ export interface OperationEvidence {
   readonly operation: string;
   readonly alternatives: readonly { readonly group: number; readonly index: number; readonly eligible: boolean }[];
   readonly providers: readonly {
-    readonly role: 'tool' | 'stationQuality' | 'station' | 'housing' | 'mount' | 'addonHost';
+    readonly role:
+      | 'tool'
+      | 'stationQuality'
+      | 'station'
+      | 'housing'
+      | 'mount'
+      | 'addonHost'
+      | 'transferDonor'
+      | 'transferReceiver';
     readonly type: string;
   }[];
 }

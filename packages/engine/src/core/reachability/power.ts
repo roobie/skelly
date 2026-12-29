@@ -1068,16 +1068,32 @@ const toolCoversCraftDrain = (
   return false;
 };
 
-const evaluateToolFuelCovered = (registry: Registry, recipe: RecipeDef, view: ClosureReadView): boolean => {
-  if (recipe.activation === 'sharpen') {
-    return true;
-  }
+const recipeCraftSpan = (registry: Registry, recipe: RecipeDef, view: ClosureReadView): ReturnType<typeof gameSeconds> => {
   const fakeChar: CraftCharacter = {
     skills: Object.fromEntries(view.achievableSkillLevels),
     knownRecipes: new Set([recipe.id]),
   };
   const duration = craftWorkDuration(registry, recipe, fakeChar, bestWorkFactorBonus(registry, recipe, view));
-  const span = gameSeconds(duration);
+  return gameSeconds(duration);
+};
+
+const evaluateToolCoversRecipe = (
+  registry: Registry,
+  recipe: RecipeDef,
+  toolId: string,
+  view: ClosureReadView,
+): boolean => {
+  if (recipe.activation === 'sharpen' || !registry.items.get(toolId)?.consumableSlot) {
+    return true;
+  }
+  return toolCoversCraftDrain(registry, toolId, recipeCraftSpan(registry, recipe, view), view);
+};
+
+const evaluateToolFuelCovered = (registry: Registry, recipe: RecipeDef, view: ClosureReadView): boolean => {
+  if (recipe.activation === 'sharpen') {
+    return true;
+  }
+  const span = recipeCraftSpan(registry, recipe, view);
 
   for (const [quality, level] of Object.entries(recipe.qualities).sort(([a], [b]) => compareCodeUnits(a, b))) {
     if (view.stationQualityLevel(quality) >= level) {
@@ -1170,6 +1186,9 @@ export const createPowerHook = (input: PowerHookInput): ClosurePowerHook => {
     },
     toolFuelCovered(recipe, view) {
       return evaluateToolFuelCovered(registry, recipe, view);
+    },
+    toolCoversRecipe(recipe, toolId, view) {
+      return evaluateToolCoversRecipe(registry, recipe, toolId, view);
     },
   };
 };

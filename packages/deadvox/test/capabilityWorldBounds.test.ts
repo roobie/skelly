@@ -108,6 +108,7 @@ describe('capability world-source upper bounds', () => {
       emptyCount: 1,
       filledCount: 0,
       minFillByLiquid: new Map(),
+      filledLiquids: new Set(),
       conditionBands: new Map([[1, 1]]),
       origins: new Set(['fx:forced']),
     });
@@ -121,6 +122,7 @@ describe('capability world-source upper bounds', () => {
       emptyCount: 1,
       filledCount: 0,
       minFillByLiquid: new Map(),
+      filledLiquids: new Set(),
       conditionBands: new Map([[1, 1]]),
       origins: new Set(['fx:weighted']),
     });
@@ -134,6 +136,7 @@ describe('capability world-source upper bounds', () => {
       emptyCount: 1,
       filledCount: 0,
       minFillByLiquid: new Map(),
+      filledLiquids: new Set(),
       conditionBands: new Map([[1, 1]]),
       origins: new Set(['fx:capped']),
     });

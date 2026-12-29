@@ -311,6 +311,12 @@ const intersectItemBounds = (entries: readonly ItemSourceBound[]): ItemSourceBou
       minFillByLiquid.set(liq, Math.max(vol, ...entries.map((e) => e.minFillByLiquid.get(liq)!)));
     }
   }
+  const filledLiquids = new Set<string>();
+  for (const liq of entries[0]!.filledLiquids) {
+    if (entries.every((e) => e.filledLiquids.has(liq))) {
+      filledLiquids.add(liq);
+    }
+  }
   return {
     count,
     usableCount,
@@ -319,6 +325,7 @@ const intersectItemBounds = (entries: readonly ItemSourceBound[]): ItemSourceBou
     emptyCount,
     filledCount,
     minFillByLiquid,
+    filledLiquids,
     maxCharge: allHaveCharge ? maxCharge : undefined,
     conditionBands: intersectConditionBands(entries),
     origins: new Set(entries[0]!.origins),

@@ -717,7 +717,7 @@ const buildVesselLiquidOps = (params: {
         source,
         requires: [
           { kind: 'usable', type: item.id },
-          { kind: 'liquid', liquid, as: 'drawable' },
+          { kind: 'liquid', liquid, as: 'transferable' },
         ],
         consumes: [{ alternatives: [{ stock: liquidStock(liquid), amount: ONE_RAT }] }],
         empties,
@@ -726,10 +726,11 @@ const buildVesselLiquidOps = (params: {
     );
   }
   if (vessel.pour) {
+    const looseReceivers = vessels.filter((o) => vesselAccepts(o.vessel!, liquid)).map((o) => o.id);
     const receivers: AtomicRequirement[] = [
-      ...vessels
-        .filter((o) => o.id !== item.id && vesselAccepts(o.vessel!, liquid))
-        .map((o): AtomicRequirement => ({ kind: 'usable', type: o.id })),
+      ...looseReceivers
+        .filter((id) => id !== item.id)
+        .map((id): AtomicRequirement => ({ kind: 'usable', type: id })),
       { kind: 'mayHaveTwo', type: item.id },
     ];
     ops.push(
@@ -738,9 +739,14 @@ const buildVesselLiquidOps = (params: {
         kind: 'liquidPour',
         origin,
         source,
-        requires: [{ kind: 'usable', type: item.id }, { kind: 'liquid', liquid, as: 'drawable' }, { anyOf: receivers }],
+        requires: [
+          { kind: 'usable', type: item.id },
+          { kind: 'liquid', liquid, as: 'transferable' },
+          { anyOf: receivers },
+        ],
         empties,
         wholeRunEmptySpec: { vessel: item.id, liquid, consumesLiquid: false },
+        liquidTransfer: { liquid, donorItem: item.id, looseReceivers },
       }),
     );
   }
@@ -789,13 +795,14 @@ const buildFillerPourOps = (
         source: `item:${item.id}`,
         requires: [
           { kind: 'usable', type: item.id },
-          { kind: 'liquid', liquid, as: 'drawable' },
+          { kind: 'liquid', liquid, as: 'transferable' },
           ...tankHostFitReqsOf(tank),
           ...fillerQualReqsOf(tank),
           ...(distinctReq ? [distinctReq] : []),
         ],
         empties,
         wholeRunEmptySpec: { vessel: item.id, liquid, consumesLiquid: false },
+        liquidTransfer: { liquid, donorItem: item.id, ...(tank.playerFitted ? { receiverItem: tank.itemType } : {}) },
       }),
     );
   }
@@ -824,6 +831,7 @@ const buildSingleTankDrainOp = (
     empties: [{ vessel: tank.itemType, credit: ONE_RAT }],
     wholeRunEmptySpec: { vessel: tank.itemType, liquid, consumesLiquid: false },
     ...(tank.playerFitted ? {} : { unlocksDrawableLiquids: [liquid] }),
+    liquidTransfer: { liquid, ...(tank.playerFitted ? { donorItem: tank.itemType } : {}), receiverItem: receiver.id },
   });
 };
 

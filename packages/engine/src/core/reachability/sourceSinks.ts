@@ -215,7 +215,7 @@ const creditOperationEvidence = (ctx: SinkContext, op: Operation): void => {
   const ev = ctx.closure.evidenceOf(op.id);
   creditEligibleAlternatives(ctx, op, ev.alternatives);
   for (const prov of ev.providers) {
-    if (prov.role === 'tool') {
+    if (prov.role === 'tool' || prov.role === 'transferDonor' || prov.role === 'transferReceiver') {
       ctx.sunkItems.add(prov.type);
     }
   }
@@ -630,12 +630,39 @@ const creditSingleVesselSink = (
   }
 };
 
+const collectDrainTransferReceiversByLiquid = (closure: ClosureResult): Map<string, Set<string>> => {
+  const byLiquid = new Map<string, Set<string>>();
+  for (const op of closure.admittedOps.values()) {
+    const tr = op.kind === 'liquidDrain' ? op.liquidTransfer : undefined;
+    if (!(tr?.receiverItem && closure.usableItems.has(tr.receiverItem))) {
+      continue;
+    }
+    const set = byLiquid.get(tr.liquid) ?? new Set<string>();
+    set.add(tr.receiverItem);
+    byLiquid.set(tr.liquid, set);
+  }
+  return byLiquid;
+};
+
 const creditVesselSinks = (ctx: SinkContext): void => {
   const drawnLiquids = collectDrawnLiquids(ctx.closure);
+  const drainReceivers = collectDrainTransferReceiversByLiquid(ctx.closure);
   for (const itemId of ctx.closure.usableItems) {
     const def = ctx.registry.items.get(itemId);
-    if (def) {
-      creditSingleVesselSink(ctx, itemId, def, drawnLiquids);
+    if (!def) {
+      continue;
+    }
+    creditSingleVesselSink(ctx, itemId, def, drawnLiquids);
+    if (def.vessel && !ctx.sunkItems.has(itemId)) {
+      for (const [liq, receivers] of drainReceivers) {
+        if (
+          vesselAccepts(def.vessel, liq) &&
+          [...receivers].some((r) => r !== itemId || ctx.closure.mayHaveTwo(r))
+        ) {
+          ctx.sunkItems.add(itemId);
+          break;
+        }
+      }
     }
   }
 };
