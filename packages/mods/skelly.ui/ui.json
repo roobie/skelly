@@ -825,7 +825,7 @@
           "yieldRow": "{item}: {count}"
         },
         "credits": {
-          "back": "Back",
+          "back": "Back to the launcher",
           "byAuthor": "by {author}",
           "changes": "Changes: {changes}",
           "fromHost": "from {host}",
@@ -998,8 +998,16 @@
           "you": "You"
         },
         "menu": {
+          "back": "Back",
           "continue": "Continue",
-          "play": "Play"
+          "feedback": "Feedback",
+          "graphics": "Graphics and display",
+          "launcher": "Launcher",
+          "paused": "Paused",
+          "play": "Play",
+          "settings": "Settings",
+          "storage": "Save storage",
+          "title": "deadvox"
         },
         "mods": {
           "add": "Add",
@@ -1029,11 +1037,11 @@
           "valid": "Valid"
         },
         "options": {
+          "advancedHeading": "Advanced graphics",
           "audioHeading": "Audio",
           "browserShortcuts": "In fullscreen, Chromium browsers let the game take {shortcuts} during play.",
           "browserShortcutsLabel": "Browser shortcuts",
           "fullscreen": "Fullscreen",
-          "graphicsHeading": "Graphics",
           "hudHeading": "HUD",
           "leaveFullscreen": "Leave fullscreen",
           "modDefault": "Mod default",

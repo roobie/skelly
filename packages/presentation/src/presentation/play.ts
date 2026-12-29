@@ -2422,6 +2422,7 @@ const startPlayWith = (
     keyboardInput.sync();
     const overlayOpened = overlay.hidden && !state.overlayHidden;
     overlay.hidden = state.overlayHidden;
+    $('menu-title').textContent = state.started ? screenText.menu.paused : screenText.menu.title;
     $('go').hidden = state.showGo === false;
     if (options.saveController) {
       options.saveController.setGoLabel(state.goLabel);

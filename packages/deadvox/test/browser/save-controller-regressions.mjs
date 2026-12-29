@@ -254,11 +254,11 @@ try {
           }
           return { namespace, generation: record.generation, payload: Array.from(record.payload) };
         });
-        // Practice is its own link, which a page that names its start does not offer; the plain page does.
-        const plainUrl = new URL(url);
-        plainUrl.searchParams.delete('start-mod');
-        await page.goto(plainUrl.href);
-        await page.click('#tutorial-start');
+        // Practice is the launcher's link: the tutorial start pack named in `mods`, in place of the page's own start.
+        const practiceUrl = new URL(url);
+        practiceUrl.searchParams.delete('start-mod');
+        practiceUrl.searchParams.set('mods', 'skelly.deadvox.scenario.tutorial.play');
+        await page.goto(practiceUrl.href);
         await page.waitForFunction(() => globalThis.skellyPlayTest?.engine.site?.guidance !== undefined);
         assert.equal(
           await page.evaluate(() => globalThis.skellyPlayTest.engine.site?.practiceExitMark),
@@ -782,9 +782,6 @@ try {
           await dialog.accept();
         });
         await Promise.all([page.goBack(), confirmation]);
-        await page.locator('#tutorial-start').waitFor({ state: 'visible' });
-        assert.equal(page.url(), plainUrl.href, 'Back leaves practice for the page that linked it');
-        await page.goBack();
         await page.waitForFunction(
           () => globalThis.skellySaveTest?.saveState().ready && document.getElementById('startup-screen')?.hidden,
         );
@@ -793,11 +790,6 @@ try {
           await page.locator('#title-prompt').isHidden(),
           true,
           'saved-world choice hides the centre prompt',
-        );
-        assert.equal(
-          await page.locator('#tutorial-start').isHidden(),
-          true,
-          'a page with start-mod offers no practice',
         );
       } finally {
         await modelAudit.close();
@@ -848,6 +840,7 @@ try {
         const page = await context.newPage();
         await page.goto(url);
         await page.waitForFunction(() => globalThis.skellySaveTest?.saveState().ready, undefined, { timeout: 30_000 });
+        await page.click('[data-menu-open="storage"]');
         const button = page.locator('#save-persist');
         assert.equal(await button.isVisible(), true, 'request remains reachable when state is unknown and API exists');
         assert.match((await page.locator('#save-status').textContent()) ?? '', BEST_EFFORT);
@@ -857,7 +850,7 @@ try {
         assert.equal(await detail.isVisible(), true, 'focus exposes the persistence rule on its action');
         await button.click();
         await page.waitForFunction(
-          () => document.querySelector('#save-status')?.textContent.includes('Persistent storage granted') === true,
+          () => document.querySelector('#save-result')?.textContent.includes('Persistent storage granted') === true,
         );
         assert.equal(
           await page.evaluate(() => globalThis.persistenceRequests),
@@ -937,16 +930,17 @@ try {
         true,
         'discovery status is visible under the bar',
       );
+      // The action sits on the storage page, so during discovery the way there is what must be out of reach.
+      const storageLink = page.locator('[data-menu-open="storage"]');
       const button = page.locator('#save-persist');
-      assert.equal(await button.isVisible(), true, 'the controller still renders its action while state is unknown');
       assert.equal(await button.isEnabled(), true);
       assert.equal(
         await page.evaluate(() => {
-          const action = document.querySelector('#save-persist');
-          if (!action) {
-            throw new Error('The persistence action is absent');
+          const link = document.querySelector('[data-menu-open="storage"]');
+          if (!link) {
+            throw new Error('The storage link is absent');
           }
-          const rect = action.getBoundingClientRect();
+          const rect = link.getBoundingClientRect();
           return (
             document
               .elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2)
@@ -954,15 +948,15 @@ try {
           );
         }),
         true,
-        'startup screen covers the action until discovery finishes',
+        'startup screen covers the way to the action until discovery finishes',
       );
       assert.equal(
-        await button.evaluate((action) => {
+        await storageLink.evaluate((action) => {
           action.focus();
           return document.activeElement === action;
         }),
         false,
-        'keyboard focus cannot reach the action during discovery',
+        'keyboard focus cannot reach the way to the action during discovery',
       );
       assert.equal(await page.evaluate(() => globalThis.persistenceQueries), 0, 'advisory status has not started');
       assert.equal(await page.evaluate(() => globalThis.persistenceRequests), 0);
@@ -972,15 +966,16 @@ try {
         undefined,
         { timeout: 30_000 },
       );
-      assert.equal(await button.isVisible(), true, 'action is available after discovery finishes');
       assert.equal(await page.locator('#save-status').isVisible(), true, 'final discovery status is on the title card');
       assert.equal(await page.evaluate(() => globalThis.persistenceQueries), 1);
+      await storageLink.click();
+      assert.equal(await button.isVisible(), true, 'action is available after discovery finishes');
       await button.click();
       await page.waitForFunction(
-        () => document.querySelector('#save-status')?.textContent.includes('Persistent storage granted') === true,
+        () => document.querySelector('#save-result')?.textContent.includes('Persistent storage granted') === true,
       );
       assert.equal(await page.evaluate(() => globalThis.persistenceRequests), 1);
-      assert.match((await page.locator('#save-status').textContent()) ?? '', PERSISTENCE_GRANTED);
+      assert.match((await page.locator('#save-result').textContent()) ?? '', PERSISTENCE_GRANTED);
       assert.equal(await button.isVisible(), false, 'explicit grant removes the request action');
       assert.equal(await page.evaluate(() => globalThis.skellySaveTest.controller.storageStatus?.persistent), true);
       assert.equal(
@@ -1027,12 +1022,6 @@ try {
       });
       assert(radiusLinks.length > 0, 'view-distance links are present');
       assert(radiusLinks.every(Boolean), 'each view-distance link preserves the current URL parameters');
-      await page.click('#show-credits');
-      assert.equal(await page.locator('#about').isVisible(), false, 'the About card is replaced by credits');
-      assert.equal(await page.locator('#credits').isVisible(), true, 'credits open from the title screen');
-      await page.locator('#credits a[href="#"]').click();
-      assert.equal(await page.locator('#about').isVisible(), true, 'Back returns to the About card');
-      assert.equal(await page.locator('#credits').isVisible(), false);
       assert.equal(
         await page.locator('#startup-screen').isVisible(),
         false,
@@ -1259,6 +1248,7 @@ try {
       assert.ok((await stat(await download.path())).size > 0);
 
       // Testers hand back metrics and a replay from the F9 card; this page runs without debug.
+      await page.click('[data-menu-open="feedback"]');
       assert.equal(
         await page.locator('#playtest-export').isVisible(),
         true,
@@ -1277,6 +1267,7 @@ try {
         metrics: await handBack('#playtest-metrics-export'),
         replay: await handBack('#playtest-replay-export'),
       };
+      await page.click('[data-menu-back]');
       const pageModules = {
         tools: '/@stage/@skelly/presentation/internal/presentation/playtestTools.ts',
         replays: '/@stage/@skelly/engine/input',

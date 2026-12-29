@@ -32,7 +32,6 @@ export {
 export {
   bundledModIdsFromUrl,
   bundledModsFrom,
-  practiceModId,
   type StartModRequest,
   selectBundledMods,
   startModFromUrl,

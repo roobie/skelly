@@ -7,18 +7,19 @@
   "exports": {
     "./audio": "./src/audio.ts",
     "./controlsPage": "./src/controlsPage.ts",
+    "./creditsPage": "./src/creditsPage.ts",
     "./debug": "./src/debug.ts",
     "./input": "./src/input.ts",
     "./play": "./src/play.ts",
     "./render": "./src/render.ts",
     "./siteMap": "./src/siteMap.ts",
-    "./tutorialUrl": "./src/tutorialUrl.ts",
     "./ui": "./src/ui.ts",
     "./vehicles": "./src/vehicles.ts",
     "./workers": "./src/workers.ts",
     "./style.css": "./src/ui/style.css",
     "./sounds.css": "./src/ui/sounds.css",
     "./controls.css": "./src/ui/controls.css",
+    "./credits.css": "./src/ui/credits.css",
     "./internal/*": {
       "skelly-test": "./src/*"
     }

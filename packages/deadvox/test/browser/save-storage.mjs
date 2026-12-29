@@ -1004,8 +1004,18 @@ try {
     await page.evaluate(() => globalThis.dispatchEvent(new Event('pagehide')));
     const firstGeneration = await waitForGeneration(visibilityGeneration, 'pagehide');
 
-    await navigatePage('reload after pagehide checkpoint', () =>
-      page.reload({ waitUntil: 'domcontentloaded', timeout: STAGE_TIMEOUT_MS }),
+    // A player leaves through the pause card's Launcher link and comes back: the world must still be there.
+    await page.evaluate(() => document.exitPointerLock());
+    const launcher = page.locator('#overlay .menu-links a[href="../"]');
+    await launcher.waitFor({ state: 'visible', timeout: STAGE_TIMEOUT_MS });
+    await navigatePage('leave through the Launcher link', () =>
+      Promise.all([
+        page.waitForNavigation({ waitUntil: 'domcontentloaded', timeout: STAGE_TIMEOUT_MS }),
+        launcher.click({ timeout: STAGE_TIMEOUT_MS }),
+      ]),
+    );
+    await navigatePage('come back to the game', () =>
+      page.goto(appUrl, { waitUntil: 'domcontentloaded', timeout: STAGE_TIMEOUT_MS }),
     );
     try {
       await page.waitForFunction(() => globalThis.skellySaveTest?.saveState().ready === true, undefined, {

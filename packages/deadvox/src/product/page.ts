@@ -6,10 +6,6 @@ import { openPage } from '@skelly/presentation/ui';
 import { type HashState, writeHash } from '../hashState.ts';
 import { pageUrl } from '../pageUrl.ts';
 
-/** The hash keys the practice link keeps from the page it is on. */
-export const tutorialHash = ({ radius, actors }: HashState): string =>
-  writeHash({ ...(radius === undefined ? {} : { radius }), ...(actors === undefined ? {} : { actors }) });
-
 const clockText = (secondsOfDay: number): string => {
   const minutes = Math.round(secondsOfDay / 60);
   return `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;

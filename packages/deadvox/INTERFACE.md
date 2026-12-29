@@ -1,6 +1,7 @@
 ---
 read_if:
   - you're writing or changing any player-visible text
+  - you're changing what the pause or title card shows, or how its pages work
   - you're showing a number to the player
   - you're deciding what the interface may tell the player and in what voice
   - you're changing prompts, HUD language, feedback or bodily cues
@@ -192,12 +193,35 @@ corrected or omitted, not excused as static. A fitted magazine does not prove
 loaded ammunition. The shared instance-look rule in `DESIGN.md`, "Piles and item models",
 keeps pictures from implying fitted parts or handling state the owned item lacks.
 
-## Title choice
+## Pause and title card
 
-Starting is the first decision on the title, so the player must find it before reference
-material such as the controls list, and storage and build diagnostics must not bury it.
-A save that cannot be used changes what starting means, so the player learns that before
-choosing. Replacing a saved world destroys it, so replacement needs an explicit, confirmed
-choice that names its effect; an empty canvas click must never make it. See
-`packages/presentation/src/ui/saveController.ts`, `SaveController`, `index.html`, "title-choice", and
+Pausing is a short decision, so the card is not a document. Its first view holds what a
+player stops for: going on, the save state, the keys and the settings. What needs the
+running game but not a decision now sits on its own page behind a small link. Everything
+else belongs to the site launcher, which one link reaches, because the installed game
+starts in its own folder and would otherwise have no way there. The title is the same
+card, so a player learns one.
+
+The card must fit a small laptop window without scrolling, since a first view that scrolls
+hides a choice.
+
+A save that fails, or a world that cannot be used, stays on the first view with what
+recovers it, never behind a link: the player must see it before choosing. What an export
+or a storage request did is a separate message, so it never replaces the save state.
+Replacing a saved world destroys it, so replacement needs an explicit, confirmed choice
+that names its effect; an empty canvas click must never make it.
+
+Escape on a page goes back one page, and on the first view does what it does in play, so
+one key never drops two levels. A click beside the card neither starts nor resumes play
+while a page is open, because the player is reading, not leaving.
+
+Leaving through Launcher is leaving the page: it saves and asks exactly as closing the tab
+does, with no path of its own to keep in step.
+
+Credits are a page of the site, linked from the launcher: a full list has no place in a
+paused game, and it is how CC BY asks to be credited. See
+`DESIGN.md`, "Assets and credits".
+
+See `index.html`, "title-choice"; `packages/presentation/src/ui/menuPages.ts`,
+`mountMenuPages`; `packages/presentation/src/ui/saveController.ts`, `SaveController`; and
 `packages/presentation/src/ui/style.css`, "#overlay.startup-ready.saved-choice".

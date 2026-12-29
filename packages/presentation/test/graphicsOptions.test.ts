@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import type { GraphicsControls } from '../src/presentation/graphicsControls.ts';
 import { renderGraphicsOptions } from '../src/ui/graphicsOptions.ts';
 
-const text = { graphicsHeading: '', modDefault: '', reloadDetail: '', noMatches: '', on: '', off: '' };
+const text = { advancedHeading: '', modDefault: '', reloadDetail: '', noMatches: '', on: '', off: '' };
 
 interface Range {
   min: number;

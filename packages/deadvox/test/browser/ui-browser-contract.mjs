@@ -488,7 +488,9 @@ try {
       true,
       `${screen} exposes the save-storage fact through keyboard focus on its label`,
     );
+  await page.click('[data-menu-open="storage"]');
   await assertSaveNote('title');
+  await page.click('[data-menu-back]');
   assert.equal(
     await page.evaluate(() => {
       const cardElement = uiContract.element('#overlay .card');
@@ -1087,6 +1089,27 @@ try {
     true,
     'audio controls are in the F9 menu',
   );
+  /** @param {string} page_ a page of the card, opened from its first view */
+  const openMenuPage = (page_) => clickAt(`[data-menu-open="${page_}"]`);
+  const menuBack = async () => {
+    await scrollIntoView('[data-menu-back]', 'instant');
+    await clickAt('[data-menu-back]');
+  };
+  await openMenuPage('settings');
+  // The settings groups start closed, and a redraw leaves them as the player left them.
+  for (const summary of [
+    '#audio-options summary',
+    '#hud-options summary',
+    '[data-menu-view="settings"] > details > summary',
+    '#graphics-options summary',
+  ]) {
+    await scrollIntoView(summary, 'instant');
+    await clickAt(summary);
+  }
+  await scrollIntoView('#audio-options summary', 'instant');
+  await page.evaluate(() => {
+    uiContract.element('#overlay .card').scrollTop = 0;
+  });
   await moveCursorTo(await centreOf('#overlay .card'));
   await wheelInputSurface(500);
   assert.ok(
@@ -1236,12 +1259,15 @@ try {
   assert.equal(await paused(), false, 'closing the menu resumes the simulation');
   await pressBinding(keyBindings.mainMenu);
   assert.equal(await shown('#overlay'), true, 'menu key can open the menu again');
+  await openMenuPage('storage');
   await assertSaveNote('pause card');
+  await menuBack();
   assert.equal(
     Number(await inputValue('#audio-volume-world')),
     savedWorldVolume,
     'audio volume remains selected when the menu reopens',
   );
+  await openMenuPage('settings');
   const clockOptionBeforeReset = await checked(clockOption);
   await scrollIntoView(clockLabel);
   await clickAt(clockLabel);
@@ -1253,6 +1279,7 @@ try {
     await clickAt(statsLabel);
   }
   assert.deepEqual(await hudToggles(), initialHudToggles, 'menu interactions restore the initial HUD settings');
+  await menuBack();
   const unscrolledResume = await page.evaluate(() => {
     const rect = uiContract.element('#go').getBoundingClientRect();
     return {
@@ -1262,6 +1289,7 @@ try {
     };
   });
   process.stdout.write(`Resume before scrolling: ${JSON.stringify(unscrolledResume)}\n`);
+  await openMenuPage('storage');
   await scrollIntoView('#save-note', 'instant');
   await clickAt('#save-note');
   const arrowTip = await lastCursorClick();
@@ -1279,6 +1307,7 @@ try {
   assert.ok(Math.abs(arrowTip.before.top - cursor.y) < 0.1, 'standard arrow tip is at cursor y');
   assert.ok(Math.abs(arrowTip.hitTest.x - cursor.x) < 0.1, 'arrow-tip hit test uses cursor x');
   assert.ok(Math.abs(arrowTip.hitTest.y - cursor.y) < 0.1, 'arrow-tip hit test uses cursor y');
+  await menuBack();
   await scrollIntoView('#go', 'instant');
   await clickAt('#go', 'edge');
   const resumeTip = await lastCursorClick();

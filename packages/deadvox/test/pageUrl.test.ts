@@ -1,9 +1,8 @@
-import { tutorialUrl } from '@skelly/presentation/tutorialUrl';
 import { describe, expect, it, vi } from 'vitest';
 import perfBaseline from '../src/config/perf-baseline.json' with { type: 'json' };
 import { type HashState, readHash, writeHash } from '../src/hashState.ts';
 import { readPageUrl } from '../src/pageUrl.ts';
-import { newWorldHref, playPage, replayHref, tutorialHash } from '../src/product/page.ts';
+import { newWorldHref, playPage, replayHref } from '../src/product/page.ts';
 import { gameUrl, inlineStartMod } from './browser/gameUrl.mjs';
 import { configFromUrl } from './fixtures/startupContent.ts';
 
@@ -91,12 +90,6 @@ describe('page links', () => {
     expect(readHash(next.hash)).toEqual({ hash: { debug: true, seed: 4 } });
   });
 
-  it('carries only the view radius and actor models into practice', () => {
-    expect(readHash(tutorialHash({ debug: true, seed: 3, radius: 64, actors: 'boxes' }))).toEqual({
-      hash: { radius: 64, actors: 'boxes' },
-    });
-  });
-
   it('builds only links the game reads back without refusing them', () => {
     const page =
       'https://example.org/deadvox/?mods=fixture&start-mod=fixture.start&render=0#{debug:true,seed:3,radius:64,cam:[1,2,3,0,0,0],drive:chase}';
@@ -104,13 +97,12 @@ describe('page links', () => {
     const links = {
       newWorld: newWorldHref(page, hash, 4),
       replay: replayHref(page, hash),
-      enterPractice: tutorialUrl(page, 'fixture.practice', [], tutorialHash(hash)).href,
     };
     for (const [name, href] of Object.entries(links)) {
       const url = new URL(href);
       const read = readPageUrl(url.search, url.hash);
       expect(read.refused, name).toBeUndefined();
-      expect(read.query.get('mods'), name).toBe(name === 'enterPractice' ? 'fixture,fixture.practice' : 'fixture');
+      expect(read.query.get('mods'), name).toBe('fixture');
     }
     expect(readPageUrl(new URL(links.newWorld).search, new URL(links.newWorld).hash).hash.seed).toBe(4);
     expect(readPageUrl(new URL(links.replay).search, new URL(links.replay).hash).hash).toEqual({

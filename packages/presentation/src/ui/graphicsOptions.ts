@@ -115,7 +115,7 @@ const control = (
 export const renderGraphicsOptions = (root: HTMLElement, graphics: GraphicsControls, text: OptionsText): void => {
   const draw = (): void => {
     const { values, player } = graphics;
-    const controls = GRAPHICS_KEYS.map((key): TemplateResult => {
+    const row = (key: GraphicsKey): TemplateResult => {
       const option = graphics.tuning[key];
       const change = (value: number | boolean): void => {
         graphics.set(key, value);
@@ -136,8 +136,19 @@ export const renderGraphicsOptions = (root: HTMLElement, graphics: GraphicsContr
           >${text.modDefault}</button>
         </div>
       `;
-    });
-    render(html`<section class="graphics-options"><h2>${text.graphicsHeading}</h2>${controls}</section>`, root);
+    };
+    // The two a player is likely to want lead; the rest trade look for speed one effect at a time.
+    const common: readonly GraphicsKey[] = ['msaaSamples', 'renderScale'];
+    render(
+      html`<section class="graphics-options">
+        ${common.map(row)}
+        <details class="menu-group">
+          <summary>${text.advancedHeading}</summary>
+          ${GRAPHICS_KEYS.filter((key) => !common.includes(key)).map(row)}
+        </details>
+      </section>`,
+      root,
+    );
   };
   draw();
 };

@@ -90,11 +90,11 @@ const optionsTemplate = (
   change: (key: HudSettingKey, value: boolean) => void,
   keys: KeyLabels,
 ): TemplateResult => html`
-  <section class="hud-options">
-    <h2>${text.heading}</h2>
+  <details class="hud-options menu-group">
+    <summary>${text.heading}</summary>
     ${optionTemplate('shown', fillHint(text.showHud, { key: keyCap(keys, 'hud.toggle') }), state, change)}
     ${HUD_OPTION_KEYS.map((key) => optionTemplate(key, text.labels[key], state, change))}
-  </section>
+  </details>
 `;
 
 export const renderHudOptions = (

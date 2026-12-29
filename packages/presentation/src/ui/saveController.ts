@@ -194,6 +194,8 @@ export class SaveController {
   private newWorldLauncher: ((creation: HandedCharacter) => Promise<{ enter: () => void }>) | undefined;
   private newWorldGoLabel: string;
   private statusText: string;
+  /** What the last export or storage request did, kept apart so it never replaces the save state. */
+  private resultText = '';
   private snapshot: (() => Readonly<SaveSnapshot>) | undefined;
   private simTime: (() => number) | undefined;
   private worldOptions: SaveWorldOptions | undefined;
@@ -1183,9 +1185,9 @@ export class SaveController {
       link.download = `skelly-current-${this.worldKey}.bin`;
       link.click();
       URL.revokeObjectURL(url);
-      this.statusText = this.text.snapshotExported;
+      this.resultText = this.text.snapshotExported;
     } catch (error) {
-      this.statusText = fillText(this.text.snapshotExportFailed, { error: errorMessage(error) });
+      this.resultText = fillText(this.text.snapshotExportFailed, { error: errorMessage(error) });
     }
     this.render();
   }
@@ -1200,14 +1202,14 @@ export class SaveController {
       const persistent = await this.storage.requestPersistence();
       this.storageStatus = await this.storage.status();
       if (persistent === true) {
-        this.statusText = this.text.persistGranted;
+        this.resultText = this.text.persistGranted;
       } else if (persistent === false) {
-        this.statusText = this.text.persistRefused;
+        this.resultText = this.text.persistRefused;
       } else {
-        this.statusText = this.text.persistUnsupported;
+        this.resultText = this.text.persistUnsupported;
       }
     } catch (error) {
-      this.statusText = fillText(this.text.persistFailed, { error: errorMessage(error) });
+      this.resultText = fillText(this.text.persistFailed, { error: errorMessage(error) });
     } finally {
       this.requestingPersistence = false;
       this.render();
@@ -1241,9 +1243,9 @@ export class SaveController {
   private async exportCurrentRecords(): Promise<void> {
     try {
       await this.downloadRawRecords();
-      this.statusText = this.text.recordsExported;
+      this.resultText = this.text.recordsExported;
     } catch (error) {
-      this.statusText = fillText(this.text.recordsExportFailed, { error: errorMessage(error) });
+      this.resultText = fillText(this.text.recordsExportFailed, { error: errorMessage(error) });
     }
     this.render();
   }
@@ -1296,6 +1298,7 @@ export class SaveController {
     const lines = new Set([this.statusText, this.failure].filter(Boolean));
     this.renderWorlds();
     render(html`${[...lines].join('\n')}`, status);
+    this.renderResult();
     // Title and pause reuse the same card, so this copy has one rendering site.
     render(factDetail(this.text.storageLabel, this.text.storageFact), $('save-note'));
     const savedChoice = this.showSavedChoice;
@@ -1341,6 +1344,13 @@ export class SaveController {
     render(html`${this.failure}`, $('save-recovery-message'));
     // An unusable save is the first decision the player must make, so its controls lead the title.
     $('overlay').classList.toggle('save-refused', refusedSave);
+  }
+
+  private renderResult(): void {
+    const result = document.getElementById('save-result');
+    if (result) {
+      render(html`${this.resultText}`, result);
+    }
   }
 
   private renderWorlds(): void {

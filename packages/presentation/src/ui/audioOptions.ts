@@ -17,8 +17,8 @@ const optionsTemplate = (
   volumes: AudioVolumes,
   change: (category: AudioVolumeCategory, value: number) => void,
 ): TemplateResult => html`
-  <section class="audio-options">
-    <h2>${heading}</h2>
+  <details class="audio-options menu-group">
+    <summary>${heading}</summary>
     ${AUDIO_VOLUME_CATEGORIES.map((category) => {
       const setFromPointer = (event: MouseEvent | PointerEvent): void => {
         if (event.clientX === 0) {
@@ -49,7 +49,7 @@ const optionsTemplate = (
         </label>
       `;
     })}
-  </section>
+  </details>
 `;
 
 /** Renders persistent audio controls into the lit-html main menu. */

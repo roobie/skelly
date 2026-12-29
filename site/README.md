@@ -8,6 +8,8 @@ read_if:
 
 The launcher pages use lit-html because it simplifies rendering and interactions.
 
+The launcher also links what the game's pause card leaves out, so it must reach each: practice, the benchmarks, the listening sheet, the credits and the project source; see `../packages/deadvox/INTERFACE.md`, "Pause and title card".
+
 The site has three pages, so a player meets only what a player chooses: the player launcher (`index.html`), the debug launcher (`debug.html`) for developing and reviewing the game, and the benchmarks page (`benchmarks.html`). Developer and benchmark settings stay off the player page. The parameters the game reads that no page offers, and why, are listed in `../test/site-launcher.test.mjs`, `intentionallyUnofferedDeadvoxParams`.
 
 All three build game links with one module, `deadvoxLink.js`, so a start, the hash and the share URL are written one way wherever they come from. It imports nothing, because the site check runs it in Node without installing the page's dependencies. Page wiring and the shared link row live in `launcherUi.js`.

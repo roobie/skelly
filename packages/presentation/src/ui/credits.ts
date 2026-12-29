@@ -1,7 +1,5 @@
-// The credits screen, drawn from the asset manifest (core/assets.ts). It shares the
-// start and pause card: a Credits link swaps the controls for the credits, and Back
-// swaps them back. Every source is listed, CC0 too, with its title, author, where it
-// came from, its licence and what we changed.
+// The credits page, drawn from the asset manifest (core/assets.ts). Every source is listed, CC0 too, with its
+// title, author, where it came from, its licence and what we changed.
 
 import { type AssetSource, LICENCES, type Manifest, type ScreenText } from '@skelly/engine/content';
 import { fillText } from '@skelly/engine/text';
@@ -82,37 +80,13 @@ const entryTemplate = ({ links, ...entry }: CreditsEntryViewModel, text: Credits
   </li>
 `;
 
-const creditsTemplate = (vm: CreditsViewModel, text: CreditsText, onBack: (e: Event) => void): TemplateResult => html`
+const creditsTemplate = (vm: CreditsViewModel, text: CreditsText): TemplateResult => html`
+  <p><a class="button-link" href="../">${text.back}</a></p>
   <h1>${text.heading}</h1>
   ${vm.entries.length === 0 ? html`<p>${text.none}</p>` : html`<ul class="credits">${vm.entries.map((entry) => entryTemplate(entry, text))}</ul>`}
-  <p><a href="#" rel="noopener" @click=${onBack}>${text.back}</a></p>
 `;
 
-export interface CreditsElements {
-  /** What the card shows otherwise: the controls. */
-  about: HTMLElement;
-  /** Where the credits go. */
-  box: HTMLElement;
-  /** The link that shows them. */
-  show: HTMLElement;
-}
-
-export const mountCredits = ({ about, box, show }: CreditsElements, manifest: Manifest, text: CreditsText): void => {
-  const showCredits = (visible: boolean) => {
-    about.hidden = visible;
-    box.hidden = !visible;
-  };
-  render(
-    creditsTemplate(creditsViewModel(manifest), text, (e) => {
-      e.preventDefault();
-      showCredits(false);
-    }),
-    box,
-  );
-  show.addEventListener('click', (e) => {
-    e.preventDefault();
-    showCredits(true);
-  });
-  // Reading the credits shouldn't start the game; only the rest of the overlay does.
-  box.addEventListener('click', (e) => e.stopPropagation());
+/** Draws the credits page, which the launcher links. */
+export const mountCreditsPage = (root: HTMLElement, manifest: Manifest, text: CreditsText): void => {
+  render(creditsTemplate(creditsViewModel(manifest), text), root);
 };

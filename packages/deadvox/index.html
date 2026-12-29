@@ -60,8 +60,14 @@
       <div class="card-scroll-shell">
         <section class="card" aria-label="Game information">
         <div id="about">
-          <div id="tutorial-actions"></div>
-          <section id="title-choice" aria-label="Choose your world">
+          <div id="menu-page-head" data-menu-view="settings storage feedback" hidden>
+            <button type="button" data-menu-back data-menu-text="back"></button>
+            <!-- biome-ignore lint/a11y/useHeadingContent: a page names this heading when it opens. -->
+            <h2 id="menu-page-title"></h2>
+          </div>
+          <h1 id="menu-title" data-menu-view="main">deadvox</h1>
+          <div id="tutorial-actions" data-menu-view="main"></div>
+          <section id="title-choice" data-menu-view="main" aria-label="Choose your world">
           <h2 id="title-choice-heading" hidden>Saved world</h2>
           <button id="continue" type="button" disabled hidden></button>
           <div id="save-confirmation" hidden role="dialog" aria-modal="true" aria-labelledby="save-confirm-title">
@@ -87,35 +93,51 @@
           <div id="save-fresh" hidden></div>
           <button class="go" id="go" type="button"></button>
           <div id="save-worlds" hidden></div>
-          <span class="fact-detail"><button id="tutorial-start" type="button">Practice tutorial (unsaved)</button><span class="fact-detail-copy" role="tooltip">Practice is not saved and does not change saved worlds.</span></span>
           </section>
-          <p id="save-status" role="status"></p>
-          <p id="save-note" class="scale"></p>
-          <button id="save-rescan" type="button" hidden>Retry saved worlds</button>
-          <button id="save-persist" class="fact-detail" type="button" hidden>Request persistent storage<span class="fact-detail-copy" role="tooltip">Persistent storage protects saves from automatic browser eviction. The browser may request permission.</span></button>
-          <button id="save-export" type="button" hidden>Export raw save records</button>
-          <a id="save-download" href="about:blank" aria-label="Download save record" hidden>Download save record</a>
-          <h1>deadvox</h1>
-          <p><a id="open-controls" class="button-link" href="./controls.html?from=game" target="_blank" rel="noopener">Controls</a></p>
-          <div id="playtest-export" hidden>
-            <button id="playtest-metrics-export" type="button">Export playtest metrics</button>
-            <button id="playtest-replay-export" type="button">Export recent replay</button>
-            <p id="playtest-export-status" class="scale" role="status"></p>
+          <p id="save-status" role="status" data-menu-view="main storage"></p>
+          <p id="save-result" role="status" data-menu-view="main storage"></p>
+          <div id="save-problem-actions" data-menu-view="main storage">
+            <button id="save-rescan" type="button" hidden>Retry saved worlds</button>
+            <button id="save-export" type="button" hidden>Export raw save records</button>
+            <a id="save-download" href="about:blank" aria-label="Download save record" hidden>Download save record</a>
           </div>
-          <div id="hud-options"></div>
-          <div id="audio-options"></div>
-          <div id="graphics-options"></div>
-          <div id="fullscreen-options"></div>
-          <p class="scale">
-            View distance: <a href="#{radius:64}" data-view-distance="64">64 m</a> ·
-            <a href="#{radius:96}" data-view-distance="96">96 m</a> ·
-            <a href="#{radius:128}" data-view-distance="128">128 m (default)</a>.
-            <a href="?bench=1" id="bench-link">Run the benchmark</a> (about 3 minutes)
-          </p>
-          <p class="scale"><a href="#credits" id="show-credits">Credits</a> · <a href="./sounds.html" target="_blank" rel="noreferrer">Audio listening sheet</a> · <a href="https://github.com/roobie/skelly" target="_blank" rel="noopener">Project home</a> · <a id="playtest-feedback" href="https://github.com/roobie/skelly/issues/new?template=playtest-feedback.yml" target="_blank" rel="noopener">Send feedback</a></p>
-          <p id="build-revision" class="scale"></p>
+          <div class="menu-actions" data-menu-view="main">
+            <a id="open-controls" class="button-link" href="./controls.html?from=game" target="_blank" rel="noopener">Controls</a>
+            <button type="button" data-menu-open="settings" data-menu-text="settings"></button>
+            <nav class="menu-links">
+              <button type="button" data-menu-open="storage" data-menu-text="storage"></button>
+              <button type="button" data-menu-open="feedback" data-menu-text="feedback"></button>
+              <a href="../"><span data-menu-text="launcher"></span></a>
+            </nav>
+          </div>
+          <div data-menu-view="storage" hidden>
+            <p id="save-note" class="scale"></p>
+            <button id="save-persist" class="fact-detail" type="button" hidden>Request persistent storage<span class="fact-detail-copy" role="tooltip">Persistent storage protects saves from automatic browser eviction. The browser may request permission.</span></button>
+          </div>
+          <div data-menu-view="settings" hidden>
+            <div id="audio-options"></div>
+            <div id="hud-options"></div>
+            <details class="menu-group">
+              <summary><span data-menu-text="graphics"></span></summary>
+              <div id="fullscreen-options"></div>
+              <p class="scale">
+                View distance (reloads the game): <a href="#{radius:64}" data-view-distance="64">64 m</a> ·
+                <a href="#{radius:96}" data-view-distance="96">96 m</a> ·
+                <a href="#{radius:128}" data-view-distance="128">128 m (default)</a>
+              </p>
+              <div id="graphics-options"></div>
+            </details>
+          </div>
+          <div data-menu-view="feedback" hidden>
+            <p><a id="playtest-feedback" class="button-link" href="https://github.com/roobie/skelly/issues/new?template=playtest-feedback.yml" target="_blank" rel="noopener">Send feedback</a></p>
+            <div id="playtest-export" hidden>
+              <button id="playtest-metrics-export" type="button">Export playtest metrics</button>
+              <button id="playtest-replay-export" type="button">Export recent replay</button>
+              <p id="playtest-export-status" class="scale" role="status"></p>
+            </div>
+            <p id="build-revision" class="scale"></p>
+          </div>
         </div>
-        <div id="credits" hidden></div>
         </section>
         <div id="card-scroll-up" class="card-scroll-cue" hidden aria-hidden="true">↑</div>
         <div id="card-scroll-down" class="card-scroll-cue" hidden aria-hidden="true">↓</div>

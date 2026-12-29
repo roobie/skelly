@@ -151,7 +151,7 @@ const UiScreenTextSchema = strictObject({
     showHud: ['key'],
     audioHeading: [],
     volume: ['category'],
-    graphicsHeading: [],
+    advancedHeading: [],
     on: [],
     off: [],
     modDefault: [],
@@ -236,8 +236,19 @@ const UiScreenTextSchema = strictObject({
     debugStart: ['name'],
     debugPack: ['name'],
   }),
-  /** The main menu's play button before and after the world starts. */
-  menu: slottedTable({ play: [], continue: [] }),
+  /** The pause and title card: its play button before and after the world starts, headings and page links. */
+  menu: slottedTable({
+    play: [],
+    continue: [],
+    title: [],
+    paused: [],
+    settings: [],
+    graphics: [],
+    storage: [],
+    feedback: [],
+    launcher: [],
+    back: [],
+  }),
   credits: slottedTable({
     heading: [],
     none: [],
