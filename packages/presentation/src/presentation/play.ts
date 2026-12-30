@@ -2422,7 +2422,11 @@ const startPlayWith = (
     keyboardInput.sync();
     const overlayOpened = overlay.hidden && !state.overlayHidden;
     overlay.hidden = state.overlayHidden;
-    $('menu-title').textContent = state.started ? screenText.menu.paused : screenText.menu.title;
+    const title = state.started ? screenText.menu.paused : screenText.menu.title;
+    // This runs every frame, and any write to the page makes the menu pointer look up its target again.
+    if ($('menu-title').textContent !== title) {
+      $('menu-title').textContent = title;
+    }
     $('go').hidden = state.showGo === false;
     if (options.saveController) {
       options.saveController.setGoLabel(state.goLabel);

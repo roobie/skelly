@@ -181,7 +181,7 @@ const PUBLISHED_SITE = fileURLToPath(new URL('../../../../site', import.meta.url
 const LIT_MODULE = fileURLToPath(new URL('../../../../node_modules/lit-html/lit-html.js', import.meta.url));
 /**
  * The published layout has the launcher one level above the game. The stage server has only the game, so this
- * answers the parent's requests from `site`, with the launcher's CDN import served from the install.
+ * answers the parent's requests with the site's own files, and the launcher's CDN import with the installed copy.
  * @param {import('playwright').Page} page
  * @param {string} origin
  * @returns {Promise<() => Promise<void>>} stops serving it
