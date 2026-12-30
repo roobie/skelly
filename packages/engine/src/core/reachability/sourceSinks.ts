@@ -150,32 +150,57 @@ const creditQualityTools = (
 
 const creditRecoveryBonusTools = (
   ctx: SinkContext,
-  yields: readonly { readonly toolModifier?: { readonly quality: string } | undefined }[],
+  yields: readonly {
+    readonly toolModifier?: { readonly quality: string; readonly bonusByLevel: readonly number[] } | undefined;
+  }[],
   excludeItem?: string,
 ): void => {
   const { registry, closure, sunkItems } = ctx;
   for (const row of yields) {
-    const q = row.toolModifier?.quality;
-    if (!q) {
+    const mod = row.toolModifier;
+    if (!mod) {
       continue;
     }
     for (const itemId of closure.usableItems) {
       if (itemId === excludeItem && !closure.mayHaveTwo(itemId)) {
         continue;
       }
-      if ((registry.items.get(itemId)?.tool?.qualities[q] ?? 0) >= 1) {
+      const level = registry.items.get(itemId)?.tool?.qualities[mod.quality] ?? 0;
+      if (level >= 1 && (mod.bonusByLevel[Math.min(level - 1, mod.bonusByLevel.length - 1)] ?? 0) > 0) {
         sunkItems.add(itemId);
       }
     }
   }
 };
 
+const creditLiquidRecoverBonus = (ctx: SinkContext, spec: NonNullable<Operation['embeddedLiquidSpec']>): void => {
+  const def = ctx.registry.items.get(spec.item);
+  if (!def) {
+    return;
+  }
+  if (spec.op === 'disassembly') {
+    const rows = [
+      ...(def.disassembly?.yields ?? []),
+      ...(def.disassembly?.liquidRecovery ? [def.disassembly.liquidRecovery] : []),
+    ];
+    creditRecoveryBonusTools(ctx, rows, def.id);
+    return;
+  }
+  if (def.salvageLiquidRecovery) {
+    creditRecoveryBonusTools(ctx, [def.salvageLiquidRecovery], def.id);
+  }
+};
+
 const creditOpRecoveryBonus = (ctx: SinkContext, op: Operation): void => {
-  if ((op.kind === 'disassembly' || op.kind === 'liquidRecover') && op.selfSource?.dim === 'item') {
+  if (op.kind === 'disassembly' && op.selfSource?.dim === 'item') {
     const def = ctx.registry.items.get(op.selfSource.type);
     if (def?.disassembly) {
       creditRecoveryBonusTools(ctx, def.disassembly.yields, def.id);
     }
+    return;
+  }
+  if (op.kind === 'liquidRecover' && op.embeddedLiquidSpec) {
+    creditLiquidRecoverBonus(ctx, op.embeddedLiquidSpec);
     return;
   }
   if (op.kind === 'pieceTakeApart' && op.id.startsWith('pieceTakeApart:')) {
@@ -435,8 +460,7 @@ const buildAddonStubFittings = (
       cargo?: [number, number, number];
     };
   }[] = [];
-  for (let idx = 0; idx < blueprint.fittings.length; idx += 1) {
-    const f = blueprint.fittings[idx]!;
+  for (const f of blueprint.fittings) {
     let partType: string | undefined = f.part;
     if (gone.has(f.id)) {
       const rest = descriptor?.restorableFittings.get(f.id);
@@ -451,7 +475,7 @@ const buildAddonStubFittings = (
       mirror: f.mirror,
       supportedBy: f.supportedBy,
       item: {
-        uid: idx + 1,
+        uid: kept.length + 1,
         type: partType,
         count: 1,
         condition: 1,
@@ -481,12 +505,12 @@ const collectVehicleAddonSinks = (ctx: SinkContext, descriptors: readonly Vehicl
     return;
   }
   const bySpecKey = new Map(descriptors.map((d) => [d.specKey, d]));
-  const factory = new ItemFactory();
   for (const [specKey, { spec, count }] of bounds.vehicles) {
     const stubFittings = count === 0 ? undefined : buildAddonStubFittings(ctx, spec, bySpecKey.get(specKey));
     if (!stubFittings) {
       continue;
     }
+    const factory = new ItemFactory(stubFittings.length + 1);
     for (const addonDef of addonItems) {
       const svcQuals = addonDef.vehicle!.service?.qualities;
       if (!qualitiesMetInClosure(registry, closure, svcQuals)) {
@@ -650,38 +674,8 @@ const creditSingleItemEquipmentSink = (params: {
   }
 };
 
-const collectRemovedPartLiquids = (closure: ClosureResult): Map<string, Set<string>> => {
-  const removed = new Map<string, Set<string>>();
-  for (const op of closure.admittedOps.values()) {
-    const outItem = op.kind === 'partRemove' ? op.outputItems?.[0] : undefined;
-    if (!(outItem && op.unlocksDrawableLiquids?.length)) {
-      continue;
-    }
-    const set = removed.get(outItem) ?? new Set<string>();
-    for (const liq of op.unlocksDrawableLiquids) {
-      set.add(liq);
-    }
-    removed.set(outItem, set);
-  }
-  return removed;
-};
-
-const vesselHoldsDrawnLiquid = (
-  ctx: SinkContext,
-  itemId: string,
-  def: ItemDef,
-  removedLiquids: ReadonlySet<string> | undefined,
-): boolean => {
-  const init = def.vessel?.initialContents;
-  if (init?.kind === 'filled' && init.volumeMicrolitres > 0 && ctx.drawnLiquids.has(init.liquid)) {
-    return true;
-  }
-  for (const liq of ctx.bounds.items.get(itemId)?.filledLiquids ?? []) {
-    if (ctx.drawnLiquids.has(liq)) {
-      return true;
-    }
-  }
-  for (const liq of removedLiquids ?? []) {
+const vesselHoldsDrawnLiquid = (ctx: SinkContext, itemId: string): boolean => {
+  for (const liq of ctx.closure.readView.itemFilledLiquids.get(itemId) ?? []) {
     if (ctx.drawnLiquids.has(liq)) {
       return true;
     }
@@ -693,13 +687,12 @@ const creditVesselSinks = (ctx: SinkContext): void => {
   if (ctx.drawnLiquids.size === 0) {
     return;
   }
-  const removedPartLiquids = collectRemovedPartLiquids(ctx.closure);
   for (const itemId of ctx.closure.usableItems) {
     if (ctx.sunkItems.has(itemId)) {
       continue;
     }
     const def = ctx.registry.items.get(itemId);
-    if (def?.vessel && vesselHoldsDrawnLiquid(ctx, itemId, def, removedPartLiquids.get(itemId))) {
+    if (def?.vessel && vesselHoldsDrawnLiquid(ctx, itemId)) {
       ctx.sunkItems.add(itemId);
     }
   }

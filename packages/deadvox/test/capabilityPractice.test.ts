@@ -181,6 +181,7 @@ describe('capability practice bounds and triggers', () => {
       initialPlacedTypes: new Set(),
       startingKnownRecipes: new Set(['fx_train']),
     });
+    expect(threeHeld.getInternalError()).toBeUndefined();
     expect(threeHeld.achievableSkillLevels.get('fx_skill')).toBe(0);
 
     // Control: making fx_w3 wearable with a worn modifier lets 2 held + 1 worn reach 1 + 120 = 121 >= 100.
@@ -305,6 +306,7 @@ describe('capability practice bounds and triggers', () => {
       initialPlacedTypes: new Set(),
       startingKnownRecipes: new Set(['fx_train', 'fx_clone_charm']),
     });
+    expect(resOne.getInternalError()).toBeUndefined();
     expect(resOne.mayHaveTwo('fx_charm')).toBe(false);
     expect(resOne.achievableSkillLevels.get('fx_skill')).toBe(0);
 
@@ -420,6 +422,7 @@ describe('capability practice bounds and triggers', () => {
       initialUsableItems: new Set(),
       initialPlacedTypes: new Set(),
     });
+    expect(hostileClosure.getInternalError()).toBeUndefined();
     expect(hostileClosure.admittedOps.has('trigger:meleeBlock')).toBe(true);
     expect(hostileClosure.achievableSkillLevels.get(meleeSkill.id)!).toBeGreaterThan(0);
     // Unarmed contact wears no item.

@@ -17,7 +17,9 @@ import { diagnoseRecipes } from '@skelly/engine/internal/core/reachability/diagn
 import { evaluateCompetingLoadNotes } from '@skelly/engine/internal/core/reachability/power.ts';
 import { buildWorldClosureInput, foldSiteBounds } from '@skelly/engine/internal/core/reachability/siteFold.ts';
 import { partNeedsLiftingGear } from '@skelly/engine/internal/core/reachability/staticIndex.ts';
+import { FurnitureSchema, PartBlueprintSchema } from '@skelly/engine/internal/core/schema/furniture.ts';
 import { gameMinutes, gamePerHour, simSeconds } from '@skelly/engine/internal/core/time.ts';
+import { safeParse } from 'valibot';
 import { describe, expect, it } from 'vitest';
 import { baseRegistry } from './baseRegistry.ts';
 import { BASE_CLOCK, BASE_DAY_CYCLE } from './dayPhaseFixture.ts';
@@ -286,6 +288,7 @@ describe('capability power, housings, tool energy, and vehicle-engine charging',
     const noCable = computeClosure(
       buildWorldClosureInput({ registry: reg, bounds: sepBounds, startingKnownRecipes: new Set(['fx_machine_job']) }),
     );
+    expect(noCable.getInternalError()).toBeUndefined();
     expect(noCable.operationalMachines.has('fx_machine')).toBe(false);
     expect(noCable.admittedRecipes.has('fx_machine_job')).toBe(false);
 
@@ -609,6 +612,7 @@ describe('capability power, housings, tool energy, and vehicle-engine charging',
         startingKnownRecipes: new Set(['fx_drill_job']),
       }),
     );
+    expect(lowRes.getInternalError()).toBeUndefined();
     expect(lowRes.admittedRecipes.has('fx_drill_job')).toBe(false);
 
     // 3. Adding a serviced stationary charger raises cell charge to full -> fx_drill_job passes.
@@ -738,6 +742,7 @@ describe('capability power, housings, tool energy, and vehicle-engine charging',
         startingKnownRecipes: new Set(['fx_drill_job']),
       }),
     );
+    expect(vehHeavyRes.getInternalError()).toBeUndefined();
     expect(vehHeavyRes.admittedRecipes.has('fx_drill_job')).toBe(false);
   });
 
@@ -789,7 +794,9 @@ describe('capability power, housings, tool energy, and vehicle-engine charging',
     };
 
     // Negative control: without training material, skill stays 0 and cell cannot cover level-0 duration.
-    expect(runOrder(false, false).admittedRecipes.has('fx_drill_job3')).toBe(false);
+    const noTrain = runOrder(false, false);
+    expect(noTrain.getInternalError()).toBeUndefined();
+    expect(noTrain.admittedRecipes.has('fx_drill_job3')).toBe(false);
     // Positive controls: both operation orders reconsider and admit fx_drill_job3 after crafting reaches level 1.
     expect(runOrder(false, true).admittedRecipes.has('fx_drill_job3')).toBe(true);
     expect(runOrder(true, true).admittedRecipes.has('fx_drill_job3')).toBe(true);
@@ -900,6 +907,7 @@ describe('capability power, housings, tool energy, and vehicle-engine charging',
 
     // Negative control: 1 craftable producer cannot serve 600W.
     const oneKit = runWithKits(1);
+    expect(oneKit.getInternalError()).toBeUndefined();
     expect(oneKit.operationalMachines.has('fx_mach_f11')).toBe(false);
     expect(oneKit.admittedRecipes.has('fx_mach_job11')).toBe(false);
 
@@ -994,10 +1002,16 @@ describe('capability power, housings, tool energy, and vehicle-engine charging',
     };
 
     // Negative controls: 0 repair kits cannot restore the worn core, and default worn ceiling (0.6 < 0.7) cannot meet 0.7.
-    expect(run(0).operationalMachines.has('fx_mach5')).toBe(false);
-    expect(run(1, ['fx_rep_low_ceil5']).operationalMachines.has('fx_mach5')).toBe(false);
+    const zeroKits = run(0);
+    expect(zeroKits.getInternalError()).toBeUndefined();
+    expect(zeroKits.operationalMachines.has('fx_mach5')).toBe(false);
+    const lowCeil = run(1, ['fx_rep_low_ceil5']);
+    expect(lowCeil.getInternalError()).toBeUndefined();
+    expect(lowCeil.operationalMachines.has('fx_mach5')).toBe(false);
     // Positive control: with 1 repair kit and a pristine-ceiling repair, removing, repairing, and reinstalling restores it.
-    expect(run(1).operationalMachines.has('fx_mach5')).toBe(true);
+    const repaired = run(1);
+    expect(repaired.getInternalError()).toBeUndefined();
+    expect(repaired.operationalMachines.has('fx_mach5')).toBe(true);
   });
 
   it('preserves authored power producer multiplicity across scaling, pool bounds, and repeated assembly slots (R2 Finding 8)', () => {
@@ -1565,12 +1579,12 @@ describe('capability power, housings, tool energy, and vehicle-engine charging',
     // Sanity check: naive float64 addition collapses night and day sums to the same float.
     expect(half + (half + 0.003)).toBe(half + (half + 0.004));
 
-    // Positive control: BigInt peak selection picks day (...002 mW) and runs the machine cleanly.
+    // Positive control: BigInt peak selection picks day (...004 mW) and runs the machine cleanly.
     const exactOk = runSolar('fx_sol_b_ok_f');
     expect(exactOk.getInternalError()).toBeUndefined();
     expect(exactOk.operationalMachines.has('fx_sol_mach_f')).toBe(true);
 
-    // Negative control: 1 mW short (...001 mW in all phases) refuses cleanly with no internal error.
+    // Negative control: 1 mW short (...003 mW in all phases) refuses cleanly with no internal error.
     const shortRes = runSolar('fx_sol_b_short_f');
     expect(shortRes.getInternalError()).toBeUndefined();
     expect(shortRes.operationalMachines.has('fx_sol_mach_f')).toBe(false);
@@ -1740,11 +1754,12 @@ describe('capability power, housings, tool energy, and vehicle-engine charging',
     expect(open.admittedRecipes.has('fx_too_much_coolant9')).toBe(false);
   });
 
-  it('admits furniture ruin debris, housingPartRuin without service tools, cascading ruin, and excludes breachable doors (R4 Finding 1, Probe 5)', () => {
+  it('admits furniture ruin debris, housingPartRuin without service tools, cascading ruin, and breachable door support-loss vs direct exclusion (R4 Finding 1, Probe 5, R5 Finding 1)', () => {
     const reg = baseRegistry();
     makePowerFixture(reg);
     addItem(reg, 'fx_ruin_debris');
     addItem(reg, 'fx_ruin_part');
+    addItem(reg, 'fx_door_part');
     addItem(reg, 'fx_ruin_cell', { consumable: { capacity: 100 } });
     addItem(reg, 'fx_ruin_part_fitted', {
       consumableSlot: {
@@ -1754,7 +1769,7 @@ describe('capability power, housings, tool energy, and vehicle-engine charging',
         comesWith: 'fx_ruin_cell',
       },
     });
-    addItem(reg, 'fx_ruin_lock_tool', { tool: { qualities: { fxLockQ: 1 } } });
+    addItem(reg, 'fx_ruin_lock_tool', { tool: { qualities: { fxlockq: 1 } } });
     const sampleMelee = [...reg.items.values()].find((i) => i.weapon?.melee !== undefined)!.weapon!.melee!;
     addItem(reg, 'fx_ruin_sledge', {
       weapon: {
@@ -1766,7 +1781,6 @@ describe('capability power, housings, tool energy, and vehicle-engine charging',
         },
       },
     });
-    const baseFurn = structuredClone(reg.furniture.values().next().value!);
     const matKey = [...reg.furnitureMaterials.keys()][0]!;
     reg.furnitureMaterials.set('fx_ruin_mat', {
       ...structuredClone(reg.furnitureMaterials.get(matKey)!),
@@ -1781,43 +1795,68 @@ describe('capability power, housings, tool energy, and vehicle-engine charging',
           name: 'Core',
           accepts: ['fx_ruin_part', 'fx_ruin_part_fitted'],
           initial: { item: 'fx_ruin_part_fitted', condition: [1, 1] },
-          service: { qualities: { fxLockQ: 1 }, skills: {}, timeGameMinutes: gameMinutes(1) },
+          service: { qualities: { fxlockq: 1 }, skills: {}, timeGameMinutes: gameMinutes(1) },
         },
       ],
     });
-    // Strong housing (minimumStrength 400): unarmed cannot break it, sledge (500 - 10 = 490 >= 400) can!
-    addFurniture(reg, 'fx_strong_housing', {
-      material: 'fx_ruin_mat',
-      breach: { ...baseFurn.breach, minimumStrength: 400 },
+    reg.partBlueprints.set('fx_bp_door_ruin', {
+      id: 'fx_bp_door_ruin',
+      slots: [
+        {
+          id: 'latch',
+          name: 'Latch',
+          accepts: ['fx_door_part'],
+          initial: { item: 'fx_door_part', condition: [1, 1] },
+          service: { qualities: { fxlockq: 1 }, skills: {}, timeGameMinutes: gameMinutes(1) },
+        },
+      ],
+    });
+    const addCleanSolid = (id: string, extra: Partial<FurnitureDef> = {}): void => {
+      reg.furniture.set(id, {
+        id,
+        name: id,
+        size: [1, 1, 1],
+        color: '#888888',
+        material: 'fx_ruin_mat',
+        solid: true,
+        breach: { minimumStrength: 1, durability: 60 },
+        ...extra,
+      });
+    };
+    // Strong housing (minimumStrength 400): unarmed cannot break it, sledge (500 * 0.9 = 450 >= 400) can!
+    addCleanSolid('fx_strong_housing', {
+      breach: { minimumStrength: 400, durability: 60 },
       ruin: { debris: [{ item: 'fx_ruin_debris', count: 1 }] },
       takeApart: { parts: 'fx_bp_ruin' },
-      solid: true,
     });
-    // Fragile solid supporter (minimumStrength 1): unarmed can break it -> cascades liftable fx_unsmash_housing.
-    addFurniture(reg, 'fx_fragile_sup', {
-      material: 'fx_ruin_mat',
-      breach: { ...baseFurn.breach, minimumStrength: 1 },
-      solid: true,
+    // Fragile solid supporter (minimumStrength 1): unarmed can break it -> cascades liftable or supported pieces.
+    addCleanSolid('fx_fragile_sup', {
+      breach: { minimumStrength: 1, durability: 60 },
     });
-    addFurniture(reg, 'fx_unsmash_housing', {
-      material: 'fx_ruin_mat',
-      breach: { ...baseFurn.breach, minimumStrength: 99_999 },
+    // Strong solid supporter (minimumStrength 400): requires sledge to break, gating support-loss cascade.
+    addCleanSolid('fx_strong_sup', {
+      breach: { minimumStrength: 400, durability: 60 },
+    });
+    addCleanSolid('fx_unsmash_housing', {
+      breach: { minimumStrength: 99_999, durability: 60 },
       ruin: { debris: [{ item: 'fx_ruin_debris', count: 1 }] },
       takeApart: { parts: 'fx_bp_ruin' },
-      solid: true,
       massKg: 5,
     });
-    // Breachable non-body door: must NOT emit furnitureRuin even with low breach strength.
+    // Legal non-body breachable door with a parts blueprint and NO ruin.debris (required by FurnitureSchema).
     const sampleDoor = [...reg.furniture.values()].find((f) => f.door !== undefined && !isBodyDoor(f))!.door!;
-    addFurniture(reg, 'fx_breach_door', {
-      material: 'fx_ruin_mat',
-      breach: { ...baseFurn.breach, minimumStrength: 1 },
-      ruin: { debris: [{ item: 'fx_ruin_debris', count: 1 }] },
+    addCleanSolid('fx_breach_door', {
+      breach: { minimumStrength: 1, durability: 60 },
+      takeApart: { parts: 'fx_bp_door_ruin' },
       door: structuredClone(sampleDoor),
-      shape: undefined,
-      container: undefined,
     });
     expect(isBodyDoor(reg.furniture.get('fx_breach_door')!)).toBe(false);
+    for (const id of ['fx_bp_ruin', 'fx_bp_door_ruin']) {
+      expect(safeParse(PartBlueprintSchema, reg.partBlueprints.get(id)).issues ?? []).toEqual([]);
+    }
+    for (const id of ['fx_strong_housing', 'fx_fragile_sup', 'fx_strong_sup', 'fx_unsmash_housing', 'fx_breach_door']) {
+      expect(safeParse(FurnitureSchema, reg.furniture.get(id)).issues ?? []).toEqual([]);
+    }
     addRecipe(reg, 'fx_craft_from_fitted_cell', {
       result: { item: 'fx_out', count: 1 },
       components: [[{ item: 'fx_ruin_cell', count: 1 }]],
@@ -1885,18 +1924,45 @@ describe('capability power, housings, tool energy, and vehicle-engine charging',
     expect(cascaded.presentItems.has('fx_ruin_debris')).toBe(true);
     expect(cascaded.presentItems.has('fx_ruin_part_fitted')).toBe(true);
 
-    // 4. Breachable door exclusion: breaks into 'broken' instead of ruining into debris.
-    const doorBounds = createWorldBounds();
-    addPlacedToBounds(doorBounds, {
+    // 4. Direct breachable-door exclusion: direct strikes break the door leaf instead of ruining its housed part.
+    const doorAloneBounds = createWorldBounds();
+    addPlacedToBounds(doorAloneBounds, {
       furniture: 'fx_breach_door',
       count: 1,
       removable: false,
       nonEssential: true,
       origin: 't',
     });
-    const doorRes = computeClosure(buildWorldClosureInput({ registry: reg, bounds: doorBounds }));
-    expect(doorRes.getInternalError()).toBeUndefined();
-    expect(doorRes.presentItems.has('fx_ruin_debris')).toBe(false);
+    addItemToBounds(doorAloneBounds, { type: 'fx_ruin_sledge', count: 1, origin: 't' });
+    const doorAlone = computeClosure(buildWorldClosureInput({ registry: reg, bounds: doorAloneBounds }));
+    expect(doorAlone.getInternalError()).toBeUndefined();
+    expect(doorAlone.presentItems.has('fx_door_part')).toBe(false);
+
+    // 5. Support-loss destruction of a breachable door (R5 Finding 1): losing a solid support ruins the fastened door
+    // and releases its housed part without service tools, gated by what can actually break the support.
+    const doorGatedBounds = createWorldBounds();
+    addPlacedToBounds(doorGatedBounds, {
+      furniture: 'fx_breach_door',
+      count: 1,
+      removable: false,
+      nonEssential: true,
+      origin: 't',
+    });
+    addPlacedToBounds(doorGatedBounds, {
+      furniture: 'fx_strong_sup',
+      count: 1,
+      removable: false,
+      nonEssential: true,
+      origin: 't',
+    });
+    const doorGatedNoSledge = computeClosure(buildWorldClosureInput({ registry: reg, bounds: doorGatedBounds }));
+    expect(doorGatedNoSledge.getInternalError()).toBeUndefined();
+    expect(doorGatedNoSledge.presentItems.has('fx_door_part')).toBe(false);
+
+    addItemToBounds(doorGatedBounds, { type: 'fx_ruin_sledge', count: 1, origin: 't' });
+    const doorGatedWithSledge = computeClosure(buildWorldClosureInput({ registry: reg, bounds: doorGatedBounds }));
+    expect(doorGatedWithSledge.getInternalError()).toBeUndefined();
+    expect(doorGatedWithSledge.presentItems.has('fx_door_part')).toBe(true);
   });
 
   it('transports movable battery energy from a producer on Grid A to a fixed machine on disconnected Grid B without a cable (Advisory A)', () => {

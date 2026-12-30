@@ -1,6 +1,7 @@
 import type { ItemDef, Registry } from '@skelly/engine/content';
 import { disassemblyLiquidOutputs } from '@skelly/engine/internal/core/disassembly.ts';
 import { ONE_RAT, type Rational } from '@skelly/engine/internal/core/exactLinear.ts';
+import { packingRefusal } from '@skelly/engine/internal/core/holders.ts';
 import { validLiquidRecoveryChoices } from '@skelly/engine/internal/core/liquids.ts';
 import {
   addActorToBounds,
@@ -24,7 +25,10 @@ import { checkReachability } from '@skelly/engine/internal/core/reachability/ind
 import { addFixedLootItemBounds, addStartKitBounds } from '@skelly/engine/internal/core/reachability/lootBounds.ts';
 import { buildOperations } from '@skelly/engine/internal/core/reachability/operations.ts';
 import { buildWorldClosureInput } from '@skelly/engine/internal/core/reachability/siteFold.ts';
+import { FormSchema, ItemSchema } from '@skelly/engine/internal/core/schema/items.ts';
 import { gameMinutes, gamePerHour, simSeconds } from '@skelly/engine/internal/core/time.ts';
+import { vehicleContentIssues } from '@skelly/engine/internal/core/vehicleBlueprint.ts';
+import { safeParse } from 'valibot';
 import { describe, expect, it } from 'vitest';
 import { baseRegistry } from './baseRegistry.ts';
 
@@ -79,6 +83,7 @@ describe('capability recovery, mayHaveTwo, and sink evidence', () => {
       initialUsableItems: new Set(['fx_wrench']),
       initialPlacedTypes: new Set(),
     });
+    expect(oneWrench.getInternalError()).toBeUndefined();
     expect(oneWrench.mayHaveTwo('fx_wrench')).toBe(false);
     expect(oneWrench.admittedOps.has('disassembly:fx_wrench')).toBe(false);
     expect(oneWrench.presentItems.has('fx_scrap')).toBe(false);
@@ -101,6 +106,7 @@ describe('capability recovery, mayHaveTwo, and sink evidence', () => {
       initialUsableItems: new Set(['fx_wrench']),
       initialPlacedTypes: new Set(),
     });
+    expect(twoWrenches.getInternalError()).toBeUndefined();
     expect(twoWrenches.mayHaveTwo('fx_wrench')).toBe(true);
     expect(twoWrenches.admittedOps.has('disassembly:fx_wrench')).toBe(true);
     expect(twoWrenches.presentItems.has('fx_scrap')).toBe(true);
@@ -156,6 +162,7 @@ describe('capability recovery, mayHaveTwo, and sink evidence', () => {
       initialUsableItems: new Set(['fx_crate']),
       initialPlacedTypes: new Set(['fx_bench']),
     });
+    expect(stationOnly.getInternalError()).toBeUndefined();
     expect(stationOnly.presentItems.has('fx_part')).toBe(false);
 
     // Control: adding handheld fx_prybar raises yield to 1 -> fx_part becomes present.
@@ -174,6 +181,7 @@ describe('capability recovery, mayHaveTwo, and sink evidence', () => {
       initialUsableItems: new Set(['fx_crate', 'fx_prybar']),
       initialPlacedTypes: new Set(['fx_bench']),
     });
+    expect(withHandheld.getInternalError()).toBeUndefined();
     expect(withHandheld.presentItems.has('fx_part')).toBe(true);
   });
 
@@ -228,6 +236,7 @@ describe('capability recovery, mayHaveTwo, and sink evidence', () => {
       initialPlacedTypes: new Set(['fx_station_door', 'boarding:fx_board']),
     });
     // Self-excluding pieceTakeApart cannot use fx_station_door's own quality, while boardingRemove can!
+    expect(res.getInternalError()).toBeUndefined();
     expect(res.admittedOps.has('pieceTakeApart:fx_station_door')).toBe(false);
     expect(res.admittedOps.has('boardingRemove:fx_board')).toBe(true);
     expect(res.presentItems.has('fx_plank')).toBe(true);
@@ -285,6 +294,7 @@ describe('capability recovery, mayHaveTwo, and sink evidence', () => {
       startingKnownRecipes: new Set(['fx_alt_recipe']),
     });
 
+    expect(res.getInternalError()).toBeUndefined();
     expect(res.admittedRecipes.has('fx_alt_recipe')).toBe(true);
     const ev = res.evidenceOf('recipe:fx_alt_recipe');
     // Alternative 0 (1 cheap) is eligible; alternative 1 (2 scarce when only 1 exists) is ineligible.
@@ -345,6 +355,7 @@ describe('capability recovery, mayHaveTwo, and sink evidence', () => {
       initialUsableItems: new Set(['fx_wet_bundle']),
       initialPlacedTypes: new Set(),
     });
+    expect(noReceiver.getInternalError()).toBeUndefined();
     expect(noReceiver.presentItems.has('fx_rag')).toBe(true);
     expect(noReceiver.drawableLiquids.has(liquidId)).toBe(false);
 
@@ -368,6 +379,7 @@ describe('capability recovery, mayHaveTwo, and sink evidence', () => {
       initialUsableItems: new Set(['fx_wet_bundle', 'fx_cup']),
       initialPlacedTypes: new Set(),
     });
+    expect(withReceiver.getInternalError()).toBeUndefined();
     expect(withReceiver.drawableLiquids.has(liquidId)).toBe(true);
     expect(
       withReceiver.queryGoal({
@@ -447,6 +459,7 @@ describe('capability recovery, mayHaveTwo, and sink evidence', () => {
       initialVesselsWithFilledSource: new Set(['fx_tank']),
       initialDrawableLiquids: new Set(),
     });
+    expect(soleRemovable.getInternalError()).toBeUndefined();
     expect(soleRemovable.admittedOps.has(`liquidDrain:tank_a:fx_tank:${liquidId}`)).toBe(false);
     expect(
       soleRemovable.queryGoal({
@@ -483,6 +496,7 @@ describe('capability recovery, mayHaveTwo, and sink evidence', () => {
       initialVesselsWithFilledSource: new Set(['fx_tank']),
       initialDrawableLiquids: new Set(),
     });
+    expect(permRes.getInternalError()).toBeUndefined();
     expect(permRes.mayHaveTwo('fx_tank')).toBe(false);
     expect(permRes.admittedOps.has(`liquidDrain:tank_perm:fx_tank:${liquidId}`)).toBe(true);
     expect(permRes.drawableLiquids.has(liquidId)).toBe(true);
@@ -530,9 +544,12 @@ describe('capability recovery, mayHaveTwo, and sink evidence', () => {
       });
 
     // Negative control: 1 copy cannot both be consumed and retained as tool.
-    expect(runWithCount(1).admittedRecipes.has('fx_multi_craft')).toBe(false);
+    const one = runWithCount(1);
+    expect(one.getInternalError()).toBeUndefined();
+    expect(one.admittedRecipes.has('fx_multi_craft')).toBe(false);
     // Positive control: 2 copies suffice (1 consumed + 1 retained supplying both fxCut and fxPry).
     const two = runWithCount(2);
+    expect(two.getInternalError()).toBeUndefined();
     expect(two.admittedRecipes.has('fx_multi_craft')).toBe(true);
     expect(two.presentItems.has('fx_multi_out')).toBe(true);
   });
@@ -580,11 +597,13 @@ describe('capability recovery, mayHaveTwo, and sink evidence', () => {
 
     // Negative control: a single standing bench cannot supply its own take-apart quality.
     const one = runWithBenches(1);
+    expect(one.getInternalError()).toBeUndefined();
     expect(one.admittedOps.has('pieceTakeApart:fx_twin_bench')).toBe(false);
     expect(one.presentItems.has('fx_twin_part')).toBe(false);
 
     // Positive control: two identical standing benches supply each other and record stationQuality evidence.
     const two = runWithBenches(2);
+    expect(two.getInternalError()).toBeUndefined();
     expect(two.admittedOps.has('pieceTakeApart:fx_twin_bench')).toBe(true);
     expect(two.presentItems.has('fx_twin_part')).toBe(true);
     expect(two.evidenceOf('pieceTakeApart:fx_twin_bench').providers).toContainEqual({
@@ -642,10 +661,16 @@ describe('capability recovery, mayHaveTwo, and sink evidence', () => {
       });
 
     // Negative control: 1A + 1B leaves no unconsumed tool copy after reserving a tool UID.
-    expect(runWithCounts(1, 1).admittedRecipes.has('fx_two_prov_craft')).toBe(false);
+    const oneEach = runWithCounts(1, 1);
+    expect(oneEach.getInternalError()).toBeUndefined();
+    expect(oneEach.admittedRecipes.has('fx_two_prov_craft')).toBe(false);
     // Positive controls: a single extra copy of either A or B covers both qualities and admits the recipe.
-    expect(runWithCounts(2, 1).admittedRecipes.has('fx_two_prov_craft')).toBe(true);
-    expect(runWithCounts(1, 2).admittedRecipes.has('fx_two_prov_craft')).toBe(true);
+    const extraA = runWithCounts(2, 1);
+    expect(extraA.getInternalError()).toBeUndefined();
+    expect(extraA.admittedRecipes.has('fx_two_prov_craft')).toBe(true);
+    const extraB = runWithCounts(1, 2);
+    expect(extraB.getInternalError()).toBeUndefined();
+    expect(extraB.admittedRecipes.has('fx_two_prov_craft')).toBe(true);
   });
 
   it('preserves shared multitool reservation past 64 tool types via equivalence-class collapsing (R3 Finding 1)', () => {
@@ -915,8 +940,8 @@ describe('capability recovery, mayHaveTwo, and sink evidence', () => {
         skill: 'crafting',
         timeGameMinutes: gameMinutes(1),
         qualities: {},
-        yields: [{ item: 'fx_sum_solid', count: 1, fractions: [1], rounding: 'floor' }],
-        liquidRecovery: { fractions: [1], rounding: 'floor' },
+        yields: [{ item: 'fx_sum_solid', count: 2, fractions: [0.5, 1], rounding: 'floor' }],
+        liquidRecovery: { fractions: [0.5, 1], rounding: 'floor' },
       },
     });
     addItem(reg, 'fx_indiv_donor', {
@@ -924,8 +949,8 @@ describe('capability recovery, mayHaveTwo, and sink evidence', () => {
         skill: 'crafting',
         timeGameMinutes: gameMinutes(1),
         qualities: {},
-        yields: [{ item: 'fx_sum_solid', count: 1, fractions: [1], rounding: 'floor' }],
-        liquidRecovery: { fractions: [1], rounding: 'floor' },
+        yields: [{ item: 'fx_sum_solid', count: 2, fractions: [0.5, 1], rounding: 'floor' }],
+        liquidRecovery: { fractions: [0.5, 1], rounding: 'floor' },
       },
     });
     addItem(reg, 'fx_sum_jug', {
@@ -938,7 +963,11 @@ describe('capability recovery, mayHaveTwo, and sink evidence', () => {
     addItem(reg, 'fx_sum_rx', {
       vessel: { capacityMicrolitres: 2000, accepts: ['fx_sum_liq'], initialContents: { kind: 'empty' } },
     });
-    // Single-result donor consumes TWO mandatory groups of 500 uL each -> 1,000 uL embedded per unit!
+    for (const id of ['fx_sum_donor', 'fx_indiv_donor', 'fx_sum_jug', 'fx_sum_rx']) {
+      expect(safeParse(ItemSchema, reg.items.get(id)).success).toBe(true);
+    }
+    // Single-result donor consumes TWO mandatory groups of 500 uL each -> 1,000 uL embedded per unit;
+    // at skill 0 (fraction 0.5) recovery yields 500 uL (vs 250 uL if only one group were recorded).
     reg.recipes.set('fx_craft_sum_donor', {
       id: 'fx_craft_sum_donor',
       category: 'fixture',
@@ -974,7 +1003,7 @@ describe('capability recovery, mayHaveTwo, and sink evidence', () => {
       timeGameMinutes: gameMinutes(1),
       skills: {},
       qualities: {},
-      components: [[{ item: 'fx_sum_solid', count: 1 }], [{ liquid: 'fx_sum_liq', volumeMicrolitres: 1000 }]],
+      components: [[{ item: 'fx_sum_solid', count: 1 }], [{ liquid: 'fx_sum_liq', volumeMicrolitres: 500 }]],
     });
     reg.recipes.set('fx_final_over_craft', {
       id: 'fx_final_over_craft',
@@ -985,7 +1014,7 @@ describe('capability recovery, mayHaveTwo, and sink evidence', () => {
       timeGameMinutes: gameMinutes(1),
       skills: {},
       qualities: {},
-      components: [[{ item: 'fx_sum_solid', count: 1 }], [{ liquid: 'fx_sum_liq', volumeMicrolitres: 1001 }]],
+      components: [[{ item: 'fx_sum_solid', count: 1 }], [{ liquid: 'fx_sum_liq', volumeMicrolitres: 501 }]],
     });
 
     const bounds = createWorldBounds();
@@ -1016,6 +1045,49 @@ describe('capability recovery, mayHaveTwo, and sink evidence', () => {
   it('mints and extracts recursive factory-fitted comesWith children across recipes, disassembly, fixed loot, kits, and packages without double-counting (R4 Finding 4, Probe 3)', () => {
     const reg = baseRegistry();
     reg.recipes.clear();
+    const formId = 'fx_fc_form';
+    reg.forms.set(formId, { id: formId, name: 'Fixture cells', countLine: '{count} fixture cells' });
+    expect(safeParse(FormSchema, reg.forms.get(formId)).issues ?? []).toEqual([]);
+    const baseModel = structuredClone(reg.models.get(reg.items.get('car_battery')!.model!)!);
+    const partBox = [{ min: [0, 0, 0] as [number, number, number], max: [0.4, 0.4, 0.4] as [number, number, number] }];
+    reg.models.set('fx_fc_frame_m', {
+      ...baseModel,
+      id: 'fx_fc_frame_m',
+      stowage: undefined,
+      motion: undefined,
+      parts: { body: { massKg: 1, centreOfMass: [0, 0, 0], collision: partBox } },
+    });
+    reg.models.set('fx_fc_outer_m', {
+      ...baseModel,
+      id: 'fx_fc_outer_m',
+      motion: undefined,
+      parts: { body: { massKg: 0.5, centreOfMass: [0, 0, 0], collision: partBox } },
+      stowage: {
+        seats: [
+          {
+            standard: 'fx_fc_std',
+            frame: { position: [0, 0, 0], normal: [0, 0, 1], up: [0, 1, 0] },
+          },
+        ],
+      },
+    });
+    reg.models.set('fx_fc_part_m', {
+      ...baseModel,
+      id: 'fx_fc_part_m',
+      motion: undefined,
+      parts: { body: { massKg: 1, centreOfMass: [0, 0, 0], collision: partBox } },
+      stowage: {
+        slots: [
+          {
+            id: 'kit',
+            accepts: ['fx_fc_std'],
+            envelope: { min: [-0.5, -0.5, -0.5], max: [0.5, 0.5, 0.5] },
+            frame: { position: [0, 0, 0], normal: [0, 0, 1], up: [0, 1, 0] },
+          },
+        ],
+      },
+    });
+    reg.vehicleMounts.set('fx_fc_mp', { id: 'fx_fc_mp', name: 'FC Mount', capability: 'storage' });
     addItem(reg, 'fx_fc_inner', { consumable: { capacity: 10 } });
     addItem(reg, 'fx_fc_mid', {
       consumable: { capacity: 10 },
@@ -1026,8 +1098,16 @@ describe('capability recovery, mayHaveTwo, and sink evidence', () => {
         comesWith: 'fx_fc_inner',
       },
     });
-    addItem(reg, 'fx_fc_box');
+    addItem(reg, 'fx_fc_box', {
+      container: {
+        holds: { forms: [formId], oneKind: true },
+        pockets: [{ layout: 'pile', handlingSimSeconds: simSeconds(1) }],
+        maxCount: 4,
+      },
+    });
     addItem(reg, 'fx_fc_outer', {
+      model: 'fx_fc_outer_m',
+      form: formId,
       consumableSlot: {
         accepts: ['fx_fc_mid'],
         swapSimSeconds: simSeconds(1),
@@ -1036,6 +1116,7 @@ describe('capability recovery, mayHaveTwo, and sink evidence', () => {
       },
       packaging: { holder: 'fx_fc_box', count: 2 },
     });
+    expect(packingRefusal(reg, 'fx_fc_box', { uid: 1, type: 'fx_fc_outer', count: 2, condition: 1 })).toBeUndefined();
     addItem(reg, 'fx_fc_raw');
     addItem(reg, 'fx_fc_out');
     reg.recipes.set('fx_fc_craft_outer', {
@@ -1135,8 +1216,17 @@ describe('capability recovery, mayHaveTwo, and sink evidence', () => {
 
     // 6. Vehicle stowed cargo and removed vehicle part both mint recursive factory-fitted grandchildren.
     const noObstruction = { sight: false, light: 0, sound: false, combat: false } as const;
-    addItem(reg, 'fx_fc_frame', { vehicle: { capabilities: [], obstruction: noObstruction } });
+    addItem(reg, 'fx_fc_frame', {
+      model: 'fx_fc_frame_m',
+      vehicle: {
+        capabilities: ['structure'],
+        obstruction: noObstruction,
+        sites: { rack: { main: 'Main' } },
+      },
+    });
     addItem(reg, 'fx_fc_part', {
+      model: 'fx_fc_part_m',
+      container: { pockets: [{ slot: 'kit', grid: [2, 2], handlingSimSeconds: simSeconds(1) }] },
       consumableSlot: {
         accepts: ['fx_fc_mid'],
         swapSimSeconds: simSeconds(1),
@@ -1145,10 +1235,13 @@ describe('capability recovery, mayHaveTwo, and sink evidence', () => {
       },
       vehicle: {
         mount: 'fx_fc_mp',
-        capabilities: [],
+        capabilities: ['storage'],
         obstruction: noObstruction,
       },
     });
+    for (const id of ['fx_fc_inner', 'fx_fc_mid', 'fx_fc_box', 'fx_fc_outer', 'fx_fc_frame', 'fx_fc_part']) {
+      expect(safeParse(ItemSchema, reg.items.get(id)).issues ?? []).toEqual([]);
+    }
     reg.vehicleBlueprints.set('fx_fc_veh_bp', {
       id: 'fx_fc_veh_bp',
       name: 'Probe 3 Car',
@@ -1159,6 +1252,7 @@ describe('capability recovery, mayHaveTwo, and sink evidence', () => {
           part: 'fx_fc_part',
           at: [0, 1, 0],
           supportedBy: ['frame'],
+          site: { provider: 'fx_fc_frame', key: 'rack', position: 'main' },
           service: { mount: 'fx_fc_mp', qualities: {}, timeGameMinutes: gameMinutes(1) },
         },
       ],
@@ -1173,11 +1267,13 @@ describe('capability recovery, mayHaveTwo, and sink evidence', () => {
           part: 'fx_fc_part',
           at: [0, 1, 0],
           supportedBy: ['frame'],
+          site: { provider: 'fx_fc_frame', key: 'rack', position: 'main' },
           service: { mount: 'fx_fc_mp', qualities: {}, timeGameMinutes: gameMinutes(1) },
           stowed: { kit: 'fx_fc_outer' },
         },
       ],
     });
+    expect(vehicleContentIssues(reg).filter((i) => i.id.startsWith('fx_fc_'))).toEqual([]);
     const stowedBounds = createWorldBounds();
     addVehicleToBounds(stowedBounds, { blueprint: 'fx_fc_veh_stowed_bp' }, 1);
     const stowedClosure = computeClosure(

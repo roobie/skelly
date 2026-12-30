@@ -413,7 +413,14 @@ export const computeItemLiquidRecoveryMints = (params: {
           { toolLevel: handheldToolLevel, operation },
         )
       : [];
-  return [...solid, ...recovered.map((r) => ({ stock: liquidStock(r.liquid), amount: intRat(r.volumeMicrolitres) }))];
+  return [
+    ...solid,
+    ...recovered.map((r) => ({
+      stock: liquidStock(r.liquid),
+      amount: intRat(r.volumeMicrolitres),
+      recovered: true as const,
+    })),
+  ];
 };
 
 export const computePieceTakeApartMints = (params: {
@@ -865,33 +872,22 @@ const appendCascadeRuinOps = (params: {
   }
 };
 
-const collectCraftableSolidFurniture = (registry: Registry): string[] =>
-  [
-    ...new Set(
-      [...registry.recipes.values()].flatMap((r) => {
-        if (r.repair || !('entity' in r.result)) {
-          return [];
-        }
-        const f = registry.furniture.get(r.result.entity);
-        return f && f.solid !== false && !isBreachableDoor(f) ? [f.id] : [];
-      }),
-    ),
-  ].sort(compareCodeUnits);
+const collectCraftableEntities = (registry: Registry): Set<string> =>
+  new Set([...registry.recipes.values()].flatMap((r) => (!r.repair && 'entity' in r.result ? [r.result.entity] : [])));
 
 const appendRuinOpsForFurniture = (params: {
   readonly input: OperationBuildInput;
   readonly def: FurnitureDef;
   readonly fittedIndex: FittedItemIndex;
+  readonly craftableEntities: ReadonlySet<string>;
   readonly craftableSolid: readonly string[];
   readonly directByFurn: ReadonlyMap<string, DirectRuinAccess>;
   readonly ops: Operation[];
 }): void => {
-  const { input, def, fittedIndex, craftableSolid, directByFurn, ops } = params;
-  if (isBreachableDoor(def)) {
-    return;
-  }
+  const { input, def, fittedIndex, craftableEntities, craftableSolid, directByFurn, ops } = params;
+  const breachableDoor = isBreachableDoor(def);
   const bp = def.takeApart?.parts ? input.registry.partBlueprints.get(def.takeApart.parts) : undefined;
-  const debris = def.ruin?.debris ?? [];
+  const debris = breachableDoor ? [] : (def.ruin?.debris ?? []);
   if (debris.length === 0 && !bp) {
     return;
   }
@@ -915,7 +911,7 @@ const appendRuinOpsForFurniture = (params: {
       }),
     );
   }
-  if (!access.unconditional && liftableFurniture(def)) {
+  if (!access.unconditional && (liftableFurniture(def) || craftableEntities.has(def.id))) {
     appendCascadeRuinOps({
       def,
       mints,
@@ -934,10 +930,16 @@ const buildFurnitureRuinOps = (input: OperationBuildInput, fittedIndex: FittedIt
   for (const def of registry.furniture.values()) {
     directByFurn.set(def.id, computeDirectFurnitureRuin(ctx, def));
   }
-  const craftableSolid = collectCraftableSolidFurniture(registry);
+  const craftableEntities = collectCraftableEntities(registry);
+  const craftableSolid = [...craftableEntities]
+    .filter((id) => {
+      const f = registry.furniture.get(id);
+      return Boolean(f && f.solid !== false && !isBreachableDoor(f));
+    })
+    .sort(compareCodeUnits);
   const ops: Operation[] = [];
   for (const def of registry.furniture.values()) {
-    appendRuinOpsForFurniture({ input, def, fittedIndex, craftableSolid, directByFurn, ops });
+    appendRuinOpsForFurniture({ input, def, fittedIndex, craftableEntities, craftableSolid, directByFurn, ops });
   }
   return ops;
 };

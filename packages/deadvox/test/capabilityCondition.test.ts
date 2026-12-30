@@ -191,6 +191,7 @@ describe('capability condition thresholds and repair bounds', () => {
       initialPlacedTypes: new Set(),
       startingKnownRecipes: new Set(['fx_repair_gadget']),
     });
+    expect(finiteClosure.getInternalError()).toBeUndefined();
     expect(finiteClosure.achievableSkillLevels.get('fx_repair_skill')).toBe(0);
 
     // Control 1: 3 initial opportunities (3 * 40 >= 100) reaches level 1.
@@ -299,6 +300,7 @@ describe('capability condition thresholds and repair bounds', () => {
       startingKnownRecipes: new Set(['fx_repair_pristine']),
     });
     const pristineClosure = computeClosure(pristineInput);
+    expect(pristineClosure.getInternalError()).toBeUndefined();
     expect(pristineClosure.admittedRecipes.has('fx_repair_pristine')).toBe(false);
     expect(pristineClosure.achievableSkillLevels.get('crafting') ?? 0).toBe(0);
     const diag = diagnoseRecipes({
@@ -486,7 +488,9 @@ describe('capability condition thresholds and repair bounds', () => {
     };
 
     // Negative control: without compatible ammo, shot op stays unadmitted and attachment repair stays blocked.
-    expect(runShot(false).admittedRecipes.has('fx_rep_subulp_att')).toBe(false);
+    const noShot = runShot(false);
+    expect(noShot.getInternalError()).toBeUndefined();
+    expect(noShot.admittedRecipes.has('fx_rep_subulp_att')).toBe(false);
     // Positive control: adding ammo admits the shot op, unlocking unbounded sub-ULP attachment repair.
     const shotRes = runShot(true);
     expect(shotRes.admittedRecipes.has('fx_rep_subulp_att')).toBe(true);

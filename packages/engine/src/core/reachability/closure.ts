@@ -217,7 +217,12 @@ const sameAwardGain = (a: Rational | 'unbounded', b: Rational | 'unbounded'): bo
   a === 'unbounded' || b === 'unbounded' ? a === b : sameRat(a, b);
 const sameMints = (a: readonly OperationMint[], b: readonly OperationMint[]): boolean =>
   a.length === b.length &&
-  a.every((m, i) => stockKey(m.stock) === stockKey(b[i]!.stock) && sameRat(m.amount, b[i]!.amount));
+  a.every(
+    (m, i) =>
+      stockKey(m.stock) === stockKey(b[i]!.stock) &&
+      sameRat(m.amount, b[i]!.amount) &&
+      Boolean(m.recovered) === Boolean(b[i]!.recovered),
+  );
 const sameEmpties = (a: readonly EmptyingCredit[], b: readonly EmptyingCredit[]): boolean =>
   a.length === b.length && a.every((c, ci) => c.vessel === b[ci]!.vessel && sameRat(c.credit, b[ci]!.credit));
 const sameGroupEmpties = (a: readonly OperationGroup[], b: readonly OperationGroup[]): boolean =>
@@ -1092,7 +1097,7 @@ class ClosureState {
         op.kind === 'liquidRecover' &&
         op.embeddedLiquidSpec &&
         (op.embeddedLiquidSpec.item !== vessel || this.mayHaveTwo(vessel)) &&
-        op.mints.some((m) => m.stock.dim === 'liquid' && m.stock.liquid === liquid && m.amount.num > 0n)
+        op.mints.some((m) => m.recovered && m.stock.dim === 'liquid' && m.stock.liquid === liquid && m.amount.num > 0n)
       ) {
         return true;
       }
@@ -1456,7 +1461,10 @@ class ClosureState {
     return false;
   }
 
-  private applyItemMintEffect(mint: OperationMint & { readonly stock: Extract<Stock, { dim: 'item' }> }): void {
+  private applyItemMintEffect(
+    op: Operation,
+    mint: OperationMint & { readonly stock: Extract<Stock, { dim: 'item' }> },
+  ): void {
     const { type } = mint.stock;
     this.presentItems.add(type);
     const maxCond = mint.maxCondition ?? 1;
@@ -1475,7 +1483,9 @@ class ClosureState {
       this.itemCharge.set(type, charge);
     }
     const init = def?.vessel?.initialContents;
-    if (init?.kind === 'filled' && init.volumeMicrolitres > 0) {
+    const isVehicleTankRemove =
+      op.kind === 'partRemove' && op.source.startsWith('vehicle:') && def?.vehicle?.capabilities.includes('fuel');
+    if (mint.mayBeEmpty !== true && !isVehicleTankRemove && init?.kind === 'filled' && init.volumeMicrolitres > 0) {
       this.vesselsNeedingEmptyRow.add(type);
       this.recordItemFilledLiquid(type, init.liquid);
       const key = vesselLiquidKey(type, init.liquid);
@@ -1487,12 +1497,12 @@ class ClosureState {
     }
   }
 
-  private applyMintEffect(mint: OperationMint): void {
+  private applyMintEffect(op: Operation, mint: OperationMint): void {
     if (mint.amount.num <= 0n) {
       return;
     }
     if (mint.stock.dim === 'item') {
-      this.applyItemMintEffect(mint as OperationMint & { readonly stock: Extract<Stock, { dim: 'item' }> });
+      this.applyItemMintEffect(op, mint as OperationMint & { readonly stock: Extract<Stock, { dim: 'item' }> });
     } else if (mint.stock.dim === 'placed') {
       this.placedTypes.add(mint.stock.type);
     } else if (mint.stock.dim === 'liquid') {
@@ -1525,7 +1535,7 @@ class ClosureState {
     }
     if (op.kind === 'liquidRecover') {
       for (const mint of op.mints) {
-        if (mint.stock.dim === 'liquid' && mint.amount.num > 0n) {
+        if (mint.recovered && mint.stock.dim === 'liquid' && mint.amount.num > 0n) {
           this.recoveredLiquids.add(mint.stock.liquid);
         }
       }
@@ -1534,7 +1544,7 @@ class ClosureState {
 
   private applyAdmittedEffects(op: Operation): void {
     for (const mint of op.mints) {
-      this.applyMintEffect(mint);
+      this.applyMintEffect(op, mint);
     }
     this.applyLiquidAdmittedEffects(op);
     if (addNewToSet(this.unlockedUnboundedRepairOpps, op.unlocksUnboundedRepairOpps)) {
@@ -1663,7 +1673,7 @@ class ClosureState {
     if (!(op.kind === 'liquidRecover' && donorItem)) {
       return;
     }
-    const recovered = op.mints.filter((m) => m.stock.dim === 'liquid' && m.amount.num > 0n);
+    const recovered = op.mints.filter((m) => m.recovered && m.stock.dim === 'liquid' && m.amount.num > 0n);
     if (recovered.length === 0) {
       return;
     }

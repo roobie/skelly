@@ -417,6 +417,7 @@ describe('capability world-source upper bounds', () => {
     );
 
     const closure = computeClosure(buildWorldClosureInput({ registry: reg, bounds }));
+    expect(closure.getInternalError()).toBeUndefined();
     // Material-level burnsTo is in rubbleBlockIds -> burn + rubbleClear yields fx_charcoal.
     expect(closure.admittedOps.has('blockBurn:fx_burnable_log')).toBe(true);
     expect(closure.admittedOps.has('rubbleClear:fx_ash_rubble')).toBe(true);

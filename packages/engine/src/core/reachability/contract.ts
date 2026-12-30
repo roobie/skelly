@@ -169,6 +169,7 @@ export interface OperationMint {
   readonly maxCondition?: number | undefined;
   readonly mayBeEmpty?: boolean | undefined;
   readonly maxCharge?: number | undefined;
+  readonly recovered?: true | undefined;
 }
 
 export interface OperationTransition {

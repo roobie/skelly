@@ -275,6 +275,8 @@ interface RemovalPlan {
 interface RestorableState {
   readonly canStayPresent: boolean;
   readonly parts: readonly string[];
+  readonly ownSiteParts?: readonly string[] | undefined;
+  readonly missingSupports: ReadonlySet<string>;
   readonly supportGroups: readonly (readonly string[])[];
   readonly qualities: Readonly<Record<string, number>>;
 }
@@ -853,12 +855,45 @@ const collectRestoredSiteParts = (
   return [...siteParts].sort(compareCodeUnits);
 };
 
+const buildDeduplicatedSupportGroups = (
+  analysis: DrawAnalysis,
+  restorable: ReadonlyMap<string, RestorableState>,
+  missingSupports: ReadonlySet<string>,
+  ownSiteParts: readonly string[] | undefined,
+): (readonly string[])[] => {
+  const groups: (readonly string[])[] = [];
+  const seenGroupKeys = new Set<string>();
+  const addGroup = (parts: readonly string[]): void => {
+    const key = parts.join('\0');
+    if (!seenGroupKeys.has(key)) {
+      seenGroupKeys.add(key);
+      groups.push(parts);
+    }
+  };
+  for (const ancFitting of analysis.fittings) {
+    if (!missingSupports.has(ancFitting.id)) {
+      continue;
+    }
+    const anc = restorable.get(ancFitting.id)!;
+    addGroup(anc.parts);
+    if (anc.ownSiteParts) {
+      addGroup(anc.ownSiteParts);
+    }
+  }
+  if (ownSiteParts) {
+    addGroup(ownSiteParts);
+  }
+  return groups;
+};
+
 const resolveSupportRestoration = (
   ctx: VehicleEvalContext,
   fitting: VehicleFittingDef,
 ): {
   readonly available: boolean;
   readonly staying: boolean;
+  readonly missingSupports: ReadonlySet<string>;
+  readonly ownSiteParts?: readonly string[] | undefined;
   readonly requiredSupportGroups: readonly (readonly string[])[];
   readonly qualities: Record<string, number>;
 } => {
@@ -867,28 +902,46 @@ const resolveSupportRestoration = (
     fitting.supportedBy.length === 0 || canAbsenceCoexistWithKept(analysis, [], fitting.supportedBy);
   const siteProviderStays = hasQualifyingSiteProvider(registry, analysis, fitting);
   if (supportsCanStay && siteProviderStays) {
-    return { available: true, staying: true, requiredSupportGroups: [], qualities: {} };
+    return { available: true, staying: true, missingSupports: new Set(), requiredSupportGroups: [], qualities: {} };
   }
   if (!fitting.supportedBy.every((id) => restorable.has(id))) {
-    return { available: false, staying: false, requiredSupportGroups: [], qualities: {} };
+    return { available: false, staying: false, missingSupports: new Set(), requiredSupportGroups: [], qualities: {} };
   }
-  const groups: (readonly string[])[] = [];
+  const missingSupports = new Set<string>();
   const quals: Record<string, number> = {};
   for (const supId of fitting.supportedBy) {
     const rest = restorable.get(supId)!;
     if (!rest.canStayPresent) {
-      groups.push(rest.parts, ...rest.supportGroups);
+      missingSupports.add(supId);
+      for (const ancId of rest.missingSupports) {
+        missingSupports.add(ancId);
+      }
       mergeQualities(quals, rest.qualities);
     }
   }
+  let ownSiteParts: readonly string[] | undefined;
   if (fitting.site && !siteProviderStays) {
     const siteParts = collectRestoredSiteParts(ctx, fitting, quals);
     if (siteParts.length === 0) {
-      return { available: false, staying: false, requiredSupportGroups: [], qualities: {} };
+      return {
+        available: false,
+        staying: false,
+        missingSupports: new Set(),
+        requiredSupportGroups: [],
+        qualities: {},
+      };
     }
-    groups.push(siteParts);
+    ownSiteParts = siteParts;
   }
-  return { available: true, staying: false, requiredSupportGroups: groups, qualities: quals };
+  const groups = buildDeduplicatedSupportGroups(analysis, restorable, missingSupports, ownSiteParts);
+  return {
+    available: true,
+    staying: false,
+    missingSupports,
+    ownSiteParts,
+    requiredSupportGroups: groups,
+    qualities: quals,
+  };
 };
 
 const tryRestoreMissingFitting = (
@@ -918,14 +971,27 @@ const tryRestoreMissingFitting = (
   const quals: Record<string, number> = { ...service.qualities };
   mergeQualities(quals, cover.qualities);
   mergeQualities(quals, sup.qualities);
-  return { canStayPresent: false, parts, supportGroups: sup.requiredSupportGroups, qualities: quals };
+  return {
+    canStayPresent: false,
+    parts,
+    ownSiteParts: sup.ownSiteParts,
+    missingSupports: sup.missingSupports,
+    supportGroups: sup.requiredSupportGroups,
+    qualities: quals,
+  };
 };
 
 const computeRestorableFittings = (ctx: VehicleEvalContext, withoutSources: ReadonlySet<string> | undefined): void => {
   const { registry, analysis, restorable } = ctx;
   for (const fitting of analysis.fittings) {
     if (canAbsenceCoexistWithKept(analysis, [], [fitting.id])) {
-      restorable.set(fitting.id, { canStayPresent: true, parts: [fitting.part], supportGroups: [], qualities: {} });
+      restorable.set(fitting.id, {
+        canStayPresent: true,
+        parts: [fitting.part],
+        missingSupports: new Set(),
+        supportGroups: [],
+        qualities: {},
+      });
     }
   }
   const sortedItemIds = [...registry.items.keys()].sort(compareCodeUnits);

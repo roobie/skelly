@@ -210,6 +210,7 @@ describe('capability liquids, vessels, fitted tanks, and lights', () => {
     const neg = computeClosure(
       buildWorldClosureInput({ registry: reg, bounds, startingKnownRecipes: new Set(['fx_double_use']) }),
     );
+    expect(neg.getInternalError()).toBeUndefined();
     expect(neg.admittedRecipes.has('fx_double_use')).toBe(false);
 
     // Control: make vessel pourable and add an empty compatible receiver.
@@ -273,6 +274,7 @@ describe('capability liquids, vessels, fitted tanks, and lights', () => {
     const neg = computeClosure(
       buildWorldClosureInput({ registry: reg, bounds, startingKnownRecipes: new Set(['fx_lamp_plus_oil']) }),
     );
+    expect(neg.getInternalError()).toBeUndefined();
     // Burn is admitted on its own, yet cannot satisfy lamp + liquid simultaneously because burn consumes the oil.
     expect(neg.admittedOps.has('liquidBurn:fx_lamp:fx_lamp_oil')).toBe(true);
     expect(neg.admittedRecipes.has('fx_lamp_plus_oil')).toBe(false);
@@ -346,6 +348,7 @@ describe('capability liquids, vessels, fitted tanks, and lights', () => {
         startingKnownRecipes: new Set(['fx_make_widget', 'fx_goal_needs_liquid', 'fx_goal_no_liquid']),
       }),
     );
+    expect(res.getInternalError()).toBeUndefined();
     expect(res.admittedRecipes.has('fx_make_widget')).toBe(true);
     // Token alternative does not empty fx_jar, while acid alternative spends the acid that fx_goal_needs_liquid needs.
     expect(res.admittedRecipes.has('fx_goal_needs_liquid')).toBe(false);
@@ -432,6 +435,7 @@ describe('capability liquids, vessels, fitted tanks, and lights', () => {
         startingKnownRecipes: new Set(['fx_consume_lamp']),
       }),
     );
+    expect(lampRes.getInternalError()).toBeUndefined();
     expect(lampRes.admittedRecipes.has('fx_consume_lamp')).toBe(false);
 
     // Control 1: plain pourable vessel (primaryAction === 'none') passes the filler gate.
@@ -507,6 +511,7 @@ describe('capability liquids, vessels, fitted tanks, and lights', () => {
         startingKnownRecipes: new Set(['fx_tank_only', 'fx_tank_and_diesel']),
       }),
     );
+    expect(burnRes.getInternalError()).toBeUndefined();
     expect(burnRes.admittedRecipes.has('fx_tank_only')).toBe(true);
     expect(burnRes.admittedRecipes.has('fx_tank_and_diesel')).toBe(false);
 
@@ -526,6 +531,7 @@ describe('capability liquids, vessels, fitted tanks, and lights', () => {
         startingKnownRecipes: new Set(['fx_tank_only']),
       }),
     );
+    expect(soleRes.getInternalError()).toBeUndefined();
     expect(soleRes.admittedRecipes.has('fx_tank_only')).toBe(false);
 
     // Control: add a second, partially filled loose tank of the same type (so neither tank starts empty).
@@ -731,6 +737,7 @@ describe('capability liquids, vessels, fitted tanks, and lights', () => {
         startingKnownRecipes: new Set(['fx_use_fuel9', 'fx_double_fuel9', 'fx_consume_empty_tank9']),
       }),
     );
+    expect(lockedRes.getInternalError()).toBeUndefined();
     expect(lockedRes.drawableLiquids.has('fx_rem_fuel9')).toBe(false);
     expect(lockedRes.admittedRecipes.has('fx_use_fuel9')).toBe(false);
     expect(lockedRes.admittedRecipes.has('fx_consume_empty_tank9')).toBe(false);
@@ -747,6 +754,7 @@ describe('capability liquids, vessels, fitted tanks, and lights', () => {
         startingKnownRecipes: new Set(['fx_use_fuel9', 'fx_double_fuel9', 'fx_consume_empty_tank9']),
       }),
     );
+    expect(openRes.getInternalError()).toBeUndefined();
     expect(openRes.drawableLiquids.has('fx_rem_fuel9')).toBe(true);
     expect(openRes.admittedRecipes.has('fx_use_fuel9')).toBe(true);
     expect(openRes.admittedRecipes.has('fx_double_fuel9')).toBe(false);
@@ -761,6 +769,7 @@ describe('capability liquids, vessels, fitted tanks, and lights', () => {
         startingKnownRecipes: new Set(['fx_consume_empty_tank9']),
       }),
     );
+    expect(noDrainRes.getInternalError()).toBeUndefined();
     expect(noDrainRes.presentItems.has('fx_rem_tank9')).toBe(true);
     expect(noDrainRes.admittedRecipes.has('fx_consume_empty_tank9')).toBe(false);
   });
@@ -953,11 +962,13 @@ describe('capability liquids, vessels, fitted tanks, and lights', () => {
 
     // Negative control 1: no distinct pourable receiver -> cannot drain -> cannot empty tank for consumption.
     const noRx = run({ filledTankOverride: true, withReceiver: false });
+    expect(noRx.getInternalError()).toBeUndefined();
     expect([...noRx.admittedOps.keys()].some((id) => id.startsWith('liquidDrain:'))).toBe(false);
     expect(noRx.admittedRecipes.has('fx_consume_tank6')).toBe(false);
 
     // Negative control 2: empty tank + liquid trapped only in a separate non-pourable bottle -> no spurious drain.
     const trapped = run({ filledTankOverride: false, withReceiver: true, withSealedJug: true });
+    expect(trapped.getInternalError()).toBeUndefined();
     expect([...trapped.admittedOps.keys()].some((id) => id.startsWith('liquidDrain:'))).toBe(false);
     expect([...trapped.admittedOps.keys()].some((id) => id.startsWith('liquidPour'))).toBe(false);
   });

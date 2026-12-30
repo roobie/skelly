@@ -15,9 +15,10 @@ import { addStartKitBounds } from '@skelly/engine/internal/core/reachability/loo
 import { buildWorldClosureInput } from '@skelly/engine/internal/core/reachability/siteFold.ts';
 import { checkSourceSinkLints } from '@skelly/engine/internal/core/reachability/sourceSinks.ts';
 import { partNeedsLiftingGear } from '@skelly/engine/internal/core/reachability/staticIndex.ts';
+import { extractVehicleSources } from '@skelly/engine/internal/core/reachability/vehicleSources.ts';
 import { gameMinutes, simSeconds } from '@skelly/engine/internal/core/time.ts';
 import { startMicrojoules } from '@skelly/engine/internal/core/vehicleBattery.ts';
-import { vehicleSitesIssues } from '@skelly/engine/internal/core/vehicleBlueprint.ts';
+import { vehicleContentIssues, vehicleSitesIssues } from '@skelly/engine/internal/core/vehicleBlueprint.ts';
 import { drawVehicleState } from '@skelly/engine/internal/core/vehicleState.ts';
 import { describe, expect, it } from 'vitest';
 import { baseRegistry } from './baseRegistry.ts';
@@ -102,6 +103,7 @@ describe('capability vehicles: cargo, covers, supports, grouped wreck losses, an
     const strippedBounds = createWorldBounds();
     addVehicleToBounds(strippedBounds, { blueprint: 'fx_cargo_car', state: 'fx_stripped_kit' }, 1);
     const strippedRes = computeClosure(buildWorldClosureInput({ registry: reg, bounds: strippedBounds }));
+    expect(strippedRes.getInternalError()).toBeUndefined();
     expect(strippedRes.presentItems.has('fx_medkit')).toBe(false);
   });
 
@@ -185,6 +187,7 @@ describe('capability vehicles: cargo, covers, supports, grouped wreck losses, an
     const coupledBounds = createWorldBounds();
     addVehicleToBounds(coupledBounds, { blueprint: 'fx_coupled_wreck', state: 'fx_wreck_state' }, 1);
     const coupledRes = computeClosure(buildWorldClosureInput({ registry: reg, bounds: coupledBounds }));
+    expect(coupledRes.getInternalError()).toBeUndefined();
     expect(coupledRes.presentItems.has('fx_target_part')).toBe(false);
 
     const indepBounds = createWorldBounds();
@@ -253,6 +256,7 @@ describe('capability vehicles: cargo, covers, supports, grouped wreck losses, an
     const noToolBounds = createWorldBounds();
     addVehicleToBounds(noToolBounds, { blueprint: 'fx_service_car' }, 1);
     const noToolRes = computeClosure(buildWorldClosureInput({ registry: reg, bounds: noToolBounds }));
+    expect(noToolRes.getInternalError()).toBeUndefined();
     expect(noToolRes.presentItems.has('fx_alternator')).toBe(false);
     expect(noToolRes.presentItems.has('fx_heavy_engine')).toBe(false);
     expect(noToolRes.presentItems.has('fx_fixed_trim')).toBe(false);
@@ -262,6 +266,7 @@ describe('capability vehicles: cargo, covers, supports, grouped wreck losses, an
     addVehicleToBounds(oneVehBounds, { blueprint: 'fx_service_car' }, 1);
     addItemToBounds(oneVehBounds, { type: 'fx_wrench', count: 1, origin: 'test' });
     const oneVehRes = computeClosure(buildWorldClosureInput({ registry: reg, bounds: oneVehBounds }));
+    expect(oneVehRes.getInternalError()).toBeUndefined();
     expect(oneVehRes.presentItems.has('fx_alternator')).toBe(true);
     expect(oneVehRes.mayHaveTwo('fx_alternator')).toBe(false);
     expect(oneVehRes.presentItems.has('fx_heavy_engine')).toBe(false);
@@ -355,6 +360,7 @@ describe('capability vehicles: cargo, covers, supports, grouped wreck losses, an
     const unnamedBounds = createWorldBounds();
     addVehicleToBounds(unnamedBounds, { blueprint: 'fx_named_car', state: 'fx_zero_kit_wreck' }, 1);
     const unnamedRes = computeClosure(buildWorldClosureInput({ registry: reg, bounds: unnamedBounds }));
+    expect(unnamedRes.getInternalError()).toBeUndefined();
     expect(unnamedRes.presentItems.has('fx_unique_med')).toBe(false);
     expect(unnamedRes.drawableLiquids.has('fx_named_gas')).toBe(false);
     expect(unnamedRes.itemCharge.get('fx_named_bat') ?? 0).toBe(0);
@@ -485,6 +491,7 @@ describe('capability vehicles: cargo, covers, supports, grouped wreck losses, an
       origin: 'test',
     });
     const emptyRes = computeClosure(buildWorldClosureInput({ registry: reg, bounds: emptyBounds }));
+    expect(emptyRes.getInternalError()).toBeUndefined();
     expect(emptyRes.runnableVehicles.size).toBe(0);
     expect(
       emptyRes.queryGoal({
@@ -545,6 +552,7 @@ describe('capability vehicles: cargo, covers, supports, grouped wreck losses, an
       origin: 'test',
     });
     const noFillerRes = computeClosure(buildWorldClosureInput({ registry: reg, bounds: noFillerBounds }));
+    expect(noFillerRes.getInternalError()).toBeUndefined();
     expect([...noFillerRes.admittedOps.keys()].some((id) => id.startsWith('liquidPourFiller:'))).toBe(false);
   });
 
@@ -635,6 +643,7 @@ describe('capability vehicles: cargo, covers, supports, grouped wreck losses, an
         startingKnownRecipes: new Set(['fx_rep_vpart23']),
       }),
     );
+    expect(pristineRes.getInternalError()).toBeUndefined();
     expect(pristineRes.admittedRecipes.has('fx_rep_vpart23')).toBe(false);
 
     // R2 Finding 3: Beta distribution with mean 0.5, spread 0.1 can reach > 0.7 and satisfy a 0.7 housing requirement,
@@ -709,8 +718,12 @@ describe('capability vehicles: cargo, covers, supports, grouped wreck losses, an
       return computeClosure(buildWorldClosureInput({ registry: reg, bounds: b }));
     };
 
-    expect(runHousingWithState('fx_beta_half23').operationalMachines.has('fx_mach23')).toBe(true);
-    expect(runHousingWithState('fx_const_half23').operationalMachines.has('fx_mach23')).toBe(false);
+    const betaRes = runHousingWithState('fx_beta_half23');
+    expect(betaRes.getInternalError()).toBeUndefined();
+    expect(betaRes.operationalMachines.has('fx_mach23')).toBe(true);
+    const constRes = runHousingWithState('fx_const_half23');
+    expect(constRes.getInternalError()).toBeUndefined();
+    expect(constRes.operationalMachines.has('fx_mach23')).toBe(false);
   });
 
   it('grants engine-burn emptying credit for compatible player-fitted filled tanks without a filler (R2 Finding 6)', () => {
@@ -797,10 +810,12 @@ describe('capability vehicles: cargo, covers, supports, grouped wreck losses, an
 
     // Negative control: missing mount service quality prevents fitting/removing the replacement tank.
     const locked = run(false);
+    expect(locked.getInternalError()).toBeUndefined();
     expect(locked.admittedRecipes.has('fx_consume_empty_tank6')).toBe(false);
 
     // Positive control: wrench enables fit + engine burn + removal, emptying the tank without double-spending its fuel.
     const open = run(true);
+    expect(open.getInternalError()).toBeUndefined();
     expect([...open.admittedOps.keys()].some((id) => id.startsWith('vehicleEngineBurnFit:'))).toBe(true);
     expect(open.admittedRecipes.has('fx_consume_empty_tank6')).toBe(true);
     expect(open.admittedRecipes.has('fx_double_use6')).toBe(false);
@@ -984,9 +999,13 @@ describe('capability vehicles: cargo, covers, supports, grouped wreck losses, an
     };
 
     // Positive control: 29 uJ battery starts a 29 uJ engine without losing 1 uJ in float round-tripping.
-    expect(runForEngine('fx_eng29_4').runnableVehicles.size).toBe(1);
+    const eng29Res = runForEngine('fx_eng29_4');
+    expect(eng29Res.getInternalError()).toBeUndefined();
+    expect(eng29Res.runnableVehicles.size).toBe(1);
     // Negative control: 29 uJ battery cannot start a 30 uJ engine.
-    expect(runForEngine('fx_eng30_4').runnableVehicles.size).toBe(0);
+    const eng30Res = runForEngine('fx_eng30_4');
+    expect(eng30Res.getInternalError()).toBeUndefined();
+    expect(eng30Res.runnableVehicles.size).toBe(0);
   });
 
   it('accepts substitute site providers via runtime standsIn for replacement fits and Contract D mount sinks (R3 Finding 10)', () => {
@@ -1381,4 +1400,101 @@ describe('capability vehicles: cargo, covers, supports, grouped wreck losses, an
     expect(withTray.getInternalError()).toBeUndefined();
     expect(withTray.runnableVehicles.size).toBe(1);
   });
+
+  it('keeps vehicle support restoration polynomial and bounded on deep shared-support diamond DAGs (R5 Finding 6)', () => {
+    const reg = baseRegistry();
+    reg.recipes.clear();
+    const levels = 24;
+    const fittings = registerDiamondDagVehicle(reg, levels);
+    expect(vehicleContentIssues(reg).filter((i) => i.id.startsWith('fx_dag_'))).toEqual([]);
+
+    const extractBounds = createWorldBounds();
+    addVehicleToBounds(extractBounds, { blueprint: 'fx_dag_bp', removed: ['root'] }, 1);
+    const extracted = extractVehicleSources(reg, extractBounds);
+    expect(extracted.vehicleDescriptors.length).toBe(1);
+    const desc = extracted.vehicleDescriptors[0]!;
+    expect(desc.restorableFittings.size).toBe(fittings.length);
+    expect([...desc.restorableFittings.values()].every((r) => r.supportGroups.length <= fittings.length)).toBe(true);
+    expect(desc.restorableFittings.get(`n_${levels}_a`)?.supportGroups.length).toBe(levels);
+
+    // End-to-end positive & negative control: top part fits iff root and all intermediate levels are present.
+    const runDag = (includeRoot: boolean) => {
+      const bounds = createWorldBounds();
+      addVehicleToBounds(bounds, { blueprint: 'fx_dag_bp', removed: ['root'] }, 1);
+      for (let lvl = includeRoot ? 0 : 1; lvl <= levels; lvl += 1) {
+        addItemToBounds(bounds, { type: `fx_dag_p_${lvl}`, count: 1, origin: 'test' });
+      }
+      const closure = computeClosure(buildWorldClosureInput({ registry: reg, bounds }));
+      const lints = checkSourceSinkLints(reg, { bounds, closure });
+      return { closure, lints };
+    };
+
+    const withRoot = runDag(true);
+    expect(withRoot.closure.getInternalError()).toBeUndefined();
+    expect(withRoot.lints.filter((i) => i.code === 'reachability-internal')).toEqual([]);
+    expect(withRoot.lints.find((i) => i.path === `items:fx_dag_p_${levels}`)).toBeUndefined();
+
+    const noRoot = runDag(false);
+    expect(noRoot.closure.getInternalError()).toBeUndefined();
+    expect(noRoot.lints.filter((i) => i.code === 'reachability-internal')).toEqual([]);
+    expect(noRoot.lints.map((i) => i.path)).toContain(`items:fx_dag_p_${levels}`);
+  });
 });
+
+const registerDiamondDagVehicle = (
+  reg: Registry,
+  levels: number,
+): NonNullable<ReturnType<Registry['vehicleBlueprints']['get']>>['fittings'][number][] => {
+  const baseModel = structuredClone(reg.models.get(reg.items.get('car_battery')!.model!)!);
+  reg.models.set('fx_dag_m', {
+    ...baseModel,
+    id: 'fx_dag_m',
+    motion: undefined,
+    stowage: undefined,
+    parts: {
+      body: {
+        massKg: 1,
+        centreOfMass: [0, 0, 0],
+        collision: [{ min: [0, 0, 0], max: [0.3, 0.3, 0.3] }],
+      },
+    },
+  });
+  for (let lvl = 0; lvl <= levels; lvl += 1) {
+    const mountId = `fx_dag_m_${lvl}`;
+    reg.vehicleMounts.set(mountId, { id: mountId, name: `DAG Mount ${lvl}`, capability: 'structure' });
+    addItem(reg, `fx_dag_p_${lvl}`, {
+      model: 'fx_dag_m',
+      vehicle: {
+        mount: mountId,
+        capabilities: ['structure'],
+        obstruction: NO_OBSTRUCTION,
+        ...(lvl < levels ? { sites: { next: { a: 'Left', b: 'Right' } } } : {}),
+      },
+    });
+  }
+  const fittings: NonNullable<ReturnType<Registry['vehicleBlueprints']['get']>>['fittings'][number][] = [
+    {
+      id: 'root',
+      part: 'fx_dag_p_0',
+      at: [0, 0, 0],
+      supportedBy: [],
+      service: { mount: 'fx_dag_m_0', qualities: {}, timeGameMinutes: gameMinutes(1) },
+    },
+  ];
+  for (let lvl = 1; lvl <= levels; lvl += 1) {
+    const supports = lvl === 1 ? ['root'] : [`n_${lvl - 1}_a`, `n_${lvl - 1}_b`];
+    const provider = `fx_dag_p_${lvl - 1}`;
+    for (const side of ['a', 'b'] as const) {
+      fittings.push({
+        id: `n_${lvl}_${side}`,
+        part: `fx_dag_p_${lvl}`,
+        at: [side === 'a' ? 0 : 1, lvl, 0],
+        supportedBy: supports,
+        site: { provider, key: 'next', position: side },
+        service: { mount: `fx_dag_m_${lvl}`, qualities: {}, timeGameMinutes: gameMinutes(1) },
+      });
+    }
+  }
+  reg.vehicleBlueprints.set('fx_dag_bp', { id: 'fx_dag_bp', name: 'Diamond Support DAG', fittings });
+  return fittings;
+};

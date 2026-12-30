@@ -1,6 +1,5 @@
 // Runtime PowerNetwork adapter, housing failure-state evaluation, vehicle-engine charging, and craftFuel.
 
-import { isBodyDoor } from '../blockEntities.ts';
 import { claimed } from '../capabilities.ts';
 import type { CraftCharacter } from '../character.ts';
 import { compareCodeUnits } from '../codeUnitOrder.ts';
@@ -101,7 +100,6 @@ const pushHousingCandidateOps = (
     readonly initialStock: ReturnType<typeof housingPartStock>;
     readonly ruinStock: ReturnType<typeof housingPartStock>;
     readonly hasInitialStock: boolean;
-    readonly ruinable: boolean;
   },
 ): void => {
   const { registry, def, blueprint, slot, fittedIndex, withoutSources, operations } = ctx;
@@ -115,16 +113,16 @@ const pushHousingCandidateOps = (
     withoutSources,
   });
   const init = itemDef?.vessel?.initialContents;
-  const liquidMints: OperationMint[] =
-    init?.kind === 'filled' && init.volumeMicrolitres > 0
-      ? [{ stock: liquidStock(init.liquid), amount: { num: BigInt(Math.round(init.volumeMicrolitres)), den: 1n } }]
-      : [];
+  const filledInit = init?.kind === 'filled' && init.volumeMicrolitres > 0;
+  const liquidMints: OperationMint[] = filledInit
+    ? [{ stock: liquidStock(init.liquid), amount: { num: BigInt(Math.round(init.volumeMicrolitres)), den: 1n } }]
+    : [];
   const mints: OperationMint[] = [
     {
       stock: itemStock(cand.item, ZERO_INCLUSIVE),
       amount: ONE_RAT,
       maxCondition: seededMaxCondition(cand.cond),
-      mayBeEmpty: init?.kind !== 'filled',
+      mayBeEmpty: !filledInit,
     },
     ...fittedMints,
     ...liquidMints,
@@ -150,22 +148,22 @@ const pushHousingCandidateOps = (
       ? { unlocksUnboundedRepairOpps: repairEffects.unlocksUnbounded }
       : {}),
   };
-  operations.push({
-    ...baseOp,
-    id: `housingPartRemove:${def.id}:${slot.id}:${cand.tag}:${cand.item}`,
-    requires: meta.requires,
-    consumes: removeConsumes,
-    requiredSkills: meta.requiredSkills,
-  });
-  if (meta.ruinable) {
-    operations.push({
+  operations.push(
+    {
+      ...baseOp,
+      id: `housingPartRemove:${def.id}:${slot.id}:${cand.tag}:${cand.item}`,
+      requires: meta.requires,
+      consumes: removeConsumes,
+      requiredSkills: meta.requiredSkills,
+    },
+    {
       ...baseOp,
       id: `housingPartRuin:${def.id}:${slot.id}:${cand.tag}:${cand.item}`,
       requires: [],
       consumes: [{ alternatives: [{ stock: meta.ruinStock, amount: ONE_RAT }] }, ...removeConsumes],
       requiredSkills: {},
-    });
-  }
+    },
+  );
 };
 
 const extractHousingSlotOps = (ctx: HousingSlotExtractCtx): void => {
@@ -177,11 +175,8 @@ const extractHousingSlotOps = (ctx: HousingSlotExtractCtx): void => {
   if (hasInitialStock) {
     housingPartStocks.set(`housingPart:${def.id}:${slot.id}:initial`, { stock: initialStock, count: placedCount });
   }
-  const ruinable = !(def.door !== undefined && !isBodyDoor(def));
   const ruinStock = housingPartStock(def.id, `${slot.id}:ruin`);
-  if (ruinable) {
-    housingPartStocks.set(`housingPart:${def.id}:${slot.id}:ruin`, { stock: ruinStock, count: 0 });
-  }
+  housingPartStocks.set(`housingPart:${def.id}:${slot.id}:ruin`, { stock: ruinStock, count: 0 });
   const candidates: { readonly tag: string; readonly item: string; readonly cond: readonly [number, number] }[] = [];
   const alwaysFails = among.length === 1 && among[0] === slot.id;
   if (slot.initial && !alwaysFails) {
@@ -210,7 +205,6 @@ const extractHousingSlotOps = (ctx: HousingSlotExtractCtx): void => {
         initialStock,
         ruinStock,
         hasInitialStock,
-        ruinable,
       });
     }
   }

@@ -11,10 +11,14 @@ import {
 import { computeClosure } from '@skelly/engine/internal/core/reachability/closure.ts';
 import { diagnoseRecipes } from '@skelly/engine/internal/core/reachability/diagnostics.ts';
 import { checkReachability } from '@skelly/engine/internal/core/reachability/index.ts';
+import { addStartKitBounds } from '@skelly/engine/internal/core/reachability/lootBounds.ts';
 import { buildWorldClosureInput } from '@skelly/engine/internal/core/reachability/siteFold.ts';
 import { checkSourceSinkLints } from '@skelly/engine/internal/core/reachability/sourceSinks.ts';
 import { spentCaseId } from '@skelly/engine/internal/core/reachability/staticIndex.ts';
+import { ItemSchema } from '@skelly/engine/internal/core/schema/items.ts';
 import { gameMinutes, gamePerHour, simSeconds } from '@skelly/engine/internal/core/time.ts';
+import { vehicleContentIssues } from '@skelly/engine/internal/core/vehicleBlueprint.ts';
+import { safeParse } from 'valibot';
 import { describe, expect, it } from 'vitest';
 import { baseRegistry } from './baseRegistry.ts';
 
@@ -404,6 +408,7 @@ describe('evidence-based source and sink lints (Contract D)', () => {
       startingKnownRecipes: new Set(['fx_two_groups']),
     });
     const closure = computeClosure(closureInput);
+    expect(closure.getInternalError()).toBeUndefined();
     expect(closure.admittedRecipes.has('fx_two_groups')).toBe(false);
 
     // Contract B (all-alternatives): every authored alternative has a source -> 0 issues (joint shortfall belongs to Contract A).
@@ -596,10 +601,11 @@ describe('evidence-based source and sink lints (Contract D)', () => {
       origin: 'test',
     });
     const soloClosure = computeClosure(buildWorldClosureInput({ registry: reg, bounds: soloBounds }));
+    expect(soloClosure.getInternalError()).toBeUndefined();
     expect(soloClosure.admittedOps.has('liquidPourLoose:fx_src_jar13:fx_xfer_liq13')).toBe(false);
-    expect(checkSourceSinkLints(reg, { bounds: soloBounds, closure: soloClosure }).map((i) => i.path)).toContain(
-      'items:fx_src_jar13',
-    );
+    const soloLints = checkSourceSinkLints(reg, { bounds: soloBounds, closure: soloClosure });
+    expect(soloLints.filter((i) => i.code === 'reachability-internal')).toEqual([]);
+    expect(soloLints.map((i) => i.path)).toContain('items:fx_src_jar13');
 
     // Negative 2: non-pourable source + empty receiver -> transfer cannot run -> both remain orphans.
     const npBounds = createWorldBounds();
@@ -612,7 +618,10 @@ describe('evidence-based source and sink lints (Contract D)', () => {
     });
     addItemToBounds(npBounds, { type: 'fx_dst_jar13', count: 1, mayBeEmpty: true, origin: 'test' });
     const npClosure = computeClosure(buildWorldClosureInput({ registry: reg, bounds: npBounds }));
-    const npLintPaths = checkSourceSinkLints(reg, { bounds: npBounds, closure: npClosure }).map((i) => i.path);
+    expect(npClosure.getInternalError()).toBeUndefined();
+    const npLints = checkSourceSinkLints(reg, { bounds: npBounds, closure: npClosure });
+    expect(npLints.filter((i) => i.code === 'reachability-internal')).toEqual([]);
+    const npLintPaths = npLints.map((i) => i.path);
     expect(npLintPaths).toContain('items:fx_np_src13');
     expect(npLintPaths).toContain('items:fx_dst_jar13');
 
@@ -844,10 +853,11 @@ describe('evidence-based source and sink lints (Contract D)', () => {
         skill: 'crafting',
         timeGameMinutes: gameMinutes(1),
         qualities: {},
-        yields: [{ item: 'fx_scrap_r4', count: 1, fractions: [1], rounding: 'floor' }],
-        liquidRecovery: { fractions: [1], rounding: 'floor' },
+        yields: [{ item: 'fx_scrap_r4', count: 2, fractions: [0.5, 1], rounding: 'floor' }],
+        liquidRecovery: { fractions: [0.5, 1], rounding: 'floor' },
       },
     });
+    expect(safeParse(ItemSchema, reg.items.get('fx_donor_r4')).success).toBe(true);
 
     // Part A: placed generator + non-pourable filled vessel -> vessel CANNOT participate -> stays orphan!
     const genBounds = createWorldBounds();
@@ -1015,5 +1025,312 @@ describe('evidence-based source and sink lints (Contract D)', () => {
     const posLints = checkSourceSinkLints(reg, { bounds: posBounds, closure: posClosure });
     expect(posLints.filter((i) => i.code === 'reachability-internal')).toEqual([]);
     expect(posLints.find((i) => i.path === 'items:fx_addon_p4')).toBeUndefined();
+  });
+
+  it('uses attained vessel fill provenance rather than factory initialContents defaults for Contract D (R5 Finding 2)', () => {
+    const reg = baseRegistry();
+    reg.recipes.clear();
+    const sampleLiq = structuredClone(reg.liquids.values().next().value!);
+    reg.liquids.set('fx_ovr_liq', { ...sampleLiq, id: 'fx_ovr_liq', name: 'Override Liquid' });
+    addItem(reg, 'fx_ovr_food', { food: { calories: 100, water: 0, consumeSimSeconds: simSeconds(1) } });
+    addItem(reg, 'fx_ovr_vessel_a', {
+      vessel: {
+        capacityMicrolitres: 1000,
+        accepts: ['fx_ovr_liq'],
+        initialContents: { kind: 'filled', liquid: 'fx_ovr_liq', volumeMicrolitres: 500 },
+      },
+    });
+    addItem(reg, 'fx_ovr_vessel_b', {
+      vessel: {
+        capacityMicrolitres: 1000,
+        accepts: ['fx_ovr_liq'],
+        initialContents: { kind: 'filled', liquid: 'fx_ovr_liq', volumeMicrolitres: 500 },
+      },
+    });
+    for (const id of ['fx_ovr_vessel_a', 'fx_ovr_vessel_b']) {
+      expect(safeParse(ItemSchema, reg.items.get(id)).success).toBe(true);
+    }
+    addRecipe(reg, 'fx_ovr_drink', {
+      result: { item: 'fx_ovr_food', count: 1 },
+      components: [[{ liquid: 'fx_ovr_liq', volumeMicrolitres: 500 }]],
+    });
+    const sampleStart = structuredClone(reg.starts.values().next().value!);
+
+    const runWithFillA = (fillA: number | undefined) => {
+      const bounds = createWorldBounds();
+      addStartKitBounds({ registry: reg }, bounds, {
+        ...sampleStart,
+        id: 'fx_ovr_start',
+        kit: [
+          {
+            id: 'a',
+            item: 'fx_ovr_vessel_a',
+            ...(fillA === undefined ? {} : { fill: fillA }),
+            destination: { kind: 'pile', pos: [0, 0, 0] },
+          },
+          { id: 'b', item: 'fx_ovr_vessel_b', destination: { kind: 'pile', pos: [0, 0, 0] } },
+        ],
+      });
+      const closure = computeClosure(
+        buildWorldClosureInput({
+          registry: reg,
+          bounds,
+          startingKnownRecipes: new Set(['fx_ovr_drink']),
+        }),
+      );
+      const lints = checkSourceSinkLints(reg, { bounds, closure });
+      return { closure, lints };
+    };
+
+    // Empty override on A: B supplies the recipe liquid, while empty A cannot participate and remains orphan.
+    const emptyA = runWithFillA(0);
+    expect(emptyA.closure.getInternalError()).toBeUndefined();
+    expect(emptyA.closure.admittedRecipes.has('fx_ovr_drink')).toBe(true);
+    expect(emptyA.lints.filter((i) => i.code === 'reachability-internal')).toEqual([]);
+    expect(emptyA.lints.find((i) => i.path === 'items:fx_ovr_vessel_b')).toBeUndefined();
+    expect(emptyA.lints.map((i) => i.path)).toContain('items:fx_ovr_vessel_a');
+
+    // Control: without empty override, A is attained filled and credited alongside B.
+    const filledA = runWithFillA(undefined);
+    expect(filledA.closure.getInternalError()).toBeUndefined();
+    expect(filledA.lints.filter((i) => i.code === 'reachability-internal')).toEqual([]);
+    expect(filledA.lints.find((i) => i.path === 'items:fx_ovr_vessel_a')).toBeUndefined();
+    expect(filledA.lints.find((i) => i.path === 'items:fx_ovr_vessel_b')).toBeUndefined();
+  });
+
+  it('does not conflate factory-filled solid outputs with recovered embedded liquids on liquidRecover (R5 Finding 3)', () => {
+    const reg = baseRegistry();
+    reg.recipes.clear();
+    const sampleLiq = structuredClone(reg.liquids.values().next().value!);
+    reg.liquids.set('fx_cool_r5', { ...sampleLiq, id: 'fx_cool_r5', name: 'Coolant R5' });
+    reg.liquids.set('fx_h2o_r5', { ...sampleLiq, id: 'fx_h2o_r5', name: 'Water R5' });
+    addItem(reg, 'fx_sealed_h2o_r5', {
+      vessel: {
+        capacityMicrolitres: 500,
+        accepts: ['fx_h2o_r5'],
+        initialContents: { kind: 'filled', liquid: 'fx_h2o_r5', volumeMicrolitres: 500 },
+      },
+    });
+    addItem(reg, 'fx_mixed_donor_r5', {
+      disassembly: {
+        skill: 'crafting',
+        timeGameMinutes: gameMinutes(1),
+        qualities: {},
+        yields: [{ item: 'fx_sealed_h2o_r5', count: 2, fractions: [0.5, 1], rounding: 'floor' }],
+        liquidRecovery: { fractions: [0.5, 1], rounding: 'floor' },
+      },
+    });
+    addItem(reg, 'fx_cool_rx_r5', {
+      vessel: { capacityMicrolitres: 1000, accepts: ['fx_cool_r5'], initialContents: { kind: 'empty' } },
+    });
+    addItem(reg, 'fx_h2o_rx_r5', {
+      vessel: { capacityMicrolitres: 1000, accepts: ['fx_h2o_r5'], initialContents: { kind: 'empty' } },
+    });
+    addItem(reg, 'fx_h2o_pour_rx_r5', {
+      vessel: {
+        capacityMicrolitres: 1000,
+        accepts: ['fx_h2o_r5'],
+        pour: { incrementMicrolitres: 100, microlitresPerSimSecond: 100 },
+        initialContents: { kind: 'empty' },
+      },
+    });
+    for (const id of ['fx_sealed_h2o_r5', 'fx_mixed_donor_r5', 'fx_cool_rx_r5', 'fx_h2o_rx_r5', 'fx_h2o_pour_rx_r5']) {
+      expect(safeParse(ItemSchema, reg.items.get(id)).success).toBe(true);
+    }
+
+    const bounds = createWorldBounds();
+    addItemToBounds(bounds, { type: 'fx_mixed_donor_r5', count: 1, origin: 'test' });
+    bounds.embeddedLiquids.set('fx_mixed_donor_r5', [{ liquid: 'fx_cool_r5', volumeMicrolitres: 500 }]);
+    addItemToBounds(bounds, { type: 'fx_cool_rx_r5', count: 1, origin: 'test' });
+    addItemToBounds(bounds, { type: 'fx_h2o_rx_r5', count: 1, origin: 'test' });
+    addItemToBounds(bounds, { type: 'fx_h2o_pour_rx_r5', count: 1, origin: 'test' });
+
+    const closure = computeClosure(buildWorldClosureInput({ registry: reg, bounds }));
+    expect(closure.getInternalError()).toBeUndefined();
+    expect(closure.admittedOps.has('liquidRecover:disassembly:fx_mixed_donor_r5')).toBe(true);
+    expect(closure.readView.transferableLiquids.has('fx_h2o_r5')).toBe(false);
+    const lints = checkSourceSinkLints(reg, { bounds, closure });
+    expect(lints.filter((i) => i.code === 'reachability-internal')).toEqual([]);
+    expect(lints.find((i) => i.path === 'items:fx_cool_rx_r5')).toBeUndefined();
+    expect(lints.map((i) => i.path)).toContain('items:fx_h2o_rx_r5');
+    expect(lints.map((i) => i.path)).toContain('items:fx_h2o_pour_rx_r5');
+  });
+
+  it('credits eligible handheld bonus tools on disassembly and salvage liquid recovery while preserving self-exclusion and mode separation (R5 Finding 4)', () => {
+    const reg = baseRegistry();
+    reg.recipes.clear();
+    const sampleLiq = structuredClone(reg.liquids.values().next().value!);
+    reg.liquids.set('fx_bonus_liq', { ...sampleLiq, id: 'fx_bonus_liq', name: 'Bonus Liquid' });
+    addItem(reg, 'fx_bonus_scrap');
+    addItem(reg, 'fx_bonus_rx', {
+      vessel: { capacityMicrolitres: 1000, accepts: ['fx_bonus_liq'], initialContents: { kind: 'empty' } },
+    });
+    addItem(reg, 'fx_dis_liq_tool', { tool: { qualities: { fxdisliqq: 1 } } });
+    addItem(reg, 'fx_dis_solid_tool', { tool: { qualities: { fxdissolidq: 1 } } });
+    addItem(reg, 'fx_sal_liq_tool', { tool: { qualities: { fxsalliqq: 1 } } });
+    addItem(reg, 'fx_gate_tool', { tool: { qualities: { fxdisgateq: 1 } } });
+    addItem(reg, 'fx_bonus_donor', {
+      disassembly: {
+        skill: 'crafting',
+        timeGameMinutes: gameMinutes(1),
+        qualities: { fxdisgateq: 1 },
+        yields: [
+          {
+            item: 'fx_bonus_scrap',
+            count: 2,
+            fractions: [0.5, 1],
+            rounding: 'floor',
+            toolModifier: { quality: 'fxdissolidq', bonusByLevel: [0.5] },
+          },
+        ],
+        liquidRecovery: {
+          fractions: [0.5, 1],
+          rounding: 'floor',
+          toolModifier: { quality: 'fxdisliqq', bonusByLevel: [0.5] },
+        },
+      },
+      salvage: [{ item: 'fx_bonus_scrap', count: 1 }],
+      salvageTimeGameMinutes: gameMinutes(1),
+      salvageLiquidRecovery: {
+        skill: 'crafting',
+        fractions: [0.5, 1],
+        rounding: 'floor',
+        toolModifier: { quality: 'fxsalliqq', bonusByLevel: [0.5] },
+      },
+    });
+    addItem(reg, 'fx_self_donor', {
+      tool: { qualities: { fxselfliqq: 1 } },
+      salvage: [{ item: 'fx_bonus_scrap', count: 1 }],
+      salvageTimeGameMinutes: gameMinutes(1),
+      salvageLiquidRecovery: {
+        skill: 'crafting',
+        fractions: [0.5, 1],
+        rounding: 'floor',
+        toolModifier: { quality: 'fxselfliqq', bonusByLevel: [0.5] },
+      },
+    });
+    for (const id of [
+      'fx_bonus_donor',
+      'fx_self_donor',
+      'fx_dis_liq_tool',
+      'fx_dis_solid_tool',
+      'fx_sal_liq_tool',
+      'fx_gate_tool',
+    ]) {
+      expect(safeParse(ItemSchema, reg.items.get(id)).issues ?? []).toEqual([]);
+    }
+
+    // 1. Without gate tool: only liquidRecover:salvage admits -> fx_sal_liq_tool is credited, while disassembly tools stay orphans!
+    const salvageBounds = createWorldBounds();
+    addItemToBounds(salvageBounds, { type: 'fx_bonus_donor', count: 1, origin: 'test' });
+    salvageBounds.embeddedLiquids.set('fx_bonus_donor', [{ liquid: 'fx_bonus_liq', volumeMicrolitres: 500 }]);
+    addItemToBounds(salvageBounds, { type: 'fx_bonus_rx', count: 1, origin: 'test' });
+    addItemToBounds(salvageBounds, { type: 'fx_dis_liq_tool', count: 1, origin: 'test' });
+    addItemToBounds(salvageBounds, { type: 'fx_dis_solid_tool', count: 1, origin: 'test' });
+    addItemToBounds(salvageBounds, { type: 'fx_sal_liq_tool', count: 1, origin: 'test' });
+    const salvageClosure = computeClosure(buildWorldClosureInput({ registry: reg, bounds: salvageBounds }));
+    expect(salvageClosure.getInternalError()).toBeUndefined();
+    expect(salvageClosure.admittedOps.has('liquidRecover:salvage:fx_bonus_donor')).toBe(true);
+    expect(salvageClosure.admittedOps.has('liquidRecover:disassembly:fx_bonus_donor')).toBe(false);
+    const salvageLints = checkSourceSinkLints(reg, { bounds: salvageBounds, closure: salvageClosure });
+    expect(salvageLints.filter((i) => i.code === 'reachability-internal')).toEqual([]);
+    expect(salvageLints.find((i) => i.path === 'items:fx_sal_liq_tool')).toBeUndefined();
+    expect(salvageLints.map((i) => i.path)).toContain('items:fx_dis_liq_tool');
+    expect(salvageLints.map((i) => i.path)).toContain('items:fx_dis_solid_tool');
+
+    // 2. Adding gate tool admits liquidRecover:disassembly -> fx_dis_liq_tool and fx_dis_solid_tool are credited!
+    addItemToBounds(salvageBounds, { type: 'fx_gate_tool', count: 1, origin: 'test' });
+    const disClosure = computeClosure(buildWorldClosureInput({ registry: reg, bounds: salvageBounds }));
+    expect(disClosure.getInternalError()).toBeUndefined();
+    expect(disClosure.admittedOps.has('liquidRecover:disassembly:fx_bonus_donor')).toBe(true);
+    const disLints = checkSourceSinkLints(reg, { bounds: salvageBounds, closure: disClosure });
+    expect(disLints.filter((i) => i.code === 'reachability-internal')).toEqual([]);
+    expect(disLints.find((i) => i.path === 'items:fx_dis_liq_tool')).toBeUndefined();
+    expect(disLints.find((i) => i.path === 'items:fx_dis_solid_tool')).toBeUndefined();
+
+    // 3. Self-exclusion control: sole copy of fx_self_donor cannot supply its own salvageLiquidRecovery bonus.
+    const selfBounds = createWorldBounds();
+    addItemToBounds(selfBounds, { type: 'fx_self_donor', count: 1, origin: 'test' });
+    selfBounds.embeddedLiquids.set('fx_self_donor', [{ liquid: 'fx_bonus_liq', volumeMicrolitres: 500 }]);
+    addItemToBounds(selfBounds, { type: 'fx_bonus_rx', count: 1, origin: 'test' });
+    const selfClosure = computeClosure(buildWorldClosureInput({ registry: reg, bounds: selfBounds }));
+    expect(selfClosure.getInternalError()).toBeUndefined();
+    const recOp = selfClosure.admittedOps.get('liquidRecover:salvage:fx_self_donor');
+    expect(recOp?.mints.find((m) => m.recovered && m.stock.dim === 'liquid')?.amount).toEqual({ num: 250n, den: 1n });
+  });
+
+  it('allocates disjoint stub UIDs for vehicle addon placement checks on first-fitting supports and obstructions (R5 Finding 5)', () => {
+    const reg = baseRegistry();
+    reg.recipes.clear();
+    const cell = claimed(reg.inventory, 'player')!.cellMetres;
+    const baseModel = structuredClone(reg.models.get(reg.items.get('car_battery')!.model!)!);
+    const addPartModel = (id: string, max: [number, number, number]) => {
+      reg.models.set(id, {
+        ...baseModel,
+        id,
+        motion: undefined,
+        parts: {
+          body: { massKg: 1, centreOfMass: [0, 0, 0], voxelGrain: cell, collision: [{ min: [0, 0, 0], max }] },
+        },
+      });
+    };
+    addPartModel('fx_r5_floor_m', [4 * cell, cell, 3 * cell]);
+    addPartModel('fx_r5_block_m', [4 * cell, 2 * cell, 3 * cell]);
+    addPartModel('fx_r5_addon_m', [cell, cell, cell]);
+    reg.vehicleMounts.set('fx_r5_am', { id: 'fx_r5_am', name: 'R5 Addon Mount', capability: 'storage' });
+    addItem(reg, 'fx_r5_floor', {
+      model: 'fx_r5_floor_m',
+      vehicle: { capabilities: ['load_floor', 'structure'], obstruction: NO_OBSTRUCTION },
+    });
+    addItem(reg, 'fx_r5_blocker', {
+      model: 'fx_r5_block_m',
+      vehicle: { capabilities: ['structure'], obstruction: NO_OBSTRUCTION },
+    });
+    addItem(reg, 'fx_r5_addon', {
+      model: 'fx_r5_addon_m',
+      vehicle: {
+        mount: 'fx_r5_am',
+        capabilities: ['storage'],
+        obstruction: NO_OBSTRUCTION,
+        service: { mount: 'fx_r5_am', qualities: {}, timeGameMinutes: gameMinutes(1) },
+        addon: { requires: 'load_floor' },
+      },
+    });
+    // Blueprint 1: first and only fitting is the sole unobstructed load_floor.
+    reg.vehicleBlueprints.set('fx_r5_solo_floor_bp', {
+      id: 'fx_r5_solo_floor_bp',
+      name: 'First-Fitting Floor',
+      fittings: [{ id: 'floor', part: 'fx_r5_floor', at: [0, 0, 0], supportedBy: [] }],
+    });
+    // Blueprint 2: first fitting is a solid obstruction covering the load_floor (second fitting), leaving zero clearance.
+    reg.vehicleBlueprints.set('fx_r5_blocked_floor_bp', {
+      id: 'fx_r5_blocked_floor_bp',
+      name: 'First-Fitting Blocker',
+      fittings: [
+        { id: 'blocker', part: 'fx_r5_blocker', at: [0, cell, 0], supportedBy: ['floor'] },
+        { id: 'floor', part: 'fx_r5_floor', at: [0, 0, 0], supportedBy: [] },
+      ],
+    });
+    expect(vehicleContentIssues(reg).filter((i) => i.id.startsWith('fx_r5_'))).toEqual([]);
+
+    // Positive control: first-fitting-only load_floor is NOT dropped by UID collision -> addon is credited.
+    const soloBounds = createWorldBounds();
+    addVehicleToBounds(soloBounds, { blueprint: 'fx_r5_solo_floor_bp' }, 1);
+    addItemToBounds(soloBounds, { type: 'fx_r5_addon', count: 1, origin: 'test' });
+    const soloClosure = computeClosure(buildWorldClosureInput({ registry: reg, bounds: soloBounds }));
+    expect(soloClosure.getInternalError()).toBeUndefined();
+    const soloLints = checkSourceSinkLints(reg, { bounds: soloBounds, closure: soloClosure });
+    expect(soloLints.filter((i) => i.code === 'reachability-internal')).toEqual([]);
+    expect(soloLints.find((i) => i.path === 'items:fx_r5_addon')).toBeUndefined();
+
+    // Negative control: first-fitting blocker is NOT dropped by UID collision -> zero clearance -> addon stays orphan.
+    const blockedBounds = createWorldBounds();
+    addVehicleToBounds(blockedBounds, { blueprint: 'fx_r5_blocked_floor_bp' }, 1);
+    addItemToBounds(blockedBounds, { type: 'fx_r5_addon', count: 1, origin: 'test' });
+    const blockedClosure = computeClosure(buildWorldClosureInput({ registry: reg, bounds: blockedBounds }));
+    expect(blockedClosure.getInternalError()).toBeUndefined();
+    const blockedLints = checkSourceSinkLints(reg, { bounds: blockedBounds, closure: blockedClosure });
+    expect(blockedLints.filter((i) => i.code === 'reachability-internal')).toEqual([]);
+    expect(blockedLints.map((i) => i.path)).toContain('items:fx_r5_addon');
   });
 });
