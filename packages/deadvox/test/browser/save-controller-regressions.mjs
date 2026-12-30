@@ -1728,8 +1728,8 @@ try {
         const card = document.querySelector('#overlay .card');
         const choices = document.getElementById('title-choice');
         const status = document.getElementById('save-status');
-        const settings = document.querySelector('[data-menu-open="settings"]');
-        if (!(card && choices && status && settings instanceof HTMLElement)) {
+        const storage = document.querySelector('[data-menu-open="storage"]');
+        if (!(card && choices && status && storage instanceof HTMLElement)) {
           throw new Error('The title card is incomplete');
         }
         // Stands in for a world list longer than the card.
@@ -1740,7 +1740,9 @@ try {
         };
         card.scrollTop = 0;
         const before = inCard();
-        settings.click();
+        storage.click();
+        // This page shows the status too, and focusing it again would not scroll.
+        status.focus();
         document.getElementById('overlay')?.dispatchEvent(new Event('menu-problem'));
         const after = inCard();
         choices.style.minHeight = '';

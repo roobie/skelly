@@ -62,8 +62,9 @@ export const mountMenuPages = (overlay: HTMLElement, text: MenuText): void => {
       origin = undefined;
       card.scrollTop = 0;
       // The link that opened the page can be out of sight, and Enter on it would cover the problem again.
-      // Unlike the other moves here this one may scroll, since a long world list stands above the problem.
-      problem.focus();
+      problem.focus({ preventScroll: true });
+      // A long world list can stand above the problem, and focus alone does not scroll to what already holds it.
+      problem.scrollIntoView({ block: 'nearest' });
     }
   });
   // A click beside the card starts or resumes play, which a page must not do; this runs ahead of both owners.
