@@ -4,7 +4,7 @@ import { simSeconds } from '../src/core/time.ts';
 import type { DriveControlsState } from '../src/core/vehicleDriveInput.ts';
 import { type DrivePlan, Powertrain, type PowertrainState } from '../src/core/vehicleDriveline.ts';
 import { passCommands } from '../src/core/vehicleWheelDrive.ts';
-import { DriveControls, type DriveKeys } from '../src/game/driverControls.ts';
+import { DriveControls, type DriveKeys, LOCKS_HOLD_STEPS } from '../src/game/driverControls.ts';
 import { STEP_SECONDS } from '../src/game/throttlePedal.ts';
 
 const ENGINE: VehicleEngine = {
@@ -70,8 +70,6 @@ type Held = Partial<DriveKeys>;
 interface Turn {
   readonly press?: readonly string[];
   readonly release?: readonly string[];
-  /** Asks for the next stage of the locks. */
-  readonly locks?: true;
   readonly held: Held;
 }
 
@@ -87,10 +85,7 @@ interface Car {
 
 const NONE: DriveKeys = { throttle: false, brake: false, left: false, right: false, starter: false };
 
-const act = (car: Car, { press = [], release = [], locks }: Turn): void => {
-  if (locks) {
-    car.controls.changeLocks();
-  }
+const act = (car: Car, { press = [], release = [] }: Turn): void => {
   for (const action of press) {
     car.controls.press(action);
   }
@@ -159,9 +154,15 @@ interface Drive {
   readonly name: string;
   readonly running: boolean;
   readonly script: readonly Turn[];
-  /** A moment the script must be saved in, so the case cannot pass without reaching what it is for. */
-  readonly reaches: (saved: Saved) => boolean;
+  /**
+   * A moment the script must be saved in, with what the car did from it, so the case cannot pass without reaching what
+   * it is for.
+   */
+  readonly reaches: (saved: Saved, after: ReturnType<typeof step>[]) => boolean;
 }
+
+/** The locks key pressed and let go of between two steps. */
+const LOCKS_TAP = { press: ['drive.locks'], release: ['drive.locks'] };
 
 const DRIVES: readonly Drive[] = [
   {
@@ -205,9 +206,19 @@ const DRIVES: readonly Drive[] = [
   {
     name: 'a lock it came with released and engaged again',
     running: true,
-    script: [...turns(10), ...turns(10, {}, { locks: true }), ...turns(10, {}, { locks: true })],
-    // Asked for while the release is kept as differing from what the car came with.
-    reaches: ({ controls: { locksAsked }, powertrain: { locks } }) => locksAsked === true && locks === 'open',
+    script: [...turns(10), ...turns(10, {}, LOCKS_TAP), ...turns(10, {}, LOCKS_TAP)],
+    // Asked for while the release is kept as differing from what the car came with, and engaged after.
+    reaches: ({ controls: { locksAsked }, powertrain: { locks } }, after) =>
+      locksAsked === true && locks === 'open' && after.at(-1)!.reading.locks === 'rear',
+  },
+  {
+    name: 'the locks key held until it releases them',
+    running: true,
+    script: [
+      ...turns(LOCKS_HOLD_STEPS + 5, { locks: true }, { press: ['drive.locks'] }),
+      ...turns(10, {}, { release: ['drive.locks'] }),
+    ],
+    reaches: ({ controls: { locksHeld = 0 } }, after) => locksHeld > 0 && after.at(-1)!.reading.locks === 'open',
   },
   {
     name: 'a double press on the throttle',
@@ -239,7 +250,7 @@ describe('a saved drive', () => {
     let reached = false;
     for (let at = 0; at < script.length; at++) {
       const { saved, expected, actual } = savedAt(script, running, at);
-      reached ||= reaches(saved);
+      reached ||= reaches(saved, expected.steps);
       expect(actual, `saved at step ${at}`).toEqual(expected);
     }
     expect(reached).toBe(true);

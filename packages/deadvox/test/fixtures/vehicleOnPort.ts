@@ -51,7 +51,13 @@ export const stepAsOwner = (
   input: DriveInput,
 ): MotionStep => {
   passCommands(powertrain, input, () => port.wheelSpeeds());
-  const { shift: _shift, changeRange: _changeRange, changeLocks: _changeLocks, ...held } = input;
+  const {
+    shift: _shift,
+    changeRange: _changeRange,
+    changeLocks: _changeLocks,
+    releaseLocks: _releaseLocks,
+    ...held
+  } = input;
   return port.step({ input: held, powertrain, stepSimSeconds: STEP_SECONDS });
 };
 

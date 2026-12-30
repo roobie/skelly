@@ -114,8 +114,8 @@ export class VehicleBench {
   /** Steps the car once under `driveInput`, whose shift, range or lock change is one press and so is spent by the step. */
   step(): MotionStep {
     this.last = this.driven!.step(this.driveInput);
-    const { shift, changeRange, changeLocks, ...held } = this.driveInput;
-    if (shift !== undefined || changeRange !== undefined || changeLocks !== undefined) {
+    const { shift, changeRange, changeLocks, releaseLocks, ...held } = this.driveInput;
+    if ([shift, changeRange, changeLocks, releaseLocks].some((press) => press !== undefined)) {
       this.driveInput = held;
     }
     return this.last;

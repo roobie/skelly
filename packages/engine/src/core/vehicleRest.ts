@@ -23,7 +23,7 @@ export interface StandingControls {
  * roll, so only they ask; one with no wheels would drop on its belly, so nothing does.
  */
 export const asksToStart = (
-  { throttle, brake, steer, handbrake, starter, shift, changeRange, changeLocks }: DriveInput,
+  { throttle, brake, steer, handbrake, starter, shift, changeRange, changeLocks, releaseLocks }: DriveInput,
   { handbrakeOn, steersByTracks, hasWheels, drivesWheel }: StandingControls,
 ): boolean => {
   if (!hasWheels) {
@@ -33,7 +33,7 @@ export const asksToStart = (
   if (!drivesWheel) {
     return brakes;
   }
-  const commanded = shift !== undefined || changeRange === true || changeLocks === true;
+  const commanded = shift !== undefined || changeRange === true || changeLocks === true || releaseLocks === true;
   return brakes || throttle > 0 || starter || (steersByTracks && steer !== 0) || commanded;
 };
 

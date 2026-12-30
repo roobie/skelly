@@ -1,10 +1,18 @@
 // A lock a driver has engaged lasts as long as the parts that make it. The shipped builds have no lockable parts, so
 // these cases give the classic 4×4's transfer case and rear axle differentials of their own.
 import type { Registry } from '@skelly/engine/content';
+import { LOCKS_HOLD_STEPS } from '@skelly/engine/internal/game/driverControls.ts';
 import { Inventory } from '@skelly/engine/inventory';
+import { decodeSave, type SaveSnapshot } from '@skelly/engine/save';
 import { carModelOf, Powertrain } from '@skelly/engine/vehicles';
-import { describe, expect, it } from 'vitest';
+import { contentLookup } from '@skelly/presentation/ui';
+import { beforeAll, describe, expect, it } from 'vitest';
 import { baseRegistry } from './baseRegistry.ts';
+import { encodeFixture, formatVersion } from './snapshotTestSupport.ts';
+import { type DriveGame, driveGame, exportWindow, playBack } from './vehicleDriveReplaySupport.ts';
+import { loadSolver } from './vehicleRapierSupport.ts';
+
+beforeAll(async () => void (await loadSolver()));
 
 const base = baseRegistry();
 
@@ -156,5 +164,109 @@ describe('a driver’s locks and the parts they are made of', () => {
 
     expect(() => restore('rear')).not.toThrow();
     expect(() => restore('front')).toThrow('Invalid vehicle locks');
+  });
+});
+
+/** The classic 4×4 of these cases in the game, its driver at the wheel unless a save already has them there. */
+const atWheel = (options: Parameters<typeof driveGame>[0] = {}): DriveGame => {
+  const game = driveGame({ blueprint: 'classic_4x4', content: registry, ...options });
+  if (!options.restore) {
+    if (game.session.seat.sit(game.id) !== 'seated') {
+      throw new Error('The fixture could not seat the driver');
+    }
+    game.frames(2);
+  }
+  return game;
+};
+
+const stageIn = (game: DriveGame) => game.session.drive.view(game.id)!.reading!.locks;
+
+const reload = async (snapshot: Readonly<SaveSnapshot>): Promise<SaveSnapshot> =>
+  (
+    await decodeSave(await encodeFixture(snapshot), {
+      version: formatVersion,
+      contentLookup: (...query) => contentLookup(registry, ...query),
+    })
+  ).snapshot as SaveSnapshot;
+
+const pendingIn = (snapshot: Readonly<SaveSnapshot>) => snapshot.character.player.driver?.pending;
+
+describe('the locks key at a wheel', () => {
+  it('engages once from a tap on a car no physics moves and nobody has tried to start, across a load', async () => {
+    const game = atWheel({ noPhysics: true });
+    expect(game.inventory.vehicles.driven(game.id)?.powertrain).toBeUndefined();
+    game.tap('drive.locks');
+    game.frame();
+    const saved = game.capture();
+    expect(pendingIn(saved)?.changeLocks, 'saved before the step that takes it').toBe(true);
+
+    const loaded = atWheel({ noPhysics: true, restore: await reload(saved) });
+    loaded.frames(3);
+
+    // A second stage from the one press would have released them all.
+    expect(stageIn(loaded)).toBe('rear');
+  });
+
+  it('keeps a release a hold has fired across a load, and drops a press half made', async () => {
+    const game = atWheel({ noPhysics: true });
+    game.press('drive.locks');
+    game.frames(LOCKS_HOLD_STEPS / 2);
+    const halfMade = await reload(game.capture());
+    game.until(() => pendingIn(game.capture())?.releaseLocks === true, LOCKS_HOLD_STEPS);
+    const fired = await reload(game.capture());
+
+    const [early, late] = [halfMade, fired].map((restore) => {
+      const loaded = atWheel({ noPhysics: true, restore });
+      loaded.frames(LOCKS_HOLD_STEPS);
+      return stageIn(loaded);
+    });
+
+    expect(early, 'no key is down after a load').toBe('centre');
+    expect(late).toBe('open');
+  });
+
+  it('refuses a tap on the move, releases on a hold whose key coming up asks nothing, and replays so', async () => {
+    const game = atWheel();
+    game.startRecording();
+    game.press('drive.starter');
+    game.frames(120);
+    game.release('drive.starter');
+    game.tap('drive.gear.1');
+    game.press('drive.throttle');
+    const car = carModelOf(registry, game.inventory.vehicles.get(game.id)!);
+    const engaging = () =>
+      new Powertrain(
+        car.drive!,
+        car.wheels.map(({ leg }) => leg),
+        1 / 60,
+        game.inventory.vehicles.driven(game.id)!.powertrain!,
+      ).changeLocks(game.port.wheelSpeeds());
+    // Fast enough that the rear is refused.
+    game.until(() => !engaging().ok, 240);
+    game.frames(30);
+    expect(engaging()).toEqual({ ok: false, refusal: 'tooFast' });
+
+    game.tap('drive.locks');
+    game.frames(3);
+    expect(stageIn(game)).toBe('centre');
+
+    game.press('drive.locks');
+    game.frames(LOCKS_HOLD_STEPS + 2);
+    expect(stageIn(game)).toBe('open');
+    // Stopped, where a tap would engage.
+    game.release('drive.throttle');
+    game.press('drive.brake');
+    game.until(() => {
+      const { x, z } = game.session.drive.view(game.id)!.velocity;
+      return Math.hypot(x, z) < 0.1;
+    }, 1200);
+    game.release('drive.locks');
+    game.frames(3);
+    expect(stageIn(game)).toBe('open');
+
+    const replay = await exportWindow(game.recording.recorder!, game.capture());
+    const { game: replayed } = await playBack(replay, 1 / 60, false, registry);
+    expect(replayed.stepper.replayVerification).toBe('matched');
+    expect(stageIn(replayed)).toBe('open');
   });
 });

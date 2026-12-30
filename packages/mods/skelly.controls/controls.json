@@ -234,6 +234,14 @@
       ]
     },
     {
+      "id": "drive.locks",
+      "keys": [
+        {
+          "code": "KeyH"
+        }
+      ]
+    },
+    {
       "id": "drive.starter",
       "keys": [
         {

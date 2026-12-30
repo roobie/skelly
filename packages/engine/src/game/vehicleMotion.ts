@@ -431,9 +431,9 @@ export class VehicleMotion {
       return this.freeStep(vehicleId, car, input);
     }
     // Commands reach the powertrain whether or not there is a body for it to move. A car nobody has asked anything of
-    // gets no engine state.
+    // gets no engine state, and a change of locks is kept in that state.
     const saved = vehicles.driven(vehicleId)?.powertrain;
-    const powertrain = saved && this.powertrainOf(vehicleId, car);
+    const powertrain = (saved || input.changeLocks || input.releaseLocks) && this.powertrainOf(vehicleId, car);
     passCommands(powertrain, input, () => car.wheels.map(() => 0));
     this.keep(vehicleId, { handbrake: input.handbrake, powertrain: powertrain?.state() });
     return undefined;
@@ -576,7 +576,13 @@ export class VehicleMotion {
     const input = sampled ?? this.idle(vehicleId);
     const asked = this.asks(vehicleId, car, sampled);
     passCommands(powertrain, input, () => port.wheelSpeeds());
-    const { shift: _shift, changeRange: _changeRange, changeLocks: _changeLocks, ...held } = input;
+    const {
+      shift: _shift,
+      changeRange: _changeRange,
+      changeLocks: _changeLocks,
+      releaseLocks: _releaseLocks,
+      ...held
+    } = input;
     const stopped = powertrain?.stopped === true;
     const step = port.step({ input: held, powertrain, stepSimSeconds });
     // The step that catches pays, here where every catch happens, so none goes unpaid.

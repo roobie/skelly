@@ -833,6 +833,7 @@ const driveInputSchema = obj({
   shift: opt(safeInt),
   changeRange: opt(enumeration([true])),
   changeLocks: opt(enumeration([true])),
+  releaseLocks: opt(enumeration([true])),
   starter: bool,
 });
 const driverSchema = obj({
@@ -841,6 +842,7 @@ const driverSchema = obj({
     asked: opt(safeInt),
     rangeAsked: bool,
     locksAsked: opt(enumeration([true])),
+    locksHeld: opt(nonNegativeInt),
     handbrake: bool,
     raiseArmed: bool,
     pedal: obj({

@@ -69,6 +69,7 @@ describe('what asks a vehicle to start', () => {
     ['a gear change', { ...HELD, shift: 0 }, ON_WHEELS],
     ['a range change', { ...HELD, changeRange: true }, ON_WHEELS],
     ['a change of locks', { ...HELD, changeLocks: true }, ON_WHEELS],
+    ['a release of locks', { ...HELD, releaseLocks: true }, ON_WHEELS],
   ];
 
   it.each(asks)('%s starts a car at rest', (_name, input, controls) => {

@@ -1068,9 +1068,18 @@ export class Powertrain {
     return true;
   }
 
+  /** Releases every lock, at any speed. */
+  releaseLocks(): LockChange {
+    if (!this.plan.locks) {
+      return { ok: false, refusal: 'unfitted' };
+    }
+    this.locked = 'open';
+    return { ok: true, stage: 'open' };
+  }
+
   /**
    * Asks for the next stage of the driver's locks, given each wheel's speed as `step` takes it: the next role the build
-   * can lock is added to those in, and from the last of them every lock is released. A release is taken at any speed.
+   * can lock is added to those in, and from the last of them every lock is released.
    */
   changeLocks(speeds: readonly number[]): LockChange {
     const { locks } = this.plan;
@@ -1079,11 +1088,7 @@ export class Powertrain {
     }
     const next = locks.steps[locks.steps.findIndex(({ role }) => role === this.locked) + 1];
     if (!next) {
-      if (this.locked === 'open') {
-        return { ok: false, refusal: 'incomplete' };
-      }
-      this.locked = 'open';
-      return { ok: true, stage: 'open' };
+      return this.locked === 'open' ? { ok: false, refusal: 'incomplete' } : this.releaseLocks();
     }
     const refusal = this.engagementRefusal(next, speeds);
     if (refusal) {
