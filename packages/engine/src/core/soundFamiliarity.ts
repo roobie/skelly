@@ -44,20 +44,23 @@ export const stillFamiliar = (
   { engine }: SenseDef,
   blockSize: number,
 ): Familiar[] =>
-  familiar.filter((used) =>
-    sources.some(({ key, start, pos, radiusMetres }) => {
-      if (key !== used.source || start !== used.start) {
-        return false;
-      }
-      const { heard } = used;
-      return (
-        !(heard && pos && radiusMetres !== undefined) ||
-        (Math.hypot(pos[0] - heard.pos[0], pos[1] - heard.pos[1], pos[2] - heard.pos[2]) * blockSize <
-          engine.renewMetres &&
-          radiusMetres < heard.radiusMetres * engine.renewRadiusFactor)
+  // Most listeners are used to nothing, and ask on every listen.
+  familiar.length === 0
+    ? familiar
+    : familiar.filter((used) =>
+        sources.some(({ key, start, pos, radiusMetres }) => {
+          if (key !== used.source || start !== used.start) {
+            return false;
+          }
+          const { heard } = used;
+          return (
+            !(heard && pos && radiusMetres !== undefined) ||
+            (Math.hypot(pos[0] - heard.pos[0], pos[1] - heard.pos[1], pos[2] - heard.pos[2]) * blockSize <
+              engine.renewMetres &&
+              radiusMetres < heard.radiusMetres * engine.renewRadiusFactor)
+          );
+        }),
       );
-    }),
-  );
 
 /**
  * The records with the run of `source` that sounds now added, `at` being where it was last heard. One that no longer

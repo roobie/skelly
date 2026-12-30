@@ -10,12 +10,22 @@ import { Inventory } from '@skelly/engine/inventory';
 import { BlockEntities } from '@skelly/engine/world';
 import { readDrawnCar } from '@skelly/presentation/vehicles';
 import { beforeAll, describe, expect, it } from 'vitest';
+import { registerFuelled } from './fixtures/fuelledVehicle.ts';
 import { parkVehicles } from './parkVehicles.ts';
-import { registry } from './vehicleDriveReplaySupport.ts';
-import { carGame, driveFor, loaded, sit, startEngine, stop } from './vehicleOffWheelsSupport.ts';
+import { ORIGIN, registry } from './vehicleDriveReplaySupport.ts';
+import { type CarGame, carGame, driveFor, getOut, loaded, sit, startEngine, stop } from './vehicleOffWheelsSupport.ts';
 import { loadSolver } from './vehicleRapierSupport.ts';
 
 beforeAll(async () => void (await loadSolver()));
+
+/** The starter held until the engine of the car sat in runs. */
+const turnKey = (game: CarGame): void => {
+  game.frames(2);
+  game.press('drive.starter');
+  game.frames(120);
+  game.release('drive.starter');
+  game.frames(2);
+};
 
 /** The build as parked, short of the fittings named. */
 const build = (blueprint: string, removed: string[] = []) => {
@@ -83,6 +93,32 @@ describe("a running engine's noise", () => {
     expect(heard()).toEqual([]);
     startEngine(game);
     expect(heard()[0]!.start).not.toBe(first!.start);
+  });
+
+  // Of two heard equally well the first one wins, so their order has to outlive a save.
+  it('sounds two running cars in the same order with a save as without', async () => {
+    const game = carGame('hatchback');
+    const origin: [number, number, number] = [ORIGIN[0], ORIGIN[1], ORIGIN[2] + 20];
+    const second = registerFuelled(game.inventory, {
+      blueprint: 'hatchback',
+      placementKey: 'second',
+      origin,
+      facing: 'n',
+    });
+    // The one placed second is started first, so the order they are started in is not the order of their ids.
+    expect(game.session.seat.sit(second)).toBe('seated');
+    turnKey(game);
+    // The car comes to rest before it can be left.
+    game.until(() => game.session.drive.engineSounds().length === 1, 600);
+    game.frames(120);
+    getOut(game);
+    sit(game);
+    turnKey(game);
+    const resumed = carGame('hatchback', undefined, { restore: await loaded(game.capture()) });
+    resumed.frames(1);
+    const order = (played: typeof resumed) => played.session.drive.engineSounds().map(({ key }) => key);
+    expect(order(game)).toHaveLength(2);
+    expect(order(resumed)).toEqual(order(game));
   });
 
   it('refuses a build with no place for part of its silencer, which would silence it for good', () => {

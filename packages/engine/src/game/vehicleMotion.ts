@@ -46,6 +46,7 @@ import type { PlayerSeat } from './playerSeat.ts';
 /** How long a build left moving by a dead driver may take to come to rest before it is parked anyway. */
 const DEAD_DRIVER_SIM_SECONDS = 10;
 const AT_REST: Velocity = { x: 0, y: 0, z: 0 };
+const NO_SOUNDS: readonly ContinuousSound[] = [];
 const NO_KEYS: DriveKeys = { throttle: false, brake: false, left: false, right: false, starter: false };
 
 export interface VehicleMotionOptions {
@@ -65,6 +66,8 @@ export interface VehicleMotionOptions {
   readonly compressed: () => boolean;
   /** The cells build `vehicleId` blocks as it stands. */
   readonly cellsOf: (vehicleId: number) => readonly Readonly<Vec3>[];
+  /** Whether that cell is one of them. */
+  readonly blocksCell: (vehicleId: number, x: number, y: number, z: number) => boolean;
   /** Told the cells a build has left as it starts, so what rested on it falls. */
   readonly vacated: (cells: readonly Readonly<Vec3>[]) => void;
   /** Tells the player what happened to the car they sit in. */
@@ -232,31 +235,43 @@ export class VehicleMotion {
 
   /**
    * What every running engine sounds to the dead, as the last step left it: one list, built once for all who listen. A
-   * standing build's own cells do not muffle it.
+   * standing build's own cells do not muffle it. The list goes by build id, an order a restore keeps: of two engines
+   * heard equally well the first wins.
    */
   engineSounds(): readonly ContinuousSound[] {
-    this.sounds ??= [...this.options.vehicles.drivenRecords].flatMap(([vehicleId, driven]) =>
-      driven.powertrain?.running ? this.engineSound(vehicleId, driven) : [],
-    );
+    this.sounds ??= this.runningEngines();
     return this.sounds;
   }
 
+  private runningEngines(): readonly ContinuousSound[] {
+    let running: [number, DrivenState][] | undefined;
+    for (const record of this.options.vehicles.drivenRecords) {
+      if (record[1].powertrain?.running) {
+        running ??= [];
+        running.push(record);
+      }
+    }
+    return running
+      ? running.sort(([a], [b]) => a - b).flatMap(([vehicleId, driven]) => this.engineSound(vehicleId, driven))
+      : NO_SOUNDS;
+  }
+
   private engineSound(vehicleId: number, { runs = 0, effort = IDLE_EFFORT }: DrivenState): ContinuousSound[] {
-    const { registry, vehicles, blockSize, cellsOf } = this.options;
+    const { registry, vehicles, blockSize, blocksCell } = this.options;
     const radiusMetres = engineRadiusMetres(registry, vehicles.get(vehicleId)!, effort);
     if (radiusMetres === undefined) {
       return [];
     }
     const moving = this.moving?.vehicleId === vehicleId ? this.moving : undefined;
     const { x, y, z } = (moving?.pose ?? this.parkedPose(vehicleId)).position;
-    const own = moving ? undefined : new Set(cellsOf(vehicleId).map((cell) => cell.join()));
     return [
       {
         key: engineSourceKey(vehicleId),
         start: runs,
         pos: [x / blockSize, y / blockSize, z / blockSize],
         radiusMetres,
-        ...(own && { ownCell: (cx: number, cy: number, cz: number) => own.has(`${cx},${cy},${cz}`) }),
+        // Asked of the occupancy cell by cell as a ray meets it, which keeps itself as builds move and change.
+        ...(!moving && { ownCell: (cx: number, cy: number, cz: number) => blocksCell(vehicleId, cx, cy, cz) }),
       },
     ];
   }
