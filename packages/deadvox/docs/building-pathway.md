@@ -304,7 +304,8 @@ fit check then holds every alternative of that slot to keeping the way through i
 the walks cross its cells (`packages/engine/src/core/schema/templates.ts`, `KitSlotSchema`,
 and `packages/engine/src/core/buildingBriefs.ts`, `doorwayBlock`). The declaration sits on
 the slot, not the door, because the slot is what a draw varies: the proof is about every
-alternative, not one leaf.
+alternative, not one leaf. For the same reason the walks cross a doorway declared inside an
+alternative assembly only where every draw that walk stands for has one.
 
 A run-down house may have lost a door or had one broken in, so a doorway may hold a leaf
 or nothing, and either keeps the way open. A broken leaf is a state of play, not of

@@ -608,6 +608,38 @@ describe('building doorway contract', () => {
     expect(rulesOf(issues)).toEqual([{ path: `${ANSWER}.anchors.back`, rule: 'program' }]);
   });
 
+  it('walks through no doorway that only one of the alternative assemblies declares', () => {
+    const size: Assembly['size'] = [2, 4, 1];
+    const gap = (id: string, doorway: boolean): Assembly => ({
+      id,
+      lootContext: route.lootContext,
+      size,
+      slots: [
+        {
+          id: 'held',
+          at: [0, 0, 0],
+          size,
+          turn: 0,
+          choices: [{ ref: { kind: 'piece', id: 'leaf_door' }, weight: 1 }],
+          ...(doorway ? { doorway: true as const } : {}),
+        },
+      ],
+      joins: [],
+      anchors: {},
+      ports: [],
+    });
+    const assembly = doorAnswer(['leaf_door'], false);
+    assembly.slots.find(({ id }) => id === 'door')!.choices = ['declared_gap', 'plain_gap'].map((id) => ({
+      ref: { kind: 'assembly', id },
+      weight: 1,
+    }));
+    const issues = fitIssues(assembly, doorBrief(), {
+      ...doorContent(),
+      mapAssemblies: [gap('declared_gap', true), gap('plain_gap', false)],
+    });
+    expect(rulesOf(issues)).toEqual([{ path: `${ANSWER}.anchors.back`, rule: 'program' }]);
+  });
+
   it.each([
     ['crated_door', 'holds "fixture_crate", which is not a door leaf that opens'],
     ['walled_door', 'fills cell [0,0,0] with a solid block'],
@@ -1044,6 +1076,49 @@ describe('building services check', () => {
       const content = serviceContent();
       content.mapPieces!.push(carNook('clear_car_nook', false), carNook('parked_nook', true));
       expect(nestedIssues(['clear_car_nook', 'parked_nook'], size, content, { sources: cars })).toEqual([]);
+    });
+
+    it('lets a fixture be reached through a doorway only its own alternative assembly has', () => {
+      // The open nook split in two: a doorway with no door over its near row, and its fixture in the far row.
+      const row = (id: string, layers: string[], claims: string[]): Piece => ({
+        ...freeFloorNook(id, false),
+        size: [4, layers.length, 1],
+        layers: layers.map((cells) => [cells]),
+        ownership: { layers: claims.map((cells) => [cells]) },
+      });
+      const slot = (piece: string, [y, z]: [number, number], height: number): Assembly['slots'][number] => ({
+        id: piece,
+        at: [0, y, z],
+        size: [4, height, 1],
+        turn: 0,
+        choices: [{ ref: { kind: 'piece', id: piece }, weight: 1 }],
+      });
+      const open = ['....', '....', '....', '....'];
+      const air = ['AAAA', 'AAAA', 'AAAA', 'AAAA'];
+      const content = serviceContent();
+      content.mapPieces!.push(
+        row('near_sill', ['===='], ['SSSS']),
+        row('near_gap', open, air),
+        row('far_row', ['====', '...F', ...open.slice(1)], ['SSSS', 'AAAS', ...air.slice(1)]),
+      );
+      content.mapAssemblies = [
+        {
+          id: 'doorway_nook',
+          lootContext: route.lootContext,
+          size: [4, 5, 2],
+          slots: [
+            slot('near_sill', [0, 0], 1),
+            { ...slot('near_gap', [1, 0], 4), doorway: true },
+            slot('far_row', [0, 1], 5),
+          ],
+          joins: [],
+          anchors: {},
+          ports: [],
+        },
+      ];
+      const assembly = nookAnswer(['open_nook']);
+      assembly.slots.at(-1)!.choices!.push({ ref: { kind: 'assembly', id: 'doorway_nook' }, weight: 1 });
+      expect(fitIssues(assembly, nookBrief(), content)).toEqual([]);
     });
   });
 
