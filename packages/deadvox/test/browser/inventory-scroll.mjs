@@ -535,13 +535,13 @@ try {
     assert.equal(await refusal.locator('#mods-screen').isVisible(), false, 'refusal retires the empty mod screen');
     assert.deepEqual(refusalErrors, [], 'refusal displays admission diagnostics without a page exception');
     await refusal.close();
+    // A fixture that throws never publishes itself, so its error ends the wait at once: the step's bound is too short
+    // to outlast the wait's own timeout and still print it.
+    const fixtureError = page.waitForEvent('pageerror').then((error) => {
+      throw error;
+    });
     await page.goto(`http://127.0.0.1:${serverPort}/__scroll.html`);
-    try {
-      await page.waitForFunction(() => Boolean(globalThis.scrollFixture));
-    } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      throw new Error(`${message}${errors.length > 0 ? `; page errors: ${errors.join('; ')}` : ''}`, { cause: error });
-    }
+    await Promise.race([fixtureError, page.waitForFunction(() => Boolean(globalThis.scrollFixture))]);
     assert.equal(
       await page.locator('#inventory [data-body-region]').count(),
       await page.evaluate(() => globalThis.scrollFixture.bodyRegions.length),
