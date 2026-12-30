@@ -22,12 +22,11 @@ import {
   type CoupledOutput,
   type DriveTopology,
   driveLocksOf,
-  drivePlanOf,
+  driveReachOf,
   LOCK_STAGES,
-  legCarrying,
+  lockWheelsOf,
   NEUTRAL_GEAR,
   type PowertrainState,
-  wheelEndOf,
 } from './vehicleDriveline.ts';
 import { carriedIssues, copyPose, isRigidPose, type RigidPose } from './vehiclePose.ts';
 
@@ -618,14 +617,9 @@ const lockEquipped = (registry: Registry, { fittings }: Pick<VehicleInstance, 'f
 const lockStagesOf = (registry: Registry, { sites, fittings }: Pick<VehicleInstance, 'sites' | 'fittings'>) => {
   const placed = fittings.map((fitting) => projectVehicleFitting(registry, fitting));
   const topology = buildDrive({ sites }, placed);
-  const plan = drivePlanOf(topology);
-  const wheels = placed
-    .filter(({ capabilities }) => capabilities.includes('wheel') || capabilities.includes('track'))
-    .map(({ id }) => ({
-      leg: legCarrying(plan, id),
-      end: wheelEndOf(sites.find((site) => site.id === id)?.site?.position),
-    }));
-  const locks = driveLocksOf(topology, wheels);
+  const { plan, roadWheels, runs } = driveReachOf(topology, placed);
+  const road = roadWheels.map(({ part, leg }) => ({ fittingId: part.id, leg }));
+  const locks = driveLocksOf(topology, lockWheelsOf(sites, road, runs));
   const uids = new Map(fittings.map(({ id, item }) => [id, item.uid]));
   const shaft = (output: CoupledOutput): string =>
     'leg' in output

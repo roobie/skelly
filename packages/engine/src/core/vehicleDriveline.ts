@@ -309,7 +309,9 @@ const walkDrive = (placed: DriveTopology, engine: DriveFitting, locked: Readonly
       const from = legs.length;
       walk(child, share * each.get(child)!, afterGearbox, childReach);
       const output = child.drive!.output ?? '';
-      behind.set(output, [...(behind.get(output) ?? []), ...legs.slice(from).map((_, at) => from + at)]);
+      if (node.lockable) {
+        behind.set(output, [...(behind.get(output) ?? []), ...legs.slice(from).map((_, at) => from + at)]);
+      }
     }
     if (node.lockable) {
       dividers.push(dividerOf(node, first, behind));
@@ -355,11 +357,53 @@ export const legCarrying = (plan: DrivePlan | undefined, id: string): number | u
 export const wheelEndOf = (position: string | undefined): WheelEnd | undefined =>
   position === 'near' || position === 'far' ? position : undefined;
 
+/** What the reach of a build's drive reads of a fitting besides its drive data. */
+type RunningPart = Pick<PlacedFitting, 'id' | 'supportedBy' | 'capabilities'>;
+
+/**
+ * Where a build's admitted drive gets to on the ground: its plan, the road wheels and the track runs it stands on, and
+ * the leg that drives each, if any. It reads `parts` alone, so it answers without the build being assembled.
+ */
+export const driveReachOf = <Part extends RunningPart>(drive: DriveTopology, parts: readonly Part[]) => {
+  const plan = drivePlanOf(drive);
+  const legOf = (id: string): number | undefined => legCarrying(plan, id);
+  const tracks = parts.filter(({ capabilities }) => capabilities.includes('track'));
+  // A track wraps what it rests on: its sprocket, its idler and its road wheels.
+  const trackOf = new Map(tracks.flatMap((track) => track.supportedBy.map((id) => [id, track] as const)));
+  return {
+    plan,
+    roadWheels: parts.flatMap((part) =>
+      !trackOf.has(part.id) && part.capabilities.includes('wheel') ? [{ part, leg: legOf(part.id) }] : [],
+    ),
+    // The sprocket drives the band, and the band every wheel it runs under, so a run takes the band's leg.
+    runs: tracks.flatMap((track) => {
+      const wrapped = parts.filter(({ id }) => trackOf.get(id) === track);
+      return wrapped.length > 0 ? [{ track, wrapped, leg: legOf(track.id) }] : [];
+    }),
+  };
+};
+
 /** A wheel as the locks read it: the leg that drives it, and the end of its axle it is at. */
 export interface LockWheel {
   readonly leg: number | undefined;
   readonly end: WheelEnd | undefined;
 }
+
+/**
+ * The wheels the locks read, from a build's road wheels and then what runs in its bands. Only a road wheel is at an end
+ * of its axle: a band turns everything under it as one, so an axle that drives a band offers no lock.
+ */
+export const lockWheelsOf = (
+  sites: readonly { readonly id: string; readonly site?: { readonly position?: string | undefined } | undefined }[],
+  road: readonly { readonly fittingId?: string | undefined; readonly leg: number | undefined }[],
+  banded: readonly { readonly leg: number | undefined }[],
+): readonly LockWheel[] => [
+  ...road.map(({ fittingId, leg }) => ({
+    leg,
+    end: wheelEndOf(sites.find(({ id }) => id === fittingId)?.site?.position),
+  })),
+  ...banded.map(({ leg }) => ({ leg, end: undefined })),
+];
 
 /** What of a differential the wheels let it join: none unless there are wheels on two of its outputs. */
 const effective = (divider: Divider, wheels: readonly LockWheel[]): Divider | undefined => {

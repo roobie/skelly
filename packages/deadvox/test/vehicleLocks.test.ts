@@ -28,9 +28,22 @@ const registry: Registry = {
   ),
 };
 
+/** `registry` with a band over one rear wheel of the classic 4×4, which no shipped build has. */
+const banded = (): Registry => {
+  const blueprint = registry.vehicleBlueprints.get('classic_4x4')!;
+  const band = { id: 'rear_band', part: 'cv9040_track_band', at: [0, 0, 0], supportedBy: ['rear_wheel_near'] } as const;
+  return {
+    ...registry,
+    vehicleBlueprints: new Map(registry.vehicleBlueprints).set('classic_4x4', {
+      ...blueprint,
+      fittings: [...blueprint.fittings, { ...band, at: [...band.at], supportedBy: [...band.supportedBy] }],
+    }),
+  };
+};
+
 /** A parked classic 4×4, and what its driver and its mechanic do to it. */
-const lockingCar = () => {
-  const inventory = new Inventory(registry);
+const lockingCar = (content: Registry = registry) => {
+  const inventory = new Inventory(content);
   const { vehicles } = inventory;
   const id = inventory.registerVehicle({
     blueprint: 'classic_4x4',
@@ -40,7 +53,7 @@ const lockingCar = () => {
   });
   const vehicle = () => vehicles.get(id)!;
   const powertrain = () => {
-    const car = carModelOf(registry, vehicle());
+    const car = carModelOf(content, vehicle());
     const still = car.wheels.map(() => 0);
     const built = new Powertrain(
       car.drive!,
@@ -65,13 +78,13 @@ const lockingCar = () => {
     takeOff: (fittingId: string) => {
       const before = vehicle();
       const taken = before.fittings.find((fitting) => fitting.id === fittingId)!;
-      vehicles.replace(registry, id, { ...before, fittings: before.fittings.filter((fitting) => fitting !== taken) });
-      return () => vehicles.replace(registry, id, before);
+      vehicles.replace(content, id, { ...before, fittings: before.fittings.filter((fitting) => fitting !== taken) });
+      return () => vehicles.replace(content, id, before);
     },
     /** Another part of the same type in the place of the one fitted. */
     swap: (fittingId: string) => {
       const before = vehicle();
-      vehicles.replace(registry, id, {
+      vehicles.replace(content, id, {
         ...before,
         fittings: before.fittings.map((fitting) =>
           fitting.id === fittingId ? { ...fitting, item: inventory.create(fitting.item.type) } : fitting,
@@ -120,6 +133,13 @@ describe('a driver’s locks and the parts they are made of', () => {
   it('releases a lock the build came with when its part changes, though nobody has tried to start the car', () => {
     const car = lockingCar();
     car.swap('transfer_case');
+    expect(car.locked()).toBe('open');
+  });
+
+  it('offers no lock on an axle that drives a band, to the drive as to the save', () => {
+    const car = lockingCar(banded());
+    // From the centre it came with, the next press has no axle to add and releases.
+    car.press();
     expect(car.locked()).toBe('open');
   });
 
