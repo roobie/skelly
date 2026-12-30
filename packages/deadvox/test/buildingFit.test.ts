@@ -25,6 +25,7 @@ const route = KITS.mapAssemblies!.find(({ id }) => id === 'fixture_route')!;
 const roomA = KITS.mapPieces!.find(({ id }) => id === 'room_a')!;
 
 const SERVICE = 'fixture_service';
+const AFTERMATH = 'fixture_broken';
 
 /**
  * Room A with its north-east column taken out of reserved circulation, so a fixture may stand there. Fitted and bare
@@ -150,6 +151,13 @@ const fixtureFurniture = (id: string, serves?: string[]): NonNullable<ContentFil
   ...(serves ? { serves } : {}),
 });
 
+const servingLamp = (): NonNullable<ContentFile['furniture']>[number] => ({
+  ...fixtureFurniture('fixture_lamp', [SERVICE]),
+  mount: 'ceiling',
+  solid: false,
+  shape: [{ position: [0.4, 0.5, 0.4], size: [0.2, 0.5, 0.2] }],
+});
+
 const serviceContent = (): Partial<ContentFile> => ({
   furnitureMaterials: fixtureMaterials(),
   sounds: fixtureSounds(),
@@ -210,7 +218,7 @@ const fitContent = (
   return {
     ...kits,
     ...data,
-    mapAssemblies: [...kits.mapAssemblies!, assembly],
+    mapAssemblies: [...kits.mapAssemblies!, assembly, ...(data.mapAssemblies ?? [])],
     worldSettings: [
       {
         id: 'fixture_setting',
@@ -601,6 +609,46 @@ describe('building doorway contract', () => {
     expect(rulesOf(issues)).toEqual([{ path: `${ANSWER}.anchors.back`, rule: 'program' }]);
   });
 
+  const gapAnswer = (odds?: Assembly['aftermathOdds']) => {
+    const size: Assembly['size'] = [2, 4, 1];
+    const gap = (id: string, doorway: boolean): Assembly => ({
+      id,
+      lootContext: route.lootContext,
+      size,
+      slots: [
+        {
+          id: 'held',
+          at: [0, 0, 0],
+          size,
+          turn: 0,
+          choices: [{ ref: { kind: 'piece', id: 'leaf_door' }, weight: 1 }],
+          ...(doorway ? { doorway: true as const } : {}),
+        },
+      ],
+      joins: [],
+      anchors: {},
+      ports: [],
+    });
+    const assembly = doorAnswer(['leaf_door'], false);
+    assembly.slots.find(({ id }) => id === 'door')!.choices = ['declared_gap', 'plain_gap'].map((id) => ({
+      ref: { kind: 'assembly', id },
+      weight: 1,
+    }));
+    return contentIssues({ ...assembly, ...(odds ? { aftermathOdds: odds } : {}) }, doorBrief(), {
+      ...doorContent(),
+      aftermathTags: [{ id: AFTERMATH }],
+      mapAssemblies: [gap('declared_gap', true), { ...gap('plain_gap', false), aftermath: [AFTERMATH] }],
+    });
+  };
+
+  it('walks through no doorway that only one of the alternative assemblies declares', () => {
+    expect(rulesOf(gapAnswer())).toEqual([{ path: `${ANSWER}.anchors.back`, rule: 'program' }]);
+  });
+
+  it('walks through a doorway every alternative declares that the aftermath odds leave in the draw', () => {
+    expect(gapAnswer({ [AFTERMATH]: 0 })).toEqual([]);
+  });
+
   it.each([
     ['crated_door', 'holds "fixture_crate", which is not a door leaf that opens'],
     ['walled_door', 'fills cell [0,0,0] with a solid block'],
@@ -693,6 +741,35 @@ describe('building services check', () => {
     );
     expect(rulesOf(issues)).toEqual([{ path: `${ANSWER}.slots`, rule: 'services' }]);
     expect(issues[0]!.message).toContain('front=piece:bare_other_room');
+  });
+
+  it('asks no service of an alternative that odds set on an outer assembly zero', () => {
+    const size: Assembly['size'] = [4, 5, 2];
+    const content = serviceContent();
+    content.aftermathTags = [{ id: AFTERMATH }];
+    content.mapPieces!.find(({ id }) => id === 'boxed_nook')!.aftermath = [AFTERMATH];
+    content.mapAssemblies = [
+      {
+        id: 'tuned_nook',
+        lootContext: route.lootContext,
+        size,
+        slots: [
+          {
+            id: 'held',
+            at: [0, 0, 0],
+            size,
+            turn: 0,
+            choices: ['open_nook', 'boxed_nook'].map((id) => ({ ref: { kind: 'piece', id }, weight: 1 })),
+          },
+        ],
+        joins: [],
+        anchors: {},
+        ports: [],
+      },
+    ];
+    const assembly = nookAnswer(['open_nook']);
+    assembly.slots.at(-1)!.choices = [{ ref: { kind: 'assembly', id: 'tuned_nook' }, weight: 1 }];
+    expect(contentIssues({ ...assembly, aftermathOdds: { [AFTERMATH]: 0 } }, nookBrief(), content)).toEqual([]);
   });
 
   it('accepts a fixture reached through the floor its own variant leaves free', () => {
@@ -820,12 +897,7 @@ describe('building services check', () => {
     };
     const lampContent = (): Partial<ContentFile> => {
       const content = serviceContent();
-      content.furniture!.push({
-        ...fixtureFurniture('fixture_lamp', [SERVICE]),
-        mount: 'ceiling',
-        solid: false,
-        shape: [{ position: [0.4, 0.5, 0.4], size: [0.2, 0.5, 0.2] }],
-      });
+      content.furniture!.push(servingLamp());
       content.mapPieces!.push(lampRoom('lamp_room', false), lampRoom('slab_lamp_room', true));
       return content;
     };
@@ -847,6 +919,270 @@ describe('building services check', () => {
       const issues = fitIssues(lampAnswer('slab_lamp_room'), brief({ program: SERVICED_PROGRAM }), lampContent());
       expect(rulesOf(issues)).toEqual([{ path: `${ANSWER}.slots`, rule: 'services' }]);
       expect(issues[0]!.message).toContain(`no piece serving "${SERVICE}" stands beside a walk from the entrance`);
+    });
+  });
+
+  describe('alternative assemblies', () => {
+    /** The nook slot's choices: each piece two assemblies down, so the alternatives part above the piece's own slot. */
+    const nestedNook = (pieces: readonly string[], size: Assembly['size']) => {
+      const holding = (id: string, kind: 'piece' | 'assembly', held: string): Assembly => ({
+        id,
+        lootContext: route.lootContext,
+        size,
+        slots: [{ id: 'held', at: [0, 0, 0], size, turn: 0, choices: [{ ref: { kind, id: held }, weight: 1 }] }],
+        joins: [],
+        anchors: {},
+        ports: [],
+      });
+      return {
+        slot: {
+          id: 'nook',
+          at: [0, 0, NOOK_AT] as Assembly['size'],
+          size,
+          turn: 0 as const,
+          choices: pieces.map((piece) => ({ ref: { kind: 'assembly' as const, id: `outer_${piece}` }, weight: 1 })),
+        },
+        mapAssemblies: pieces.flatMap((piece) => [
+          holding(`outer_${piece}`, 'assembly', `inner_${piece}`),
+          holding(`inner_${piece}`, 'piece', piece),
+        ]),
+      };
+    };
+
+    const nestedIssues = (
+      pieces: readonly string[],
+      size: Assembly['size'],
+      content: Partial<ContentFile>,
+      { beside = [], sources = [] }: { beside?: Assembly['slots']; sources?: ContentSource[] } = {},
+    ): string[] => {
+      const { slot, mapAssemblies } = nestedNook(pieces, size);
+      const [wide, tall, deep] = size;
+      const along = Math.max(wide, route.size[0]);
+      const assembly = answer({
+        size: [along, Math.max(tall, route.size[1]), NOOK_AT + deep],
+        slots: [...structuredClone(route.slots), slot, ...beside],
+      });
+      const answered = brief({ plot: { along, depth: NOOK_AT + deep }, program: SERVICED_PROGRAM });
+      const { registry, issues } = buildRegistry([
+        ...sources,
+        { source: 'fit-fixture.json', data: fitContent(assembly, answered, { ...content, mapAssemblies }) },
+      ]);
+      return [...issues, ...authoringIssues(registry)].map(({ message }) => message);
+    };
+
+    const [, Under] = roomA.size;
+    const NookSize: Assembly['size'] = [4, Under + 3, 2];
+
+    /**
+     * A portless nook with a serving lamp hung over its far row at `lampX`. `under` is what holds the cell over a
+     * standing body's head in the north-east lamp's column: open air, a crate, or nothing claimed at all.
+     */
+    const lampNook = (id: string, lampX: number, under: 'A' | 'S' | '.'): Piece => {
+      const far = (mark: string, rest: string, x: number) => [
+        rest.repeat(4),
+        `${rest.repeat(x)}${mark}${rest.repeat(3 - x)}`,
+      ];
+      const open = ['....', '....'];
+      const air = ['AAAA', 'AAAA'];
+      const body = Array.from({ length: Under - 1 }, () => open);
+      return {
+        id,
+        style: roomA.style,
+        size: [...NookSize],
+        lootContext: roomA.lootContext,
+        palette: { ...roomA.palette, L: { furniture: 'fixture_lamp' }, C: { furniture: 'fixture_crate' } },
+        layers: [
+          ['====', '===='],
+          ...body,
+          under === 'S' ? far('C', '.', 3) : open,
+          far('L', '.', lampX),
+          ['====', '===='],
+        ],
+        ownership: {
+          layers: [
+            ['SSSS', 'SSSS'],
+            ...body.map(() => air),
+            far(under, 'A', 3),
+            far('S', 'A', lampX),
+            ['SSSS', 'SSSS'],
+          ],
+        },
+        anchors: {},
+        ports: [],
+      };
+    };
+
+    /** A piece that claims only the cell under the north-east lamp, as a crate or as open air. */
+    const underLamp = (id: string, crate: boolean): Piece => {
+      const only = (mark: string) =>
+        Array.from({ length: NookSize[1] }, (_, y) => ['....', y === Under ? `...${mark}` : '....']);
+      return {
+        ...lampNook(id, 3, 'A'),
+        layers: only(crate ? 'C' : '.'),
+        ownership: { layers: only(crate ? 'S' : 'A') },
+      };
+    };
+
+    const lampContent = (...pieces: Piece[]): Partial<ContentFile> => {
+      const content = serviceContent();
+      content.furniture!.push(servingLamp());
+      content.mapPieces!.push(...pieces);
+      return content;
+    };
+
+    it('lets no piece of one alternative assembly block the way in another', () => {
+      const content = lampContent(lampNook('clear_nook', 3, 'A'), lampNook('crated_nook', 0, 'S'));
+      expect(nestedIssues(['clear_nook', 'crated_nook'], NookSize, content)).toEqual([]);
+    });
+
+    it('lets a piece in a slot drawn beside an assembly block the way inside it', () => {
+      // The nook leaves the cell under its lamp to the slot beside it, which is outside both its assemblies.
+      const content = lampContent(
+        lampNook('gapped_nook', 3, '.'),
+        underLamp('open_under', false),
+        underLamp('crate_under', true),
+      );
+      const issuesWith = (id: string) =>
+        nestedIssues(['gapped_nook'], NookSize, content, {
+          beside: [
+            {
+              id: 'under',
+              at: [0, 0, NOOK_AT],
+              size: NookSize,
+              turn: 0,
+              choices: [{ ref: { kind: 'piece', id }, weight: 1 }],
+            },
+          ],
+        });
+      expect(issuesWith('open_under')).toEqual([]);
+      expect(issuesWith('crate_under')).toEqual([
+        expect.stringContaining(`no piece serving "${SERVICE}" stands beside a walk from the entrance`),
+      ]);
+    });
+
+    it('lets no alternative the aftermath odds zero block the way from the slot beside', () => {
+      const content = lampContent(lampNook('gapped_nook', 3, '.'), underLamp('open_under', false), {
+        ...underLamp('crate_under', true),
+        aftermath: [AFTERMATH],
+      });
+      content.aftermathTags = [{ id: AFTERMATH }];
+      const { slot, mapAssemblies } = nestedNook(['gapped_nook'], NookSize);
+      const under: Assembly['slots'][number] = {
+        id: 'under',
+        at: [0, 0, NOOK_AT],
+        size: NookSize,
+        turn: 0,
+        choices: ['open_under', 'crate_under'].map((id) => ({ ref: { kind: 'piece', id }, weight: 1 })),
+      };
+      const assembly = answer({
+        size: [route.size[0], NookSize[1], NOOK_AT + NookSize[2]],
+        slots: [...structuredClone(route.slots), slot, under],
+        aftermathOdds: { [AFTERMATH]: 0 },
+      });
+      const answered = brief({
+        plot: { along: route.size[0], depth: NOOK_AT + NookSize[2] },
+        program: SERVICED_PROGRAM,
+      });
+      expect(contentIssues(assembly, answered, { ...content, mapAssemblies })).toEqual([]);
+    });
+
+    it('lets no vehicle of one alternative assembly block the way in another', () => {
+      const cars = parkedVehicleSources();
+      const [wide, high, deep] = parkedRoom(
+        buildRegistry(cars).registry,
+        { blueprint: 'hatchback', facing: 'e' },
+        0.5,
+      ).size;
+      const size: Assembly['size'] = [wide, high + 2, deep + 3];
+      // The car is as wide as the room, so it parts the front row from the far one. `parked` puts it there, with a
+      // fixture of that nook's own in the front row, short of the car.
+      const carNook = (id: string, parked: boolean): Piece => {
+        const row = (cell: string) => cell.repeat(wide);
+        const fixtureAt = (x: number, cell: string, rest: string) =>
+          `${rest.repeat(x)}${cell}${rest.repeat(wide - 1 - x)}`;
+        const layer = (front: string, beside: string, beyond: string, far: string) => [
+          front,
+          ...Array.from({ length: deep }, () => row(beside)),
+          row(beyond),
+          far,
+        ];
+        const [car, claimed, first, firstClaim] = parked
+          ? (['V', 'S', fixtureAt(0, 'F', '.'), fixtureAt(0, 'S', 'A')] as const)
+          : (['.', 'A', row('.'), row('A')] as const);
+        const level = layer(row('.'), car, '.', row('.'));
+        const fitted = layer(first, car, '.', fixtureAt(wide - 1, 'F', '.'));
+        const air = layer(row('.'), '.', '.', row('.'));
+        const held = layer(row('A'), claimed, 'A', row('A'));
+        const free = layer(row('A'), 'A', 'A', row('A'));
+        return {
+          id,
+          style: roomA.style,
+          size: [...size],
+          lootContext: roomA.lootContext,
+          palette: {
+            ...roomA.palette,
+            F: { furniture: 'fixture_fixture' },
+            V: { vehicle: { blueprint: 'hatchback', facing: 'e' } },
+          },
+          layers: [layer(row('='), '=', '=', row('=')), fitted, ...Array.from({ length: high - 1 }, () => level), air],
+          ownership: {
+            layers: [
+              layer(row('S'), 'S', 'S', row('S')),
+              layer(firstClaim, claimed, 'A', fixtureAt(wide - 1, 'S', 'A')),
+              ...Array.from({ length: high - 1 }, () => held),
+              free,
+            ],
+          },
+          anchors: {},
+          ports: [],
+        };
+      };
+      const content = serviceContent();
+      content.mapPieces!.push(carNook('clear_car_nook', false), carNook('parked_nook', true));
+      expect(nestedIssues(['clear_car_nook', 'parked_nook'], size, content, { sources: cars })).toEqual([]);
+    });
+
+    it('lets a fixture be reached through a doorway only its own alternative assembly has', () => {
+      // The open nook split in two: a doorway with no door over its near row, and its fixture in the far row.
+      const row = (id: string, layers: string[], claims: string[]): Piece => ({
+        ...freeFloorNook(id, false),
+        size: [4, layers.length, 1],
+        layers: layers.map((cells) => [cells]),
+        ownership: { layers: claims.map((cells) => [cells]) },
+      });
+      const slot = (piece: string, [y, z]: [number, number], height: number): Assembly['slots'][number] => ({
+        id: piece,
+        at: [0, y, z],
+        size: [4, height, 1],
+        turn: 0,
+        choices: [{ ref: { kind: 'piece', id: piece }, weight: 1 }],
+      });
+      const open = ['....', '....', '....', '....'];
+      const air = ['AAAA', 'AAAA', 'AAAA', 'AAAA'];
+      const content = serviceContent();
+      content.mapPieces!.push(
+        row('near_sill', ['===='], ['SSSS']),
+        row('near_gap', open, air),
+        row('far_row', ['====', '...F', ...open.slice(1)], ['SSSS', 'AAAS', ...air.slice(1)]),
+      );
+      content.mapAssemblies = [
+        {
+          id: 'doorway_nook',
+          lootContext: route.lootContext,
+          size: [4, 5, 2],
+          slots: [
+            slot('near_sill', [0, 0], 1),
+            { ...slot('near_gap', [1, 0], 4), doorway: true },
+            slot('far_row', [0, 1], 5),
+          ],
+          joins: [],
+          anchors: {},
+          ports: [],
+        },
+      ];
+      const assembly = nookAnswer(['open_nook']);
+      assembly.slots.at(-1)!.choices!.push({ ref: { kind: 'assembly', id: 'doorway_nook' }, weight: 1 });
+      expect(fitIssues(assembly, nookBrief(), content)).toEqual([]);
     });
   });
 

@@ -173,6 +173,9 @@ See `packages/engine/src/core/buildingBriefs.ts`, `buildingBriefIssues`.
 A fit must hold for whatever a seed draws, so the check covers every alternative an answer
 can be built as: every slot variant, and every style an outer pool or slot places it in.
 Styles and pieces are read from the slot tree without compiling, so every variant is seen.
+An alternative that the assemblies' aftermath odds zero is never drawn, so it neither opens,
+blocks nor lacks anything in a walk or a service; its style and its slot's contracts are
+still checked (`packages/engine/src/core/aftermathOdds.ts`, `aftermathWeight`).
 The entrance and program rules compile once per style and walk only reserved circulation
 and doorways, because the slot contract keeps reserved cells, solid support, anchors and the
 furniture standing in reserved cells equal across a slot's variants
@@ -239,12 +242,16 @@ the author can find the variant without replaying draws. The rules, cheap ones f
   some draw boxes in. The walk keeps to the fixture's own slot because another slot's
   variant could stand in the way; any cell another slot's furniture covers or stands on in
   any of its variants is never free, and a door outside a doorway slot is never free, since
-  nothing proves a draw leaves it open. Doorway cells are always free. The fit check runs
+  nothing proves a draw leaves it open. Another slot is one a draw can place beside the
+  fixture's own, at any depth of nesting; the other alternatives of a slot the fixture sits in
+  are never drawn with it, so their furniture and vehicles cannot block its walk. A doorway's
+  cells are free where every draw the walk stands for has it. The fit check runs
   for every pack selection validate checks, so its cost must follow the distinct geometry, not the number of
   variants: each variant's walk extends one shared walk only where its own cells or
   furniture could change it (`packages/engine/src/core/templateSpatial.ts`,
   `templateDrawReaches`).
-  Furniture is the one thing variants may change, so a draw keeps a service when a piece it
+  For a walk, variants may differ in their furniture outside reserved cells, their parked
+  vehicles and the doorways their nested slots declare. A draw keeps a service when a piece it
   always places serves it, or when one of its slots keeps it in every alternative. That proof
   is sound but not complete: it may fail a fixture a body could reach, never pass one it
   cannot, and two slots that between them always place a service fail it, so a required
@@ -302,7 +309,8 @@ fit check then holds every alternative of that slot to keeping the way through i
 the walks cross its cells (`packages/engine/src/core/schema/templates.ts`, `KitSlotSchema`,
 and `packages/engine/src/core/buildingBriefs.ts`, `doorwayBlock`). The declaration sits on
 the slot, not the door, because the slot is what a draw varies: the proof is about every
-alternative, not one leaf.
+alternative, not one leaf. For the same reason the walks cross a doorway declared inside an
+alternative assembly only where every draw that walk stands for has one.
 
 A run-down house may have lost a door or had one broken in, so a doorway may hold a leaf
 or nothing, and either keeps the way open. A broken leaf is a state of play, not of
