@@ -47,10 +47,11 @@ stand('=', [1, 28], [28, 4, 1]);
 for (let x = 1; x < 29; x += 4) {
   stand('P', [x, 1], [4, 4, 1]);
 }
-// The row, west to east: two floodlights, the siren, the fence, the saw bench, the furnace, the fridge, the turret.
+// The row, west to east: two floodlights, the fence, the saw bench, the furnace, the fridge, the siren, the turret.
 stand('L', [2, 8], [2, 4, 2]);
 stand('L', [5, 8], [2, 4, 2]);
-stand('N', [8, 9], [1, 3, 1]);
+// Beside the turret, so the group it calls meets the fence inside the turret's arc.
+stand('N', [24, 9], [1, 3, 1]);
 stand('Q', [10, 2], [1, 4, 4]);
 stand('E', [10, 6], [1, 3, 1]);
 stand('S', [12, 8], [4, 2, 2]);
@@ -74,8 +75,8 @@ const materials = [
 ] as const;
 
 export default {
-  // The group answers the siren but neither sees nor hears the player, so it comes only when called and a check can't
-  // end by accident.
+  // The group takes no notice of the player's ordinary movement, so a walk round the yard can't call it early. Other
+  // noises and a carried light still draw it.
   actors: [
     {
       ...shambler,
@@ -109,8 +110,7 @@ export default {
       actors: [],
       lootContext,
       buildings: [{ template: 'powered_home_look_yard', grid: site, position: origin, rotation: 0 }],
-      // Out of sight and beyond the reach of the machines' and module's hum; the siren carries to them, and their
-      // way to it crosses the turret's arc.
+      // Out of sight and beyond the reach of the machines' and module's hum; the siren carries to them.
       hordes: [{ id: 'powered_home_look_group', position: [3, 21.5, -55], members: [4, 4] }],
       // Far enough back to take in the whole row.
       player: { position: [0.25, 21.5, 4.75], bearing: 0 },

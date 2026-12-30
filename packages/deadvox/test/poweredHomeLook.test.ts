@@ -92,7 +92,18 @@ it('lets the player power and unpower every consumer of the powered home look', 
     const { power } = registry.furniture.get(entity.type)!;
     return power && registry.powerDevices.get(power.device)!.kind === 'consumer';
   });
-  expect(consumers.length).toBeGreaterThan(0);
+  // The loops below prove only what stands in the yard, so every kind the look is for has to be there.
+  expect(consumers.map(({ type }) => type)).toEqual(
+    expect.arrayContaining([
+      'floodlight',
+      'siren',
+      'fence_energiser',
+      'site_saw_bench',
+      'site_furnace',
+      'fridge',
+      'laser_turret',
+    ]),
+  );
   const supply = (entity: BlockEntity) => session.power!.control(entity)!.supply;
   const flip = (entity: BlockEntity, on: boolean) =>
     expect(session.powerControl(entity.uid, on), `switches ${entity.type}`).toBeUndefined();
