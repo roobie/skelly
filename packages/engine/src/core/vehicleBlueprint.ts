@@ -272,7 +272,7 @@ const cargoContainerIssues = ({ vehicle, container }: ItemDef): PathIssue[] =>
     ? [['.container', "a cargo space's one pocket is its floor, so it has no pockets or slots of its own"]]
     : [];
 
-const mountIssues = (part: NonNullable<ItemDef['vehicle']>,{ vehicleMounts }: Registry): PathIssue[] => {
+const mountIssues = (part: NonNullable<ItemDef['vehicle']>, { vehicleMounts }: Registry): PathIssue[] => {
   if (part.mount === undefined) {
     return [];
   }
