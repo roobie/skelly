@@ -959,6 +959,11 @@ export class Powertrain {
     return condition?.topGear !== undefined && gear > condition.topGear && gear <= gearbox!.ratios.length;
   }
 
+  /** Whether a request for the forward gear `gear` is refused for wear; a box that shifts itself picks its own. */
+  refusesForWear(gear: number): boolean {
+    return this.plan.gearbox?.shift === 'manual' && this.gearLost(gear);
+  }
+
   /** What the engine's curve gives at `revs`, less what wear has taken. */
   private curveTorque(revs: number): number {
     const torque = curveAt(this.plan.engine.torqueCurve, revs);
@@ -1097,7 +1102,26 @@ export class Powertrain {
 
   /** Whether the box takes the forward gear `to`; an automatic picks its own, so any asks it to drive forwards. */
   private hasGear({ shift, ratios }: VehicleGearbox, to: number): boolean {
-    return Number.isInteger(to) && to >= 1 && (shift === 'automatic' || (to <= ratios.length && !this.gearLost(to)));
+    return (
+      Number.isInteger(to) && to >= 1 && (shift === 'automatic' || (to <= ratios.length && !this.refusesForWear(to)))
+    );
+  }
+
+  /**
+   * The gear a box that shifts itself takes drive up in: first, or, where wear has left it too few gears to count on
+   * shifting out of first, the lowest one the shaft would not over-rev the engine in. None where every gear would.
+   */
+  private driveGear(output: number): number | undefined {
+    const top = this.plan.condition?.topGear;
+    if (top === undefined) {
+      return 1;
+    }
+    for (let gear = 1; gear <= top; gear++) {
+      if (this.turningIn(gear, output) <= this.plan.engine.redlineRevs) {
+        return gear;
+      }
+    }
+    return undefined;
   }
 
   private shiftIn(gearbox: VehicleGearbox, to: number, speeds: readonly number[]): boolean {
@@ -1114,8 +1138,12 @@ export class Powertrain {
     if (to === this.gear || (automatic && forward && to > NEUTRAL_GEAR)) {
       return true;
     }
-    const gear = automatic && to > NEUTRAL_GEAR ? 1 : to;
-    const turning = this.turningIn(gear, this.outputSpeed(speeds) ?? 0);
+    const output = this.outputSpeed(speeds) ?? 0;
+    const gear = automatic && to > NEUTRAL_GEAR ? this.driveGear(output) : to;
+    if (gear === undefined) {
+      return false;
+    }
+    const turning = this.turningIn(gear, output);
     if (turning < -engine.idleRevs || (!automatic && turning > engine.redlineRevs)) {
       return false;
     }

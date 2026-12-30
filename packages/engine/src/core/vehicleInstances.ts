@@ -800,6 +800,17 @@ export class VehicleInstances {
     return this.builds;
   }
 
+  private readonly wearStamps = new Map<number, number>();
+  private wears = 0;
+
+  /**
+   * Changes whenever what a fitted part of build `id` can do changes with its condition (`worn`), so a reader on
+   * every step compares one number in place of reading the parts.
+   */
+  conditionRevision(id: number): number {
+    return this.wearStamps.get(id) ?? 0;
+  }
+
   private changed(id: number): void {
     this.journal.record(id, this.store.size);
   }
@@ -966,6 +977,16 @@ export class VehicleInstances {
   restowed(part: Item): void {
     const fitted = this.fittingOf(part);
     if (fitted) {
+      this.rebuilt(fitted.vehicleId);
+    }
+  }
+
+  /** Records that what the fitted part `part` can do changed with its condition, if a build holds it. */
+  worn(part: Item): void {
+    const fitted = this.fittingOf(part);
+    if (fitted) {
+      this.wears += 1;
+      this.wearStamps.set(fitted.vehicleId, this.wears);
       this.rebuilt(fitted.vehicleId);
     }
   }

@@ -32,15 +32,6 @@ export const wearSeverity = (registry: Registry, part: Part): number => {
 export const failedFittings = ({ fittings }: Build): ReadonlySet<string> =>
   new Set(fittings.flatMap(({ id, item }) => (partFailed(item) ? [id] : [])));
 
-/** Changes whenever what a build's parts can do changes with their condition; empty for a sound build. */
-export const conditionKey = (registry: Registry, { fittings }: Build): string =>
-  fittings
-    .flatMap(({ id, item }) => {
-      const severity = wearSeverity(registry, item);
-      return severity > 0 ? [`${id}:${severity}`] : [];
-    })
-    .join();
-
 /** What an engine of `part`'s condition loses of its torque, and whether it is past running. */
 export const engineWear = (
   registry: Registry,

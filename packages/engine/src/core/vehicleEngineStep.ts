@@ -8,7 +8,7 @@ import type { VehicleEngine } from './schema.ts';
 import { chargeBatteries } from './vehicleBattery.ts';
 import { partFailed } from './vehicleCondition.ts';
 import type { EngineWork } from './vehicleDriveline.ts';
-import { burnFuel, engineFitting, failedTanksFor, fuelHeld, fuelOwed, idleWork } from './vehicleFuel.ts';
+import { burnFuel, engineFitting, failedTanksFor, fuelHeld, fuelOwed, idleWork, tanksFor } from './vehicleFuel.ts';
 import type { VehicleInstance } from './vehicleInstances.ts';
 import { failedForEngine, missingForEngine, placeList } from './vehicleNeeds.ts';
 
@@ -35,6 +35,46 @@ const stall = (registry: Registry, vehicle: VehicleInstance): string | undefined
   return short && coreMessage(registry, short[0], { parts: placeList(registry, vehicle, short[1]) });
 };
 
+/** What an engine step reads of a build's parts, which only another build or a part's condition changes. */
+interface EngineNeeds {
+  /** The build's `conditionRevision` these were read at. */
+  readonly at: number;
+  readonly stalled: string | undefined;
+  readonly uncharged: boolean;
+}
+
+const needsRead = new WeakMap<VehicleInstance, EngineNeeds>();
+
+const needsOf = (registry: Registry, vehicle: VehicleInstance, at: number): EngineNeeds => {
+  let needs = needsRead.get(vehicle);
+  if (needs?.at !== at) {
+    needs = {
+      at,
+      stalled: stall(registry, vehicle),
+      uncharged:
+        missingForEngine(registry, vehicle, 'charge').length > 0 ||
+        failedForEngine(registry, vehicle, 'charge').length > 0,
+    };
+    needsRead.set(vehicle, needs);
+  }
+  return needs;
+};
+
+/**
+ * Why a running engine can't give another step: what it has been stripped or has failed of, fuel behind a failed tank
+ * included. Running dry is the step's own to find.
+ */
+export const supplyLost = (registry: Registry, vehicle: VehicleInstance, engine: VehicleEngine): string | undefined => {
+  const stalled = stall(registry, vehicle);
+  if (stalled !== undefined) {
+    return stalled;
+  }
+  const cutOff =
+    fuelHeld(tanksFor(registry, vehicle, engine.fuel), engine.fuel) === 0 &&
+    fuelHeld(failedTanksFor(registry, vehicle, engine.fuel), engine.fuel) > 0;
+  return cutOff ? coreMessage(registry, 'failedFuelTank') : undefined;
+};
+
 export const engineStep = (
   registry: Registry,
   vehicle: VehicleInstance,
@@ -45,8 +85,10 @@ export const engineStep = (
     chargeRemainder,
     work,
     caught,
+    conditionRevision,
   }: {
     engine: VehicleEngine;
+    conditionRevision: number;
     stepSimSeconds: number;
     fuelRemainder: number;
     chargeRemainder: number;
@@ -57,7 +99,7 @@ export const engineStep = (
   },
 ): EngineStep => {
   // An engine that stalls burns nothing and gives nothing back.
-  const stalled = stall(registry, vehicle);
+  const { stalled, uncharged } = needsOf(registry, vehicle, conditionRevision);
   if (stalled !== undefined) {
     return { fuelRemainder, chargeRemainder, why: stalled };
   }
@@ -65,9 +107,6 @@ export const engineStep = (
   let owedCharge = chargeRemainder;
   if (!caught) {
     // With no charging nothing is left owed, so a part fitted again gives no lump.
-    const uncharged =
-      missingForEngine(registry, vehicle, 'charge').length > 0 ||
-      failedForEngine(registry, vehicle, 'charge').length > 0;
     owedCharge = uncharged
       ? 0
       : chargeBatteries(registry, vehicle, { engine, stepSimSeconds, remainder: chargeRemainder });

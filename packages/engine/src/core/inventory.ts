@@ -1941,22 +1941,23 @@ export class Inventory {
     if (!(item && Number.isFinite(delta))) {
       return false;
     }
-    const condition = Math.max(0, Math.min(1, item.condition + delta));
-    if (condition !== item.condition) {
-      const before = this.conditionShown(item);
-      item.condition = condition;
-      this.version += 1;
-      // A fitted part's build shows and drives by its condition.
-      if (this.conditionShown(item) !== before) {
-        this.vehicles.restowed(item);
-      }
-    }
+    this.setCondition(item, Math.max(0, Math.min(1, item.condition + delta)));
     return true;
   }
 
-  /** What changes when a condition matters to what an item is called or can do. */
-  private conditionShown(item: Item): string {
-    return `${conditionWord(this.registry, item.condition)} ${wearSeverity(this.registry, item)}`;
+  private setCondition(item: Item, condition: number): void {
+    if (condition === item.condition) {
+      return;
+    }
+    const [word, severity] = [conditionWord(this.registry, item.condition), wearSeverity(this.registry, item)];
+    item.condition = condition;
+    this.version += 1;
+    // A fitted part's build shows and drives by its condition.
+    if (wearSeverity(this.registry, item) !== severity) {
+      this.vehicles.worn(item);
+    } else if (conditionWord(this.registry, condition) !== word) {
+      this.vehicles.restowed(item);
+    }
   }
 
   name(item: Item): string {
@@ -3254,11 +3255,8 @@ export class Inventory {
 
   private applyWorkRepair(payload: NonNullable<Item['work']>, target: Item | undefined, finish: boolean): void {
     if (finish && target && payload.kind === 'craft' && payload.repairAmount !== undefined) {
-      target.condition = repairedCondition(
-        target.condition,
-        payload.repairAmount,
-        repairCeiling(this.registry, this.registry.recipes.get(payload.recipe)),
-      );
+      const ceiling = repairCeiling(this.registry, this.registry.recipes.get(payload.recipe));
+      this.setCondition(target, repairedCondition(target.condition, payload.repairAmount, ceiling));
     }
   }
 
