@@ -362,10 +362,16 @@ A parked vehicle's battery is full unless its placement gives it a share
 A fitted part's condition decides what it can still do, so a find is judged by more than what is on it and a worn part
 is worth replacing. Wear takes nothing until it is well advanced, so a car in good condition is the car it always was.
 Past that an engine loses torque, a gearbox loses its top gears but never first or reverse, and running gear drags at
-the wheels it carries, which pulls a car towards a bad corner without any rule for pulling. A part with nothing left
-does no job at all: it carries no drive, and supplies, starts, brakes or steers nothing. It still holds up what rests on
-it, so a dead axle keeps its wheel on. Parts with no job in the simulation are cosmetic at any condition. See
-`packages/engine/src/core/vehicleCondition.ts`.
+the wheels it carries as hard as the ground loads them, which pulls a car towards a bad corner without any rule for
+pulling. A part with nothing left does no job at all, its own or one it needs another part for: it carries no drive, and
+supplies, starts, brakes or steers nothing. It still holds up what rests on it, so a dead axle keeps its wheel on. Parts
+with no job in the simulation are cosmetic at any condition. See `packages/engine/src/core/vehicleCondition.ts`.
+
+- **A running engine stops before it gives a step it can no longer give.** A part it runs on that fails or is taken off
+  cuts it out ahead of the next drive step, so a dead engine never pulls or brakes once more. See
+  `packages/engine/src/game/vehicleMotion.ts`, `checkSupply`.
+- **A box that shifts itself never over-revs to get going.** With gears lost to wear it takes drive up again in one the
+  engine can bear, or not at all. See `packages/engine/src/core/vehicleDriveline.ts`, `driveGear`.
 
 - **A failure takes only its own branch.** What still reaches the engine through working parts is driven, and each
   differential lock joins what it still can, so losing one shaft is not losing the car. A driver's chosen lock stays
