@@ -102,7 +102,8 @@ local fireEngineStowed = {
     import 'packages/skelly-assets/built/skelly.ground-vehicles/things/fire_engine_locker_shutter_mid.model.json',
     import 'packages/skelly-assets/built/skelly.ground-vehicles/things/fire_engine_locker_shutter_wheel.model.json',
     import 'packages/skelly-assets/built/skelly.ground-vehicles/things/fire_engine_locker_shutter_aft.model.json',
-  ] + [stowageModels[locker] for locker in lockers],
+    import 'packages/skelly-assets/built/skelly.ground-vehicles/things/engine_i6_heavy_diesel.model.json',
+  ] +[stowageModels[locker] for locker in lockers],
   items: [
     part('fire_engine_chassis', 'Fire engine chassis', pileSize, ['structure']) + { vehicle+: { sites+: { front_axle: 'Front axle', rear_axle: 'Rear axle', engine: 'Engine', exhaust: 'Exhaust' } } },
     part('fire_engine_cab', 'Fire engine crew cab', pileSize, ['structure', 'protection']),
@@ -124,6 +125,20 @@ local fireEngineStowed = {
     part('fire_engine_pump_panel', 'Fire pump panel', pileSize, []),
     part('fire_engine_hose_reel', 'Hose reel', [12, 5], []),
     part('fire_engine_rear_step', 'Fire engine rear step', [12, 3], ['structure']),
+    // Its engine stands here and not with the other vehicles' parts: it is silenced at this chassis's exhaust.
+    part('engine_i6_heavy_diesel', 'Heavy six-cylinder diesel engine', pileSize, ['power'], engineVoice=vehicles.voices.engines.dieselSix)
+    + vehicles.bulky
+    + { vehicle+: { mount: 'engine_heavy_six', sites+: { gearbox: 'Gearbox' }, engine: vehicles.engineElectrics {
+      idleRevs: 650,
+      redlineRevs: 2800,
+      torqueCurve: [[650, 700], [1200, 1100], [1700, 1250], [2300, 1050], [2800, 800]],
+      brakingNm: 220,
+      startSimSeconds: 1.2,
+      fuel: 'diesel',
+      idleLitresPerSimHour: 2.4,
+      litresPerKilowattHour: 0.23,
+    } } }
+    + vehicles.engineNoise(36, [{ key: 'exhaust', provider: 'fire_engine_chassis' }]),
   ] + [
     part('fire_engine_locker_shutter_' + locker, 'Fire engine %s locker shutter' % locker, pileSize, ['protection'], opening=opens.shutter)
     for locker in lockers

@@ -1145,7 +1145,6 @@ local cabOverBeam(wheel, arch) = {
     import 'packages/skelly-assets/built/skelly.ground-vehicles/things/apc_fuel_tank.model.json',
     import 'packages/skelly-assets/built/skelly.ground-vehicles/things/steered_axle_heavy_bare.model.json',
     import 'packages/skelly-assets/built/skelly.ground-vehicles/things/beam_axle_truck_bare.model.json',
-    import 'packages/skelly-assets/built/skelly.ground-vehicles/things/engine_i6_heavy_diesel.model.json',
     import 'packages/skelly-assets/built/skelly.ground-vehicles/things/fuel_tank_truck.model.json',
     import 'packages/skelly-assets/built/skelly.ground-vehicles/things/exhaust_long.model.json',
     import 'packages/skelly-assets/built/skelly.ground-vehicles/things/prop_shaft_long.model.json',
@@ -1786,17 +1785,6 @@ local cabOverBeam(wheel, arch) = {
     part('apc_fuel_tank', 'Troop carrier fuel tank', [8, 4], ['fuel']) + vehicles.fuelTank(300, 'diesel'),
     part('steered_axle_heavy_bare', 'Heavy steered axle', [12, 4], ['steered', 'structure', 'axle']) + axleOn('steered_axle_heavy') + wheelSites('front') + brakeSites('front') + braked(23000) + discBrakes,
     part('beam_axle_truck_bare', 'Heavy drive axle', [12, 3], ['structure', 'axle']) + axleOn('beam_axle_truck') + brakeSites('rear inner') + { vehicle+: { finalDrive: 5.6 } } + wheelSite('rear_wheel', 'rear outer wheel') + wheelSite('rear_inner_wheel', 'rear inner wheel') + braked(16000, 16000) + discBrakes,
-    engine('engine_i6_heavy_diesel', 'Heavy six-cylinder diesel engine', pileSize, voices.engines.dieselSix, {
-      idleRevs: 650,
-      redlineRevs: 2800,
-      torqueCurve: [[650, 700], [1200, 1100], [1700, 1250], [2300, 1050], [2800, 800]],
-      brakingNm: 220,
-      startSimSeconds: 1.2,
-      fuel: 'diesel',
-      idleLitresPerSimHour: 2.4,
-      litresPerKilowattHour: 0.23,
-    }) + holdsGearbox + fitsAs('engine_heavy_six')
-    + vehicles.engineNoise(36, [{ key: 'exhaust', provider: 'fire_engine_chassis' }]),
     // A heavy truck's tank, 250 to 400 L.
     part('fuel_tank_truck', 'Heavy truck fuel tank', [9, 6], ['fuel']) + vehicles.fuelTank(300, 'diesel'),
     exhaustSection('exhaust_long', 'Long exhaust', [12, 2]) + vehicles.bulky,
