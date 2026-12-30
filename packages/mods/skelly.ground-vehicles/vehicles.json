@@ -4620,6 +4620,19 @@
           "idleLitresPerSimHour": 0.59999999999999998,
           "idleRevs": 850,
           "litresPerKilowattHour": 0.28000000000000003,
+          "needs": {
+            "silence": [
+              {
+                "key": "exhaust"
+              }
+            ]
+          },
+          "noise": {
+            "loadRise": 1.2,
+            "radiusMetres": 16,
+            "revRise": 0.80000000000000004,
+            "silencedScale": 0.5
+          },
           "redlineRevs": 6000,
           "startSimSeconds": 0.80000000000000004,
           "startWattHours": 7.2000000000000002,
@@ -5371,6 +5384,20 @@
           "idleLitresPerSimHour": 1.8,
           "idleRevs": 700,
           "litresPerKilowattHour": 0.23499999999999999,
+          "needs": {
+            "silence": [
+              {
+                "key": "exhaust",
+                "provider": "hoist_frame_rail"
+              }
+            ]
+          },
+          "noise": {
+            "loadRise": 1.2,
+            "radiusMetres": 30,
+            "revRise": 0.80000000000000004,
+            "silencedScale": 0.5
+          },
           "redlineRevs": 2900,
           "startSimSeconds": 1.2,
           "startWattHours": 7.2000000000000002,
@@ -6583,11 +6610,23 @@
                 "key": "fuel_pump"
               }
             ],
+            "silence": [
+              {
+                "key": "exhaust",
+                "provider": "muscle_car_shell"
+              }
+            ],
             "start": [
               {
                 "key": "starter_motor"
               }
             ]
+          },
+          "noise": {
+            "loadRise": 1.2,
+            "radiusMetres": 24,
+            "revRise": 0.80000000000000004,
+            "silencedScale": 0.5
           },
           "redlineRevs": 6200,
           "startSimSeconds": 0.80000000000000004,
@@ -8451,6 +8490,20 @@
           "idleLitresPerSimHour": 1.2,
           "idleRevs": 750,
           "litresPerKilowattHour": 0.25,
+          "needs": {
+            "silence": [
+              {
+                "key": "exhaust",
+                "provider": "light_tactical_vehicle_frame"
+              }
+            ]
+          },
+          "noise": {
+            "loadRise": 1.2,
+            "radiusMetres": 30,
+            "revRise": 0.80000000000000004,
+            "silencedScale": 0.5
+          },
           "redlineRevs": 3600,
           "startSimSeconds": 1.2,
           "startWattHours": 7.2000000000000002,
@@ -9231,6 +9284,11 @@
                 "key": "starter_motor"
               }
             ]
+          },
+          "noise": {
+            "loadRise": 1.2,
+            "radiusMetres": 24,
+            "revRise": 0.80000000000000004
           },
           "redlineRevs": 2600,
           "startSimSeconds": 1.2,
@@ -10569,11 +10627,22 @@
                 "key": "fuel_pump"
               }
             ],
+            "silence": [
+              {
+                "key": "exhaust"
+              }
+            ],
             "start": [
               {
                 "key": "starter_motor"
               }
             ]
+          },
+          "noise": {
+            "loadRise": 1.2,
+            "radiusMetres": 24,
+            "revRise": 0.80000000000000004,
+            "silencedScale": 0.5
           },
           "redlineRevs": 5200,
           "startSimSeconds": 0.80000000000000004,
@@ -11699,11 +11768,34 @@
                 "key": "fuel_pump"
               }
             ],
+            "silence": [
+              {
+                "key": "exhaust_front_pipe"
+              },
+              {
+                "key": "catalytic_converter",
+                "provider": "exhaust_saloon_front_pipe"
+              },
+              {
+                "key": "exhaust_mid_pipe",
+                "provider": "catalytic_converter_light"
+              },
+              {
+                "key": "muffler",
+                "provider": "exhaust_saloon_mid_pipe"
+              }
+            ],
             "start": [
               {
                 "key": "starter_motor"
               }
             ]
+          },
+          "noise": {
+            "loadRise": 1.2,
+            "radiusMetres": 20,
+            "revRise": 0.80000000000000004,
+            "silencedScale": 0.5
           },
           "redlineRevs": 6500,
           "startSimSeconds": 0.80000000000000004,
@@ -12583,6 +12675,19 @@
           "idleLitresPerSimHour": 2.5,
           "idleRevs": 700,
           "litresPerKilowattHour": 0.23000000000000001,
+          "needs": {
+            "silence": [
+              {
+                "key": "exhaust"
+              }
+            ]
+          },
+          "noise": {
+            "loadRise": 1.2,
+            "radiusMetres": 36,
+            "revRise": 0.80000000000000004,
+            "silencedScale": 0.5
+          },
           "redlineRevs": 3200,
           "startSimSeconds": 1.2,
           "startWattHours": 7.2000000000000002,
@@ -13230,6 +13335,20 @@
           "idleLitresPerSimHour": 2.3999999999999999,
           "idleRevs": 650,
           "litresPerKilowattHour": 0.23000000000000001,
+          "needs": {
+            "silence": [
+              {
+                "key": "exhaust",
+                "provider": "fire_engine_chassis"
+              }
+            ]
+          },
+          "noise": {
+            "loadRise": 1.2,
+            "radiusMetres": 36,
+            "revRise": 0.80000000000000004,
+            "silencedScale": 0.5
+          },
           "redlineRevs": 2800,
           "startSimSeconds": 1.2,
           "startWattHours": 7.2000000000000002,
@@ -14451,11 +14570,26 @@
                 "key": "fuel_pump"
               }
             ],
+            "silence": [
+              {
+                "key": "downpipe"
+              },
+              {
+                "key": "exhaust",
+                "provider": "cab_over_field_car_downpipe"
+              }
+            ],
             "start": [
               {
                 "key": "starter_motor"
               }
             ]
+          },
+          "noise": {
+            "loadRise": 1.2,
+            "radiusMetres": 24,
+            "revRise": 0.80000000000000004,
+            "silencedScale": 0.5
           },
           "redlineRevs": 5000,
           "startSimSeconds": 0.80000000000000004,

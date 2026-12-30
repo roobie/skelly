@@ -130,7 +130,7 @@ local ancillaryNeeds = {
   charge: [{ key: 'alternator' }, { key: 'drive_belt' }],
 };
 local holdsAncillaries = holds({ alternator: 'Alternator', starter_motor: 'Starter motor', air_box: 'Air box', fuel_pump: 'Fuel pump', drive_belt: 'Drive belt' })
-                         + { vehicle+: { engine+: { needs: ancillaryNeeds } } };
+                         + { vehicle+: { engine+: { needs+: ancillaryNeeds } } };
 local ancillaries = vehicles.ancillaries;
 local gearbox(id, name, size, data) = part(id, name, size, ['transmission']) + vehicles.bulky + { vehicle+: { gearbox: data } };
 // Who shifts a box. A box shifted by hand leaves the drive open for a moment at each shift, and its clutch slips only so
@@ -780,7 +780,8 @@ local i6PetrolCore = engine('engine_i6_petrol_core', 'Six-cylinder petrol engine
   fuel: 'gasoline',
   idleLitresPerSimHour: 1.1,
   litresPerKilowattHour: 0.34,
-}) + holdsGearbox + fitsAs('engine_cab_over') + holdsAncillaries + holds({ downpipe: 'Downpipe' });
+}) + holdsGearbox + fitsAs('engine_cab_over') + holdsAncillaries + holds({ downpipe: 'Downpipe' })
++ vehicles.engineNoise(24, [{ key: 'downpipe' }, { key: 'exhaust', provider: 'cab_over_field_car_downpipe' }]);
 // The revs at which a torque curve, straight between its points, gives its most power: at a point, or inside a falling
 // stretch where revs times torque turns over.
 local peakPowerRevs(curve) =
@@ -1384,7 +1385,7 @@ local cabOverBeam(wheel, arch) = {
       fuel: 'gasoline',
       idleLitresPerSimHour: 0.6,
       litresPerKilowattHour: 0.28,
-    }) + fitsAs('engine_hatchback') + holdsExhaust,
+    }) + fitsAs('engine_hatchback') + holdsExhaust + vehicles.engineNoise(16, [{ key: 'exhaust' }]),
     // Each half shaft has an output of its own, so either one missing cuts its own wheel.
     gearbox('hatchback_gearbox', 'Hatchback gearbox', [3, 3], { ratios: [3.6, 2.05, 1.36, 1.0, 0.8], reverseRatio: 3.3 } + byHand)
     + { vehicle+: { split: { near: 0.5, far: 0.5 } } } + fitsAs('transaxle_hatchback') + holds({ half_shaft: { near: 'Near half shaft', far: 'Far half shaft' } }),
@@ -1419,7 +1420,7 @@ local cabOverBeam(wheel, arch) = {
       fuel: 'diesel',
       idleLitresPerSimHour: 1.8,
       litresPerKilowattHour: 0.235,
-    }) + holdsGearbox + fitsAs('engine_light_truck'),
+    }) + holdsGearbox + fitsAs('engine_light_truck') + vehicles.engineNoise(30, [{ key: 'exhaust', provider: 'hoist_frame_rail' }]),
     gearbox('hoist_gearbox', 'Hoist truck gearbox', [4, 3], { ratios: [6.2, 3.5, 2.1, 1.35, 1.0, 0.78], reverseRatio: 5.6 } + byItself)
     + fitsAs('gearbox_light_truck') + holds({ prop_shaft: 'Prop shaft' }),
     part('hoist_prop_shaft', 'Truck prop shaft', [12, 1], ['shaft']) + fitsAs('shaft_light_truck') + vehicles.bulky,
@@ -1492,7 +1493,8 @@ local cabOverBeam(wheel, arch) = {
       fuel: 'gasoline',
       idleLitresPerSimHour: 1.5,
       litresPerKilowattHour: 0.32,
-    }) + holdsGearbox + fitsAs('engine_car_v8') + holdsAncillaries,
+    }) + holdsGearbox + fitsAs('engine_car_v8') + holdsAncillaries
+    + vehicles.engineNoise(24, [{ key: 'exhaust', provider: 'muscle_car_shell' }]),
     exhaustSection('exhaust_small', 'Twin exhaust', [4, 2]),
     frontStrut,
     // A full-size car's tank, 55 to 70 L; only full-size cars may share it.
@@ -1569,7 +1571,8 @@ local cabOverBeam(wheel, arch) = {
       fuel: 'diesel',
       idleLitresPerSimHour: 1.2,
       litresPerKilowattHour: 0.25,
-    }) + holdsGearbox + fitsAs('engine_tactical'),
+    }) + holdsGearbox + fitsAs('engine_tactical')
+    + vehicles.engineNoise(30, [{ key: 'exhaust', provider: 'light_tactical_vehicle_frame' }]),
     gearboxTruck,
     // The light tactical vehicle's case, after the NP242 of the HMMWV, whose high range is direct.
     withTransferCase(gearboxTruck, lowRange=2.72) + fitsAs('gearbox_truck_integral_transfer') + holdsShafts,
@@ -1605,7 +1608,7 @@ local cabOverBeam(wheel, arch) = {
       fuel: 'diesel',
       idleLitresPerSimHour: 5.0,
       litresPerKilowattHour: 0.24,
-    }) + fitsAs('engine_tracked') + holdsAncillaries,
+    }) + fitsAs('engine_tracked') + holdsAncillaries + vehicles.engineNoise(24),
     accessory('alternator_plant', 'Heavy alternator', [2, 3]),
     accessory('starter_motor_plant', 'Heavy starter motor', [4, 2]),
     accessory('air_box_plant', 'Heavy air box', [4, 4]),
@@ -1667,7 +1670,8 @@ local cabOverBeam(wheel, arch) = {
       fuel: 'gasoline',
       idleLitresPerSimHour: 1.5,
       litresPerKilowattHour: 0.34,
-    }) + holdsGearbox + fitsAs('engine_classic_4x4') + holdsAncillaries + holdsExhaust,
+    }) + holdsGearbox + fitsAs('engine_classic_4x4') + holdsAncillaries + holdsExhaust
+    + vehicles.engineNoise(24, [{ key: 'exhaust' }]),
     accessory('alternator_light', 'Alternator', [2, 3]),
     accessory('starter_motor_light', 'Starter motor', [3, 2]),
     accessory('air_box_light', 'Air box', [4, 3]),
@@ -1719,7 +1723,13 @@ local cabOverBeam(wheel, arch) = {
       idleLitresPerSimHour: 0.7,
       litresPerKilowattHour: 0.28,
     }) + holdsGearbox + fitsAs('engine_car_four') + holdsAncillaries
-    + holds({ radiator_hose_upper: 'Upper radiator hose', radiator_hose_lower: 'Lower radiator hose', exhaust_front_pipe: 'Front exhaust pipe' }),
+    + holds({ radiator_hose_upper: 'Upper radiator hose', radiator_hose_lower: 'Lower radiator hose', exhaust_front_pipe: 'Front exhaust pipe' })
+    + vehicles.engineNoise(20, [
+      { key: 'exhaust_front_pipe' },
+      { key: 'catalytic_converter', provider: 'exhaust_saloon_front_pipe' },
+      { key: 'exhaust_mid_pipe', provider: 'catalytic_converter_light' },
+      { key: 'muffler', provider: 'exhaust_saloon_mid_pipe' },
+    ]),
     part('radiator_car_core', 'Radiator core', [8, 3], []) + { vehicle+: { group: 'radiator' } },
     part('cooling_fan_light', 'Cooling fan', [4, 4], []),
     accessory('radiator_hose_light', 'Radiator hose', [4, 1]),
@@ -1762,7 +1772,7 @@ local cabOverBeam(wheel, arch) = {
       fuel: 'diesel',
       idleLitresPerSimHour: 2.5,
       litresPerKilowattHour: 0.23,
-    }) + holdsGearbox + fitsAs('engine_troop_carrier') + holdsExhaust,
+    }) + holdsGearbox + fitsAs('engine_troop_carrier') + holdsExhaust + vehicles.engineNoise(36, [{ key: 'exhaust' }]),
     gearboxHeavy,
     automatic(gearboxHeavy),
     withTransferCase(automatic(gearboxHeavy)) + fitsAs('gearbox_heavy_integral'),
@@ -1785,7 +1795,8 @@ local cabOverBeam(wheel, arch) = {
       fuel: 'diesel',
       idleLitresPerSimHour: 2.4,
       litresPerKilowattHour: 0.23,
-    }) + holdsGearbox + fitsAs('engine_heavy_six'),
+    }) + holdsGearbox + fitsAs('engine_heavy_six')
+    + vehicles.engineNoise(36, [{ key: 'exhaust', provider: 'fire_engine_chassis' }]),
     // A heavy truck's tank, 250 to 400 L.
     part('fuel_tank_truck', 'Heavy truck fuel tank', [9, 6], ['fuel']) + vehicles.fuelTank(300, 'diesel'),
     exhaustSection('exhaust_long', 'Long exhaust', [12, 2]) + vehicles.bulky,

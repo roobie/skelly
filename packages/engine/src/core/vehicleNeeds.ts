@@ -57,11 +57,11 @@ export const missingForControl = (registry: Registry, vehicle: VehicleInstance):
   };
 };
 
-export type EngineJob = 'start' | 'run' | 'charge';
+export type EngineJob = 'start' | 'run' | 'charge' | 'silence';
 
 /**
  * The empty places that cost the engine that drives the build `job`, in the build's site order; those of `start` hold
- * those of `run`, as an engine that can't run can't start.
+ * those of `run`, as an engine that can't run can't start. Those of `silence` leave it running open.
  */
 export const missingForEngine = (registry: Registry, vehicle: VehicleInstance, job: EngineJob): string[] => {
   // The first engine in the build, as `vehicleFuel.ts`, `engineOf`, takes it.
