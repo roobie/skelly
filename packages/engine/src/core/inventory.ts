@@ -58,6 +58,7 @@ import {
   assertItemCount,
   assertSavedLiquidContents,
   cellCount,
+  conditionWord,
   containerRoom,
   copyWorkTarget,
   couldFit,
@@ -126,6 +127,7 @@ import { humanBodyDimensions } from './spawnClearance.ts';
 import { slotRefusal } from './stowage.ts';
 import type { GameSeconds } from './time.ts';
 import { placeFitting } from './vehicleBlueprint.ts';
+import { wearSeverity } from './vehicleCondition.ts';
 import { admitDrive } from './vehicleDriveline.ts';
 import {
   copyVehicleFitting,
@@ -1941,10 +1943,20 @@ export class Inventory {
     }
     const condition = Math.max(0, Math.min(1, item.condition + delta));
     if (condition !== item.condition) {
+      const before = this.conditionShown(item);
       item.condition = condition;
       this.version += 1;
+      // A fitted part's build shows and drives by its condition.
+      if (this.conditionShown(item) !== before) {
+        this.vehicles.restowed(item);
+      }
     }
     return true;
+  }
+
+  /** What changes when a condition matters to what an item is called or can do. */
+  private conditionShown(item: Item): string {
+    return `${conditionWord(this.registry, item.condition)} ${wearSeverity(this.registry, item)}`;
   }
 
   name(item: Item): string {

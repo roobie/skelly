@@ -60,6 +60,11 @@ export interface VehicleMotionPort {
    * changes.
    */
   readonly reshape: (vehicleId: number, vehicle: VehicleInstance) => 'inTheWay' | undefined;
+  /**
+   * Takes what the parts of the active build can do now, from the next step on: its body, its solver and what the
+   * contact model holds between steps are kept. `car` has the wheels of the one it replaces.
+   */
+  readonly refit: (car: CarModel) => void;
   /** How fast each wheel of the active build turns, indexed like its car model's, which a shift is judged by. */
   readonly wheelSpeeds: () => readonly number[];
   /** Everything the active build needs to continue exactly, as plain JSON. */

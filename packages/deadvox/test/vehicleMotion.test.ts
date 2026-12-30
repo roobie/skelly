@@ -148,6 +148,9 @@ const scriptedPort = () => {
       return { pose, velocity, heldUp, wheels: [] };
     },
     reshape: () => (script.refusesShape ? 'inTheWay' : undefined),
+    refit: () => {
+      // The made-up car has no parts to wear.
+    },
     wheelSpeeds: () => new Array<number>(car!.wheels).fill(0),
     snapshot: () => ({ pose: car!.pose, speed: car!.speed, steps: car!.steps }),
     restore(state) {

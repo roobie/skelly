@@ -959,9 +959,9 @@ export class VehicleInstances {
   }
 
   /**
-   * Records that kit came into, left or changed in a stowage slot of the fitted part `part`, if a build holds it. Kit
-   * blocks and is picked with its build, but a part's pockets are the inventory's to change in place, so the inventory
-   * reports it, as it does furniture contents.
+   * Records that the fitted part `part` changed in place, if a build holds it: kit came into, left or changed in a
+   * stowage slot of it, or its condition moved. Kit blocks and is picked with its build, but a part is the inventory's
+   * to change, so the inventory reports it, as it does furniture contents.
    */
   restowed(part: Item): void {
     const fitted = this.fittingOf(part);
