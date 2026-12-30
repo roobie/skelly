@@ -184,9 +184,8 @@ interface VehiclePartPresses {
 }
 
 /**
- * The line that names the presses, the verb of the tap on a part that opens, and why the seat refuses where that line
- * would otherwise offer to get in. A refused seat's line names the tap alone. The kit's line offers its ring, which
- * says why itself.
+ * The line that names the presses, the verb of the tap on a part that opens, and why the seat refuses getting in. A
+ * refused seat's line offers no hold to get in; stowed kit keeps its own tap and ring.
  */
 export const vehiclePartHintLine = ({
   kit,
@@ -198,10 +197,10 @@ export const vehiclePartHintLine = ({
   | { readonly line: 'operate' | 'operateTap' | 'operateSeat'; readonly action: string }
   | { readonly line: 'stowed' | 'seat' | 'tank' | 'work' }
 ) => {
-  if (kit) {
-    return { line: 'stowed' };
-  }
   const refusal = admission?.kind === 'refused' ? admission.reason : undefined;
+  if (kit) {
+    return { line: 'stowed', refusal };
+  }
   const getIn = held.find(({ id }) => id === 'get_in');
   const getsIn = getIn !== undefined && !getIn.unavailable;
   if (verbs) {

@@ -14,6 +14,7 @@ import {
   vehicleChoicePayload,
   vehicleHeldEntries,
   vehicleOffers,
+  vehiclePartHintLine,
   vehiclePress,
   vehicleRingAim,
 } from '@skelly/presentation/internal/ui/vehicleActions.ts';
@@ -488,6 +489,10 @@ describe('a tap on stowed kit', () => {
     expect(ring.filter(({ unavailable }) => unavailable).map(({ id }) => id)).toEqual(['get_in']);
     expect(ring.length).toBeGreaterThan(1);
     expect(ring.find(({ id }) => id === 'get_in')!.label).toContain(refused.reason);
+    // Aiming there still names the kit's presses, and says why getting in is refused.
+    expect(
+      vehiclePartHintLine({ kit: true, verbs: opening.verbs, open: false, held: ring, admission: refused }),
+    ).toEqual({ line: 'stowed', refusal: refused.reason });
   });
 
   it('is offered first on a hold, beside the Work on screen at the holder', () => {

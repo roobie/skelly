@@ -217,7 +217,7 @@ export interface PlayPromptState {
   readonly notice: string;
   readonly noticeUntil: number;
   readonly interactionHint: HintText | undefined;
-  /** Why the aimed seat refuses the player: a reason, so it follows the messages option, not the hints. */
+  /** Why the aimed seat refuses the player: part of the aimed prompt, so it follows the interaction hints. */
   readonly refusalReason?: string | undefined;
   readonly itemActionHint: HintText | undefined;
   readonly interruption: string | undefined;
@@ -233,11 +233,9 @@ export const playPromptText = (
   const { now, notice, noticeUntil, interactionHint, refusalReason, itemActionHint, interruption, resting } = state;
   const noticed = now < noticeUntil;
   // A reason the prompt already says is not said twice: its line is marked instead, as the answer to the press.
-  const hints = [
-    visible.interaction ? interactionHint : undefined,
-    visible.messages ? refusalReason : undefined,
-    visible.interaction ? itemActionHint : undefined,
-  ].filter((hint) => hint !== undefined);
+  const hints = visible.interaction
+    ? [interactionHint, refusalReason, itemActionHint].filter((hint) => hint !== undefined)
+    : [];
   const answered = noticed && hints.includes(notice);
   const lines: HintText[] = visible.messages && noticed && !answered ? [notice] : [];
   for (const hint of hints) {

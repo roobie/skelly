@@ -1157,11 +1157,13 @@ const startPlayWith = (
   const vehicleMenuEntries = (
     target: Extract<InteractionTarget, { kind: 'vehicle' }>,
     draws: TankDrawMenu = aimedTankDraws(target),
+    offers?: ReturnType<typeof vehicleOffers>,
   ): RadialAction[] => {
     if (target.filler) {
       return draws.entries;
     }
-    const { admission, kit, verbs, open } = vehicleOffers(inventory, session.seat, target);
+    // The hint hands over its own offer: an admission traces the way in, and the hint is drawn every frame.
+    const { admission, kit, verbs, open } = offers ?? vehicleOffers(inventory, session.seat, target);
     return vehicleHeldEntries(
       { admission, kit: kit !== undefined, operate: verbs?.[open ? 'close' : 'open'] },
       {
@@ -2963,18 +2965,20 @@ const startPlayWith = (
     if (!(name && part)) {
       return undefined;
     }
-    const { admission, kit, verbs, open } = vehicleOffers(inventory, session.seat, target);
+    const offers = vehicleOffers(inventory, session.seat, target);
+    const { admission, kit, verbs, open } = offers;
     const presses = vehiclePartHintLine({
       kit: kit !== undefined,
       verbs,
       open,
-      held: vehicleMenuEntries(target),
+      held: vehicleMenuEntries(target, undefined, offers),
       // A filler cap's presses are the tank's, so no seat's refusal is said over it.
       admission: target.filler ? undefined : admission,
     });
     if (presses.line === 'stowed') {
       return {
         hint: kit && fillHint(screenText.vehicle.stowed, { key, item: inventory.name(kit.item), vehicle: name }),
+        refusal: presses.refusal,
       };
     }
     const hint =
@@ -4023,8 +4027,7 @@ const startPlayWith = (
         notice,
         noticeUntil,
         interactionHint,
-        // A screen that has freed the pointer owns the input, so nothing aimed at behind it is answered.
-        refusalReason: input.menuPointer ? undefined : aimedPart?.refusal,
+        refusalReason: aimedPart?.refusal,
         // A refusal names no key and stays plain text, so the prompt knows a denied hold's answer as the same line.
         itemActionHint: climb?.includes('{')
           ? fillHint(climb, { jump: keyCap(inputBindings, 'movement.jump') })
