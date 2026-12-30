@@ -1697,17 +1697,21 @@ try {
         true,
         'the centre hint paints above the refused-save overlay',
       );
-      const hintPosition = await refusalHint.evaluate((hint) => {
-        const bounds = hint.getBoundingClientRect();
-        return {
-          x: bounds.left + bounds.width / 2,
-          y: bounds.top + bounds.height / 2,
-          viewportWidth: innerWidth,
-          viewportHeight: innerHeight,
-        };
-      });
-      assert.ok(Math.abs(hintPosition.x - hintPosition.viewportWidth / 2) < hintPosition.viewportWidth / 4);
-      assert.ok(Math.abs(hintPosition.y - hintPosition.viewportHeight / 2) < hintPosition.viewportHeight / 4);
+      for (const viewport of [
+        { width: 1280, height: 720 },
+        { width: 960, height: 540 },
+      ]) {
+        await refusedPage.setViewportSize(viewport);
+        assert.equal(
+          await refusalHint.evaluate((hint) => {
+            const bounds = hint.getBoundingClientRect();
+            const card = document.querySelector('#overlay .card')?.getBoundingClientRect();
+            return bounds.width > 0 && bounds.left >= 0 && card !== undefined && bounds.right <= card.left;
+          }),
+          true,
+          `the hint stays beside the recovery choices at ${viewport.width}x${viewport.height}`,
+        );
+      }
       await refusedPage.close();
 
       const reloaded = await context.newPage();

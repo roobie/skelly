@@ -25,6 +25,7 @@ const ROUNDS = {
 };
 const PRACTICE_MOD = 'skelly.deadvox.scenario.tutorial.play';
 const BEGINNER_MOD = 'skelly.deadvox.beginner';
+const CREDITS_PAGE = 'credits.html';
 
 /**
  * A round page's game link: the frozen game with these mods, in load order.
@@ -165,10 +166,15 @@ export const publishPlaytest = ({ round, gameSha, dryRun = false, root = ROOT })
       .replaceAll('{{BEGINNER_URL}}', playHref(config, config.scenario, BEGINNER_MOD))
       .replaceAll('{{PRACTICE_URL}}', playHref(config, PRACTICE_MOD))
       // A round has no launcher, so its landing page carries the credits the game no longer shows.
-      .replaceAll('{{CREDITS_URL}}', `${config.playPath}credits.html`);
+      .replaceAll('{{CREDITS_URL}}', `${config.playPath}${CREDITS_PAGE}`);
     writeFileSync(path, file.endsWith('.html') ? addPagesAnalytics(source) : source);
   }
   buildGame(root, gameSha, join(output, config.playPath));
+  if (!existsSync(join(output, config.playPath, CREDITS_PAGE))) {
+    throw new Error(
+      `Game ${gameSha} has no ${CREDITS_PAGE}, which this landing page links; publish it from a checkout of its own time.`,
+    );
+  }
   writeFileSync(join(output, 'robots.txt'), 'User-agent: *\nDisallow: /\n');
   if (cleanRevision(root) !== landingSha) {
     throw new Error('Landing checkout changed during assembly; refusing publication.');

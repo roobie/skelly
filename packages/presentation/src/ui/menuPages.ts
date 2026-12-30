@@ -19,6 +19,7 @@ export const mountMenuPages = (overlay: HTMLElement, text: MenuText): void => {
   const views = [...overlay.querySelectorAll<HTMLElement>('[data-menu-view]')];
   const back = overlay.querySelector<HTMLElement>('[data-menu-back]')!;
   const heading = overlay.querySelector<HTMLElement>('#menu-page-title')!;
+  const problem = overlay.querySelector<HTMLElement>('[data-menu-problem]')!;
   let page: Page | undefined;
   /** Where Back returns to: the control that opened the page and the first view's scroll. */
   let origin: { opener: HTMLElement; scroll: number } | undefined;
@@ -57,8 +58,11 @@ export const mountMenuPages = (overlay: HTMLElement, text: MenuText): void => {
   });
   overlay.addEventListener(MENU_PROBLEM_EVENT, () => {
     if (page) {
-      goBack();
+      show(undefined);
+      origin = undefined;
       card.scrollTop = 0;
+      // The link that opened the page can be out of sight, and Enter on it would cover the problem again.
+      problem.focus({ preventScroll: true });
     }
   });
   // A click beside the card starts or resumes play, which a page must not do; this runs ahead of both owners.

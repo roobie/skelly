@@ -1552,12 +1552,42 @@ it.each(['validation', 'Continue'] as const)(
     await vi.waitFor(() => expect(document.getElementById('overlay')!.dataset.page).toBeUndefined());
     expect(onScreen('save-status')).toBe(true);
     expect(document.getElementById('save-status')!.classList).toContain('save-problem');
+    expect(document.activeElement).toBe(document.getElementById('save-status'));
     if (read === 'validation') {
       expect(onScreen('save-fresh')).toBe(true);
       expect(onScreen('save-export')).toBe(true);
     }
   },
 );
+
+it('brings the card back again when a second Continue fails with the same words, and stays put otherwise', async () => {
+  enableSaveEnvironment();
+  const controller = title();
+  stubLiveRecord(controller, await recordFor('failing-read', await currentSaveVersionIdentity()));
+  await controller.prepare();
+  await controller.validateContent(saveFixtureRegistry);
+  const overlay = document.getElementById('overlay')!;
+  const failContinueBehind = async (page: string) => {
+    let fail!: (error: Error) => void;
+    vi.mocked(controller.storage.load).mockReturnValue(
+      new Promise((_, reject) => {
+        fail = reject;
+      }),
+    );
+    document.getElementById('continue')!.click();
+    openPage(page);
+    fail(new Error('fixture read failed'));
+    await vi.waitFor(() => expect(overlay.dataset.page).toBeUndefined());
+    return document.getElementById('save-status')!.textContent;
+  };
+  const first = await failContinueBehind('settings');
+  expect(await failContinueBehind('settings')).toBe(first);
+
+  // The standing failure is no news to a player who then opens a page.
+  openPage('storage');
+  controller.setNewWorldLauncher(async () => ({ enter: () => undefined }));
+  expect(overlay.dataset.page).toBe('storage');
+});
 
 it('replaces the eviction warning and storage state on a grant, apart from the save state', async () => {
   enableSaveEnvironment();
@@ -1569,7 +1599,9 @@ it('replaces the eviction warning and storage state on a grant, apart from the s
   const warning = document.getElementById('save-eviction-warning')!;
   const saveState = document.getElementById('save-status')!.textContent;
   expect([state.dataset.persistent, warning.hidden]).toEqual(['false', false]);
-  const before = state.textContent;
+  const before = state.textContent!;
+  expect(before).not.toBe('');
+  expect(saveState).not.toContain(before);
   vi.spyOn(controller.storage, 'requestPersistence').mockResolvedValue(true);
   vi.mocked(controller.storage.status).mockResolvedValue({
     backend: 'indexeddb',

@@ -184,7 +184,7 @@ export class SaveController {
   private savedGeneration = 0;
   private lastSaveCompletedAtRealTimestamp: RealTimestamp | undefined;
   private candidate: DiscoveredSave | undefined;
-  private failure = '';
+  private failureText = '';
   private storageUnavailable = false;
   private protectedCurrent = false;
   private corruptRecords = false;
@@ -199,8 +199,8 @@ export class SaveController {
   private statusText: string;
   /** What the last export or storage request did, kept apart so it never replaces the save state. */
   private resultText = '';
-  /** The title's problem as last shown, so only a new one brings the card back to its first view. */
-  private titleProblem = '';
+  /** A problem no render has shown yet. Its wording can't tell: a retry may fail with the same words. */
+  private problemUnseen = false;
   private snapshot: (() => Readonly<SaveSnapshot>) | undefined;
   private simTime: (() => number) | undefined;
   private worldOptions: SaveWorldOptions | undefined;
@@ -223,6 +223,15 @@ export class SaveController {
   private pageIsLeaving = false;
   private playHalted = false;
   private acknowledgedWin = false;
+
+  private get failure(): string {
+    return this.failureText;
+  }
+
+  private set failure(text: string) {
+    this.failureText = text;
+    this.problemUnseen = text !== '';
+  }
 
   get winCheckpointStatus(): 'saved' | 'pending' | 'failed' | 'unavailable' {
     if (this.acknowledgedWin) {
@@ -558,6 +567,7 @@ export class SaveController {
     this.candidate = world?.options ? world.record : undefined;
     this.restoreWorldOptions = world?.options;
     this.protectedCurrent = Boolean(world?.failure);
+    this.problemUnseen ||= this.protectedCurrent;
     this.corruptRecords = Boolean(world && (!world.record || world.record.corruptSlots.length > 0));
     this.deadRecord = world?.dead ?? false;
     this.worldKey = world?.worldKey ?? this.worldId;
@@ -1348,10 +1358,10 @@ export class SaveController {
   /** Marks a problem on the save state. A refusal or a failed Continue can also arrive while a page covers it. */
   private announceTitleProblem(): void {
     $('save-status').classList.toggle('save-problem', Boolean(this.failure) || this.showRefusedSave);
-    const problem = this.entered ? '' : this.failure || (this.protectedCurrent ? this.statusText : '');
-    const isNew = problem !== '' && problem !== this.titleProblem;
-    this.titleProblem = problem;
-    if (isNew) {
+    const isNew = this.problemUnseen;
+    this.problemUnseen = false;
+    // In play, a failed save has its own box over every page.
+    if (isNew && !this.entered) {
       $('overlay').dispatchEvent(new Event(MENU_PROBLEM_EVENT));
     }
   }

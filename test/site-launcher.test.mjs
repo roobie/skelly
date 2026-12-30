@@ -64,6 +64,7 @@ const GAME_WEATHERING_MAX_PATTERN = /export const WEATHERING_STRENGTH_MAX = (\d+
 const PLAY_LINK_PATTERN = /<a[^>]*class="playtest-action"[^>]*>/;
 const TUTORIAL_LINK_PATTERN = /<a[^>]*class="tutorial-action"[^>]*>/;
 const BEGINNER_LINK_PATTERN = /<a[^>]*class="beginner-action"[^>]*>/;
+const MISSING_CREDITS = /credits\.html/;
 const CREDITS_LINK_PATTERN = /<a[^>]*class="credits-link"[^>]*>/g;
 const ROUND1_STATIC_URL = playtestRound(1).url;
 const ROUND1_LANGUAGE_PATTERN = /lang=\$\{language\}/;
@@ -893,6 +894,26 @@ describe('site launcher playtest entry', () => {
       const both = [frozenCredits, frozenCredits];
       assert.deepEqual(linkedCredits(1, output, script), both);
       assert.deepEqual(linkedCredits(2, round2.output, round2Script), both);
+
+      // A game from before the credits page would leave those links dead.
+      git('rm', '-q', 'packages/deadvox/credits.html');
+      writeFileSync(
+        join(root, 'packages/deadvox/build.mjs'),
+        "import { mkdirSync, copyFileSync } from 'node:fs'; mkdirSync('dist'); copyFileSync('index.html', 'dist/index.html');",
+      );
+      git('add', '.');
+      git(
+        '-c',
+        'user.name=Fixture',
+        '-c',
+        'user.email=fixture@example.com',
+        'commit',
+        '--no-gpg-sign',
+        '-qm',
+        'no credits',
+      );
+      const withoutCredits = git('rev-parse', 'HEAD').toString().trim();
+      assert.throws(() => publishPlaytest({ round: 1, gameSha: withoutCredits, dryRun: true, root }), MISSING_CREDITS);
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
