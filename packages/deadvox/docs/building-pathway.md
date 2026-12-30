@@ -250,7 +250,8 @@ the author can find the variant without replaying draws. The rules, cheap ones f
   variants: each variant's walk extends one shared walk only where its own cells or
   furniture could change it (`packages/engine/src/core/templateSpatial.ts`,
   `templateDrawReaches`).
-  Furniture is the one thing variants may change, so a draw keeps a service when a piece it
+  For a walk, variants may differ in their furniture outside reserved cells, their parked
+  vehicles and the doorways their nested slots declare. A draw keeps a service when a piece it
   always places serves it, or when one of its slots keeps it in every alternative. That proof
   is sound but not complete: it may fail a fixture a body could reach, never pass one it
   cannot, and two slots that between them always place a service fail it, so a required

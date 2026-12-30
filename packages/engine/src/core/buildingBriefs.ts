@@ -467,19 +467,28 @@ interface Leaf {
   readonly doorways: Cells;
 }
 
-const leafVariants = (size: Vec3, root: Variant): Leaf[] => {
+/** The leaf alternatives under `root`, leaving out every slot that can place no `wanted` piece. */
+const leafVariants = (size: Vec3, root: Variant, wanted: (piece: Furniture) => boolean): Leaf[] => {
   const walk = (at: Leaf): Leaf[] => {
-    const { slots } = at.variant;
-    if (slots.length === 0) {
+    if (at.variant.slots.length === 0) {
       return [at];
     }
-    return slots.flatMap((choices, slot) => {
-      const others = slots.filter((_, other) => other !== slot);
-      const beside = others.flat();
-      const foreign = [...at.foreign, ...beside.flatMap(everyPiece)];
-      const foreignVehicles = [...at.foreignVehicles, ...beside.flatMap(everyVehicle)];
-      const doorways = new Map([...at.doorways, ...others.flatMap((other) => [...doorwayCells(size, other)])]);
-      return choices.flatMap((variant) => walk({ variant, foreign, foreignVehicles, doorways }));
+    // Summed once for all the slots that stand beside each, since a level may hold many.
+    const slots = at.variant.slots.map((choices) => ({
+      choices,
+      pieces: choices.flatMap(everyPiece),
+      vehicles: choices.flatMap(everyVehicle),
+      doorways: [...doorwayCells(size, choices)],
+    }));
+    return slots.flatMap((slot) => {
+      if (!slot.pieces.some(wanted)) {
+        return [];
+      }
+      const others = slots.filter((other) => other !== slot);
+      const foreign = [...at.foreign, ...others.flatMap(({ pieces }) => pieces)];
+      const foreignVehicles = [...at.foreignVehicles, ...others.flatMap(({ vehicles }) => vehicles)];
+      const doorways = new Map([...at.doorways, ...others.flatMap((other) => other.doorways)]);
+      return slot.choices.flatMap((variant) => walk({ variant, foreign, foreignVehicles, doorways }));
     });
   };
   return walk({ variant: root, foreign: [], foreignVehicles: [], doorways: new Map() });
@@ -524,8 +533,8 @@ const variantReach = (
 };
 
 /**
- * Each required service has a piece serving it, beside a walk from the entrance, in every draw. Furniture is what
- * variants may change, so each leaf alternative that places a serving piece gets its own walk (`variantReach`).
+ * Each required service has a piece serving it, beside a walk from the entrance, in every draw. What a walk meets
+ * differs between variants, so each leaf alternative that places a serving piece gets its own walk (`variantReach`).
  */
 const serviceFitIssues = (
   context: VariantContext,
@@ -547,7 +556,7 @@ const serviceFitIssues = (
   );
   const beside = new Set<Furniture>();
   const wanted = (piece: Furniture) => services.some((service) => serves(piece, service));
-  for (const leaf of leafVariants(built.template.size, root)) {
+  for (const leaf of leafVariants(built.template.size, root, wanted)) {
     const fixtures = leaf.variant.pieces.filter(wanted);
     if (fixtures.length > 0) {
       const reaches = variantReach(registry, built, draws, leaf);
