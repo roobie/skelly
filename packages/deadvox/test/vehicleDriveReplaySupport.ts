@@ -211,6 +211,8 @@ export const driveGame = ({
     replay && new InputReplayPlayer(replay.inputs, (action, sample) => router.dispatchReplayAction(action, sample));
   /** What the game told the player: completion notices, and what it refused on its own. */
   const notices: ActionRefusal[] = [];
+  /** The sounds the session played, by event. */
+  const sounds: string[] = [];
   session = createSession({
     registry: content,
     actorFigureFiles: stackActorFigureFiles(content),
@@ -230,7 +232,7 @@ export const driveGame = ({
       ? {}
       : { vehicleMotion: { port, columnPublished: (cx, cz) => world.getChunk(cx, 0, cz) !== NOT_LOADED } }),
     controls: Object.assign(router.controls, { drive: () => driver?.driveKeys }),
-    audio: { play: () => undefined },
+    audio: { play: ({ event }) => void sounds.push(event) },
     notice: (notice) => {
       notices.push(notice);
     },
@@ -334,6 +336,7 @@ export const driveGame = ({
     player,
     refusals,
     notices,
+    sounds,
     driver,
     controls,
     capture,

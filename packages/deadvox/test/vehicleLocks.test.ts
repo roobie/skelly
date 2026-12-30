@@ -1,6 +1,7 @@
 // A lock a driver has engaged lasts as long as the parts that make it. The shipped builds have no lockable parts, so
 // these cases give the classic 4×4's transfer case and rear axle differentials of their own.
 import type { Registry } from '@skelly/engine/content';
+import { claimed } from '@skelly/engine/internal/core/capabilities.ts';
 import { LOCKS_HOLD_STEPS } from '@skelly/engine/internal/game/driverControls.ts';
 import { Inventory } from '@skelly/engine/inventory';
 import { decodeSave, type SaveSnapshot } from '@skelly/engine/save';
@@ -194,6 +195,18 @@ const atWheel = (options: Parameters<typeof driveGame>[0] = {}): DriveGame => {
 
 const stageIn = (game: DriveGame) => game.session.drive.view(game.id)!.reading!.locks;
 
+const { coreMessages, diffLockSounds } = claimed(registry.ui, 'interface')!;
+const cues = [diffLockSounds.release, ...diffLockSounds.engage];
+const lockWords = Object.entries(coreMessages)
+  .filter(([key]) => key.startsWith('diffLocks'))
+  .map(([, words]) => words);
+
+/** What the game has said and sounded of the locks. */
+const told = (game: DriveGame) => ({
+  words: game.notices.filter((notice) => typeof notice === 'string' && lockWords.includes(notice)),
+  sounds: game.sounds.filter((sound) => cues.includes(sound)),
+});
+
 const reload = async (snapshot: Readonly<SaveSnapshot>): Promise<SaveSnapshot> =>
   (
     await decodeSave(await encodeFixture(snapshot), {
@@ -212,12 +225,35 @@ describe('the locks key at a wheel', () => {
     game.frame();
     const saved = game.capture();
     expect(pendingIn(saved)?.changeLocks, 'saved before the step that takes it').toBe(true);
+    // Sitting down, the driver is told of the lock the car came with.
+    expect(told(game)).toEqual({ words: [coreMessages.diffLocksCentre], sounds: [] });
 
     const loaded = atWheel({ noPhysics: true, restore: await reload(saved) });
     loaded.frames(3);
 
     // A second stage from the one press would have released them all.
     expect(stageIn(loaded)).toBe('rear');
+    expect(told(loaded)).toEqual({ words: [coreMessages.diffLocksCentreRear], sounds: [diffLockSounds.engage[1]] });
+  });
+
+  it('answers a tap on a car with no engine with one refusal', () => {
+    const onEngine = [
+      'alternator',
+      'starter_motor',
+      'air_box',
+      'fuel_pump',
+      'drive_belt',
+      'gearbox',
+      'exhaust',
+      'transfer_case',
+      'prop_shaft',
+      'front_prop_shaft',
+    ];
+    const game = atWheel({ noPhysics: true, absent: ['engine', ...onEngine] });
+    game.tap('drive.locks');
+    game.frames(3);
+
+    expect(told(game)).toEqual({ words: [coreMessages.diffLocksIncomplete], sounds: [] });
   });
 
   it('keeps a release a hold has fired across a load, and drops a press half made', async () => {
@@ -262,6 +298,8 @@ describe('the locks key at a wheel', () => {
     game.tap('drive.locks');
     game.frames(3);
     expect(stageIn(game)).toBe('centre');
+    const refused = { words: [coreMessages.diffLocksCentre, coreMessages.diffLocksTooFast], sounds: [] };
+    expect(told(game)).toEqual(refused);
 
     game.press('drive.locks');
     game.frames(LOCKS_HOLD_STEPS + 2);
@@ -276,10 +314,17 @@ describe('the locks key at a wheel', () => {
     game.release('drive.locks');
     game.frames(3);
     expect(stageIn(game)).toBe('open');
+    const released = [coreMessages.diffLocksTooFast, coreMessages.diffLocksOpen];
+    expect(told(game)).toEqual({
+      words: [coreMessages.diffLocksCentre, ...released],
+      sounds: [diffLockSounds.release],
+    });
 
     const replay = await exportWindow(game.recording.recorder!, game.capture());
     const { game: replayed } = await playBack(replay, 1 / 60, false, registry);
     expect(replayed.stepper.replayVerification).toBe('matched');
     expect(stageIn(replayed)).toBe('open');
+    // The recording opens with the driver already at the wheel.
+    expect(told(replayed)).toEqual({ words: released, sounds: [diffLockSounds.release] });
   });
 });

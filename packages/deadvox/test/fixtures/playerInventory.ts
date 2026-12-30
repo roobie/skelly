@@ -23,7 +23,12 @@ const skillIn = (file: ContentFile, id: string) => {
 
 const fixtureUi = () => {
   const ui = uiJson('ui.json').ui!.filter(({ id }) => id === fixtureIds.ui);
-  const sounds = uiJson('ui-sounds.json').sounds!.filter(({ id }) => ui.some((tuning) => tuning.refusalSound === id));
+  const named = ui.flatMap(({ refusalSound, diffLockSounds }) => [
+    refusalSound,
+    diffLockSounds.release,
+    ...diffLockSounds.engage,
+  ]);
+  const sounds = uiJson('ui-sounds.json').sounds!.filter(({ id }) => named.includes(id));
   return { ui, sounds };
 };
 

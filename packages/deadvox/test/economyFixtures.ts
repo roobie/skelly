@@ -73,13 +73,14 @@ export const fixtureMaterialContent = () => ({
  */
 const BASE_UI = (() => {
   const [ui] = baseUi.ui;
-  const sound = baseUiSounds.sounds.find(({ id }) => id === ui!.refusalSound)!;
-  return { ui: [ui], sound };
+  const { release, engage } = ui!.diffLockSounds;
+  const named = [ui!.refusalSound, release, ...engage];
+  return { ui: [ui], sounds: baseUiSounds.sounds.filter(({ id }) => named.includes(id)) };
 })();
 const fixtureUi = () => structuredClone(BASE_UI);
 /** `fixtureMaterials` and the core UI entry, to go first so a fixture that authors its own overrides them. */
 export const fixtureMaterialSource = (): ContentSource => {
-  const { ui, sound } = fixtureUi();
+  const { ui, sounds } = fixtureUi();
   return {
     source: 'fixture-materials.json',
     data: {
@@ -88,7 +89,7 @@ export const fixtureMaterialSource = (): ContentSource => {
       soundFamilies: structuredClone([...playerFamilies.soundFamilies, ...baseSounds.soundFamilies]),
       furnitureMaterials: fixtureMaterials(),
       itemWear: structuredClone(baseItemWear.itemWear),
-      sounds: [...fixtureSounds(), sound, naturalSounds.sounds.find((entry) => entry.id === 'item_drop_wood')!],
+      sounds: [...fixtureSounds(), ...sounds, naturalSounds.sounds.find((entry) => entry.id === 'item_drop_wood')!],
       ui,
       recipeCategories: [{ id: 'fixture_category', label: 'Fixture', order: 0 }],
     },
