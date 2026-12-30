@@ -65,10 +65,12 @@
             <!-- biome-ignore lint/a11y/useHeadingContent: a page names this heading when it opens. -->
             <h2 id="menu-page-title"></h2>
           </div>
-          <h1 id="menu-title" data-menu-view="main">deadvox</h1>
+          <!-- biome-ignore lint/a11y/useHeadingContent: content names this heading before the first view shows. -->
+          <h1 id="menu-title" data-menu-view="main" data-menu-text="title"></h1>
           <div id="tutorial-actions" data-menu-view="main"></div>
           <section id="title-choice" data-menu-view="main" aria-label="Choose your world">
           <h2 id="title-choice-heading" hidden>Saved world</h2>
+          <p id="save-world-name" hidden></p>
           <button id="continue" type="button" disabled hidden></button>
           <div id="save-confirmation" hidden role="dialog" aria-modal="true" aria-labelledby="save-confirm-title">
             <p id="save-confirm-title"></p>
@@ -96,6 +98,7 @@
           </section>
           <p id="save-status" role="status" data-menu-view="main storage"></p>
           <p id="save-result" role="status" data-menu-view="main storage"></p>
+          <div data-menu-view="main"><p id="save-eviction-warning" hidden></p></div>
           <div id="save-problem-actions" data-menu-view="main storage">
             <button id="save-rescan" type="button" hidden>Retry saved worlds</button>
             <button id="save-export" type="button" hidden>Export raw save records</button>
@@ -112,6 +115,8 @@
             </nav>
           </div>
           <div data-menu-view="storage" hidden>
+            <p id="save-storage-state"></p>
+            <p id="save-version" class="scale"></p>
             <p id="save-note" class="scale"></p>
             <button id="save-persist" class="fact-detail" type="button" hidden>Request persistent storage<span class="fact-detail-copy" role="tooltip">Persistent storage protects saves from automatic browser eviction. The browser may request permission.</span></button>
           </div>
@@ -122,7 +127,7 @@
               <summary><span data-menu-text="graphics"></span></summary>
               <div id="fullscreen-options"></div>
               <p class="scale">
-                View distance (reloads the game): <a href="#{radius:64}" data-view-distance="64">64 m</a> ·
+                <span data-menu-text="viewDistance"></span> <a href="#{radius:64}" data-view-distance="64">64 m</a> ·
                 <a href="#{radius:96}" data-view-distance="96">96 m</a> ·
                 <a href="#{radius:128}" data-view-distance="128">128 m (default)</a>
               </p>

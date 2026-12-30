@@ -2,7 +2,8 @@
 
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { mountMenuPages } from '@skelly/presentation/ui';
+import { comboBox, mountMenuPages } from '@skelly/presentation/ui';
+import { render } from 'lit-html';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { baseScreenText } from './baseRegistry.ts';
 
@@ -63,15 +64,6 @@ describe('the card’s pages', () => {
     game.stop();
   });
 
-  it('keeps a save problem and what recovers it on the first view', () => {
-    mount();
-    for (const id of ['save-status', 'save-result', 'save-rescan', 'save-export', 'save-fresh']) {
-      // Each is hidden or empty until its problem arises; what must not hide it is the page it sits on.
-      byId(id).hidden = false;
-      expect(shown(byId(id)), id).toBe(true);
-    }
-  });
-
   it('does not let a click beside the card reach play while a page is open', () => {
     const { overlay, open } = mount();
     const resume = vi.fn();
@@ -83,6 +75,32 @@ describe('the card’s pages', () => {
     pressEscape();
     overlay.click();
     expect(resume).toHaveBeenCalledTimes(1);
+  });
+
+  it('lets an open choice list take its own Escape, and goes back on the next', () => {
+    const { open, overlay } = mount();
+    open('settings');
+    render(
+      comboBox({
+        label: 'Fixture choice',
+        options: [{ value: 'a', label: 'A' }],
+        value: 'a',
+        emptyLabel: '',
+        choose: () => undefined,
+      }),
+      byId('graphics-options'),
+    );
+    const field = byId('graphics-options').querySelector<HTMLInputElement>('[role="combobox"]')!;
+    const pressInList = () =>
+      field.dispatchEvent(new KeyboardEvent('keydown', { code: 'Escape', key: 'Escape', bubbles: true }));
+    field.click();
+    expect(field.getAttribute('aria-expanded')).toBe('true');
+
+    pressInList();
+    expect(field.getAttribute('aria-expanded')).toBe('false');
+    expect(overlay.dataset.page).toBe('settings');
+    pressInList();
+    expect(overlay.dataset.page).toBeUndefined();
   });
 
   it('reopens on the first view after the menu closes', async () => {

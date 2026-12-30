@@ -1007,7 +1007,8 @@
           "play": "Play",
           "settings": "Settings",
           "storage": "Save storage",
-          "title": "deadvox"
+          "title": "deadvox",
+          "viewDistance": "View distance (reloads the game):"
         },
         "mods": {
           "add": "Add",
@@ -1092,7 +1093,7 @@
         },
         "save": {
           "apisUnavailable": "Required save APIs are unavailable; this session will not be saved.",
-          "available": "Saved world available · {version}",
+          "available": "Saved world available",
           "availableCorruptSlots": "Saved world available · {version} · inactive slot(s) {slots} are corrupt but retained",
           "backendChanged": "Save storage backend changed. Saving stopped in this session.",
           "bestEffortStorage": "Best-effort {backend} storage · saves may be evicted by the browser.",
@@ -1109,6 +1110,7 @@
           "debugRun": "Debug run: saves are off unless the address has save=1",
           "downloadOldSave": "Download old save",
           "downloadOldSaveNote": "The file can be sent to the developer for bug hunting.",
+          "evictionWarning": "The browser may delete your saves to free space.",
           "exportFailed": "Save export failed",
           "failure": "{what}: {error}",
           "incompatible": "Saved world is incompatible with the running content and was left untouched: {error}",
@@ -1119,6 +1121,7 @@
           "noSavedWorld": "No saved world found.",
           "noSnapshot": "No live world snapshot is available",
           "olderPreserved": "An older or different-version save is preserved · {namespace} · {version}",
+          "olderRefused": "An older or different-version save is preserved",
           "persistFailed": "Could not request persistent storage: {error}",
           "persistGranted": "Persistent storage granted.",
           "persistRefused": "Persistent storage was refused; saves remain best-effort and may be evicted.",
@@ -1153,6 +1156,7 @@
           "storageRequestFailed": "Save storage request failed",
           "storageUnavailable": "Save storage unavailable: {error} This session will not be saved.",
           "storageUnavailableFallback": "Save storage is unavailable; this session will not be saved.",
+          "storageVersion": "Saved by version {version}",
           "survivorDied": "The saved survivor died.",
           "unacknowledgedSave": "Save completion unconfirmed. Saving stopped in this session.",
           "unknownBuild": "unknown build",

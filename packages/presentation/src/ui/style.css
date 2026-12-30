@@ -50,6 +50,7 @@
   --control-selected-edge: #ffffff;
   --control-refusal-edge: #bbbbbb;
   --control-refusal-ink: #ffffff;
+  --refusal-text: #efb78b;
   --control-disabled-ink: #bbbbbb;
   --control-accent: #ffffff;
   --control-corner-rem: 0.25rem;
@@ -508,7 +509,7 @@ body.unconscious::after {
 
 /* The line that answers a refused press, with a refusal's own edge (`packages/deadvox/INTERFACE.md`, "Action admission"). */
 .prompt-answer {
-  color: #efb78b;
+  color: var(--refusal-text);
   outline: var(--control-edge-width-px) dashed var(--control-refusal-edge);
   outline-offset: 2px;
 }
@@ -737,9 +738,14 @@ body.unconscious::after {
   margin: 0 0 calc(var(--ui-spacing) * 0.75rem);
   color: var(--muted);
 }
+/* The card's main button, "Continue" while paused: as wide as the others and clear of the state under it. */
 #overlay .go {
+  width: 100%;
+  margin: 0 0 1rem;
   font-weight: 600;
-  margin: 0;
+}
+#overlay:not(.saved-choice) .go {
+  border-color: var(--accent);
 }
 #overlay.startup-ready {
   background: #000;
@@ -777,10 +783,6 @@ body.unconscious::after {
 #save-refusal-hint[hidden] {
   display: none;
 }
-#overlay.startup-ready .go {
-  width: 100%;
-  margin-bottom: 1rem;
-}
 #overlay.startup-ready.saved-choice {
   place-items: center;
   cursor: default;
@@ -790,18 +792,37 @@ body.unconscious::after {
   margin-right: 0;
 }
 #overlay.startup-ready.saved-choice #title-choice-heading {
-  margin: 0 0 1rem;
-}
-#overlay.startup-ready.saved-choice #new-character-options {
   margin: 0 0 0.75rem;
 }
-:where(#overlay.startup-ready.saved-choice) #continue {
-  width: 100%;
+#new-character-options {
+  margin: 0 0 0.75rem;
 }
 #overlay.startup-ready.saved-choice #save-status {
   font-size: 0.75rem;
 }
-#continue,
+/* Continue is the card's first choice: as wide as the others, heavier, and clear of the state under it. */
+#continue {
+  width: 100%;
+  margin: 0 0 calc(var(--ui-spacing) * 1rem);
+  border-color: var(--accent);
+  font-weight: 600;
+}
+/* Beside a saved world, "Continue" leads and the replacing button follows. */
+#overlay.saved-choice .go {
+  font-weight: 400;
+}
+#overlay #save-status.save-problem {
+  color: var(--refusal-text);
+}
+#save-world-name {
+  overflow-wrap: anywhere;
+}
+#overlay #save-world-name {
+  color: var(--text);
+}
+#save-eviction-warning {
+  font-size: 0.8125rem;
+}
 #save-persist,
 #save-export,
 #save-replace-confirm,
@@ -875,6 +896,9 @@ body.unconscious::after {
 .menu-group > summary {
   padding: calc(var(--ui-spacing) * 0.375rem) 0;
   font-weight: 600;
+}
+#playtest-export button {
+  margin: 0 0.5rem 0.5rem 0;
 }
 /* The title with a saved world fits a short window: one heading, and nothing said twice. */
 #overlay.startup-ready.saved-choice #menu-title,
@@ -2196,7 +2220,7 @@ body.inventory-open:is(.inventory-tab-crafting, .inventory-tab-repair) #crafting
   overflow-wrap: anywhere;
 }
 .craft-gap {
-  color: #efb78b;
+  color: var(--refusal-text);
 }
 .craft-reason {
   margin: calc(var(--ui-spacing) * 0.5rem) 0 0;

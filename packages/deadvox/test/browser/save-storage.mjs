@@ -6,6 +6,7 @@
 // biome-ignore-all lint/complexity/useSimplifiedLogicExpression: readable browser status checks
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
+import { join } from 'node:path';
 import process from 'node:process';
 import { fileURLToPath } from 'node:url';
 import { preview as vitePreview } from 'vite';
@@ -176,6 +177,28 @@ const devServer = async () => {
   return listeningPort(dev);
 };
 const startStageServer = productionBundleStage ? previewServer : devServer;
+const PUBLISHED_SITE = fileURLToPath(new URL('../../../../site', import.meta.url));
+const LIT_MODULE = fileURLToPath(new URL('../../../../node_modules/lit-html/lit-html.js', import.meta.url));
+/**
+ * The published layout has the launcher one level above the game. The stage server has only the game, so this
+ * answers the parent's requests from `site`, with the launcher's CDN import served from the install.
+ * @param {import('playwright').Page} page
+ * @param {string} origin
+ * @returns {Promise<() => Promise<void>>} stops serving it
+ */
+const servePublishedSite = async (page, origin) => {
+  /** @param {URL} url */
+  const siteFile = (url) => join(PUBLISHED_SITE, url.pathname === '/' ? 'index.html' : url.pathname);
+  /** @param {URL} url */
+  const published = (url) => url.origin === origin && url.search === '' && existsSync(siteFile(url));
+  const cdn = 'https://cdn.jsdelivr.net/npm/lit-html@*/+esm';
+  await page.route(published, (route) => route.fulfill({ path: siteFile(new URL(route.request().url())) }));
+  await page.route(cdn, (route) => route.fulfill({ path: LIT_MODULE, contentType: 'text/javascript' }));
+  return async () => {
+    await page.unroute(published);
+    await page.unroute(cdn);
+  };
+};
 /** @type {Browser | undefined} */
 let browser;
 try {
@@ -1001,19 +1024,41 @@ try {
       document.dispatchEvent(new Event('visibilitychange'));
     });
     const visibilityGeneration = await waitForGeneration(sleepGeneration, 'visibilitychange');
-    await page.evaluate(() => globalThis.dispatchEvent(new Event('pagehide')));
-    const firstGeneration = await waitForGeneration(visibilityGeneration, 'pagehide');
+    const firstGeneration = visibilityGeneration;
 
-    // A player leaves through the pause card's Launcher link and comes back: the world must still be there.
-    await page.evaluate(() => document.exitPointerLock());
+    // A player leaves through the pause card's Launcher link and comes back: leaving must capture as closing
+    // the tab does, a working launcher must open, and the world must still be there.
+    await page.evaluate(() => {
+      document.exitPointerLock();
+      sessionStorage.removeItem('captured-on-leave');
+      const { controller, saveState } = globalThis.skellySaveTest;
+      controller.observeCaptures(() => {
+        if (saveState().pageIsLeaving) {
+          sessionStorage.setItem('captured-on-leave', 'yes');
+        }
+      });
+    });
     const launcher = page.locator('#overlay .menu-links a[href="../"]');
     await launcher.waitFor({ state: 'visible', timeout: STAGE_TIMEOUT_MS });
+    const stopServingSite = await servePublishedSite(page, new URL(appUrl).origin);
+    // Once the last save is a while old the game asks before leaving, as for a closing tab; a leaving player accepts.
+    /** @param {import('playwright').Dialog} dialog */
+    const leave = (dialog) => dialog.accept();
+    page.on('dialog', leave);
     await navigatePage('leave through the Launcher link', () =>
       Promise.all([
         page.waitForNavigation({ waitUntil: 'domcontentloaded', timeout: STAGE_TIMEOUT_MS }),
         launcher.click({ timeout: STAGE_TIMEOUT_MS }),
       ]),
     );
+    page.off('dialog', leave);
+    await page.locator('a[href="deadvox/credits.html"]').waitFor({ state: 'visible', timeout: STAGE_TIMEOUT_MS });
+    assert.equal(
+      await page.evaluate(() => sessionStorage.getItem('captured-on-leave')),
+      'yes',
+      `${backend} leaving through Launcher captured the world`,
+    );
+    await stopServingSite();
     await navigatePage('come back to the game', () =>
       page.goto(appUrl, { waitUntil: 'domcontentloaded', timeout: STAGE_TIMEOUT_MS }),
     );

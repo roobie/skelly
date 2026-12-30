@@ -36,6 +36,7 @@ import { html, render } from 'lit-html';
 import { SaveStorage } from '../presentation/saveStorage.ts';
 import { CheckpointSchedule } from './checkpointSchedule.ts';
 import { factDetail } from './factDetail.ts';
+import { MENU_PROBLEM_EVENT } from './menuPages.ts';
 import { computeMenuState } from './menuState.ts';
 import { reloadPage } from './pageLoad.ts';
 
@@ -107,6 +108,8 @@ interface DiscoveredWorld {
   readonly options?: SaveWorldIdentity;
   readonly name?: string;
   readonly facts?: string;
+  /** Which build and content wrote it. */
+  readonly version?: string;
   readonly dead: boolean;
   readonly failure: string;
   readonly status: string;
@@ -196,6 +199,8 @@ export class SaveController {
   private statusText: string;
   /** What the last export or storage request did, kept apart so it never replaces the save state. */
   private resultText = '';
+  /** The title's problem as last shown, so only a new one brings the card back to its first view. */
+  private titleProblem = '';
   private snapshot: (() => Readonly<SaveSnapshot>) | undefined;
   private simTime: (() => number) | undefined;
   private worldOptions: SaveWorldOptions | undefined;
@@ -435,7 +440,6 @@ export class SaveController {
       this.failure = this.text.continueUnavailable;
     }
     this.selectDiscovered(selected ?? this.worlds.find((world) => world.options && !world.failure) ?? this.worlds[0]);
-    this.statusText = [this.statusText, this.storageSummary()].filter(Boolean).join(' ');
   }
 
   private resolveContinueRequest(): SaveWorldIdentity | undefined {
@@ -472,10 +476,7 @@ export class SaveController {
       } catch (error) {
         const saved = await readSaveVersionMetadata(record.payload).catch(() => null);
         const presentation = await this.refusedWorldPresentation(record.payload, worldKey, saved?.components);
-        let status = fillText(this.text.olderPreserved, {
-          namespace: worldKey.slice(0, 12),
-          version: versionLabel(saved, this.text),
-        });
+        let status = this.text.olderRefused;
         if (saved?.components?.contentPacks) {
           status += ` · ${contentPackDifferences(
             saved.components.contentPacks,
@@ -494,6 +495,7 @@ export class SaveController {
           worldKey,
           record: metadata,
           ...presentation,
+          version: versionLabel(saved, this.text),
           dead: false,
           failure: errorMessage(error),
           status,
@@ -507,15 +509,10 @@ export class SaveController {
         record: metadata,
         dead: dead || fenced,
         ...this.worldPresentation(decoded),
+        version: versionLabel(decoded.versionIdentity, this.text),
         failure: refusal,
         ...(fenced || refusal ? {} : { options: decoded.worldOptions }),
-        status:
-          dead || fenced
-            ? this.text.survivorDied
-            : refusal ||
-              fillText(this.text.available, {
-                version: versionLabel(decoded.versionIdentity, this.text),
-              }),
+        status: dead || fenced ? this.text.survivorDied : refusal || this.text.available,
       };
     } catch (error) {
       if (!(error instanceof SaveCorruptionError)) {
@@ -1299,6 +1296,7 @@ export class SaveController {
     this.renderWorlds();
     render(html`${[...lines].join('\n')}`, status);
     this.renderResult();
+    this.renderStorageFacts();
     // Title and pause reuse the same card, so this copy has one rendering site.
     render(factDetail(this.text.storageLabel, this.text.storageFact), $('save-note'));
     const savedChoice = this.showSavedChoice;
@@ -1344,6 +1342,49 @@ export class SaveController {
     render(html`${this.failure}`, $('save-recovery-message'));
     // An unusable save is the first decision the player must make, so its controls lead the title.
     $('overlay').classList.toggle('save-refused', refusedSave);
+    this.announceTitleProblem();
+  }
+
+  /** Marks a problem on the save state. A refusal or a failed Continue can also arrive while a page covers it. */
+  private announceTitleProblem(): void {
+    $('save-status').classList.toggle('save-problem', Boolean(this.failure) || this.showRefusedSave);
+    const problem = this.entered ? '' : this.failure || (this.protectedCurrent ? this.statusText : '');
+    const isNew = problem !== '' && problem !== this.titleProblem;
+    this.titleProblem = problem;
+    if (isNew) {
+      $('overlay').dispatchEvent(new Event(MENU_PROBLEM_EVENT));
+    }
+  }
+
+  /** Where saves stand now, apart from the last save and the last request's result. */
+  private renderStorageFacts(): void {
+    const state = document.getElementById('save-storage-state');
+    if (state) {
+      render(html`${this.storageSummary()}`, state);
+      state.dataset.persistent = String(this.storageStatus?.persistent ?? '');
+    }
+    const warning = document.getElementById('save-eviction-warning');
+    if (warning) {
+      warning.hidden = !this.storageStatus || this.storageUnavailable || this.storageStatus.persistent === true;
+      render(html`${this.text.evictionWarning}`, warning);
+    }
+    const selected = this.worlds.find((world) => world.worldKey === this.worldKey);
+    const version = document.getElementById('save-version');
+    if (version) {
+      version.hidden = !selected?.version;
+      render(
+        html`${selected?.version ? fillText(this.text.storageVersion, { version: selected.version }) : ''}`,
+        version,
+      );
+    }
+    // A lone world has no choice button to carry its name.
+    const name = document.getElementById('save-world-name');
+    if (name) {
+      const alone = this.worlds.length === 1 && this.preservedAddresses.length === 0;
+      const lone = alone ? (this.worlds[0]!.name?.trim() ?? '') : '';
+      name.hidden = this.entered || this.requestedContinue || lone === '';
+      render(html`${lone}`, name);
+    }
   }
 
   private renderResult(): void {

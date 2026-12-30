@@ -10,6 +10,7 @@ import { resolve as resolvePath } from 'node:path';
 import process from 'node:process';
 import test from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { linkDefaults, makeDeadvox } from '../../../../site/deadvoxLink.js';
 import { readHash, writeHash } from '../../src/hashState.ts';
 import { launchChromium } from './chromium.mjs';
 import { observeFailures } from './failure-diagnostics.mjs';
@@ -94,8 +95,6 @@ const WEATHERING_TEST_START = inlineStartMod('fixture.save-controller-regression
   wounds: [],
 });
 const QUOTA_ERROR = /quota regression/i;
-const BEST_EFFORT = /best.effort/i;
-const PERSISTENCE_GRANTED = /Persistent storage granted/;
 const CURRENT_EXPORT = /^skelly-current-.*\.bin$/;
 const REPLAY_REJECTED = /^Replay rejected:/;
 const LOADING_WORKER_FAILURE = /Controlled loading worker failure/;
@@ -254,10 +253,13 @@ try {
           }
           return { namespace, generation: record.generation, payload: Array.from(record.payload) };
         });
-        // Practice is the launcher's link: the tutorial start pack named in `mods`, in place of the page's own start.
+        // Practice is the launcher's link: the packs it names, in place of the page's own start.
+        const link = makeDeadvox({ ...linkDefaults(), site: 'tutorial' }, url);
+        const practiceMods = link.searchParams.get('mods');
+        assert.ok(practiceMods, 'the launcher starts practice from a pack');
         const practiceUrl = new URL(url);
         practiceUrl.searchParams.delete('start-mod');
-        practiceUrl.searchParams.set('mods', 'skelly.deadvox.scenario.tutorial.play');
+        practiceUrl.searchParams.set('mods', practiceMods);
         await page.goto(practiceUrl.href);
         await page.waitForFunction(() => globalThis.skellyPlayTest?.engine.site?.guidance !== undefined);
         assert.equal(
@@ -843,15 +845,19 @@ try {
         await page.click('[data-menu-open="storage"]');
         const button = page.locator('#save-persist');
         assert.equal(await button.isVisible(), true, 'request remains reachable when state is unknown and API exists');
-        assert.match((await page.locator('#save-status').textContent()) ?? '', BEST_EFFORT);
+        const state = page.locator('#save-storage-state');
+        const warning = page.locator('#save-eviction-warning');
+        assert.notEqual(await state.getAttribute('data-persistent'), 'true');
+        assert.equal(await warning.getAttribute('hidden'), null, 'the eviction warning is up until a grant');
         assert.equal(await page.evaluate(() => globalThis.persistenceRequests), 0);
         await button.focus();
         const detail = button.locator('[role="tooltip"]');
         assert.equal(await detail.isVisible(), true, 'focus exposes the persistence rule on its action');
         await button.click();
         await page.waitForFunction(
-          () => document.querySelector('#save-result')?.textContent.includes('Persistent storage granted') === true,
+          () => document.querySelector('#save-storage-state')?.getAttribute('data-persistent') === 'true',
         );
+        assert.notEqual(await warning.getAttribute('hidden'), null, 'a grant takes the warning down');
         assert.equal(
           await page.evaluate(() => globalThis.persistenceRequests),
           1,
@@ -972,10 +978,9 @@ try {
       assert.equal(await button.isVisible(), true, 'action is available after discovery finishes');
       await button.click();
       await page.waitForFunction(
-        () => document.querySelector('#save-result')?.textContent.includes('Persistent storage granted') === true,
+        () => document.querySelector('#save-storage-state')?.getAttribute('data-persistent') === 'true',
       );
       assert.equal(await page.evaluate(() => globalThis.persistenceRequests), 1);
-      assert.match((await page.locator('#save-result').textContent()) ?? '', PERSISTENCE_GRANTED);
       assert.equal(await button.isVisible(), false, 'explicit grant removes the request action');
       assert.equal(await page.evaluate(() => globalThis.skellySaveTest.controller.storageStatus?.persistent), true);
       assert.equal(

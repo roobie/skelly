@@ -206,20 +206,25 @@ The card must fit a small laptop window without scrolling, since a first view th
 hides a choice.
 
 A save that fails, or a world that cannot be used, stays on the first view with what
-recovers it, never behind a link: the player must see it before choosing. What an export
-or a storage request did is a separate message, so it never replaces the save state.
-Replacing a saved world destroys it, so replacement needs an explicit, confirmed choice
-that names its effect; an empty canvas click must never make it.
+recovers it, never behind a link: the player must see it before choosing. One that arrives
+while a page is open brings the card back to the first view. So does the warning that the
+browser may delete saves, while that is true. Build ids and storage details are for
+looking up, so they sit on the storage page. What an export or a storage request did is a
+separate message, so it never replaces the save state. Replacing a saved world destroys
+it, so replacement needs an explicit, confirmed choice that names its effect and the
+world; an empty canvas click must never make it.
 
 Escape on a page goes back one page, and on the first view does what it does in play, so
-one key never drops two levels. A click beside the card neither starts nor resumes play
-while a page is open, because the player is reading, not leaving.
+one key never drops two levels; an open choice list closes first. A click beside the card
+neither starts nor resumes play while a page is open, because the player is reading, not
+leaving.
 
 Leaving through Launcher is leaving the page: it saves and asks exactly as closing the tab
 does, with no path of its own to keep in step.
 
 Credits are a page of the site, linked from the launcher: a full list has no place in a
-paused game, and it is how CC BY asks to be credited. See
+paused game, and it is how CC BY asks to be credited. A published playtest has no
+launcher, so each of its landing pages links the credits itself. See
 `DESIGN.md`, "Assets and credits".
 
 See `index.html`, "title-choice"; `packages/presentation/src/ui/menuPages.ts`,

@@ -2,7 +2,7 @@
 read_if:
   - you add, move or remove a Deadvox game-entry URL parameter or hash key
   - you change debug-only pack permission, mods-screen admission or the order of startup refusals
-  - you change how practice links replace other start packs or handle dropped-pack warnings when storage is blocked
+  - you change what a practice link names or how practice runs stay out of saves
   - you author a demo mod or change how a URL selects mods
   - you name a run's start in a link or test with `start-mod`, or add a committed scenario pack
   - you change scenario-owned starts, product defaults or the starting kit, including the automatic debug kit

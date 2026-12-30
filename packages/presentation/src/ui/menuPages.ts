@@ -9,6 +9,9 @@ const PAGES = ['settings', 'storage', 'feedback'] as const;
 type Page = (typeof PAGES)[number];
 type MenuText = ScreenText['menu'];
 
+/** Dispatched on the overlay when a problem arrives that the first view shows, so no page covers it. */
+export const MENU_PROBLEM_EVENT = 'menu-problem';
+
 const isPage = (name: string | undefined): name is Page => PAGES.includes(name as Page);
 
 export const mountMenuPages = (overlay: HTMLElement, text: MenuText): void => {
@@ -52,6 +55,12 @@ export const mountMenuPages = (overlay: HTMLElement, text: MenuText): void => {
       goBack();
     }
   });
+  overlay.addEventListener(MENU_PROBLEM_EVENT, () => {
+    if (page) {
+      goBack();
+      card.scrollTop = 0;
+    }
+  });
   // A click beside the card starts or resumes play, which a page must not do; this runs ahead of both owners.
   document.addEventListener(
     'click',
@@ -67,6 +76,10 @@ export const mountMenuPages = (overlay: HTMLElement, text: MenuText): void => {
     'keydown',
     (event) => {
       if (event.code !== 'Escape' || !page || overlay.hidden) {
+        return;
+      }
+      // An open choice list takes its own Escape first.
+      if (event.target instanceof Element && event.target.matches('[role="combobox"][aria-expanded="true"]')) {
         return;
       }
       event.preventDefault();
