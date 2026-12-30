@@ -5,6 +5,7 @@ read_if:
   - you change vehicle exports, the content vehicle loader or saved vehicle state
   - you start the vehicle slice proper, such as driving, wheel roll, moving parts, wear or vehicle rendering
   - you derive vehicle behavior from its parts, such as noise, mass or storage
+  - you change how far the dead hear a running engine, or what its silencer does to its sound
   - you build or save a vehicle with no blueprint
   - you change the crane truck, its lifting rule or the troop carrier's crew space or stowage
   - you pick a real vehicle as the reference for a new one
@@ -274,12 +275,22 @@ bed is a flat deck, so the crane sets a part down from either side or the rear.
 
 ## Lessons for the vehicle slice
 
-### Noise comes from the build
+### The dead hear a running engine
 
-Vehicle noise is a hearing radius, so it joins sound admission without a second unit system; see
-`packages/mods/skelly.senses/senses.jsonnet`, `hearingRangeScale`. Intensity falls with the square of distance, so
-source radii add in quadrature, and each fitted damper scales the total, so taking one off never makes the vehicle
-quieter.
+Without its silencer an engine is louder for the player and the dead hear it farther away. On a vehicle with a
+one-piece exhaust, that piece does the silencing. How far is balance, judged by play and set in content.
+
+Noise comes from the build. The radius is a hearing radius, so it joins sound admission without a second unit system;
+see `packages/mods/skelly.senses/senses.jsonnet`, `hearingRangeScale`. The engine part gives it, its revs and load
+raise it, and the silencer damps it only while every place on the way through the silencer is filled, so taking a part
+off never makes the vehicle quieter. A build whose content names no such place has nothing to lose. See
+`packages/engine/src/core/vehicleNoise.ts`, `engineRadiusMetres`, and `packages/engine/src/core/schema/items.ts`,
+`silence`.
+
+The player hears the same voice with its exhaust raised, not a second sample, so firing rate and every other part of
+the sound still follow the engine; see `packages/engine/src/core/vehicleSound.ts`, `engineParams`.
+
+What the dead do about the sound is in `DESIGN.md`, "Senses and AI".
 
 ### Wear follows the part
 

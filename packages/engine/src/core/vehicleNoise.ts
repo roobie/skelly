@@ -7,7 +7,7 @@ import { engineOf } from './vehicleFuel.ts';
 import type { EngineEffort, VehicleInstance } from './vehicleInstances.ts';
 import { missingForEngine } from './vehicleNeeds.ts';
 
-/** The key an engine's sound goes by, which tells it from every other source; see `agentHearing.ts`. */
+/** The key an engine's sound goes by, which tells it from every other source; see `soundFamiliarity.ts`. */
 const ENGINE_SOURCE = 'engine:';
 export const engineSourceKey = (vehicleId: number): string => `${ENGINE_SOURCE}${vehicleId}`;
 export const isEngineSource = (key: string): boolean => key.startsWith(ENGINE_SOURCE);
