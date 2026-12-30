@@ -23,10 +23,10 @@
       },
       "terrain": [
         {
-          "centre": [195, 0],
-          "kind": "hill",
-          "radii": [45, 48],
-          "rise": 6
+          "kind": "ridge",
+          "points": [[195, -56], [195, 56]],
+          "rise": 6,
+          "width": 45
         }
       ],
       "tracks": [

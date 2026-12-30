@@ -32,8 +32,10 @@ Your backpack holds a wrench and a jack.
 - **A failed drive path.** Drive the car with the failed shaft, away from the hill and then up it.
 - **Ask the car.** Stand outside, hold the world-interaction key at a car and choose "Work on" to read what its parts
   do.
-- **Swap.** With "Work on", take the failed shaft off and the donor's rear prop shaft off, and fit the donor's. Do the
-  same with the bad wheel and the donor's wheel from the same corner. Read "Work on" again and drive both.
+- **Swap.** Park the failed-shaft car back beside the donor and hold the starter again to stop its engine, since the
+  shaft can't be worked on while it runs. With "Work on", take the failed shaft off and drop it, take the donor's rear
+  prop shaft off, and fit that. Do the same with the bad wheel and the donor's wheel from the same corner. Read
+  "Work on" again and drive both.
 - **What to judge.**
   - Whether you can feel each worn part without reading anything, and which of them you cannot.
   - Whether "Work on" tells you which part to fetch.

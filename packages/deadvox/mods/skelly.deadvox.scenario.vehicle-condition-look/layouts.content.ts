@@ -37,7 +37,18 @@ export default {
       lootContext: { usage: [], tier: 'Tier1' },
       bounds: { x0: -48, z0: -64, x1: 272, z1: 64 },
       ground,
-      terrain: [{ kind: 'hill', centre: [195, 0], radii: [45, 48], rise: 6 }],
+      // A ridge across every lane, since a round hill would be lower and lean sideways in the outer ones.
+      terrain: [
+        {
+          kind: 'ridge',
+          points: [
+            [195, -56],
+            [195, 56],
+          ],
+          width: 45,
+          rise: 6,
+        },
+      ],
       buildings: [],
       // The marks come first, so they show over the hard ground. Its round end stops short of the hill, which stays
       // grass and so slopes: hard ground would leave it in square steps.
