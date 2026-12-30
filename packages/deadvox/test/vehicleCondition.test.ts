@@ -477,9 +477,15 @@ describe('a part that wears while its car is driven', () => {
     (fittingId) => {
       const game = driveGame({ blueprint: 'classic_4x4' });
       underWay(game);
-      const told = game.notices.length;
       const { item } = game.inventory.vehicles.get(game.id)!.fittings.find(({ id }) => id === fittingId)!;
-      game.inventory.changeCondition(item.uid, -1);
+      // Two wears that leave a part all but failed: what the second leaves is rounding, and it has still not failed.
+      game.inventory.changeCondition(item.uid, -0.99);
+      game.inventory.changeCondition(item.uid, -0.01);
+      expect(item.condition).toBeGreaterThan(0);
+      drive(game, 1);
+      expect(game.session.drive.view(game.id)!.reading!.stopped).toBe(false);
+      const told = game.notices.length;
+      game.inventory.changeCondition(item.uid, -item.condition);
       drive(game, 1);
       const { reading } = game.session.drive.view(game.id)!;
       expect(reading!.stopped).toBe(true);

@@ -127,7 +127,7 @@ import { humanBodyDimensions } from './spawnClearance.ts';
 import { slotRefusal } from './stowage.ts';
 import type { GameSeconds } from './time.ts';
 import { placeFitting } from './vehicleBlueprint.ts';
-import { wearSeverity } from './vehicleCondition.ts';
+import { partFailed, wearSeverity } from './vehicleCondition.ts';
 import { admitDrive } from './vehicleDriveline.ts';
 import {
   copyVehicleFitting,
@@ -1950,10 +1950,12 @@ export class Inventory {
       return;
     }
     const [word, severity] = [conditionWord(this.registry, item.condition), wearSeverity(this.registry, item)];
+    const failed = partFailed(item);
     item.condition = condition;
     this.version += 1;
-    // A fitted part's build shows and drives by its condition.
-    if (wearSeverity(this.registry, item) !== severity) {
+    // A fitted part's build shows and drives by its condition. A part all but failed can round to the severity of a
+    // failed one, so failing is compared on its own.
+    if (wearSeverity(this.registry, item) !== severity || partFailed(item) !== failed) {
       this.vehicles.worn(item);
     } else if (conditionWord(this.registry, condition) !== word) {
       this.vehicles.restowed(item);
