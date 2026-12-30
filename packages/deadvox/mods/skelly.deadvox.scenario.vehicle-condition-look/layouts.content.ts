@@ -16,13 +16,13 @@ const fuel = { fuel_tank: { liquid: 'gasoline', volumeMicrolitres: 30_000_000 } 
 /** Each car from near to far, in the direction the README counts them in. */
 const lanes: readonly (readonly [key: string, lane: number, wear?: Readonly<Record<string, number>>])[] = [
   ['holdout', 0, wear],
-  ['sound', -1],
-  ['engine', -2, { engine: wear.engine }],
-  ['gearbox', -3, { gearbox: wear.gearbox }],
+  ['sound', 1],
+  ['engine', 2, { engine: wear.engine }],
+  ['gearbox', 3, { gearbox: wear.gearbox }],
   // Worse than any of the Holdout car's, so one corner stands out by itself.
-  ['wheel', 1, { front_wheel_near: 0.95 }],
-  ['shaft', 2, { prop_shaft: 1 }],
-  ['donor', 3],
+  ['wheel', -1, { front_wheel_near: 0.95 }],
+  ['shaft', -2, { prop_shaft: 1 }],
+  ['donor', -3],
 ];
 
 /** Where the run is marked, a hundred metres apart. */
@@ -69,9 +69,19 @@ export default {
           width: 64,
           surface: 'asphalt',
         },
+        // Grass again over the hill: the site's noise keeps off a track, so every lane gets the same climb
+        // (`packages/engine/src/core/authoredTerrainEvaluator.ts`, `createAuthoredGround`).
+        {
+          points: [
+            [115, 0],
+            [272, 0],
+          ],
+          width: 64,
+          surface: 'grass',
+        },
       ],
       woodlands: [],
-      // Facing north puts each nose along world +x and its driver's side towards +z.
+      // Facing north puts each nose along world +x and its driver's side towards -z, where the player starts.
       vehicles: lanes.map(([key, lane, worn]) => ({
         blueprint,
         placementKey: `vehicleConditionLook.${key}`,
@@ -81,7 +91,7 @@ export default {
         ...(worn && { wear: worn }),
       })),
       actors: [],
-      player: { position: [0, top, 2.25], bearing: 0 },
+      player: { position: [0, top, -2.25], bearing: 180 },
     },
   ],
 };

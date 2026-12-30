@@ -9,7 +9,7 @@ read_if:
 Open the [condition start](/?start-mod=skelly.deadvox.scenario.vehicle-condition-look). The link leaves debug off. The
 rule under judgement is `packages/deadvox/docs/vehicles.md`, "A worn part does less".
 
-Field cars of one build stand side by side, all fuelled and charged, noses to your right. Their lanes run over hard
+Field cars of one build stand side by side, all fuelled and charged, noses to your left. Their lanes run over hard
 ground with two dirt lines across it, then up a grass hill. You stand at the driver's door of the worn one.
 
 - The car in front of you wears the parts of the Holdout's car.
@@ -30,12 +30,16 @@ Your backpack holds a wrench and a jack.
 - **One part at a time.** Do the same run in the worn-engine car, the worn-gearbox car and the bad-wheel car. On the
   last, try the run without steering too.
 - **A failed drive path.** Drive the car with the failed shaft, away from the hill and then up it.
-- **Ask the car.** Stand outside, hold the world-interaction key at a car and choose "Work on" to read what its parts
-  do.
+- **Ask the car.** Stand outside and hold the world-interaction key at a car
+  (`packages/mods/skelly.controls/controls.jsonnet`, "world.interact"): "Work on" opens, and reads what its parts do.
 - **Swap.** Park the failed-shaft car back beside the donor and hold the starter again to stop its engine, since the
-  shaft can't be worked on while it runs. With "Work on", take the failed shaft off and drop it, take the donor's rear
-  prop shaft off, and fit that. Do the same with the bad wheel and the donor's wheel from the same corner. Read
-  "Work on" again and drive both.
+  shaft can't be worked on while it runs. In "Work on", take the failed shaft off; it lands on the ground. Take the
+  donor's rear prop shaft off, carry it over in your hands and fit it. The shafts you can fit are listed below the
+  car's parts, so scroll down and pick the one in your hands. Do the same with the bad wheel and the donor's wheel from
+  the same corner. Read "Work on" again and drive both.
+  Swapping a shaft opens the centre lock these cars start with
+  (`packages/engine/src/core/vehicleInstances.ts`, `forgetLockState`), so lock it again with the locks key
+  (`packages/mods/skelly.controls/controls.jsonnet`, "drive.locks") before you compare.
 - **What to judge.**
   - Whether you can feel each worn part without reading anything, and which of them you cannot.
   - Whether "Work on" tells you which part to fetch.

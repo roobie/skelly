@@ -18,8 +18,8 @@
         "usage": []
       },
       "player": {
-        "bearing": 0,
-        "position": [0, 21, 2.25]
+        "bearing": 180,
+        "position": [0, 21, -2.25]
       },
       "terrain": [
         {
@@ -43,6 +43,11 @@
         {
           "points": [[-8, 0], [115, 0]],
           "surface": "asphalt",
+          "width": 64
+        },
+        {
+          "points": [[115, 0], [272, 0]],
+          "surface": "grass",
           "width": 64
         }
       ],
@@ -83,7 +88,7 @@
             }
           },
           "placementKey": "vehicleConditionLook.sound",
-          "position": [0, 21, -8]
+          "position": [0, 21, 8]
         },
         {
           "blueprint": "classic_4x4",
@@ -95,7 +100,7 @@
             }
           },
           "placementKey": "vehicleConditionLook.engine",
-          "position": [0, 21, -16],
+          "position": [0, 21, 16],
           "wear": {
             "engine": 0.85
           }
@@ -110,7 +115,7 @@
             }
           },
           "placementKey": "vehicleConditionLook.gearbox",
-          "position": [0, 21, -24],
+          "position": [0, 21, 24],
           "wear": {
             "gearbox": 0.8
           }
@@ -125,7 +130,7 @@
             }
           },
           "placementKey": "vehicleConditionLook.wheel",
-          "position": [0, 21, 8],
+          "position": [0, 21, -8],
           "wear": {
             "front_wheel_near": 0.95
           }
@@ -140,7 +145,7 @@
             }
           },
           "placementKey": "vehicleConditionLook.shaft",
-          "position": [0, 21, 16],
+          "position": [0, 21, -16],
           "wear": {
             "prop_shaft": 1
           }
@@ -155,7 +160,7 @@
             }
           },
           "placementKey": "vehicleConditionLook.donor",
-          "position": [0, 21, 24]
+          "position": [0, 21, -24]
         }
       ],
       "woodlands": []
