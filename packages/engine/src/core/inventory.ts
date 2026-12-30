@@ -1141,7 +1141,7 @@ export class Inventory {
     if (!from) {
       return coreMessage(this.registry, 'gone');
     }
-    return this.loadMovingRefusal(item) ?? this.heldRefusal(item, from, lookup);
+    return this.locationLoadRefusal(from, lookup) ?? this.heldRefusal(item, from, lookup);
   }
 
   /**
@@ -3620,14 +3620,17 @@ export class Inventory {
     return this.locationLoadRefusal(this.locate(item));
   }
 
-  private locationLoadRefusal(from: Location | undefined): string | undefined {
+  private locationLoadRefusal(
+    from: Location | undefined,
+    lookup: (item: Item) => Location | undefined = (owned) => this.locate(owned),
+  ): string | undefined {
     let at = from;
     while (at && (at.kind === 'pocket' || at.kind === 'slot' || at.kind === 'work')) {
       const refusal = at.kind === 'pocket' ? this.loadPocketRefusal(at.owner, at.pocket) : undefined;
       if (refusal) {
         return refusal;
       }
-      at = this.locate(at.owner);
+      at = lookup(at.owner);
     }
     return undefined;
   }
