@@ -1093,12 +1093,12 @@ export interface LoadedVehicle {
 /** A mass in the vehicle frame: spread over the room it takes, or all at its centre when it takes none. */
 export type MassBody = Pick<PlacedFitting, 'massKg' | 'centreOfMass' | 'collision' | 'reserved'>;
 
-/** A build as one rigid body at rest: its fittings and the kit stowed in them, in the vehicle frame and metres. */
+/** A build as one rigid body at rest: its fittings and what they hold, in the vehicle frame and metres. */
 export interface AssembledVehicle {
   readonly id: string;
   readonly fittings: readonly PlacedFitting[];
-  /** What its parts hold in their stowage slots, each where it is seated. */
-  readonly stowed: readonly MassBody[];
+  /** What its parts hold, as masses where they lie: `stowage.ts`, `stowedBodies` and `looseBodies`. */
+  readonly loads: readonly MassBody[];
   readonly massKg: number;
   readonly centreOfMass: Vec3;
   /** The inertia about the centre of mass, on the vehicle's x, y and z axes. */
@@ -1343,20 +1343,20 @@ const inertiaOf = (bodies: readonly MassBody[], centre: Vec3): Vec3 => {
 };
 
 /**
- * A vehicle of these placed fittings, such as a blueprint with some of its fittings taken off, and the kit `stowed` in
- * them, which weighs where it is seated as the fittings do where they stand.
+ * A vehicle of these placed fittings, such as a blueprint with some of its fittings taken off, and the `loads` they
+ * hold, which weigh where they lie as the fittings do where they stand.
  */
 export const assembledVehicle = (
   id: string,
   fittings: readonly PlacedFitting[],
-  stowed: readonly MassBody[],
+  loads: readonly MassBody[],
 ): AssembledVehicle => {
-  const bodies = [...fittings, ...stowed];
+  const bodies = [...fittings, ...loads];
   const centreOfMass = massCentre(bodies);
   return {
     id,
     fittings,
-    stowed,
+    loads,
     massKg: bodies.reduce((sum, { massKg }) => sum + massKg, 0),
     centreOfMass,
     inertiaDiagonal: inertiaOf(bodies, centreOfMass),

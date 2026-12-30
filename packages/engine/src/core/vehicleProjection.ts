@@ -12,7 +12,7 @@ import {
 import type { Vec3 } from './coords.ts';
 import type { Item } from './items.ts';
 import type { Rect } from './site.ts';
-import { type StowedBody, seatedBoxes, seatedPieces, stowedBodies } from './stowage.ts';
+import { looseBodies, type StowedBody, seatedBoxes, seatedPieces, stowedBodies } from './stowage.ts';
 import {
   type AssembledVehicle,
   assembledVehicle,
@@ -368,13 +368,18 @@ const shapeOf = (registry: Registry, fitting: Fitting): FittingShape => {
 export const placedFittings = (registry: Registry, vehicle: VehicleInstance): readonly PlacedFitting[] =>
   vehicle.fittings.map((fitting) => shapeOf(registry, fitting).placed);
 
-/** The build as one rigid body at rest, as it stands now: its fittings and the kit stowed in them. */
-export const assembledBuild = (registry: Registry, vehicle: VehicleInstance): AssembledVehicle =>
-  assembledVehicle(
+/** The build as one rigid body at rest, as it stands now: its fittings and what they hold. */
+export const assembledBuild = (registry: Registry, vehicle: VehicleInstance): AssembledVehicle => {
+  const placed = placedFittings(registry, vehicle);
+  return assembledVehicle(
     vehicle.blueprint ?? vehicle.placementKey,
-    placedFittings(registry, vehicle),
-    vehicle.fittings.flatMap((fitting) => stowedBodies(registry, fitting)),
+    placed,
+    vehicle.fittings.flatMap((fitting, index) => [
+      ...stowedBodies(registry, fitting),
+      ...looseBodies(registry, fitting, placed[index]!),
+    ]),
   );
+};
 
 const rigVehicle = (
   registry: Registry,

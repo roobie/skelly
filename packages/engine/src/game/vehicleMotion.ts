@@ -347,7 +347,7 @@ export class VehicleMotion {
 
   /**
    * The build's drive and wheels, which only another instance changes, so each build's are read once. The mass in it
-   * goes stale as kit is stowed: `start` reads the body it wakes afresh. A car under way keeps the one that drives it,
+   * goes stale as it is loaded: `start` reads the body it wakes afresh. A car under way keeps the one that drives it,
    * though a door worked on the move makes the build anew.
    */
   private shapeOf(vehicleId: number): CarModel {
