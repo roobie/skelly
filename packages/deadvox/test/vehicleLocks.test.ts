@@ -20,7 +20,7 @@ const base = baseRegistry();
 const lockable = (
   items: Registry['items'],
   id: string,
-  lock: { role: 'centre' | 'rear'; initiallyLocked?: boolean },
+  lock: { role: 'centre' | 'rear' | 'front'; initiallyLocked?: boolean },
 ) => {
   const item = items.get(id)!;
   const { coupled: _, ...part } = item.vehicle!;
@@ -36,15 +36,22 @@ const registry: Registry = {
   ),
 };
 
-/** `registry` with a band over one rear wheel of the classic 4×4, which no shipped build has. */
+/**
+ * `registry` with its front axle lockable too, and a band along the near side over both wheels there, which no shipped
+ * build has. The rear drives the band.
+ */
 const banded = (): Registry => {
   const blueprint = registry.vehicleBlueprints.get('classic_4x4')!;
-  const band = { id: 'rear_band', part: 'cv9040_track_band', at: [0, 0, 0], supportedBy: ['rear_wheel_near'] } as const;
+  const band = { id: 'near_band', part: 'cv9040_track_band', at: [0, 0, 0] } as const;
   return {
     ...registry,
+    items: lockable(registry.items, 'classic_4x4_front_axle', { role: 'front' }),
     vehicleBlueprints: new Map(registry.vehicleBlueprints).set('classic_4x4', {
       ...blueprint,
-      fittings: [...blueprint.fittings, { ...band, at: [...band.at], supportedBy: [...band.supportedBy] }],
+      fittings: [
+        ...blueprint.fittings,
+        { ...band, at: [...band.at], supportedBy: ['rear_wheel_near', 'front_wheel_near'] },
+      ],
     }),
   };
 };
@@ -144,26 +151,32 @@ describe('a driver’s locks and the parts they are made of', () => {
     expect(car.locked()).toBe('open');
   });
 
+  /** Restores what `car` saved, its choice of locks forged to `locks`. */
+  const restoreForged = (car: ReturnType<typeof lockingCar>, content: Registry, locks: 'rear' | 'front') => {
+    const saved = car.vehicles.snapshotState();
+    const [{ id, vehicle }] = structuredClone(saved).instances as [(typeof saved.instances)[number]];
+    const driven = vehicle.driven!;
+    const changed = { ...vehicle, driven: { ...driven, powertrain: { ...driven.powertrain!, locks } } };
+    new Inventory(content).vehicles.restoreState(content, { ...saved, instances: [{ id, vehicle: changed }] });
+  };
+
   it('offers no lock on an axle that drives a band, to the drive as to the save', () => {
-    const car = lockingCar(banded());
+    const content = banded();
+    const car = lockingCar(content);
     // From the centre it came with, the next press has no axle to add and releases.
     car.press();
     expect(car.locked()).toBe('open');
+    for (const role of ['rear', 'front'] as const) {
+      expect(() => restoreForged(car, content, role), role).toThrow('Invalid vehicle locks');
+    }
   });
 
   it('refuses a saved choice of locks the build does not offer', () => {
     const car = lockingCar();
     car.press();
-    const saved = car.vehicles.snapshotState();
-    const restore = (locks: 'rear' | 'front') => {
-      const [{ id, vehicle }] = structuredClone(saved).instances as [(typeof saved.instances)[number]];
-      const driven = vehicle.driven!;
-      const changed = { ...vehicle, driven: { ...driven, powertrain: { ...driven.powertrain!, locks } } };
-      new Inventory(registry).vehicles.restoreState(registry, { ...saved, instances: [{ id, vehicle: changed }] });
-    };
 
-    expect(() => restore('rear')).not.toThrow();
-    expect(() => restore('front')).toThrow('Invalid vehicle locks');
+    expect(() => restoreForged(car, registry, 'rear')).not.toThrow();
+    expect(() => restoreForged(car, registry, 'front')).toThrow('Invalid vehicle locks');
   });
 });
 

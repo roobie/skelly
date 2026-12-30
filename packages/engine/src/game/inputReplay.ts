@@ -16,7 +16,7 @@ import { QUICKBAR_SLOTS } from './quickbar.ts';
 import { isReplayActionPayload, REPLAY_PAYLOAD_KINDS, type ReplayActionPayload } from './replayCommands.ts';
 
 // Recordings from older schemas don't resolve identically.
-export const INPUT_REPLAY_SCHEMA_VERSION = 31;
+export const INPUT_REPLAY_SCHEMA_VERSION = 32;
 
 export const withReplayExportGuard = <T>(hasOverrides: boolean, exportReplay: () => T): T => {
   if (hasOverrides) {
