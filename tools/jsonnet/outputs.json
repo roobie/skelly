@@ -249,6 +249,10 @@
       "output": "packages/deadvox/mods/skelly.deadvox.rural-sites/rural-police.json"
     },
     {
+      "source": "packages/deadvox/mods/skelly.deadvox.rural-sites/rural-site-plots.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.rural-sites/rural-site-plots.json"
+    },
+    {
       "source": "packages/deadvox/mods/skelly.deadvox.rural-sites/rural-substation-fixtures.jsonnet",
       "output": "packages/deadvox/mods/skelly.deadvox.rural-sites/rural-substation-fixtures.json"
     },

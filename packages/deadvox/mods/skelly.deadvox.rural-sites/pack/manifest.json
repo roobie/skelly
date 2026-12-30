@@ -41,6 +41,10 @@
     },
     {
       "kind": "content",
+      "path": "rural-site-plots.json"
+    },
+    {
+      "kind": "content",
       "path": "rural-substation-fixtures.json"
     },
     {
