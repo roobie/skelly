@@ -83,11 +83,22 @@ const blowSoundDefinitions =
 if (!blowSoundDefinitions?.every(Boolean)) {
   throw new Error('Base content lacks a blow sound');
 }
+// The shipped UI tuning names these cues, so the page's content needs their shipped definitions.
+/** @param {string} file */
+const uiContent = (file) => JSON.parse(readFileSync(resolve(root, '../mods/skelly.ui', file), 'utf8'));
+const { release, engage } = uiContent('ui.json').ui[0].diffLockSounds;
+const diffLockSoundDefinitions = [release, ...engage].map((sound) =>
+  uiContent('ui-sounds.json').sounds.find((/** @type {{ id: string }} */ { id }) => id === sound),
+);
+if (!diffLockSoundDefinitions.every(Boolean)) {
+  throw new Error('UI content lacks a differential lock sound');
+}
 const refusalSound = {
   source: 'inventory-scroll-sounds',
   data: {
     sounds: [
       ...blowSoundDefinitions,
+      ...diffLockSoundDefinitions,
       {
         id: 'player_nope',
         description: 'fixture refusal',
