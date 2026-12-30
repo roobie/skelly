@@ -75,10 +75,15 @@ describe('a locked differential on the raycast model', () => {
     expect(moved()).toBeGreaterThan(10 * scale.blockSize);
   });
 
-  /** How a coast in neutral round a full turn goes on level hard ground: its speeds as a share of the speed into it. */
-  const coastRound = (presses: number) => {
-    const { bench, run, lock } = stand(FLAT, HARD);
-    lock(presses);
+  /** Stands a car on level hard ground with `presses` of the locks key taken. */
+  const standLocked = (presses: number) => {
+    const car = stand(FLAT, HARD);
+    car.lock(presses);
+    return car;
+  };
+
+  /** How a coast in neutral round a full turn goes: the car's speeds as a share of the speed into it. */
+  const coastRound = ({ bench, run }: ReturnType<typeof stand>) => {
     run({ throttle: 1 }, 2);
     const entry = bench.carPose().speed;
     let fastest = 0;
@@ -88,13 +93,14 @@ describe('a locked differential on the raycast model', () => {
     return { fastest: fastest / entry, left: bench.carPose().speed / entry };
   };
 
-  it.each([
-    ['the centre', 1],
-    ['every differential', 3],
-  ])('scrubs a tight turn harder with %s locked, adding no energy', (_, presses) => {
-    const open = coastRound(0);
-    const locked = coastRound(presses);
-    expect(locked.fastest).toBeLessThanOrEqual(1);
-    expect(locked.left).toBeLessThan(open.left);
+  it('scrubs a tight turn harder with the centre or every differential locked, adding no energy', () => {
+    const cars = [0, 1, 3].map(standLocked);
+    expect(cars.map(({ bench }) => bench.driveReading()?.locks)).toEqual(['open', 'centre', 'front']);
+
+    const [open, ...locked] = cars.map(coastRound);
+    for (const round of locked) {
+      expect(round.fastest).toBeLessThanOrEqual(1);
+      expect(round.left).toBeLessThan(open!.left);
+    }
   });
 });
