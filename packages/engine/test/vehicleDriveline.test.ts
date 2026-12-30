@@ -404,7 +404,11 @@ describe('a driver’s choice of locks', () => {
   it('releases every lock at any speed from any stage, and answers the step that asked', () => {
     const { powertrain, press } = car();
     const ask = (command: { changeLocks?: true; releaseLocks?: true }) =>
-      passCommands(powertrain, { throttle: 0, brake: 0, steer: 0, handbrake: false, starter: false, ...command }, () => fast);
+      passCommands(
+        powertrain,
+        { throttle: 0, brake: 0, steer: 0, handbrake: false, starter: false, ...command },
+        () => fast,
+      );
     for (const presses of [1, 2, 3]) {
       Array.from({ length: presses }, press);
       expect(ask({ releaseLocks: true })).toEqual({ ok: true, stage: 'open' });
