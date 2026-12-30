@@ -8619,7 +8619,6 @@
       "twoHanded": true,
       "vehicle": {
         "capabilities": ["transmission"],
-        "coupled": true,
         "drops": {
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
@@ -8630,6 +8629,10 @@
           "shift": "manual",
           "shiftSimSeconds": 0.40000000000000002,
           "slipSimSeconds": 1.5
+        },
+        "lockable": {
+          "initiallyLocked": true,
+          "role": "centre"
         },
         "lowRange": 2.7200000000000002,
         "mount": "gearbox_truck_integral_transfer",
@@ -10857,10 +10860,13 @@
       "twoHanded": true,
       "vehicle": {
         "capabilities": ["transmission", "structure"],
-        "coupled": true,
         "drops": {
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
+        },
+        "lockable": {
+          "initiallyLocked": true,
+          "role": "centre"
         },
         "lowRange": 2.721311475409836,
         "mount": "transfer_classic_4x4",
@@ -14146,6 +14152,9 @@
           "default": "item_drop_wood"
         },
         "finalDrive": 8.3064392715838817,
+        "lockable": {
+          "role": "rear"
+        },
         "mount": "cab_over_rear_axle",
         "obstruction": {
           "combat": true,
@@ -14185,6 +14194,9 @@
           "default": "item_drop_wood"
         },
         "finalDrive": 8.3064392715838817,
+        "lockable": {
+          "role": "front"
+        },
         "mount": "cab_over_front_axle",
         "obstruction": {
           "combat": true,
@@ -14216,10 +14228,13 @@
       "twoHanded": true,
       "vehicle": {
         "capabilities": ["transmission", "structure"],
-        "coupled": true,
         "drops": {
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
+        },
+        "lockable": {
+          "initiallyLocked": true,
+          "role": "centre"
         },
         "lowRange": 2.721311475409836,
         "mount": "transfer_cab_over",

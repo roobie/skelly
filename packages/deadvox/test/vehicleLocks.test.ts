@@ -1,5 +1,5 @@
-// A lock a driver has engaged lasts as long as the parts that make it. The shipped builds have no lockable parts, so
-// these cases give the classic 4×4's transfer case and rear axle differentials of their own.
+// A lock a driver has engaged lasts as long as the parts that make it. These cases run on the classic 4×4, whose
+// transfer case they make a lockable centre and whose rear axle they give a lock, whatever the shipped parts have.
 import type { Registry } from '@skelly/engine/content';
 import { claimed } from '@skelly/engine/internal/core/capabilities.ts';
 import { LOCKS_HOLD_STEPS } from '@skelly/engine/internal/game/driverControls.ts';
