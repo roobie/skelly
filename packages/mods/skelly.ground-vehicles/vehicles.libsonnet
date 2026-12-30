@@ -20,6 +20,14 @@ local siteName(id) =
     row: if numbered then '_' + last else '',
     side: if sided then '_' + words[std.length(words) - 1] else '',
   };
+// What wear takes from a part's job, by the job: nothing until its condition falls under the healthy one.
+local healthy = { healthyCondition: 0.6 };
+local wornEffect(capabilities) =
+  local any(wanted) = std.length([c for c in capabilities if std.member(wanted, c)]) > 0;
+  if any(['power']) then { wornEffect: healthy { torqueLoss: 0.65 } }
+  else if any(['transmission']) then { wornEffect: healthy }
+  else if any(['wheel', 'track', 'sprocket', 'strut', 'axle']) then { wornEffect: healthy { rollingDrag: 0.06 } }
+  else {};
 {
   solidFill: 0.4,
   // A body's half-metre sky cells are mostly air between thin panels, so a cell stops only part of the sky light:
@@ -328,7 +336,8 @@ local siteName(id) =
       },
     } + (if opening == null then {} else { opening: opening })
     + (if engineVoice == null then {} else { engineVoice: engineVoice })
-    + (if tyreVoice == null then {} else { tyreVoice: tyreVoice }),
+    + (if tyreVoice == null then {} else { tyreVoice: tyreVoice })
+    + wornEffect(capabilities),
   } + (if description == null then {} else { description: description }),
   // A part of the drive too bulky for one hand: a box, a drive sprocket or a long shaft.
   bulky:: { twoHanded: true },

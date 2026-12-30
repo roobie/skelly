@@ -156,6 +156,10 @@
         },
         "sites": {
           "gearbox": "Gearbox"
+        },
+        "wornEffect": {
+          "healthyCondition": 0.59999999999999998,
+          "torqueLoss": 0.65000000000000002
         }
       },
       "workInProgress": false
@@ -412,6 +416,10 @@
             "far": "Far front wheel",
             "near": "Near front wheel"
           }
+        },
+        "wornEffect": {
+          "healthyCondition": 0.59999999999999998,
+          "rollingDrag": 0.059999999999999998
         }
       },
       "workInProgress": false
@@ -457,6 +465,10 @@
         "split": {
           "through": 0.5,
           "wheels": 0.5
+        },
+        "wornEffect": {
+          "healthyCondition": 0.59999999999999998,
+          "rollingDrag": 0.059999999999999998
         }
       },
       "workInProgress": false
@@ -491,6 +503,9 @@
         "split": {
           "front": 0.40000000000000002,
           "rear": 0.59999999999999998
+        },
+        "wornEffect": {
+          "healthyCondition": 0.59999999999999998
         }
       },
       "workInProgress": false
@@ -900,6 +915,10 @@
             "onsetSlip": 0.34999999999999998,
             "q": 12
           }
+        },
+        "wornEffect": {
+          "healthyCondition": 0.59999999999999998,
+          "rollingDrag": 0.059999999999999998
         }
       },
       "workInProgress": false

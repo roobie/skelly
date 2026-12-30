@@ -1425,6 +1425,20 @@ export const ItemSchema = strictObject({
       steeringNeeds: optional(VehiclePlaceNeedsSchema),
       /** How a wheel or a track grips the ground; a `wheel` or `track` part has one, and no other part. */
       tyre: optional(VehicleTyreSchema),
+      /**
+       * What wear takes from the part's job (`src/core/vehicleCondition.ts`). A part without it works as new until it
+       * fails.
+       */
+      wornEffect: optional(
+        strictObject({
+          /** The condition down to which the part works as new. */
+          healthyCondition: pipe(Positive, maxValue(1)),
+          /** The share of an engine's torque lost as its condition reaches none. */
+          torqueLoss: optional(Fraction),
+          /** The most a running-gear part drags, as a share of the load on each wheel it carries. */
+          rollingDrag: optional(Fraction),
+        }),
+      ),
       /** An engine's torque and speed range; only a `power` part has one (`src/core/vehicleDriveline.ts`, `drivePlanOf`). */
       engine: optional(VehicleEngineSchema),
       /** A gearbox's gears; only a `transmission` part has them. */
