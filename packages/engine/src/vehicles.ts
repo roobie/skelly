@@ -60,8 +60,8 @@ export type {
   Velocity,
 } from './core/vehicleMotionPort.ts';
 export {
+  type EngineJob,
   type MissingForControl,
-  type MissingForEngine,
   missingForControl,
   missingForEngine,
 } from './core/vehicleNeeds.ts';

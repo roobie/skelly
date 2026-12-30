@@ -28,7 +28,7 @@ export const starterRefusal = (registry: Registry, vehicle: VehicleInstance): St
   if (!engine) {
     return 'noEngine';
   }
-  if (missingForEngine(registry, vehicle).start.length > 0) {
+  if (missingForEngine(registry, vehicle, 'start').length > 0) {
     return 'missingStartParts';
   }
   const batteries = batteriesOf(registry, vehicle);
@@ -49,6 +49,6 @@ export const starterRefusal = (registry: Registry, vehicle: VehicleInstance): St
 export const starterRefusalMessage = (registry: Registry, vehicle: VehicleInstance, refusal: StarterRefusal): string =>
   refusal === 'missingStartParts'
     ? coreMessage(registry, refusal, {
-        parts: placeList(registry, vehicle, missingForEngine(registry, vehicle).start),
+        parts: placeList(registry, vehicle, missingForEngine(registry, vehicle, 'start')),
       })
     : coreMessage(registry, refusal);

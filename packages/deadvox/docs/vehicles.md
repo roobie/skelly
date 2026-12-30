@@ -350,7 +350,7 @@ running engine. A missing alternator or belt stops the charging and nothing else
 driving than before. The air box and the radiator hoses do nothing, as engines neither wear from dust nor overheat. A
 start refusal names the missing part ahead of the battery and the fuel, which would not help without it, and "Work on"
 names what is missing even while the engine runs on. See `packages/engine/src/core/vehicleNeeds.ts`, `missingForEngine`.
-Found vehicles lose no single parts: that is decided once these rules have been played.
+Found vehicles don't get single engine accessories stripped off.
 
 A parked vehicle's battery is full unless its placement gives it a share
 (`packages/engine/src/core/schema/parkedVehicle.ts`, `ParkedVehicleFields`) or its wreck's state draws one

@@ -16,10 +16,10 @@ import { coreLabel, coreMessage, countText, fillText, tankText, volumeText } fro
 import {
   copyVehicleWorkPlacement,
   type DrivePlace,
+  type EngineJob,
   engineOf,
   type MissingForControl,
   type MissingForDrive,
-  type MissingForEngine,
   missingForControl,
   missingForDrive,
   missingForEngine,
@@ -78,8 +78,8 @@ export interface VehicleSiteSource {
   readonly missing: (vehicleId: number) => MissingForDrive | undefined;
   /** The empty places that cost the build braking or steering. */
   readonly control: (vehicleId: number) => MissingForControl;
-  /** The empty places that cost the engine starting, running or charging. */
-  readonly engineParts: (vehicleId: number) => MissingForEngine;
+  /** The empty places that cost the engine `job`. */
+  readonly engineParts: (vehicleId: number, job: EngineJob) => readonly string[];
   /** Changes whenever what a vehicle's sites show may have, a tank's burnt fuel included. */
   readonly version: (vehicleId: number) => unknown;
 }
@@ -252,7 +252,7 @@ export const vehicleSiteSource = (
       return diagnosed.missing;
     },
     control: (vehicleId) => missingForControl(registry, inventory.vehicles.get(vehicleId)!),
-    engineParts: (vehicleId) => missingForEngine(registry, inventory.vehicles.get(vehicleId)!),
+    engineParts: (vehicleId, job) => missingForEngine(registry, inventory.vehicles.get(vehicleId)!, job),
     version: (vehicleId) => {
       const vehicle = inventory.vehicles.get(vehicleId)!;
       const start = startOf(registry, vehicle);
@@ -516,13 +516,12 @@ const vehicleText = (registry: Registry) => claimed(registry.ui, 'interface')!.s
 const partFaults = ({ source, vehicleId }: Context): ((siteId: string) => Pick<WorkSite, 'fault'>) => {
   const missing = source.missing(vehicleId);
   const control = source.control(vehicleId);
-  const engine = source.engineParts(vehicleId);
   const text = vehicleText(source.registry);
   const marked = (ids: readonly string[], label: string) =>
     ids.map((id) => [id, { fault: { label, detail: undefined } }] as const);
   const faults = new Map([
-    ...marked(engine.start, text.missingForStarting),
-    ...marked(engine.charge, text.missingForCharging),
+    ...marked(source.engineParts(vehicleId, 'start'), text.missingForStarting),
+    ...marked(source.engineParts(vehicleId, 'charge'), text.missingForCharging),
     ...marked(control.brakes, text.missingForBrakes),
     ...marked(control.steering, text.missingForSteering),
     ...marked(missing?.shared.map(({ id }) => id) ?? [], text.missingForDrive),
@@ -574,7 +573,7 @@ const lackLines = (context: Context): string[] => {
   const control = source.control(vehicleId);
   return (
     [
-      [text.noCharging, source.engineParts(vehicleId).charge],
+      [text.noCharging, source.engineParts(vehicleId, 'charge')],
       [text.noBrakes, control.brakes],
       [text.noSteering, control.steering],
     ] as const
@@ -588,7 +587,7 @@ const lackLines = (context: Context): string[] => {
 const starterLine = (context: Context, refusal: StarterRefusal | undefined): string | undefined => {
   const { source, vehicleId } = context;
   const { registry } = source;
-  const { start } = source.engineParts(vehicleId);
+  const start = source.engineParts(vehicleId, 'start');
   if (start.length > 0) {
     return coreMessage(registry, 'missingStartParts', { parts: joined(registry, placeNames(context, start)) });
   }

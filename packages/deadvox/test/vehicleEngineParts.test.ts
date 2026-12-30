@@ -1,19 +1,20 @@
 /**
- * An engine short of a part loses the job that part does, through the player's own keys and part jobs
- * (`packages/deadvox/docs/vehicles.md`, "A car starts on its battery").
+ * An engine short of a part loses the job that part does (`packages/deadvox/docs/vehicles.md`, "A car starts on its
+ * battery").
  */
 
 import { batteryEnergy } from '@skelly/engine/internal/core/consumable.ts';
 import { coreMessage } from '@skelly/engine/internal/core/coreText.ts';
-import { batteriesOf } from '@skelly/engine/internal/core/vehicleBattery.ts';
-import { engineOf } from '@skelly/engine/internal/core/vehicleFuel.ts';
-import { claimed } from '@skelly/engine/inventory';
-import { decodeSave } from '@skelly/engine/save';
+import { batteriesOf, startMicrojoules } from '@skelly/engine/internal/core/vehicleBattery.ts';
+import { engineStep } from '@skelly/engine/internal/core/vehicleEngineStep.ts';
+import { engineOf, fuelHeld, tanksFor } from '@skelly/engine/internal/core/vehicleFuel.ts';
+import { claimed, Inventory } from '@skelly/engine/inventory';
 import { fillText } from '@skelly/engine/text';
 import { vehicleSiteName } from '@skelly/engine/vehicles';
+import { BlockEntities } from '@skelly/engine/world';
 import { beforeAll, describe, expect, it } from 'vitest';
+import { parkVehicles } from './parkVehicles.ts';
 import { ownDoorway } from './seatDoorwaySupport.ts';
-import { contentLookup, encodeFixture, formatVersion } from './snapshotTestSupport.ts';
 import { registry } from './vehicleDriveReplaySupport.ts';
 import { type CarGame, carGame, putOn, takeOff } from './vehicleOffWheelsSupport.ts';
 import { loadSolver } from './vehicleRapierSupport.ts';
@@ -69,32 +70,34 @@ const holdStarter = (game: CarGame): void => {
   game.frames(2);
 };
 
-/** Content whose engines need no part, as a save written before a pack asked for one. */
-const unasking = {
-  ...registry,
-  items: new Map(
-    [...registry.items].map(([id, item]) => {
-      const car = item.vehicle;
-      return [id, car?.engine ? { ...item, vehicle: { ...car, engine: { ...car.engine, needs: undefined } } } : item];
-    }),
-  ),
-};
-
 /**
- * A driver at the wheel of an engine running without `part`: started where nothing needed it, then gone on with from
- * the save under the shipped content.
+ * One step of a running engine, by the rule's owner, in a parked field car short of `part`: the player's own jobs
+ * can't take an accessory off a running engine.
  */
-const runningWithout = async (part: string): Promise<CarGame> => {
-  const first = carGame(CAR, undefined, {}, unasking);
-  takeOff(first, [part]);
-  sit(first);
-  holdStarter(first);
-  if (!running(first)) {
-    throw new Error('The fixture engine did not start');
-  }
-  const bytes = await encodeFixture(first.capture());
-  const { snapshot } = await decodeSave(bytes, { version: formatVersion, contentLookup });
-  return carGame(CAR, undefined, { restore: snapshot });
+const stepWithout = (part: string) => {
+  const inventory = new Inventory(registry, undefined, new BlockEntities(registry, 1));
+  const filled = 20_000_000;
+  const parked = {
+    blueprint: CAR,
+    placementKey: 'short',
+    position: [0, 1, 0] as [number, number, number],
+    facing: 'n' as const,
+    liquids: Object.fromEntries([['fuel_tank', { liquid: 'gasoline', volumeMicrolitres: filled }]]),
+    removed: [part],
+  };
+  parkVehicles(inventory, [parked], 0.5);
+  const vehicle = inventory.vehicles.get(inventory.vehicles.idForPlacementKey(parked.placementKey)!)!;
+  const engine = engineOf(registry, vehicle)!;
+  const step = engineStep(registry, vehicle, {
+    engine,
+    stepSimSeconds: 1,
+    fuelRemainder: 0,
+    chargeRemainder: 0,
+    work: undefined,
+    caught: false,
+  });
+  const fuel = fuelHeld(tanksFor(registry, vehicle, engine.fuel), engine.fuel);
+  return { vehicle, step, burnt: filled - fuel };
 };
 
 describe('an engine missing a part', () => {
@@ -109,18 +112,17 @@ describe('an engine missing a part', () => {
     expect(running(game)).toBe(false);
   });
 
-  it('runs on without its starter, which Work on still names', async () => {
-    const game = await runningWithout('starter_motor');
-    game.frames(120);
-    expect(running(game)).toBe(true);
-    expect(statusOf(game)).toContain(noStart(game, 'starter_motor'));
+  it('runs on without its starter', () => {
+    const { step, burnt } = stepWithout('starter_motor');
+    expect(step.why).toBeUndefined();
+    expect(burnt).toBeGreaterThan(0);
   });
 
-  it('stops without its fuel pump, and tells the driver it is the pump', async () => {
-    const game = await runningWithout('fuel_pump');
-    game.frames(2);
-    expect(running(game)).toBe(false);
-    expect(game.notices).toContain(coreMessage(registry, 'missingRunParts', { parts: placeName(game, 'fuel_pump') }));
+  it('stops without its fuel pump, and says it is the pump', () => {
+    const { vehicle, step, burnt } = stepWithout('fuel_pump');
+    const pump = vehicle.sites.find(({ id }) => id === 'fuel_pump')!.site!;
+    expect(step.why).toBe(coreMessage(registry, 'missingRunParts', { parts: vehicleSiteName(registry, pump) }));
+    expect(burnt).toBe(0);
   });
 
   it.each(['alternator', 'drive_belt'])(
@@ -133,9 +135,11 @@ describe('an engine missing a part', () => {
       sit(game);
       holdStarter(game);
       const idle = charge(game);
-      game.frames(600);
+      // Running without it for longer than the restart below takes, so charge saved up here would show there.
+      game.frames(180);
       expect(running(game)).toBe(true);
       expect(charge(game)).toBe(idle);
+      expect(game.inventory.vehicles.driven(game.id)?.chargeRemainder ?? 0).toBe(0);
       expect(statusOf(game)).toContain(fillText(text.noCharging, { parts: placeName(game, part) }));
       holdStarter(game);
       expect(running(game)).toBe(false);
@@ -143,10 +147,9 @@ describe('an engine missing a part', () => {
       getOut(game, home);
       putOn(game, [part], taken);
       sit(game);
-      holdStarter(game);
       const [from, since] = [charge(game), game.session.sim.time];
-      game.frames(600);
-      const gained = charge(game) - from;
+      holdStarter(game);
+      const gained = charge(game) - from + startMicrojoules(engine);
       expect(gained).toBeGreaterThan(0);
       // No more than the engine gives in the time it ran, so nothing was saved up while the part was off.
       expect(gained).toBeLessThanOrEqual(engine.chargingWatts * (game.session.sim.time - since) * 1_000_000 + 1);

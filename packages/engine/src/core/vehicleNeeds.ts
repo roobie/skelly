@@ -57,29 +57,21 @@ export const missingForControl = (registry: Registry, vehicle: VehicleInstance):
   };
 };
 
-/**
- * The empty places that cost the engine that drives the build each of its jobs, in the build's site order; `start`
- * holds those of `run`, as an engine that can't run can't start.
- */
-export interface MissingForEngine {
-  readonly start: readonly string[];
-  readonly run: readonly string[];
-  readonly charge: readonly string[];
-}
+export type EngineJob = 'start' | 'run' | 'charge';
 
-export const missingForEngine = (registry: Registry, vehicle: VehicleInstance): MissingForEngine => {
+/**
+ * The empty places that cost the engine that drives the build `job`, in the build's site order; those of `start` hold
+ * those of `run`, as an engine that can't run can't start.
+ */
+export const missingForEngine = (registry: Registry, vehicle: VehicleInstance, job: EngineJob): string[] => {
   // The first engine in the build, as `vehicleFuel.ts`, `engineOf`, takes it.
   const fitted = vehicle.fittings.find(({ item }) => registry.items.get(item.type)?.vehicle?.engine);
   const needs = fitted && registry.items.get(fitted.item.type)!.vehicle!.engine!.needs;
-  const lacking = (places: VehiclePlaceNeeds | undefined): string[] =>
-    fitted && places ? unfilledPlaces(vehicle, fitted.id, places) : [];
-  const run = lacking(needs?.run);
-  const own = new Set([...run, ...lacking(needs?.start)]);
-  return {
-    start: vehicle.sites.flatMap(({ id }) => (own.has(id) ? [id] : [])),
-    run,
-    charge: lacking(needs?.charge),
-  };
+  if (!needs) {
+    return [];
+  }
+  const places = job === 'start' ? [...(needs.start ?? []), ...(needs.run ?? [])] : (needs[job] ?? []);
+  return unfilledPlaces(vehicle, fitted.id, places);
 };
 
 /** The places' names as one list, as content joins them. */
