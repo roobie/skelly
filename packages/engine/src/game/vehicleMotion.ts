@@ -283,6 +283,11 @@ export class VehicleMotion {
           ...(moving.rest && { rest: moving.rest }),
           lastHeldUp: moving.lastHeldUp,
           deadSteps: moving.deadSteps,
+          weighed: {
+            massKg: moving.car.massKg,
+            centreOfMass: moving.car.centreOfMass,
+            inertiaDiagonal: moving.car.inertiaDiagonal,
+          },
         },
       }),
       ...(!untouched && {
@@ -629,7 +634,7 @@ export class VehicleMotion {
     if (motion.contactModel !== port.contactModel) {
       throw new Error(`A moving vehicle was saved under another contact model, ${motion.contactModel}`);
     }
-    const car = carModelOf(registry, vehicles.get(vehicleId)!);
+    const car = { ...carModelOf(registry, vehicles.get(vehicleId)!), ...motion.weighed };
     const build = this.build(vehicleId, car);
     port.activate(build, motion.pose, this.options.obstacles);
     port.restore(motion.port);

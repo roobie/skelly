@@ -13,7 +13,7 @@ import { vehicleOpeningPlan } from '@skelly/engine/internal/core/vehicleOpening.
 import type { BodyPose } from '@skelly/engine/internal/core/vehiclePose.ts';
 import { DOOR_ACTION } from '@skelly/engine/internal/game/doorAction.ts';
 import type { DriveKeys } from '@skelly/engine/internal/game/driverControls.ts';
-import { Inventory, type TickResult } from '@skelly/engine/inventory';
+import { Inventory, type TickResult, weightOf } from '@skelly/engine/inventory';
 import { decodeSave, type SaveSnapshot } from '@skelly/engine/save';
 import { createSession, IDLE, SessionRestoreError } from '@skelly/engine/session';
 import { carModelOf, copyVehicleWorkPlacement, driverSeatOf, seatRoute, VehicleParts } from '@skelly/engine/vehicles';
@@ -112,6 +112,35 @@ const CARGO_BUILD = [...registry.vehicleBlueprints.keys()].find((blueprint) => {
   const probe = new Inventory(registry, undefined, new BlockEntities(registry, 1));
   const id = probe.registerVehicle({ blueprint, placementKey: 'motion.probe', origin: ORIGIN, facing: 'n' });
   return driverSeatOf(registry, probe.vehicles.get(id)!) && holdsCargo(probe, id, CARGO_CELLS);
+})!;
+
+/** A fitted container of build `id` that holds things outside any slot, open to reach, and that pocket. */
+const looseContainer = (inventory: Inventory, id: number): readonly [Item, number] | undefined =>
+  inventory.vehicles
+    .get(id)!
+    .fittings.filter(({ behind }) => behind === undefined)
+    .flatMap(({ item }) =>
+      (registry.items.get(item.type)?.container?.pockets ?? []).flatMap(({ slot }, pocket) =>
+        slot === undefined ? [[item, pocket] as const] : [],
+      ),
+    )[0];
+
+/** A new item of the heaviest type `pocket` of `owner` takes, so that emptying it shows in how the build drives. */
+const heaviestFor = (inventory: Inventory, owner: Item, pocket: number): Item => {
+  const [heaviest] = [...registry.items.values()]
+    // A paper map is made only with the ground it covers.
+    .filter(({ vehicle, paperMap }) => !(vehicle || paperMap))
+    .map(({ id }) => inventory.create(id, 1))
+    .filter((item) => inventory.planAdd(item, { kind: 'pocket', owner, pocket }).ok)
+    .sort((a, b) => weightOf(registry, b) - weightOf(registry, a));
+  return heaviest!;
+};
+
+/** A build a driver can sit in with a container of its own in reach. */
+const LOCKER_BUILD = [...registry.vehicleBlueprints.keys()].find((blueprint) => {
+  const probe = new Inventory(registry, undefined, new BlockEntities(registry, 1));
+  const id = probe.registerVehicle({ blueprint, placementKey: 'motion.probe', origin: ORIGIN, facing: 'n' });
+  return driverSeatOf(registry, probe.vehicles.get(id)!) && looseContainer(probe, id);
 })!;
 
 /**
@@ -1467,6 +1496,35 @@ describe('a car on the game’s own physics', () => {
 
     expect(loaded.moving()).toBe(false);
     expect(carCells(loaded)).toEqual(cells);
+  });
+
+  it('drives on from a save with the weight it set off with, though a locker was emptied under way', async () => {
+    const f = fixture({ blueprint: LOCKER_BUILD, solver: true });
+    const [locker, pocket] = looseContainer(f.inventory, f.id)!;
+    const load = heaviestFor(f.inventory, locker, pocket);
+    expect(f.inventory.add(load, { kind: 'pocket', owner: locker, pocket })).toBe(true);
+    f.seat();
+    f.hold({ starter: true });
+    f.run(2);
+    f.hold({});
+    f.session.drive.press('drive.gear.1');
+    f.hold({ throttle: true });
+    f.run(1);
+    const laden = carModelOf(registry, f.inventory.vehicles.get(f.id)!).massKg;
+    expect(f.inventory.move(load, { kind: 'hand', side: 'left' }).ok).toBe(true);
+    expect(carModelOf(registry, f.inventory.vehicles.get(f.id)!).massKg).toBeLessThan(laden);
+    expect(f.moving()).toBe(true);
+
+    const loaded = fixture({ solver: true, restore: await reload(f.snapshot()) });
+    const driven = [f, loaded].map((run) => {
+      run.hold({ throttle: true, left: true });
+      run.run(1);
+      const { pose, velocity } = run.session.drive.view(run.id)!;
+      return { pose, velocity };
+    });
+
+    expect(loaded.moving()).toBe(true);
+    expect(driven[1]).toEqual(driven[0]);
   });
 
   it('is stopped by doors shut across its way in the session’s own world', () => {

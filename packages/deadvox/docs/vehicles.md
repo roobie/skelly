@@ -662,7 +662,8 @@ test can script what the car does (`packages/engine/src/core/vehicleMotionPort.t
   `advanceOnPublishedGround`).
 - **It changes only by a door worked from its seat.** Its parts, slotted kit and cargo are its shape and its weight,
   so changing them waits for rest. Lockers, racks and other fitted containers stay open to the hands: the body keeps
-  the weight it started with until its next start, or until a save that holds it moving is loaded. A door swung from
+  the weight it started with until its next start. A save that holds it moving carries that weight, so the drive goes on
+  from it as it would have (`packages/engine/src/core/vehicleMotionPort.ts`, `VehicleMotionState`). A door swung from
   the seat changes its shape alone, and only where the solver has room for it
   (`packages/engine/src/game/vehicleMotion.ts`, `VehicleMotion.swingOpening`). Only the seat's own doorway, because
   that is what a seated body reaches without getting up. The solver takes the door's end shape as its handling ends,

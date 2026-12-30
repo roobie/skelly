@@ -17,7 +17,7 @@ import {
 import { coreMessage } from '@skelly/engine/internal/core/coreText.ts';
 import { restoreItem, snapshotItem } from '@skelly/engine/internal/core/items.ts';
 import { simSeconds, simToGameSeconds } from '@skelly/engine/internal/core/time.ts';
-import { legalAddonPlacements, type MassBody, placeFitting } from '@skelly/engine/internal/core/vehicleBlueprint.ts';
+import { legalAddonPlacements, placeFitting } from '@skelly/engine/internal/core/vehicleBlueprint.ts';
 import type { VehicleInstance } from '@skelly/engine/internal/core/vehicleInstances.ts';
 import { VehicleOccupancy } from '@skelly/engine/internal/core/vehicleOccupancy.ts';
 import { vehiclePartAlong } from '@skelly/engine/internal/core/vehiclePartRay.ts';
@@ -477,17 +477,18 @@ describe('loose load mass', () => {
   });
 
   it('lays a cargo space’s load low on its floor however high its roof clears', () => {
-    const loadsUnder = (height: number) => {
+    const stockedUnder = (height: number) => {
       const van = bare();
       const space = fitCargo(van.inventory, van.id, [2, height, 2]);
       put(van.inventory, space, van.inventory.create('bandage', 1));
-      return build(van).loads;
+      return build(van);
     };
-    const low = loadsUnder(1);
-    expect(loadsUnder(8)).toEqual(low);
-    const [{ centreOfMass, reserved }] = low as [MassBody];
-    expect(centreOfMass[1]).toBeGreaterThan(reserved!.min[1]);
-    expect(centreOfMass[1]).toBeLessThanOrEqual(reserved!.min[1] + cell);
+    const low = stockedUnder(1);
+    expect(stockedUnder(8).loads).toEqual(low.loads);
+    const [, floor] = low.fittings.find(({ id }) => id === 'fixture_cargo')!.reserved!.min;
+    const [load] = low.loads;
+    expect(load!.centreOfMass[1]).toBeGreaterThan(floor);
+    expect(load!.centreOfMass[1]).toBeLessThanOrEqual(floor + cell);
   });
 
   it('adds what a fitted container holds outside its slots at that part’s own mass centre', () => {
