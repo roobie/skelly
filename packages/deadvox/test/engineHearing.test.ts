@@ -3,6 +3,7 @@
  * what a build sounds like is `vehicleEngineNoise.test.ts`.
  */
 import { requireDayCycle } from '@skelly/engine/content';
+import { simSeconds } from '@skelly/engine/internal/core/time.ts';
 import { engineSourceKey } from '@skelly/engine/internal/core/vehicleNoise.ts';
 import { type Actor, dayPhaseAt, type PlayerSense } from '@skelly/engine/sim';
 import { makeScale, type SolidAt, type Vec3 } from '@skelly/engine/world';
@@ -27,6 +28,14 @@ const LOUD = SHAMBLER.agent!.hearingModel.loudNoiseRadiusMetres;
 /** Loud enough to be acted on at once, and heard near across the gap. */
 const RADIUS = Math.max((2 * GAP_METRES) / SHAMBLER.agent!.hearing, LOUD);
 
+const quickToForget = {
+  ...SHAMBLER,
+  agent: {
+    ...SHAMBLER.agent!,
+    hearingModel: { ...SHAMBLER.agent!.hearingModel, refusalSuspicionSimSeconds: simSeconds(STEP / 2) },
+  },
+};
+
 const engine = () => ({ key: engineSourceKey(1), start: 1, pos: [...PARKED] as Vec3, radiusMetres: RADIUS });
 
 /** A parked car's cells, around where its engine sounds. */
@@ -42,7 +51,9 @@ const world = ({
   walls = () => false,
   horde = false,
   background = false,
+  type = SHAMBLER,
 }: {
+  type?: typeof SHAMBLER;
   walls?: SolidAt;
   horde?: boolean;
   /** The player is far enough off that the listener moves on the distant tier. */
@@ -115,7 +126,7 @@ const world = ({
   if (horde) {
     game.system.addHorde('listeners', SHAMBLER, HOME, 1);
   } else {
-    game.system.add(SHAMBLER, HOME, [-1, 0, 0]);
+    game.system.add(type, HOME, [-1, 0, 0]);
   }
   return game;
 };
@@ -188,12 +199,19 @@ describe('one of the dead and a running engine', () => {
     expect(game.agent()).toMatchObject({ mode: 'investigate', lastPerceived: shot });
   });
 
-  it('refuses a quiet one as it does any quiet noise, and leaves it at that', () => {
-    const game = world();
+  it.each([
+    ['as it does any quiet noise', SHAMBLER],
+    ['though its suspicion is shorter than a listen', quickToForget],
+  ])('refuses a quiet idling one once, %s, then goes to it and is done with it', (_how, type) => {
+    const game = world({ type });
     game.sounding.radiusMetres = LOUD * 0.9;
-    expect(game.until(() => usedToIt(game), 20)).toBe(true);
-    expect(game.agent().refusedAt).toBeDefined();
-    expect(game.until(() => drawn(game), 20)).toBe(false);
+    expect(game.until(() => game.agent().refusedAt !== undefined, 20)).toBe(true);
+    expect(game.agent().familiar).toEqual([]);
+    expect(game.until(() => drawn(game), 5)).toBe(true);
+    // Taken up at once, as another noise heard while suspicious is.
+    expect(game.agent().mode).toBe('investigate');
+    expect(game.until(() => usedToIt(game), 60)).toBe(true);
+    expect(game.metresOff()).toBeLessThan(GAP_METRES / 2);
   });
 
   it('gives up on one it cannot get to, though it hears it all along', () => {

@@ -316,7 +316,8 @@ export class AgentController {
       this.setMode(actor, 'investigate');
       actor.agent!.stimulusAt = time;
     } else {
-      this.getUsedToEngine(actor);
+      // Refused, not found to hold nothing: an engine still running is heard again, while the refusal's suspicion lasts.
+      actor.agent!.engine = undefined;
       actor.agent!.leanTarget = copy(actor.agent!.lastPerceived!);
       actor.agent!.refusedAt = time;
       actor.agent!.lastPerceived = undefined;
@@ -329,16 +330,14 @@ export class AgentController {
   }
 
   updateAttention(): void {
-    const { actor, time, sees, tier, lightTarget } = this.tickScratch;
+    const { actor, sees, tier, lightTarget } = this.tickScratch;
     const previous = actor.agent!.mode;
     if (previous === 'hesitate' && this.tickHesitation()) {
       return;
     }
     this.ignoreLightsWhileAttacking();
     const drawn = this.resolveAttention();
-    const suspicious =
-      actor.agent!.refusedAt !== undefined &&
-      time - actor.agent!.refusedAt < actor.type.agent!.hearingModel.refusalSuspicionSimSeconds;
+    const suspicious = this.suspicious(drawn !== undefined);
     if (
       (previous === 'idle' || previous === 'stroll') &&
       actor.agent!.mode === 'investigate' &&
@@ -357,6 +356,19 @@ export class AgentController {
       actor.agent!.hesitationFrom = undefined;
     }
     this.announcePursuit(previous);
+  }
+
+  /**
+   * Whether a refusal is recent enough that what is heard now is taken up at once. An engine is heard only when the
+   * member listens, so for one the suspicion lasts at least to the next listen: shorter, the member would hesitate and
+   * refuse for as long as it ran.
+   */
+  private suspicious(engine: boolean): boolean {
+    const { actor, time, dt } = this.tickScratch;
+    const { refusedAt } = actor.agent!;
+    const lasts = actor.type.agent!.hearingModel.refusalSuspicionSimSeconds;
+    const toNextListen = this.options.tuning.engine.listenSimSeconds + dt;
+    return refusedAt !== undefined && time - refusedAt < (engine ? Math.max(lasts, toNextListen) : lasts);
   }
 
   /**

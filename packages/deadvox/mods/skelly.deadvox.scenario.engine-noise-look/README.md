@@ -24,11 +24,12 @@ In each car:
 4. Reload, start the engine and leave it idling until they reach the car and lose interest. Then drive past them into
    the yard.
 
-A dead one standing still often hesitates at a quiet engine and ignores it, while one that is strolling goes to see.
+A dead one standing still often hesitates at a quiet engine before it comes, while one that is strolling goes straight
+to see.
 
 Judge:
 
 - how much farther the open exhaust draws them, and whether that is punishing enough or too much;
 - how much louder it sounds from the seat;
 - whether an engine they have grown used to should draw them again when it drives away, as it does;
-- whether ignoring an idling engine while standing reads as right.
+- whether the pause before a standing one comes to an idling engine reads as right.
