@@ -2801,6 +2801,18 @@
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.tutorial/tutorial.json"
     },
     {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.vehicle-condition-look/layouts.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.vehicle-condition-look/layouts.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.vehicle-condition-look/pack/manifest.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.vehicle-condition-look/pack/manifest.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.vehicle-condition-look/starts.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.vehicle-condition-look/starts.json"
+    },
+    {
       "source": "packages/deadvox/mods/skelly.deadvox.scenario.vehicle-drive-look/layouts.content.ts",
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.vehicle-drive-look/layouts.json"
     },

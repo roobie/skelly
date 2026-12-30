@@ -17,6 +17,7 @@ const DRIVING_STARTS = [
   'engine-starts-look',
   'doors-moving-look',
   'vehicle-locks-look',
+  'vehicle-condition-look',
 ];
 
 it.each(DRIVING_STARTS)('%s parks every vehicle ready to start', (name) => {
