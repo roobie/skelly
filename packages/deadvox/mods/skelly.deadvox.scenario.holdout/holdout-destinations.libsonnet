@@ -63,6 +63,8 @@ local beyond(near, full) = { from: 'shelter', curve: [[near, 0], [full, 1], [800
       { ref: site('industry_fuel_store'), weight: 2, atMost: 2 },
       { ref: site('construction_materials_store'), weight: 2, atMost: 2 },
       { ref: site('construction_building_site'), weight: 2, atMost: 2 },
+      // A land of this size has one police station, so police stock stays rare.
+      { ref: site('rural_police_plot'), weight: 2, atMost: 1 },
       { ref: ref('assembly', 'village_shop'), weight: 2, atMost: 2 },
       { ref: ref('template', 'workshop_parts_store'), weight: 1, atMost: 1 },
       { ref: ref('template', 'workshop_yard'), weight: 1, atMost: 1 },
@@ -74,6 +76,9 @@ local beyond(near, full) = { from: 'shelter', curve: [[near, 0], [full, 1], [800
       { ref: site('medical_aid_post'), weight: 2, atMost: 3 },
       { ref: site('industry_goods_shed'), weight: 2, atMost: 3 },
       { ref: site('laboratory_survey_office'), weight: 1, atMost: 2 },
+      { ref: site('rural_medical_plot'), weight: 2, atMost: 2 },
+      // One rural substation feeds a land of this size, and its yard is the sight of it.
+      { ref: site('rural_substation_plot'), weight: 1, atMost: 1 },
     ]),
     pool('holdout_small_finds', [
       { ref: ref('template', 'forest_shack'), weight: 2 },

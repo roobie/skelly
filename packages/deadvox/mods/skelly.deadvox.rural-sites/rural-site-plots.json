@@ -1,0 +1,2643 @@
+{
+  "mapAssemblies": [
+    {
+      "access": {
+        "entrance": [18, 1, 37],
+        "front": "s",
+        "ground": "ground",
+        "stairs": [],
+        "storeys": [
+          {
+            "floor": 1,
+            "id": "ground"
+          }
+        ]
+      },
+      "anchors": {},
+      "eligibility": {
+        "settlementKinds": ["rural"]
+      },
+      "id": "rural_police_plot",
+      "joins": [],
+      "lootContext": {
+        "tier": "Tier1",
+        "usage": ["Police"]
+      },
+      "ports": [],
+      "size": [54, 12, 43],
+      "slots": [
+        {
+          "at": [8, 0, 9],
+          "choices": [
+            {
+              "ref": {
+                "id": "rural_police_station_plot_body",
+                "kind": "piece"
+              },
+              "weight": 1
+            }
+          ],
+          "id": "building",
+          "size": [38, 12, 30],
+          "turn": 0
+        },
+        {
+          "at": [0, 0, 42],
+          "choices": [
+            {
+              "ref": {
+                "id": "rural_police_front_fence_plot_body",
+                "kind": "piece"
+              },
+              "weight": 1
+            }
+          ],
+          "id": "front_fence",
+          "size": [54, 4, 1],
+          "turn": 2
+        },
+        {
+          "at": [0, 0, 0],
+          "choices": [
+            {
+              "ref": {
+                "id": "rural_police_back_fence_plot_body",
+                "kind": "piece"
+              },
+              "weight": 1
+            }
+          ],
+          "id": "back_fence",
+          "size": [54, 4, 1],
+          "turn": 2
+        },
+        {
+          "at": [0, 0, 1],
+          "choices": [
+            {
+              "ref": {
+                "id": "rural_police_side_fence_plot_body",
+                "kind": "piece"
+              },
+              "weight": 1
+            }
+          ],
+          "id": "west_fence",
+          "size": [1, 4, 41],
+          "turn": 1
+        },
+        {
+          "at": [53, 0, 1],
+          "choices": [
+            {
+              "ref": {
+                "id": "rural_police_side_fence_plot_body",
+                "kind": "piece"
+              },
+              "weight": 1
+            }
+          ],
+          "id": "east_fence",
+          "size": [1, 4, 41],
+          "turn": 1
+        }
+      ]
+    },
+    {
+      "access": {
+        "entrance": [9, 1, 12],
+        "front": "s",
+        "ground": "ground",
+        "stairs": [],
+        "storeys": [
+          {
+            "floor": 1,
+            "id": "ground"
+          }
+        ]
+      },
+      "anchors": {},
+      "eligibility": {
+        "settlementKinds": ["rural"]
+      },
+      "id": "rural_medical_plot",
+      "joins": [],
+      "lootContext": {
+        "tier": "Tier1",
+        "usage": ["Medical"]
+      },
+      "ports": [],
+      "size": [21, 8, 38],
+      "slots": [
+        {
+          "at": [0, 0, 0],
+          "choices": [
+            {
+              "ref": {
+                "id": "rural_medical_post_plot_body",
+                "kind": "piece"
+              },
+              "weight": 1
+            }
+          ],
+          "id": "building",
+          "size": [21, 8, 14],
+          "turn": 0
+        },
+        {
+          "at": [0, 0, 14],
+          "choices": [
+            {
+              "ref": {
+                "id": "rural_medical_grounds_plot_body",
+                "kind": "piece"
+              },
+              "weight": 1
+            }
+          ],
+          "id": "grounds",
+          "size": [21, 4, 24],
+          "turn": 0
+        }
+      ]
+    },
+    {
+      "access": {
+        "entrance": [15, 1, 10],
+        "front": "s",
+        "ground": "ground",
+        "stairs": [],
+        "storeys": [
+          {
+            "floor": 1,
+            "id": "ground"
+          }
+        ]
+      },
+      "anchors": {},
+      "eligibility": {
+        "settlementKinds": ["rural"]
+      },
+      "id": "rural_substation_plot",
+      "joins": [],
+      "lootContext": {
+        "tier": "Tier1",
+        "usage": ["Industrial"]
+      },
+      "ports": [],
+      "size": [28, 21, 26],
+      "slots": [
+        {
+          "at": [4, 0, 0],
+          "choices": [
+            {
+              "ref": {
+                "id": "rural_substation_plot_body",
+                "kind": "piece"
+              },
+              "weight": 1
+            }
+          ],
+          "id": "building",
+          "size": [20, 9, 12],
+          "turn": 0
+        },
+        {
+          "at": [4, 0, 15],
+          "choices": [
+            {
+              "ref": {
+                "id": "rural_substation_yard_plot_body",
+                "kind": "piece"
+              },
+              "weight": 1
+            }
+          ],
+          "id": "yard",
+          "size": [24, 8, 11],
+          "turn": 0
+        },
+        {
+          "at": [0, 0, 19],
+          "choices": [
+            {
+              "ref": {
+                "id": "rural_substation_pole_plot_body",
+                "kind": "piece"
+              },
+              "weight": 1
+            }
+          ],
+          "id": "pole",
+          "size": [2, 21, 2],
+          "turn": 0
+        }
+      ]
+    }
+  ],
+  "mapPieces": [
+    {
+      "anchors": {},
+      "id": "rural_police_station_plot_body",
+      "layers": [
+        [
+          "##################################kkkk",
+          "#kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk#kkkk",
+          "#kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk#kkkk",
+          "#kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk#kkkk",
+          "#kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk#kkkk",
+          "#kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk#kkkk",
+          "#kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk#kkkk",
+          "#kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk#kkkk",
+          "#kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk#####",
+          "#kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk#",
+          "#kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk#",
+          "#kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk#",
+          "#kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk#",
+          "#kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk#",
+          "#kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk#",
+          "#kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk#",
+          "#kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk#",
+          "#kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk#",
+          "#kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk#",
+          "#kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk#",
+          "#kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk#",
+          "#kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk#",
+          "#kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk#",
+          "#kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk#",
+          "#kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk#",
+          "#kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk#",
+          "#kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk#",
+          "#kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk#",
+          "#kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk#",
+          "######################################"
+        ],
+        [
+          "##############################HH##....",
+          "#ff.ff..#uu..bb#hh.KK.FF.#JJJ.vvv#j...",
+          "#.......#uu....#......FF.#JJJ.vvv#j...",
+          "#.......#......#.........#.......#....",
+          "#.......#......#..TTTT...#.......E....",
+          "#.......#......#..TTTT...#.......E....",
+          "#.......#......#.........#......i#....",
+          "#.......#......#.........#......i#....",
+          "######DD##DD#######DD######DD#########",
+          "#........#...............#...#.....tt#",
+          "#..WWW...#...............#...#.....tt#",
+          "#..WWW...O..WWW..WWW.....O...Q...BBBB#",
+          "#........O..WWW..WWW.....O...Q...BBBB#",
+          "#..c.....#...............#...#.......#",
+          "#........#...c....c......#...#########",
+          "#........#...............#...#.....SS#",
+          "#........#...............#...#.......#",
+          "#######DD#...............#...#.......#",
+          "#........#..##############...#.......#",
+          "#........#..#............#...#.......#",
+          "#..TTTT..O..#.........LL.#...#.......#",
+          "#..TTTT..O..#............#...#.......#",
+          "#.....c..#..#............#...O.......#",
+          "#........#..#............#...O.......#",
+          "##########..#............##UU#.......#",
+          "#...........O..WWW.......#M..#.......#",
+          "#.ssss......O..WWW.......#M..#.......#",
+          "#.ssss......#...c........#...#.......#",
+          "#...........#............#AA.#.......#",
+          "##########DD##################GGGGGG##"
+        ],
+        [
+          "##############################HH##....",
+          "#ff.ff..#uu..bb#hh.KK.FF.#JJJ.vvv#j...",
+          "#.......#uu....#......FF.#JJJ.vvv#j...",
+          "#.......#......#.........#.......#....",
+          "#.......#......#..TTTT...#.......E....",
+          "#.......#......#..TTTT...#.......E....",
+          "#.......#......#.........#......i#....",
+          "#.......#......#.........#......i#....",
+          "######DD##DD#######DD######DD#########",
+          "#........#...............#...#.....tt#",
+          "#..WWW...#...............#...#.....tt#",
+          "#..WWW...O..WWW..WWW.....O...Q.......#",
+          "#........O..WWW..WWW.....O...Q.......#",
+          "#..c.....#...............#...#.......#",
+          "#........#...c....c......#...#########",
+          "#........#...............#...#.....SS#",
+          "#........#...............#...#.......#",
+          "#######DD#...............#...#.......#",
+          "#........#..##############...#.......#",
+          "#........#..#............#...#.......#",
+          "#..TTTT..O..#.........LL.#...#.......#",
+          "#..TTTT..O..#............#...#.......#",
+          "#.....c..#..#............#...O.......#",
+          "#........#..#............#...O.......#",
+          "##########..#............##UU#.......#",
+          "#...........O..WWW.......#M..#.......#",
+          "#.ssss......O..WWW.......#M..#.......#",
+          "#.ssss......#...c........#...#.......#",
+          "#...........#............#AA.#.......#",
+          "##########DD##################GGGGGG##"
+        ],
+        [
+          "###===####===####===#===####===###....",
+          "#ff.ff..#......#......FF.#JJJ....#j...",
+          "#.......#......#......FF.#JJJ....#j...",
+          "#.......#......#.........#.......#....",
+          "#.......#......#.........#.......E....",
+          "#.......#......#.........#.......E....",
+          "#.......#......#.........#.......#....",
+          "#.......#......#.........#.......#....",
+          "######DD##DD#######DD######DD#########",
+          "#........#...............#...#.......#",
+          "#........#...............#...#.......#",
+          "#........O...rr..........O...Q.......#",
+          "#........O...............O...Q.......#",
+          "#........#...............#...#.......#",
+          "#........#...............#...#########",
+          "#........#...............#...#.....SS#",
+          "#........#...............#...#.......#",
+          "#######DD#...............#...#.......#",
+          "#........#..##############...#.......#",
+          "#........#..#............#...#.......#",
+          "#........O..#.........LL.#...#.......#",
+          "#........O..#............#...#.......#",
+          "#........#..#............#...O.......#",
+          "#........#..#............#...O.......#",
+          "##########..#............##UU#.......#",
+          "#...........O..rr........#M..#.......#",
+          "#...........O............#M..#.......#",
+          "#...........#............#...#.......#",
+          "#...........#............#AA.#.......#",
+          "##===#####DD##===###===###==##GGGGGG=#"
+        ],
+        [
+          "###...####...####...#...####...###....",
+          "#ff.ff..#......#......FF.#JJJ....#j...",
+          "#.......#......#......FF.#JJJ....#j...",
+          "#.......#......#.........#.......#....",
+          "#.......#......#.........#.......E....",
+          "#.......#......#.........#.......E....",
+          "#.......#......#.........#.......#....",
+          "#.......#......#.........#.......#....",
+          "######DD##DD#######DD######DD#########",
+          "#........#...............#...#.......#",
+          "#........#...............#...#.......#",
+          "#........O...............O...Q.......#",
+          "#........O...............O...Q.......#",
+          "#........#...............#...#.......#",
+          "#........#..............n#...#########",
+          "#........#...............#...#.....SS#",
+          "#........#...............#...#.......#",
+          "#######DD#...............#...#.......#",
+          "#........#..##############...#.......#",
+          "#........#..#............#...#.......#",
+          "#........O..#.........LL.#...#.......#",
+          "#........O..#............#...#.......#",
+          "#........#..#............#...O.......#",
+          "#........#..#............#...O.......#",
+          "##########..#............##UU#.......#",
+          "#...........O............#M..#.......#",
+          "#...........O............#M..#.......#",
+          "#...........#............#...#.......#",
+          "#...........#............#AA.#.......#",
+          "##...#####DD##...###...###..##GGGGGG.#"
+        ],
+        [
+          "##################################....",
+          "#.......#......#.........#JJJ....#j...",
+          "#.......#......#.........#JJJ....#j...",
+          "#.......#......#.........#.......#....",
+          "#.......#......#.........#.......#....",
+          "#.......#......#.........#.......#....",
+          "#.......#......#.........#.......#....",
+          "#.......#......#.........#.......#....",
+          "######################################",
+          "#........#...............#...#.......#",
+          "#........#...............#...#.......#",
+          "#........#...............#...#.......#",
+          "#........#...............#...#.......#",
+          "#........#...............#...#.......#",
+          "#........#...............#...#########",
+          "#........#...............#...#.......#",
+          "#........#...............#...#.......#",
+          "##########...............#...#.......#",
+          "#........#..##############...#.......#",
+          "#........#..#............#...#.......#",
+          "#........#..#............#...#.......#",
+          "#........#..#............#...#.......#",
+          "#........#..#............#...#.......#",
+          "#........#..#............#...#.......#",
+          "##########..#............#####.......#",
+          "#...........#............#...#.......#",
+          "#...........#............#...#.......#",
+          "#...........#............#...#.......#",
+          "#...........#............#...#.......#",
+          "##############################GGGGGG##"
+        ],
+        [
+          "##################################....",
+          "#.......#......#.........#JJJ....#j...",
+          "#.......#......#.........#JJJ....#j...",
+          "#.......#......#.........#.......#....",
+          "#.......#......#.........#.......#....",
+          "#.......#......#.........#.......#....",
+          "#.......#......#.........#.......#....",
+          "#.......#......#.........#.......#....",
+          "######################################",
+          "#........#...............#...#.......#",
+          "#........#...............#...#.......#",
+          "#........#...............#...#.......#",
+          "#........#...............#...#.......#",
+          "#........#...............#...#.......#",
+          "#........#...............#...#########",
+          "#........#...............#...#.......#",
+          "#........#...............#...#.......#",
+          "##########...............#...#.......#",
+          "#........#..##############...#.......#",
+          "#........#..#............#...#.......#",
+          "#........#..#............#...#.......#",
+          "#........#..#............#...#.......#",
+          "#........#..#............#...#.......#",
+          "#........#..#............#...#.......#",
+          "##########..#............#####.......#",
+          "#...........#............#...#.......#",
+          "#...........#............#...#.......#",
+          "#...........#............#...#.......#",
+          "#...........#............#...#.......#",
+          "##############################IIIIII##"
+        ],
+        [
+          "##################################gggg",
+          "#kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk#jggg",
+          "#kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk#jggg",
+          "#kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk#gggg",
+          "#kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk#gggg",
+          "#kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk#gggg",
+          "#kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk#gggg",
+          "#kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk#gggg",
+          "#kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk#####",
+          "#kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk#",
+          "#kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk#",
+          "#kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk#",
+          "#kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk#",
+          "#kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk#",
+          "#kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk#",
+          "#kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk#",
+          "#kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk#",
+          "#kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk#",
+          "#kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk#",
+          "#kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk#",
+          "#kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk#",
+          "#kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk#",
+          "#kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk#",
+          "#kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk#",
+          "#kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk#",
+          "#kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk#",
+          "#kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk#",
+          "#kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk#",
+          "#kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk#",
+          "######################################"
+        ],
+        [
+          "......................................",
+          "....................XXXXY.............",
+          "....................XXXX..............",
+          "......................................",
+          "......................................",
+          "......................................",
+          "......................................",
+          "......................................",
+          "......................................",
+          "......................................",
+          "......................................",
+          "......................................",
+          "......................................",
+          "......................................",
+          "......................................",
+          "......................................",
+          "......................................",
+          "......................................",
+          "......................................",
+          "......................................",
+          "......................................",
+          "......................................",
+          "......................................",
+          "......................................",
+          "......................................",
+          "......................................",
+          "......................................",
+          "......................................",
+          "......................................",
+          "......................................"
+        ],
+        [
+          "......................................",
+          "......................................",
+          "......................................",
+          "......................................",
+          "......................................",
+          "......................................",
+          "......................................",
+          "......................................",
+          "......................................",
+          "......................................",
+          "......................................",
+          "......................................",
+          "......................................",
+          "......................................",
+          "......................................",
+          "......................................",
+          "......................................",
+          "......................................",
+          "......................................",
+          "......................................",
+          "......................................",
+          "......................................",
+          "......................................",
+          "......................................",
+          "......................................",
+          "......................................",
+          "......................................",
+          "......................................",
+          "......................................",
+          "......................................"
+        ],
+        [
+          "......................................",
+          "......................................",
+          "......................................",
+          "......................................",
+          "......................................",
+          "......................................",
+          "......................................",
+          "......................................",
+          "......................................",
+          "......................................",
+          "......................................",
+          "......................................",
+          "......................................",
+          "......................................",
+          "......................................",
+          "......................................",
+          "......................................",
+          "......................................",
+          "......................................",
+          "......................................",
+          "......................................",
+          "......................................",
+          "......................................",
+          "......................................",
+          "......................................",
+          "......................................",
+          "......................................",
+          "......................................",
+          "......................................",
+          "......................................"
+        ],
+        [
+          "......................................",
+          "......................................",
+          "......................................",
+          "......................................",
+          "......................................",
+          "......................................",
+          "......................................",
+          "......................................",
+          "......................................",
+          "......................................",
+          "......................................",
+          "......................................",
+          "......................................",
+          "......................................",
+          "......................................",
+          "......................................",
+          "......................................",
+          "......................................",
+          "......................................",
+          "......................................",
+          "......................................",
+          "......................................",
+          "......................................",
+          "......................................",
+          "......................................",
+          "......................................",
+          "......................................",
+          "......................................",
+          "......................................",
+          "......................................"
+        ]
+      ],
+      "lootContext": {
+        "tier": "Tier1",
+        "usage": ["Police"]
+      },
+      "ownership": {
+        "layers": [
+          [
+            "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS",
+            "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS",
+            "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS",
+            "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS",
+            "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS",
+            "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS",
+            "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS",
+            "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS",
+            "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS",
+            "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS",
+            "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS",
+            "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS",
+            "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS",
+            "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS",
+            "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS",
+            "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS",
+            "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS",
+            "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS",
+            "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS",
+            "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS",
+            "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS",
+            "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS",
+            "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS",
+            "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS",
+            "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS",
+            "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS",
+            "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS",
+            "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS",
+            "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS",
+            "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS"
+          ],
+          [
+            "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSRRRR",
+            "SSSRSSRRSSSRRSSSSSRSSRSSRSSSSRSSSSSRRR",
+            "SRRRRRRRSSSRRRRSRRRRRRSSRSSSSRSSSSSRRR",
+            "SRRRRRRRSRRRRRRSRRRRRRRRRSRRRRRRRSRRRR",
+            "SRRRRRRRSRRRRRRSRRSSSSRRRSRRRRRRRSRRRR",
+            "SRRRRRRRSRRRRRRSRRSSSSRRRSRRRRRRRSRRRR",
+            "SRRRRRRRSRRRRRRSRRRRRRRRRSRRRRRRSSRRRR",
+            "SRRRRRRRSRRRRRRSRRRRRRRRRSRRRRRRSSRRRR",
+            "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS",
+            "SRRRRRRRRSRRRRRRRRRRRRRRRSRRRSRRRRRSSS",
+            "SRRSSSRRRSRRRRRRRRRRRRRRRSRRRSRRRRRSSS",
+            "SRRSSSRRRSRRSSSRRSSSRRRRRSRRRSRRRSSSSS",
+            "SRRRRRRRRSRRSSSRRSSSRRRRRSRRRSRRRSSSSS",
+            "SRRSRRRRRSRRRRRRRRRRRRRRRSRRRSRRRRRRRS",
+            "SRRRRRRRRSRRRSRRRRSRRRRRRSRRRSSSSSSSSS",
+            "SRRRRRRRRSRRRRRRRRRRRRRRRSRRRSRRRRRSSS",
+            "SRRRRRRRRSRRRRRRRRRRRRRRRSRRRSRRRRRRRS",
+            "SSSSSSSSSSRRRRRRRRRRRRRRRSRRRSRRRRRRRS",
+            "SRRRRRRRRSRRSSSSSSSSSSSSSSRRRSRRRRRRRS",
+            "SRRRRRRRRSRRSRRRRRRRRRRRRSRRRSRRRRRRRS",
+            "SRRSSSSRRSRRSRRRRRRRRRSSRSRRRSRRRRRRRS",
+            "SRRSSSSRRSRRSRRRRRRRRRRRRSRRRSRRRRRRRS",
+            "SRRRRRSRRSRRSRRRRRRRRRRRRSRRRSRRRRRRRS",
+            "SRRRRRRRRSRRSRRRRRRRRRRRRSRRRSRRRRRRRS",
+            "SSSSSSSSSSRRSRRRRRRRRRRRRSSSSSRRRRRRRS",
+            "SRRRRRRRRRRRSRRSSSRRRRRRRSSRRSRRRRRRRS",
+            "SRSSSSRRRRRRSRRSSSRRRRRRRSSRRSRRRRRRRS",
+            "SRSSSSRRRRRRSRRRSRRRRRRRRSRRRSRRRRRRRS",
+            "SRRRRRRRRRRRSRRRRRRRRRRRRSSSRSRRRRRRRS",
+            "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS"
+          ],
+          [
+            "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSRRRR",
+            "SSSRSSRRSSSRRSSSSSRSSRSSRSSSSRSSSSSRRR",
+            "SRRRRRRRSSSRRRRSRRRRRRSSRSSSSRSSSSSRRR",
+            "SRRRRRRRSRRRRRRSRRRRRRRRRSRRRRRRRSRRRR",
+            "SRRRRRRRSRRRRRRSRRSSSSRRRSRRRRRRRSRRRR",
+            "SRRRRRRRSRRRRRRSRRSSSSRRRSRRRRRRRSRRRR",
+            "SRRRRRRRSRRRRRRSRRRRRRRRRSRRRRRRSSRRRR",
+            "SRRRRRRRSRRRRRRSRRRRRRRRRSRRRRRRSSRRRR",
+            "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS",
+            "SRRRRRRRRSRRRRRRRRRRRRRRRSRRRSRRRRRSSS",
+            "SRRSSSRRRSRRRRRRRRRRRRRRRSRRRSRRRRRSSS",
+            "SRRSSSRRRSRRSSSRRSSSRRRRRSRRRSRRRRRRRS",
+            "SRRRRRRRRSRRSSSRRSSSRRRRRSRRRSRRRRRRRS",
+            "SRRSRRRRRSRRRRRRRRRRRRRRRSRRRSRRRRRRRS",
+            "SRRRRRRRRSRRRSRRRRSRRRRRRSRRRSSSSSSSSS",
+            "SRRRRRRRRSRRRRRRRRRRRRRRRSRRRSRRRRRSSS",
+            "SRRRRRRRRSRRRRRRRRRRRRRRRSRRRSRRRRRRRS",
+            "SSSSSSSSSSRRRRRRRRRRRRRRRSRRRSRRRRRRRS",
+            "SRRRRRRRRSRRSSSSSSSSSSSSSSRRRSRRRRRRRS",
+            "SRRRRRRRRSRRSRRRRRRRRRRRRSRRRSRRRRRRRS",
+            "SRRSSSSRRSRRSRRRRRRRRRSSRSRRRSRRRRRRRS",
+            "SRRSSSSRRSRRSRRRRRRRRRRRRSRRRSRRRRRRRS",
+            "SRRRRRSRRSRRSRRRRRRRRRRRRSRRRSRRRRRRRS",
+            "SRRRRRRRRSRRSRRRRRRRRRRRRSRRRSRRRRRRRS",
+            "SSSSSSSSSSRRSRRRRRRRRRRRRSSSSSRRRRRRRS",
+            "SRRRRRRRRRRRSRRSSSRRRRRRRSSRRSRRRRRRRS",
+            "SRSSSSRRRRRRSRRSSSRRRRRRRSSRRSRRRRRRRS",
+            "SRSSSSRRRRRRSRRRSRRRRRRRRSRRRSRRRRRRRS",
+            "SRRRRRRRRRRRSRRRRRRRRRRRRSSSRSRRRRRRRS",
+            "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS"
+          ],
+          [
+            "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSRRRR",
+            "SSSRSSRRSRRRRRRSRRRRRRSSRSSSSRRRRSSRRR",
+            "SRRRRRRRSRRRRRRSRRRRRRSSRSSSSRRRRSSRRR",
+            "SRRRRRRRSRRRRRRSRRRRRRRRRSRRRRRRRSRRRR",
+            "SRRRRRRRSRRRRRRSRRRRRRRRRSRRRRRRRSRRRR",
+            "SRRRRRRRSRRRRRRSRRRRRRRRRSRRRRRRRSRRRR",
+            "SRRRRRRRSRRRRRRSRRRRRRRRRSRRRRRRRSRRRR",
+            "SRRRRRRRSRRRRRRSRRRRRRRRRSRRRRRRRSRRRR",
+            "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS",
+            "SRRRRRRRRSRRRRRRRRRRRRRRRSRRRSRRRRRRRS",
+            "SRRRRRRRRSRRRRRRRRRRRRRRRSRRRSRRRRRRRS",
+            "SRRRRRRRRSRRRSSRRRRRRRRRRSRRRSRRRRRRRS",
+            "SRRRRRRRRSRRRRRRRRRRRRRRRSRRRSRRRRRRRS",
+            "SRRRRRRRRSRRRRRRRRRRRRRRRSRRRSRRRRRRRS",
+            "SRRRRRRRRSRRRRRRRRRRRRRRRSRRRSSSSSSSSS",
+            "SRRRRRRRRSRRRRRRRRRRRRRRRSRRRSRRRRRSSS",
+            "SRRRRRRRRSRRRRRRRRRRRRRRRSRRRSRRRRRRRS",
+            "SSSSSSSSSSRRRRRRRRRRRRRRRSRRRSRRRRRRRS",
+            "SRRRRRRRRSRRSSSSSSSSSSSSSSRRRSRRRRRRRS",
+            "SRRRRRRRRSRRSRRRRRRRRRRRRSRRRSRRRRRRRS",
+            "SRRRRRRRRSRRSRRRRRRRRRSSRSRRRSRRRRRRRS",
+            "SRRRRRRRRSRRSRRRRRRRRRRRRSRRRSRRRRRRRS",
+            "SRRRRRRRRSRRSRRRRRRRRRRRRSRRRSRRRRRRRS",
+            "SRRRRRRRRSRRSRRRRRRRRRRRRSRRRSRRRRRRRS",
+            "SSSSSSSSSSRRSRRRRRRRRRRRRSSSSSRRRRRRRS",
+            "SRRRRRRRRRRRSRRSSRRRRRRRRSSRRSRRRRRRRS",
+            "SRRRRRRRRRRRSRRRRRRRRRRRRSSRRSRRRRRRRS",
+            "SRRRRRRRRRRRSRRRRRRRRRRRRSRRRSRRRRRRRS",
+            "SRRRRRRRRRRRSRRRRRRRRRRRRSSSRSRRRRRRRS",
+            "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS"
+          ],
+          [
+            "SSSRRRSSSSRRRSSSSRRRSRRRSSSSRRRSSSRRRR",
+            "SSSRSSRRSRRRRRRSRRRRRRSSRSSSSRRRRSSRRR",
+            "SRRRRRRRSRRRRRRSRRRRRRSSRSSSSRRRRSSRRR",
+            "SRRRRRRRSRRRRRRSRRRRRRRRRSRRRRRRRSRRRR",
+            "SRRRRRRRSRRRRRRSRRRRRRRRRSRRRRRRRSRRRR",
+            "SRRRRRRRSRRRRRRSRRRRRRRRRSRRRRRRRSRRRR",
+            "SRRRRRRRSRRRRRRSRRRRRRRRRSRRRRRRRSRRRR",
+            "SRRRRRRRSRRRRRRSRRRRRRRRRSRRRRRRRSRRRR",
+            "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS",
+            "SRRRRRRRRSRRRRRRRRRRRRRRRSRRRSRRRRRRRS",
+            "SRRRRRRRRSRRRRRRRRRRRRRRRSRRRSRRRRRRRS",
+            "SRRRRRRRRSRRRRRRRRRRRRRRRSRRRSRRRRRRRS",
+            "SRRRRRRRRSRRRRRRRRRRRRRRRSRRRSRRRRRRRS",
+            "SRRRRRRRRSRRRRRRRRRRRRRRRSRRRSRRRRRRRS",
+            "SRRRRRRRRSRRRRRRRRRRRRRRSSRRRSSSSSSSSS",
+            "SRRRRRRRRSRRRRRRRRRRRRRRRSRRRSRRRRRSSS",
+            "SRRRRRRRRSRRRRRRRRRRRRRRRSRRRSRRRRRRRS",
+            "SSSSSSSSSSRRRRRRRRRRRRRRRSRRRSRRRRRRRS",
+            "SRRRRRRRRSRRSSSSSSSSSSSSSSRRRSRRRRRRRS",
+            "SRRRRRRRRSRRSRRRRRRRRRRRRSRRRSRRRRRRRS",
+            "SRRRRRRRRSRRSRRRRRRRRRSSRSRRRSRRRRRRRS",
+            "SRRRRRRRRSRRSRRRRRRRRRRRRSRRRSRRRRRRRS",
+            "SRRRRRRRRSRRSRRRRRRRRRRRRSRRRSRRRRRRRS",
+            "SRRRRRRRRSRRSRRRRRRRRRRRRSRRRSRRRRRRRS",
+            "SSSSSSSSSSRRSRRRRRRRRRRRRSSSSSRRRRRRRS",
+            "SRRRRRRRRRRRSRRRRRRRRRRRRSSRRSRRRRRRRS",
+            "SRRRRRRRRRRRSRRRRRRRRRRRRSSRRSRRRRRRRS",
+            "SRRRRRRRRRRRSRRRRRRRRRRRRSRRRSRRRRRRRS",
+            "SRRRRRRRRRRRSRRRRRRRRRRRRSSSRSRRRRRRRS",
+            "SSRRRSSSSSSSSSRRRSSSRRRSSSRRSSSSSSSSRS"
+          ],
+          [
+            "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSRRRR",
+            "SRRRRRRRSRRRRRRSRRRRRRRRRSSSSRRRRSSRRR",
+            "SRRRRRRRSRRRRRRSRRRRRRRRRSSSSRRRRSSRRR",
+            "SRRRRRRRSRRRRRRSRRRRRRRRRSRRRRRRRSRRRR",
+            "SRRRRRRRSRRRRRRSRRRRRRRRRSRRRRRRRSRRRR",
+            "SRRRRRRRSRRRRRRSRRRRRRRRRSRRRRRRRSRRRR",
+            "SRRRRRRRSRRRRRRSRRRRRRRRRSRRRRRRRSRRRR",
+            "SRRRRRRRSRRRRRRSRRRRRRRRRSRRRRRRRSRRRR",
+            "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS",
+            "SRRRRRRRRSRRRRRRRRRRRRRRRSRRRSRRRRRRRS",
+            "SRRRRRRRRSRRRRRRRRRRRRRRRSRRRSRRRRRRRS",
+            "SRRRRRRRRSRRRRRRRRRRRRRRRSRRRSRRRRRRRS",
+            "SRRRRRRRRSRRRRRRRRRRRRRRRSRRRSRRRRRRRS",
+            "SRRRRRRRRSRRRRRRRRRRRRRRRSRRRSRRRRRRRS",
+            "SRRRRRRRRSRRRRRRRRRRRRRRRSRRRSSSSSSSSS",
+            "SRRRRRRRRSRRRRRRRRRRRRRRRSRRRSRRRRRRRS",
+            "SRRRRRRRRSRRRRRRRRRRRRRRRSRRRSRRRRRRRS",
+            "SSSSSSSSSSRRRRRRRRRRRRRRRSRRRSRRRRRRRS",
+            "SRRRRRRRRSRRSSSSSSSSSSSSSSRRRSRRRRRRRS",
+            "SRRRRRRRRSRRSRRRRRRRRRRRRSRRRSRRRRRRRS",
+            "SRRRRRRRRSRRSRRRRRRRRRRRRSRRRSRRRRRRRS",
+            "SRRRRRRRRSRRSRRRRRRRRRRRRSRRRSRRRRRRRS",
+            "SRRRRRRRRSRRSRRRRRRRRRRRRSRRRSRRRRRRRS",
+            "SRRRRRRRRSRRSRRRRRRRRRRRRSRRRSRRRRRRRS",
+            "SSSSSSSSSSRRSRRRRRRRRRRRRSSSSSRRRRRRRS",
+            "SRRRRRRRRRRRSRRRRRRRRRRRRSRRRSRRRRRRRS",
+            "SRRRRRRRRRRRSRRRRRRRRRRRRSRRRSRRRRRRRS",
+            "SRRRRRRRRRRRSRRRRRRRRRRRRSRRRSRRRRRRRS",
+            "SRRRRRRRRRRRSRRRRRRRRRRRRSRRRSRRRRRRRS",
+            "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS"
+          ],
+          [
+            "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSRRRR",
+            "SRRRRRRRSRRRRRRSRRRRRRRRRSSSSRRRRSSRRR",
+            "SRRRRRRRSRRRRRRSRRRRRRRRRSSSSRRRRSSRRR",
+            "SRRRRRRRSRRRRRRSRRRRRRRRRSRRRRRRRSRRRR",
+            "SRRRRRRRSRRRRRRSRRRRRRRRRSRRRRRRRSRRRR",
+            "SRRRRRRRSRRRRRRSRRRRRRRRRSRRRRRRRSRRRR",
+            "SRRRRRRRSRRRRRRSRRRRRRRRRSRRRRRRRSRRRR",
+            "SRRRRRRRSRRRRRRSRRRRRRRRRSRRRRRRRSRRRR",
+            "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS",
+            "SRRRRRRRRSRRRRRRRRRRRRRRRSRRRSRRRRRRRS",
+            "SRRRRRRRRSRRRRRRRRRRRRRRRSRRRSRRRRRRRS",
+            "SRRRRRRRRSRRRRRRRRRRRRRRRSRRRSRRRRRRRS",
+            "SRRRRRRRRSRRRRRRRRRRRRRRRSRRRSRRRRRRRS",
+            "SRRRRRRRRSRRRRRRRRRRRRRRRSRRRSRRRRRRRS",
+            "SRRRRRRRRSRRRRRRRRRRRRRRRSRRRSSSSSSSSS",
+            "SRRRRRRRRSRRRRRRRRRRRRRRRSRRRSRRRRRRRS",
+            "SRRRRRRRRSRRRRRRRRRRRRRRRSRRRSRRRRRRRS",
+            "SSSSSSSSSSRRRRRRRRRRRRRRRSRRRSRRRRRRRS",
+            "SRRRRRRRRSRRSSSSSSSSSSSSSSRRRSRRRRRRRS",
+            "SRRRRRRRRSRRSRRRRRRRRRRRRSRRRSRRRRRRRS",
+            "SRRRRRRRRSRRSRRRRRRRRRRRRSRRRSRRRRRRRS",
+            "SRRRRRRRRSRRSRRRRRRRRRRRRSRRRSRRRRRRRS",
+            "SRRRRRRRRSRRSRRRRRRRRRRRRSRRRSRRRRRRRS",
+            "SRRRRRRRRSRRSRRRRRRRRRRRRSRRRSRRRRRRRS",
+            "SSSSSSSSSSRRSRRRRRRRRRRRRSSSSSRRRRRRRS",
+            "SRRRRRRRRRRRSRRRRRRRRRRRRSRRRSRRRRRRRS",
+            "SRRRRRRRRRRRSRRRRRRRRRRRRSRRRSRRRRRRRS",
+            "SRRRRRRRRRRRSRRRRRRRRRRRRSRRRSRRRRRRRS",
+            "SRRRRRRRRRRRSRRRRRRRRRRRRSRRRSRRRRRRRS",
+            "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS"
+          ],
+          [
+            "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS....",
+            "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS...",
+            "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS...",
+            "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS....",
+            "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS....",
+            "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS....",
+            "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS....",
+            "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS....",
+            "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS",
+            "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS",
+            "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS",
+            "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS",
+            "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS",
+            "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS",
+            "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS",
+            "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS",
+            "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS",
+            "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS",
+            "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS",
+            "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS",
+            "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS",
+            "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS",
+            "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS",
+            "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS",
+            "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS",
+            "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS",
+            "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS",
+            "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS",
+            "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS",
+            "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS"
+          ],
+          [
+            "RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR",
+            "RRRRRRRRRRRRRRRRRRRRRRRRARRRRRRRRRRRRR",
+            "RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR",
+            "RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR",
+            "RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR",
+            "RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR",
+            "RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR",
+            "RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR",
+            "RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR",
+            "RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR",
+            "RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR",
+            "RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR",
+            "RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR",
+            "RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR",
+            "RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR",
+            "RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR",
+            "RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR",
+            "RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR",
+            "RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR",
+            "RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR",
+            "RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR",
+            "RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR",
+            "RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR",
+            "RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR",
+            "RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR",
+            "RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR",
+            "RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR",
+            "RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR",
+            "RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR",
+            "RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR"
+          ],
+          [
+            "RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR",
+            "RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR",
+            "RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR",
+            "RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR",
+            "RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR",
+            "RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR",
+            "RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR",
+            "RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR",
+            "RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR",
+            "RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR",
+            "RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR",
+            "RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR",
+            "RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR",
+            "RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR",
+            "RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR",
+            "RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR",
+            "RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR",
+            "RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR",
+            "RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR",
+            "RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR",
+            "RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR",
+            "RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR",
+            "RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR",
+            "RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR",
+            "RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR",
+            "RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR",
+            "RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR",
+            "RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR",
+            "RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR",
+            "RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR"
+          ],
+          [
+            "RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR",
+            "RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR",
+            "RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR",
+            "RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR",
+            "RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR",
+            "RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR",
+            "RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR",
+            "RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR",
+            "RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR",
+            "RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR",
+            "RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR",
+            "RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR",
+            "RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR",
+            "RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR",
+            "RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR",
+            "RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR",
+            "RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR",
+            "RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR",
+            "RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR",
+            "RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR",
+            "RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR",
+            "RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR",
+            "RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR",
+            "RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR",
+            "RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR",
+            "RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR",
+            "RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR",
+            "RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR",
+            "RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR",
+            "RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR"
+          ],
+          [
+            "RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR",
+            "RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR",
+            "RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR",
+            "RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR",
+            "RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR",
+            "RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR",
+            "RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR",
+            "RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR",
+            "RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR",
+            "RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR",
+            "RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR",
+            "RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR",
+            "RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR",
+            "RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR",
+            "RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR",
+            "RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR",
+            "RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR",
+            "RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR",
+            "RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR",
+            "RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR",
+            "RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR",
+            "RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR",
+            "RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR",
+            "RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR",
+            "RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR",
+            "RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR",
+            "RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR",
+            "RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR",
+            "RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR",
+            "RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR"
+          ]
+        ]
+      },
+      "palette": {
+        "#": {
+          "material": "brick",
+          "role": "shell"
+        },
+        ".": {
+          "material": "air",
+          "role": "opening"
+        },
+        "=": {
+          "material": "window_frame",
+          "role": "shell"
+        },
+        "A": {
+          "furniture": "police_weapon_cabinet",
+          "loot": "armoury_cabinet"
+        },
+        "B": {
+          "facing": "w",
+          "furniture": "bed"
+        },
+        "D": {
+          "furniture": "wood_door"
+        },
+        "E": {
+          "facing": "e",
+          "furniture": "station_emergency_door"
+        },
+        "F": {
+          "facing": "s",
+          "furniture": "fridge",
+          "loot": "fridge",
+          "lootUsage": ["Residential"]
+        },
+        "G": {
+          "furniture": "workshop_roller_door"
+        },
+        "H": {
+          "furniture": "coal_hatch"
+        },
+        "I": {
+          "material": "steel_joist",
+          "role": "shell"
+        },
+        "J": {
+          "facing": "s",
+          "furniture": "solid_fuel_boiler"
+        },
+        "K": {
+          "facing": "s",
+          "furniture": "cooker"
+        },
+        "L": {
+          "facing": "s",
+          "furniture": "police_evidence_locker",
+          "loot": "equipment_locker"
+        },
+        "M": {
+          "facing": "e",
+          "furniture": "shelf",
+          "loot": "armoury_ammunition"
+        },
+        "O": {
+          "facing": "e",
+          "furniture": "wood_door"
+        },
+        "Q": {
+          "facing": "e",
+          "furniture": "cell_door"
+        },
+        "S": {
+          "furniture": "shelf",
+          "loot": "equipment_locker"
+        },
+        "T": {
+          "furniture": "range_table"
+        },
+        "U": {
+          "furniture": "steel_armoury_door",
+          "lock": {
+            "id": "police_armoury",
+            "locked": true
+          }
+        },
+        "W": {
+          "furniture": "desk",
+          "loot": "desk"
+        },
+        "X": {
+          "material": "air",
+          "role": "opening"
+        },
+        "Y": {
+          "groundLoot": {
+            "items": [
+              {
+                "item": "police_armoury_key"
+              }
+            ],
+            "kind": "fixed"
+          }
+        },
+        "b": {
+          "facing": "s",
+          "furniture": "washbasin"
+        },
+        "c": {
+          "furniture": "chair"
+        },
+        "f": {
+          "facing": "s",
+          "furniture": "police_file_cabinet",
+          "loot": "equipment_locker"
+        },
+        "g": {
+          "ground": true
+        },
+        "h": {
+          "facing": "s",
+          "furniture": "kitchen_sink"
+        },
+        "i": {
+          "facing": "w",
+          "furniture": "utility_sink"
+        },
+        "j": {
+          "facing": "e",
+          "furniture": "ladder"
+        },
+        "k": {
+          "material": "slab_deck",
+          "role": "shell"
+        },
+        "n": {
+          "facing": "w",
+          "furniture": "police_duty_notice"
+        },
+        "r": {
+          "facing": "s",
+          "furniture": "police_desk_radio"
+        },
+        "s": {
+          "furniture": "sofa"
+        },
+        "t": {
+          "facing": "s",
+          "furniture": "steel_toilet"
+        },
+        "u": {
+          "facing": "s",
+          "furniture": "toilet"
+        },
+        "v": {
+          "facing": "s",
+          "furniture": "coal_bin"
+        }
+      },
+      "ports": [],
+      "size": [38, 12, 30],
+      "style": "rural_site"
+    },
+    {
+      "anchors": {},
+      "id": "rural_police_front_fence_plot_body",
+      "layers": [
+        ["......................................................"],
+        ["ffffffff..........ffffffffffffff......ffffffffffffffff"],
+        ["ffffffff..........ffffffffffffff......ffffffffffffffff"],
+        ["ffffffff..........ffffffffffffff......ffffffffffffffff"]
+      ],
+      "lootContext": {
+        "tier": "Tier1",
+        "usage": []
+      },
+      "ownership": {
+        "layers": [
+          ["......................................................"],
+          ["SSSSSSSS..........SSSSSSSSSSSSSS......SSSSSSSSSSSSSSSS"],
+          ["SSSSSSSS..........SSSSSSSSSSSSSS......SSSSSSSSSSSSSSSS"],
+          ["SSSSSSSS..........SSSSSSSSSSSSSS......SSSSSSSSSSSSSSSS"]
+        ]
+      },
+      "palette": {
+        ".": {
+          "ground": true
+        },
+        "f": {
+          "material": "chain_link",
+          "role": "shell"
+        }
+      },
+      "ports": [],
+      "size": [54, 4, 1],
+      "style": "rural_site"
+    },
+    {
+      "anchors": {},
+      "id": "rural_police_back_fence_plot_body",
+      "layers": [
+        ["......................................................"],
+        ["ffffffffffffffffffffffffffffffffffffffffffffffffffffff"],
+        ["ffffffffffffffffffffffffffffffffffffffffffffffffffffff"],
+        ["ffffffffffffffffffffffffffffffffffffffffffffffffffffff"]
+      ],
+      "lootContext": {
+        "tier": "Tier1",
+        "usage": []
+      },
+      "ownership": {
+        "layers": [
+          ["......................................................"],
+          ["SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS"],
+          ["SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS"],
+          ["SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS"]
+        ]
+      },
+      "palette": {
+        ".": {
+          "ground": true
+        },
+        "f": {
+          "material": "chain_link",
+          "role": "shell"
+        }
+      },
+      "ports": [],
+      "size": [54, 4, 1],
+      "style": "rural_site"
+    },
+    {
+      "anchors": {},
+      "id": "rural_police_side_fence_plot_body",
+      "layers": [
+        ["........................................."],
+        ["fffffffffffffffffffffffffffffffffffffffff"],
+        ["fffffffffffffffffffffffffffffffffffffffff"],
+        ["fffffffffffffffffffffffffffffffffffffffff"]
+      ],
+      "lootContext": {
+        "tier": "Tier1",
+        "usage": []
+      },
+      "ownership": {
+        "layers": [
+          ["........................................."],
+          ["SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS"],
+          ["SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS"],
+          ["SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS"]
+        ]
+      },
+      "palette": {
+        ".": {
+          "ground": true
+        },
+        "f": {
+          "material": "chain_link",
+          "role": "shell"
+        }
+      },
+      "ports": [],
+      "size": [41, 4, 1],
+      "style": "rural_site"
+    },
+    {
+      "anchors": {},
+      "id": "rural_medical_post_plot_body",
+      "layers": [
+        [
+          "kkkkkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkkkkk"
+        ],
+        [
+          "#####################",
+          "#......#......#.....#",
+          "#.WWW..#.MM...#.....#",
+          "#.WWW..#F.....#LL...#",
+          "#c.....#BB....#...bb#",
+          "#c.....#BB....O...bbE",
+          "#c.....#BB....O...bbE",
+          "#c.....#BB....#...bb#",
+          "#AA....#......#.....#",
+          "#......#......#.SC..#",
+          "#......###..#########",
+          "#......O.......O..TT#",
+          "#......O.......O..TT#",
+          "#########DD##########"
+        ],
+        [
+          "#####################",
+          "#......#......#.....#",
+          "#.WWW..#.MM...#.....#",
+          "#.WWW..#F.....#LL...#",
+          "#c.....#......#.....#",
+          "#c.....#......O.....E",
+          "#c.....#......O.....E",
+          "#c.....#......#.....#",
+          "#AA....#......#.....#",
+          "#......#......#.SC..#",
+          "#......###..#########",
+          "#......O.......O..TT#",
+          "#......O.......O..TT#",
+          "##...####DD#####...##"
+        ],
+        [
+          "##===####===####===##",
+          "#......#......#.....#",
+          "#......#.MM...#.....#",
+          "#......#......#LL...#",
+          "#......#......#.....#",
+          "#......#......O.....E",
+          "#......#......O.....E",
+          "#......#......#.....#",
+          "#......#......#.....#",
+          "#......#......#.....#",
+          "#......###..#########",
+          "#......O.......O....#",
+          "#......O.......O....#",
+          "##===####DD#####===##"
+        ],
+        [
+          "##...####...####...##",
+          "#......#......#.....#",
+          "#......#......#.....#",
+          "#......#......#LL...#",
+          "#......#......#.....#",
+          "#......#......O.....E",
+          "#......#......O.....E",
+          "#......#......#.....#",
+          "#......#......#.....#",
+          "#......#......#.....#",
+          "#......###..#########",
+          "#......O.......O....#",
+          "#......O.......O....#",
+          "##...####DD#####...##"
+        ],
+        [
+          "#####################",
+          "#....I.#....I.#I....#",
+          "#....I.#....I.#I....#",
+          "#....I.#....I.#I....#",
+          "#....I.#....I.#I....#",
+          "#....I.#....I.#I....#",
+          "#....I.#....I.#I....#",
+          "#....I.#....I.#I....#",
+          "#....I.#....I.#I....#",
+          "#....I.#....I.#I....#",
+          "#....I.###..#########",
+          "#....I.#.......#....#",
+          "#....I.#.......#....#",
+          "#####################"
+        ],
+        [
+          "^^^^^^^^^^^^^^^^^^^^^",
+          "^^^^^^^^^^^^^^^^^^^^^",
+          "^^^^^^^^^^^^^^^^^^^^^",
+          "^^^^^^^^^^^^^^^^^^^^^",
+          "^^^^^^^^^^^^^^^^^^^^^",
+          "^^^^^^^^^^^^^^^^^^^^^",
+          "^^^^^^^^^^^^^^^^^^^^^",
+          "^^^^^^^^^^^^^^^^^^^^^",
+          "^^^^^^^^^^^^^^^^^^^^^",
+          "^^^^^^^^^^^^^^^^^^^^^",
+          "^^^^^^^^^^^^^^^^^^^^^",
+          "^^^^^^^^^^^^^^^^^^^^^",
+          "^^^^^^^^^^^^^^^^^^^^^",
+          "^^^^^^^^^^^^^^^^^^^^^"
+        ],
+        [
+          ".....................",
+          ".....................",
+          ".....................",
+          ".....................",
+          "^^^^^^^^^^^^^^^^^^^^^",
+          "^^^^^^^^^^^^^^^^^^^^^",
+          "^^^^^^^^^^^^^^^^^^^^^",
+          "^^^^^^^^^^^^^^^^^^^^^",
+          "^^^^^^^^^^^^^^^^^^^^^",
+          "^^^^^^^^^^^^^^^^^^^^^",
+          ".....................",
+          ".....................",
+          ".....................",
+          "....................."
+        ]
+      ],
+      "lootContext": {
+        "tier": "Tier1",
+        "usage": ["Medical"]
+      },
+      "ownership": {
+        "layers": [
+          [
+            "SSSSSSSSSSSSSSSSSSSSS",
+            "SSSSSSSSSSSSSSSSSSSSS",
+            "SSSSSSSSSSSSSSSSSSSSS",
+            "SSSSSSSSSSSSSSSSSSSSS",
+            "SSSSSSSSSSSSSSSSSSSSS",
+            "SSSSSSSSSSSSSSSSSSSSS",
+            "SSSSSSSSSSSSSSSSSSSSS",
+            "SSSSSSSSSSSSSSSSSSSSS",
+            "SSSSSSSSSSSSSSSSSSSSS",
+            "SSSSSSSSSSSSSSSSSSSSS",
+            "SSSSSSSSSSSSSSSSSSSSS",
+            "SSSSSSSSSSSSSSSSSSSSS",
+            "SSSSSSSSSSSSSSSSSSSSS",
+            "SSSSSSSSSSSSSSSSSSSSS"
+          ],
+          [
+            "SSSSSSSSSSSSSSSSSSSSS",
+            "SRRRRRRSRRRRRRSRRRRRS",
+            "SRSSSRRSRSSRRRSRRRRRS",
+            "SRSSSRRSSRRRRRSSSRRRS",
+            "SSRRRRRSSSRRRRSRRRSSS",
+            "SSRRRRRSSSRRRRSRRRSSS",
+            "SSRRRRRSSSRRRRSRRRSSS",
+            "SSRRRRRSSSRRRRSRRRSSS",
+            "SSSRRRRSRRRRRRSRRRRRS",
+            "SRRRRRRSRRRRRRSRSSRRS",
+            "SRRRRRRSSSRRSSSSSSSSS",
+            "SRRRRRRSRRRRRRRSRRSSS",
+            "SRRRRRRSRRRRRRRSRRSSS",
+            "SSSSSSSSSSSSSSSSSSSSS"
+          ],
+          [
+            "SSSSSSSSSSSSSSSSSSSSS",
+            "SRRRRRRSRRRRRRSRRRRRS",
+            "SRSSSRRSRSSRRRSRRRRRS",
+            "SRSSSRRSSRRRRRSSSRRRS",
+            "SSRRRRRSRRRRRRSRRRRRS",
+            "SSRRRRRSRRRRRRSRRRRRS",
+            "SSRRRRRSRRRRRRSRRRRRS",
+            "SSRRRRRSRRRRRRSRRRRRS",
+            "SSSRRRRSRRRRRRSRRRRRS",
+            "SRRRRRRSRRRRRRSRSSRRS",
+            "SRRRRRRSSSRRSSSSSSSSS",
+            "SRRRRRRSRRRRRRRSRRSSS",
+            "SRRRRRRSRRRRRRRSRRSSS",
+            "SSRRRSSSSSSSSSSSRRRSS"
+          ],
+          [
+            "SSSSSSSSSSSSSSSSSSSSS",
+            "SRRRRRRSRRRRRRSRRRRRS",
+            "SRRRRRRSRSSRRRSRRRRRS",
+            "SRRRRRRSRRRRRRSSSRRRS",
+            "SRRRRRRSRRRRRRSRRRRRS",
+            "SRRRRRRSRRRRRRSRRRRRS",
+            "SRRRRRRSRRRRRRSRRRRRS",
+            "SRRRRRRSRRRRRRSRRRRRS",
+            "SRRRRRRSRRRRRRSRRRRRS",
+            "SRRRRRRSRRRRRRSRRRRRS",
+            "SRRRRRRSSSRRSSSSSSSSS",
+            "SRRRRRRSRRRRRRRSRRRRS",
+            "SRRRRRRSRRRRRRRSRRRRS",
+            "SSSSSSSSSSSSSSSSSSSSS"
+          ],
+          [
+            "SSRRRSSSSRRRSSSSRRRSS",
+            "SRRRRRRSRRRRRRSRRRRRS",
+            "SRRRRRRSRRRRRRSRRRRRS",
+            "SRRRRRRSRRRRRRSSSRRRS",
+            "SRRRRRRSRRRRRRSRRRRRS",
+            "SRRRRRRSRRRRRRSRRRRRS",
+            "SRRRRRRSRRRRRRSRRRRRS",
+            "SRRRRRRSRRRRRRSRRRRRS",
+            "SRRRRRRSRRRRRRSRRRRRS",
+            "SRRRRRRSRRRRRRSRRRRRS",
+            "SRRRRRRSSSRRSSSSSSSSS",
+            "SRRRRRRSRRRRRRRSRRRRS",
+            "SRRRRRRSRRRRRRRSRRRRS",
+            "SSRRRSSSSSSSSSSSRRRSS"
+          ],
+          [
+            "SSSSSSSSSSSSSSSSSSSSS",
+            "SRRRRSRSRRRRSRSSRRRRS",
+            "SRRRRSRSRRRRSRSSRRRRS",
+            "SRRRRSRSRRRRSRSSRRRRS",
+            "SRRRRSRSRRRRSRSSRRRRS",
+            "SRRRRSRSRRRRSRSSRRRRS",
+            "SRRRRSRSRRRRSRSSRRRRS",
+            "SRRRRSRSRRRRSRSSRRRRS",
+            "SRRRRSRSRRRRSRSSRRRRS",
+            "SRRRRSRSRRRRSRSSRRRRS",
+            "SRRRRSRSSSRRSSSSSSSSS",
+            "SRRRRSRSRRRRRRRSRRRRS",
+            "SRRRRSRSRRRRRRRSRRRRS",
+            "SSSSSSSSSSSSSSSSSSSSS"
+          ],
+          [
+            "SSSSSSSSSSSSSSSSSSSSS",
+            "SSSSSSSSSSSSSSSSSSSSS",
+            "SSSSSSSSSSSSSSSSSSSSS",
+            "SSSSSSSSSSSSSSSSSSSSS",
+            "SSSSSSSSSSSSSSSSSSSSS",
+            "SSSSSSSSSSSSSSSSSSSSS",
+            "SSSSSSSSSSSSSSSSSSSSS",
+            "SSSSSSSSSSSSSSSSSSSSS",
+            "SSSSSSSSSSSSSSSSSSSSS",
+            "SSSSSSSSSSSSSSSSSSSSS",
+            "SSSSSSSSSSSSSSSSSSSSS",
+            "SSSSSSSSSSSSSSSSSSSSS",
+            "SSSSSSSSSSSSSSSSSSSSS",
+            "SSSSSSSSSSSSSSSSSSSSS"
+          ],
+          [
+            "RRRRRRRRRRRRRRRRRRRRR",
+            "RRRRRRRRRRRRRRRRRRRRR",
+            "RRRRRRRRRRRRRRRRRRRRR",
+            "RRRRRRRRRRRRRRRRRRRRR",
+            "SSSSSSSSSSSSSSSSSSSSS",
+            "SSSSSSSSSSSSSSSSSSSSS",
+            "SSSSSSSSSSSSSSSSSSSSS",
+            "SSSSSSSSSSSSSSSSSSSSS",
+            "SSSSSSSSSSSSSSSSSSSSS",
+            "SSSSSSSSSSSSSSSSSSSSS",
+            "RRRRRRRRRRRRRRRRRRRRR",
+            "RRRRRRRRRRRRRRRRRRRRR",
+            "RRRRRRRRRRRRRRRRRRRRR",
+            "RRRRRRRRRRRRRRRRRRRRR"
+          ]
+        ]
+      },
+      "palette": {
+        "#": {
+          "material": "brick",
+          "role": "shell"
+        },
+        ".": {
+          "material": "air",
+          "role": "opening"
+        },
+        "=": {
+          "material": "window_frame",
+          "role": "shell"
+        },
+        "A": {
+          "facing": "s",
+          "furniture": "washbasin"
+        },
+        "B": {
+          "furniture": "medical_examination_couch"
+        },
+        "C": {
+          "furniture": "medical_card_file",
+          "loot": "medical_filler"
+        },
+        "D": {
+          "furniture": "wood_door"
+        },
+        "E": {
+          "facing": "e",
+          "furniture": "station_emergency_door"
+        },
+        "F": {
+          "furniture": "medical_folding_screen"
+        },
+        "I": {
+          "material": "timber_beam_z",
+          "role": "shell"
+        },
+        "L": {
+          "furniture": "shelf",
+          "loot": "medical_filler"
+        },
+        "M": {
+          "facing": "s",
+          "furniture": "medical_cabinet",
+          "loot": "medical_filler"
+        },
+        "O": {
+          "facing": "e",
+          "furniture": "wood_door"
+        },
+        "S": {
+          "furniture": "medical_steam_sterilizer"
+        },
+        "T": {
+          "facing": "s",
+          "furniture": "toilet"
+        },
+        "W": {
+          "furniture": "desk",
+          "loot": "medical_filler"
+        },
+        "^": {
+          "material": "roof",
+          "role": "shell"
+        },
+        "b": {
+          "furniture": "bed"
+        },
+        "c": {
+          "facing": "e",
+          "furniture": "chair"
+        },
+        "k": {
+          "material": "concrete",
+          "role": "shell"
+        }
+      },
+      "ports": [],
+      "size": [21, 8, 14],
+      "style": "rural_site"
+    },
+    {
+      "anchors": {},
+      "id": "rural_medical_grounds_plot_body",
+      "layers": [
+        [
+          "ggggggggggggggggggggg",
+          "ggggggggggggggggggggg",
+          "ggggggggggggggggggggg",
+          "ggggggggggggggggggggg",
+          "ggggggggggggggggggggg",
+          "ggggggggggggggggggggg",
+          "ggggggggggggggggggggg",
+          "ggggggggggggggggggggg",
+          "ggggggggggggggggggggg",
+          "ggggggggggggggggggggg",
+          "ggggggggggggggggggggg",
+          "ggggggggggggggggggggg",
+          "ggggggggggggggggggggg",
+          "ggggggggggggggggggggg",
+          "ggggggggrrrrrgggggggg",
+          "ggggggggrrrrrgddddddg",
+          "ggggggggrrrrrgddddddg",
+          "ggggggggrrrrrgddddddg",
+          "ggggggggrrrrrgddddddg",
+          "ggggggggrrrrrgddddddg",
+          "ggggggggrrrrrgddddddg",
+          "ggggggggrrrrrgddddddg",
+          "ggggggggrrrrrgddddddg",
+          "ggggggggggggggggggggg"
+        ],
+        [
+          ".....................",
+          ".....................",
+          ".....................",
+          ".....................",
+          ".....................",
+          ".....................",
+          ".....................",
+          "..ii.............ii..",
+          "...SS................",
+          "...SS..........ss....",
+          "...............ss....",
+          ".....................",
+          ".....................",
+          ".....................",
+          ".......w.....w.......",
+          ".....................",
+          ".......w.............",
+          ".....................",
+          ".............w.......",
+          ".....................",
+          ".BBBB............NN..",
+          ".BBBB............NN..",
+          ".w.....w.....w.......",
+          "....................."
+        ],
+        [
+          ".....................",
+          ".....................",
+          ".....................",
+          ".....................",
+          ".....................",
+          ".....................",
+          ".....................",
+          "..ii.............ii..",
+          "...SS................",
+          "...SS................",
+          ".....................",
+          ".....................",
+          ".....................",
+          ".....................",
+          ".....................",
+          ".....................",
+          ".....................",
+          ".....................",
+          ".....................",
+          ".....................",
+          ".................NN..",
+          ".................NN..",
+          ".....................",
+          "....................."
+        ],
+        [
+          ".....................",
+          ".....................",
+          ".....................",
+          ".....................",
+          ".....................",
+          ".....................",
+          ".....................",
+          ".....................",
+          "...SS................",
+          "...SS................",
+          ".....................",
+          ".....................",
+          ".....................",
+          ".....................",
+          ".....................",
+          ".....................",
+          ".....................",
+          ".....................",
+          ".....................",
+          ".....................",
+          ".....................",
+          ".....................",
+          ".....................",
+          "....................."
+        ]
+      ],
+      "lootContext": {
+        "tier": "Tier1",
+        "usage": ["Medical"]
+      },
+      "ownership": {
+        "layers": [
+          [
+            ".....................",
+            ".....................",
+            ".....................",
+            ".....................",
+            ".....................",
+            ".....................",
+            ".....................",
+            ".....................",
+            ".....................",
+            ".....................",
+            ".....................",
+            ".....................",
+            ".....................",
+            ".....................",
+            "........SSSSS........",
+            "........SSSSS.SSSSSS.",
+            "........SSSSS.SSSSSS.",
+            "........SSSSS.SSSSSS.",
+            "........SSSSS.SSSSSS.",
+            "........SSSSS.SSSSSS.",
+            "........SSSSS.SSSSSS.",
+            "........SSSSS.SSSSSS.",
+            "........SSSSS.SSSSSS.",
+            "....................."
+          ],
+          [
+            ".....................",
+            ".....................",
+            ".....................",
+            ".....................",
+            ".....................",
+            ".....................",
+            ".....................",
+            "..SS.............SS..",
+            "...SS................",
+            "...SS..........SS....",
+            "...............SS....",
+            ".....................",
+            ".....................",
+            ".....................",
+            ".......S.....S.......",
+            ".....................",
+            ".......S.............",
+            ".....................",
+            ".............S.......",
+            ".....................",
+            ".SSSS............SS..",
+            ".SSSS............SS..",
+            ".S.....S.....S.......",
+            "....................."
+          ],
+          [
+            ".....................",
+            ".....................",
+            ".....................",
+            ".....................",
+            ".....................",
+            ".....................",
+            ".....................",
+            "..SS.............SS..",
+            "...SS................",
+            "...SS................",
+            ".....................",
+            ".....................",
+            ".....................",
+            ".....................",
+            ".....................",
+            ".....................",
+            ".....................",
+            ".....................",
+            ".....................",
+            ".....................",
+            ".................SS..",
+            ".................SS..",
+            ".....................",
+            "....................."
+          ],
+          [
+            ".....................",
+            ".....................",
+            ".....................",
+            ".....................",
+            ".....................",
+            ".....................",
+            ".....................",
+            ".....................",
+            "...SS................",
+            "...SS................",
+            ".....................",
+            ".....................",
+            ".....................",
+            ".....................",
+            ".....................",
+            ".....................",
+            ".....................",
+            ".....................",
+            ".....................",
+            ".....................",
+            ".....................",
+            ".....................",
+            ".....................",
+            "....................."
+          ]
+        ]
+      },
+      "palette": {
+        ".": {
+          "ground": true
+        },
+        "B": {
+          "furniture": "medical_bike_rack"
+        },
+        "N": {
+          "furniture": "medical_bin_enclosure"
+        },
+        "S": {
+          "furniture": "shrub_tall"
+        },
+        "d": {
+          "material": "dirt",
+          "role": "shell"
+        },
+        "g": {
+          "ground": true
+        },
+        "i": {
+          "furniture": "creeper_strip"
+        },
+        "r": {
+          "material": "dirt",
+          "role": "shell"
+        },
+        "s": {
+          "furniture": "shrub_small"
+        },
+        "w": {
+          "furniture": "weed_tuft"
+        }
+      },
+      "ports": [],
+      "size": [21, 4, 24],
+      "style": "rural_site"
+    },
+    {
+      "anchors": {},
+      "id": "rural_substation_plot_body",
+      "layers": [
+        [
+          "####################",
+          "#kkkkkkkkkkkkkkkkkk#",
+          "#kkkkkkkkkkkkkkkkkk#",
+          "#kkkkkkkkkkkkkkkkkk#",
+          "#kkkkkkkkkkkkkkkkkk#",
+          "#kkkkkkkkkkkkkkkkkk#",
+          "#kkkkkkkkkkkkkkkkkk#",
+          "#kkkkkkkkkkkkkkkkkk#",
+          "#kkkkkkkkkkkkkkkkkk#",
+          "#kkkkkkkkkkkkkkkkkk#",
+          "#kkkkkkkkkkkkkkkkkk#",
+          "####################"
+        ],
+        [
+          "####################",
+          "#PPPPPP#KKKKKK.#a..#",
+          "#.....l#KKKKKK.#a..#",
+          "#.....l#.......#b..#",
+          "#c.....#.......#b..#",
+          "#WWW...O......N#s..#",
+          "#WWW...O......N#s..#",
+          "#......#B......#...#",
+          "#......#B......O...#",
+          "#L..WWW#.......O..M#",
+          "#L..WWW#QQ...QQ#..M#",
+          "##########DD########"
+        ],
+        [
+          "####################",
+          "#PPPPPP#KKKKKK.#a..#",
+          "#.....l#KKKKKK.#a..#",
+          "#.....l#.......#b..#",
+          "#c.....#.......#b..#",
+          "#WWW...O......N#s..#",
+          "#WWW...O......N#s..#",
+          "#......#B......#...#",
+          "#......#B......O...#",
+          "#L..WWW#.......O..M#",
+          "#L..WWW#QQ...QQ#..M#",
+          "##########DD########"
+        ],
+        [
+          "####################",
+          "#PPPPPP#KKKKKK.#a..#",
+          "#.....l#KKKKKK.#a..#",
+          "#.....l#.......#b..#",
+          "#......#.......#b..#",
+          "=......O......N#s..#",
+          "=......O......N#s..#",
+          "#......#B......#...#",
+          "#......#B......O...#",
+          "#......#.......O...#",
+          "#......#QQ...QQ#...#",
+          "##==#==###DD########"
+        ],
+        [
+          "####################",
+          "#PPPPPP#KKKKKK.#a..#",
+          "#.....l#KKKKKK.#a..#",
+          "#.....l#.......#b..#",
+          "#......#.......#b..#",
+          ".......O......N#s..#",
+          ".......O......N#s..#",
+          "#......#B......#...#",
+          "#......#B......O...#",
+          "#......#.......O...#",
+          "#......#QQ...QQ#...#",
+          "##..#..###DD########"
+        ],
+        [
+          "##..#..##..#..######",
+          "#......#.......#...#",
+          "#......#.......#...#",
+          "#......#.......#...#",
+          "#......#.......#...#",
+          "#......#.......#...#",
+          "#......#.......#...#",
+          "#......#.......#...#",
+          "#......#.......#...#",
+          "#......#.......#...#",
+          "#......#.......#...#",
+          "####################"
+        ],
+        [
+          "####################",
+          "#kkkkkkkkkkkkkkkkkk#",
+          "#kkkkkkkkkkkkkkkkkk#",
+          "#kkkkkkkkkkkkkkkkkk#",
+          "#kkkkkkkkkkkkkkkkkk#",
+          "#kkkkkkkkkkkkkkkkkk#",
+          "#kkkkkkkkkkkkkkkkkk#",
+          "#kkkkkkkkkkkkkkkkkk#",
+          "#kkkkkkkkkkkkkkkkkk#",
+          "#kkkkkkkkkkkkkkkkkk#",
+          "#kkkkkkkkkkkkkkkkkk#",
+          "####################"
+        ],
+        [
+          "....................",
+          "....................",
+          "....................",
+          "...................#",
+          "....................",
+          "....................",
+          "....................",
+          "....................",
+          "....................",
+          "....................",
+          "....................",
+          "...................."
+        ],
+        [
+          "....................",
+          "....................",
+          "....................",
+          "...................#",
+          "....................",
+          "....................",
+          "....................",
+          "....................",
+          "....................",
+          "....................",
+          "....................",
+          "...................."
+        ]
+      ],
+      "lootContext": {
+        "tier": "Tier1",
+        "usage": ["Industrial"]
+      },
+      "ownership": {
+        "layers": [
+          [
+            "SSSSSSSSSSSSSSSSSSSS",
+            "SSSSSSSSSSSSSSSSSSSS",
+            "SSSSSSSSSSSSSSSSSSSS",
+            "SSSSSSSSSSSSSSSSSSSS",
+            "SSSSSSSSSSSSSSSSSSSS",
+            "SSSSSSSSSSSSSSSSSSSS",
+            "SSSSSSSSSSSSSSSSSSSS",
+            "SSSSSSSSSSSSSSSSSSSS",
+            "SSSSSSSSSSSSSSSSSSSS",
+            "SSSSSSSSSSSSSSSSSSSS",
+            "SSSSSSSSSSSSSSSSSSSS",
+            "SSSSSSSSSSSSSSSSSSSS"
+          ],
+          [
+            "SSSSSSSSSSSSSSSSSSSS",
+            "SSSSSSSSSSSSSSRSSRRS",
+            "SRRRRRSSSSSSSSRSSRRS",
+            "SRRRRRSSRRRRRRRSSRRS",
+            "SSRRRRRSRRRRRRRSSRRS",
+            "SSSSRRRSRRRRRRSSSRRS",
+            "SSSSRRRSRRRRRRSSSRRS",
+            "SRRRRRRSSRRRRRRSRRRS",
+            "SRRRRRRSSRRRRRRSRRRS",
+            "SSRRSSSSRRRRRRRSRRSS",
+            "SSRRSSSSSSRRRSSSRRSS",
+            "SSSSSSSSSSSSSSSSSSSS"
+          ],
+          [
+            "SSSSSSSSSSSSSSSSSSSS",
+            "SSSSSSSSSSSSSSRSSRRS",
+            "SRRRRRSSSSSSSSRSSRRS",
+            "SRRRRRSSRRRRRRRSSRRS",
+            "SSRRRRRSRRRRRRRSSRRS",
+            "SSSSRRRSRRRRRRSSSRRS",
+            "SSSSRRRSRRRRRRSSSRRS",
+            "SRRRRRRSSRRRRRRSRRRS",
+            "SRRRRRRSSRRRRRRSRRRS",
+            "SSRRSSSSRRRRRRRSRRSS",
+            "SSRRSSSSSSRRRSSSRRSS",
+            "SSSSSSSSSSSSSSSSSSSS"
+          ],
+          [
+            "SSSSSSSSSSSSSSSSSSSS",
+            "SSSSSSSSSSSSSSRSSRRS",
+            "SRRRRRSSSSSSSSRSSRRS",
+            "SRRRRRSSRRRRRRRSSRRS",
+            "SRRRRRRSRRRRRRRSSRRS",
+            "SRRRRRRSRRRRRRSSSRRS",
+            "SRRRRRRSRRRRRRSSSRRS",
+            "SRRRRRRSSRRRRRRSRRRS",
+            "SRRRRRRSSRRRRRRSRRRS",
+            "SRRRRRRSRRRRRRRSRRRS",
+            "SRRRRRRSSSRRRSSSRRRS",
+            "SSSSSSSSSSSSSSSSSSSS"
+          ],
+          [
+            "SSSSSSSSSSSSSSSSSSSS",
+            "SSSSSSSSSSSSSSRSSRRS",
+            "SRRRRRSSSSSSSSRSSRRS",
+            "SRRRRRSSRRRRRRRSSRRS",
+            "SRRRRRRSRRRRRRRSSRRS",
+            "RRRRRRRSRRRRRRSSSRRS",
+            "RRRRRRRSRRRRRRSSSRRS",
+            "SRRRRRRSSRRRRRRSRRRS",
+            "SRRRRRRSSRRRRRRSRRRS",
+            "SRRRRRRSRRRRRRRSRRRS",
+            "SRRRRRRSSSRRRSSSRRRS",
+            "SSRRSRRSSSSSSSSSSSSS"
+          ],
+          [
+            "SSRRSRRSSRRSRRSSSSSS",
+            "SRRRRRRSRRRRRRRSRRRS",
+            "SRRRRRRSRRRRRRRSRRRS",
+            "SRRRRRRSRRRRRRRSRRRS",
+            "SRRRRRRSRRRRRRRSRRRS",
+            "SRRRRRRSRRRRRRRSRRRS",
+            "SRRRRRRSRRRRRRRSRRRS",
+            "SRRRRRRSRRRRRRRSRRRS",
+            "SRRRRRRSRRRRRRRSRRRS",
+            "SRRRRRRSRRRRRRRSRRRS",
+            "SRRRRRRSRRRRRRRSRRRS",
+            "SSSSSSSSSSSSSSSSSSSS"
+          ],
+          [
+            "SSSSSSSSSSSSSSSSSSSS",
+            "SSSSSSSSSSSSSSSSSSSS",
+            "SSSSSSSSSSSSSSSSSSSS",
+            "SSSSSSSSSSSSSSSSSSSS",
+            "SSSSSSSSSSSSSSSSSSSS",
+            "SSSSSSSSSSSSSSSSSSSS",
+            "SSSSSSSSSSSSSSSSSSSS",
+            "SSSSSSSSSSSSSSSSSSSS",
+            "SSSSSSSSSSSSSSSSSSSS",
+            "SSSSSSSSSSSSSSSSSSSS",
+            "SSSSSSSSSSSSSSSSSSSS",
+            "SSSSSSSSSSSSSSSSSSSS"
+          ],
+          [
+            "RRRRRRRRRRRRRRRRRRRR",
+            "RRRRRRRRRRRRRRRRRRRR",
+            "RRRRRRRRRRRRRRRRRRRR",
+            "RRRRRRRRRRRRRRRRRRRS",
+            "RRRRRRRRRRRRRRRRRRRR",
+            "RRRRRRRRRRRRRRRRRRRR",
+            "RRRRRRRRRRRRRRRRRRRR",
+            "RRRRRRRRRRRRRRRRRRRR",
+            "RRRRRRRRRRRRRRRRRRRR",
+            "RRRRRRRRRRRRRRRRRRRR",
+            "RRRRRRRRRRRRRRRRRRRR",
+            "RRRRRRRRRRRRRRRRRRRR"
+          ],
+          [
+            "RRRRRRRRRRRRRRRRRRRR",
+            "RRRRRRRRRRRRRRRRRRRR",
+            "RRRRRRRRRRRRRRRRRRRR",
+            "RRRRRRRRRRRRRRRRRRRS",
+            "RRRRRRRRRRRRRRRRRRRR",
+            "RRRRRRRRRRRRRRRRRRRR",
+            "RRRRRRRRRRRRRRRRRRRR",
+            "RRRRRRRRRRRRRRRRRRRR",
+            "RRRRRRRRRRRRRRRRRRRR",
+            "RRRRRRRRRRRRRRRRRRRR",
+            "RRRRRRRRRRRRRRRRRRRR",
+            "RRRRRRRRRRRRRRRRRRRR"
+          ]
+        ]
+      },
+      "palette": {
+        "#": {
+          "material": "brick",
+          "role": "shell"
+        },
+        ".": {
+          "material": "air",
+          "role": "opening"
+        },
+        "=": {
+          "material": "window_frame",
+          "role": "shell"
+        },
+        "B": {
+          "facing": "e",
+          "furniture": "substation_panel"
+        },
+        "D": {
+          "furniture": "wood_door"
+        },
+        "K": {
+          "facing": "s",
+          "furniture": "substation_switchgear"
+        },
+        "L": {
+          "facing": "e",
+          "furniture": "washbasin"
+        },
+        "M": {
+          "facing": "w",
+          "furniture": "washbasin"
+        },
+        "N": {
+          "facing": "w",
+          "furniture": "substation_panel"
+        },
+        "O": {
+          "facing": "e",
+          "furniture": "wood_door"
+        },
+        "P": {
+          "facing": "s",
+          "furniture": "substation_panel"
+        },
+        "Q": {
+          "furniture": "substation_panel"
+        },
+        "W": {
+          "furniture": "desk",
+          "loot": "desk"
+        },
+        "a": {
+          "facing": "e",
+          "furniture": "shelf",
+          "loot": "garage_stock"
+        },
+        "b": {
+          "facing": "e",
+          "furniture": "shelf",
+          "loot": "building_tools"
+        },
+        "c": {
+          "furniture": "chair"
+        },
+        "k": {
+          "material": "slab_deck",
+          "role": "shell"
+        },
+        "l": {
+          "facing": "w",
+          "furniture": "shelf",
+          "loot": "shelf"
+        },
+        "s": {
+          "facing": "e",
+          "furniture": "shelf",
+          "loot": "shelf"
+        }
+      },
+      "ports": [],
+      "size": [20, 9, 12],
+      "style": "rural_site"
+    },
+    {
+      "anchors": {},
+      "id": "rural_substation_yard_plot_body",
+      "layers": [
+        [
+          "........................",
+          "........................",
+          "........................",
+          "........................",
+          "........................",
+          "........................",
+          "........................",
+          ".................aaaaaa.",
+          "................aaaaaaa.",
+          "................aaaaaaa.",
+          "..................aaaa.."
+        ],
+        [
+          "ffffffffffffffffffffffff",
+          "f........iiiiii........f",
+          "f...RRR................f",
+          "f........TTTTTT........f",
+          "f.ss.....TTTTTT........f",
+          "f.ss.....TTTTTT........f",
+          "f........TTTTTT........f",
+          "f........TTTTTT........f",
+          "f................w..w..f",
+          "f..................w..wf",
+          "fffffffffffffffffff...ff"
+        ],
+        [
+          "ffffffffffffffffffffffff",
+          "f........iiiiii........f",
+          "f...RRR................f",
+          "f........TTTTTT........f",
+          "f........TTTTTT........f",
+          "f........TTTTTT........f",
+          "f........TTTTTT........f",
+          "f........TTTTTT........f",
+          "f......................f",
+          "f......................f",
+          "fffffffffffffffffff...ff"
+        ],
+        [
+          "ffffffffffffffffffffffff",
+          "f......................f",
+          "f...RRR................f",
+          "f........TTTTTT........f",
+          "f........TTTTTT........f",
+          "f........TTTTTT........f",
+          "f........TTTTTT........f",
+          "f........TTTTTT........f",
+          "f......................f",
+          "f......................f",
+          "fffffffffffffffffff...ff"
+        ],
+        [
+          "ffffffffffffffffffffffff",
+          "f......................f",
+          "f...RRR................f",
+          "f........TTTTTT........f",
+          "f........TTTTTT........f",
+          "f........TTTTTT........f",
+          "f........TTTTTT........f",
+          "f........TTTTTT........f",
+          "f......................f",
+          "f......................f",
+          "fffffffffffffffffff...ff"
+        ],
+        [
+          "........................",
+          "........................",
+          "....RRR.................",
+          ".........TTTTTT.........",
+          ".........TTTTTT.........",
+          ".........TTTTTT.........",
+          ".........TTTTTT.........",
+          ".........TTTTTT.........",
+          "........................",
+          "........................",
+          "........................"
+        ],
+        [
+          "........................",
+          "........................",
+          "........................",
+          ".........TTTTTT.........",
+          ".........TTTTTT.........",
+          ".........TTTTTT.........",
+          ".........TTTTTT.........",
+          ".........TTTTTT.........",
+          "........................",
+          "........................",
+          "........................"
+        ],
+        [
+          "........................",
+          "........................",
+          "........................",
+          ".........TTTTTT.........",
+          ".........TTTTTT.........",
+          ".........TTTTTT.........",
+          ".........TTTTTT.........",
+          ".........TTTTTT.........",
+          "........................",
+          "........................",
+          "........................"
+        ]
+      ],
+      "lootContext": {
+        "tier": "Tier1",
+        "usage": []
+      },
+      "ownership": {
+        "layers": [
+          [
+            "........................",
+            "........................",
+            "........................",
+            "........................",
+            "........................",
+            "........................",
+            "........................",
+            ".................SSSSSS.",
+            "................SSSSSSS.",
+            "................SSSSSSS.",
+            "..................SSSS.."
+          ],
+          [
+            "SSSSSSSSSSSSSSSSSSSSSSSS",
+            "S........SSSSSS........S",
+            "S...SSS................S",
+            "S........SSSSSS........S",
+            "S.SS.....SSSSSS........S",
+            "S.SS.....SSSSSS........S",
+            "S........SSSSSS........S",
+            "S........SSSSSS........S",
+            "S................S..S..S",
+            "S..................S..SS",
+            "SSSSSSSSSSSSSSSSSSS...SS"
+          ],
+          [
+            "SSSSSSSSSSSSSSSSSSSSSSSS",
+            "S........SSSSSS........S",
+            "S...SSS................S",
+            "S........SSSSSS........S",
+            "S........SSSSSS........S",
+            "S........SSSSSS........S",
+            "S........SSSSSS........S",
+            "S........SSSSSS........S",
+            "S......................S",
+            "S......................S",
+            "SSSSSSSSSSSSSSSSSSS...SS"
+          ],
+          [
+            "SSSSSSSSSSSSSSSSSSSSSSSS",
+            "S......................S",
+            "S...SSS................S",
+            "S........SSSSSS........S",
+            "S........SSSSSS........S",
+            "S........SSSSSS........S",
+            "S........SSSSSS........S",
+            "S........SSSSSS........S",
+            "S......................S",
+            "S......................S",
+            "SSSSSSSSSSSSSSSSSSS...SS"
+          ],
+          [
+            "SSSSSSSSSSSSSSSSSSSSSSSS",
+            "S......................S",
+            "S...SSS................S",
+            "S........SSSSSS........S",
+            "S........SSSSSS........S",
+            "S........SSSSSS........S",
+            "S........SSSSSS........S",
+            "S........SSSSSS........S",
+            "S......................S",
+            "S......................S",
+            "SSSSSSSSSSSSSSSSSSS...SS"
+          ],
+          [
+            "........................",
+            "........................",
+            "....SSS.................",
+            ".........SSSSSS.........",
+            ".........SSSSSS.........",
+            ".........SSSSSS.........",
+            ".........SSSSSS.........",
+            ".........SSSSSS.........",
+            "........................",
+            "........................",
+            "........................"
+          ],
+          [
+            "........................",
+            "........................",
+            "........................",
+            ".........SSSSSS.........",
+            ".........SSSSSS.........",
+            ".........SSSSSS.........",
+            ".........SSSSSS.........",
+            ".........SSSSSS.........",
+            "........................",
+            "........................",
+            "........................"
+          ],
+          [
+            "........................",
+            "........................",
+            "........................",
+            ".........SSSSSS.........",
+            ".........SSSSSS.........",
+            ".........SSSSSS.........",
+            ".........SSSSSS.........",
+            ".........SSSSSS.........",
+            "........................",
+            "........................",
+            "........................"
+          ]
+        ]
+      },
+      "palette": {
+        ".": {
+          "ground": true
+        },
+        "R": {
+          "facing": "s",
+          "furniture": "substation_disconnector"
+        },
+        "T": {
+          "facing": "s",
+          "furniture": "substation_transformer"
+        },
+        "a": {
+          "material": "asphalt",
+          "role": "shell"
+        },
+        "f": {
+          "material": "chain_link",
+          "role": "shell"
+        },
+        "i": {
+          "furniture": "creeper_strip"
+        },
+        "p": {
+          "furniture": "substation_pole"
+        },
+        "s": {
+          "furniture": "shrub_small"
+        },
+        "w": {
+          "furniture": "weed_tuft"
+        }
+      },
+      "ports": [],
+      "size": [24, 8, 11],
+      "style": "rural_site"
+    },
+    {
+      "anchors": {},
+      "id": "rural_substation_pole_plot_body",
+      "layers": [
+        ["..", ".."],
+        ["pp", "pp"],
+        ["pp", "pp"],
+        ["pp", "pp"],
+        ["pp", "pp"],
+        ["pp", "pp"],
+        ["pp", "pp"],
+        ["pp", "pp"],
+        ["pp", "pp"],
+        ["pp", "pp"],
+        ["pp", "pp"],
+        ["pp", "pp"],
+        ["pp", "pp"],
+        ["pp", "pp"],
+        ["pp", "pp"],
+        ["pp", "pp"],
+        ["pp", "pp"],
+        ["pp", "pp"],
+        ["pp", "pp"],
+        ["pp", "pp"],
+        ["pp", "pp"]
+      ],
+      "lootContext": {
+        "tier": "Tier1",
+        "usage": []
+      },
+      "ownership": {
+        "layers": [
+          ["..", ".."],
+          ["SS", "SS"],
+          ["SS", "SS"],
+          ["SS", "SS"],
+          ["SS", "SS"],
+          ["SS", "SS"],
+          ["SS", "SS"],
+          ["SS", "SS"],
+          ["SS", "SS"],
+          ["SS", "SS"],
+          ["SS", "SS"],
+          ["SS", "SS"],
+          ["SS", "SS"],
+          ["SS", "SS"],
+          ["SS", "SS"],
+          ["SS", "SS"],
+          ["SS", "SS"],
+          ["SS", "SS"],
+          ["SS", "SS"],
+          ["SS", "SS"],
+          ["SS", "SS"]
+        ]
+      },
+      "palette": {
+        ".": {
+          "ground": true
+        },
+        "R": {
+          "facing": "s",
+          "furniture": "substation_disconnector"
+        },
+        "T": {
+          "facing": "s",
+          "furniture": "substation_transformer"
+        },
+        "a": {
+          "material": "asphalt",
+          "role": "shell"
+        },
+        "f": {
+          "material": "chain_link",
+          "role": "shell"
+        },
+        "i": {
+          "furniture": "creeper_strip"
+        },
+        "p": {
+          "furniture": "substation_pole"
+        },
+        "s": {
+          "furniture": "shrub_small"
+        },
+        "w": {
+          "furniture": "weed_tuft"
+        }
+      },
+      "ports": [],
+      "size": [2, 21, 2],
+      "style": "rural_site"
+    }
+  ],
+  "mapStyles": [
+    {
+      "bindings": {
+        "air": {
+          "block": "air",
+          "role": "opening"
+        },
+        "asphalt": {
+          "block": "asphalt",
+          "role": "shell"
+        },
+        "brick": {
+          "block": "brick",
+          "role": "shell"
+        },
+        "chain_link": {
+          "block": "chain_link",
+          "role": "shell"
+        },
+        "concrete": {
+          "block": "concrete",
+          "role": "shell"
+        },
+        "dirt": {
+          "block": "dirt",
+          "role": "shell"
+        },
+        "roof": {
+          "block": "roof",
+          "role": "shell"
+        },
+        "slab_deck": {
+          "block": "slab_deck",
+          "role": "shell"
+        },
+        "steel_joist": {
+          "block": "steel_joist",
+          "role": "shell"
+        },
+        "timber_beam_z": {
+          "block": "timber_beam_z",
+          "role": "shell"
+        },
+        "window_frame": {
+          "block": "window_frame",
+          "role": "shell"
+        }
+      },
+      "id": "rural_site"
+    }
+  ]
+}
