@@ -52,6 +52,10 @@ local core = import 'ui-core-text.libsonnet';
       },
     },
     refusalSound: 'player_nope',
+    diffLockSounds: {
+      release: 'diff_lock_release',
+      engage: ['diff_lock_engage_1', 'diff_lock_engage_2', 'diff_lock_engage_3'],
+    },
     audioVolumes: { master: 0.8, world: 0.8, body: 0.8, ui: 0.8 },
     restLabels: { rest: 'Resting', sleep: 'Sleeping' },
     doorCloseBlockedMessages: {

@@ -71,6 +71,8 @@ export interface LockStep {
   /** Each differential of this role, and the shafts it joins. */
   readonly dividers: readonly { readonly fittingId: string; readonly outputs: readonly CoupledOutput[] }[];
   readonly couplings: readonly SelectedCoupling[];
+  /** Every differential of this role has failed, so a driver's press passes the stage by. */
+  readonly lost?: true;
 }
 
 /** The locks a build offers on the wheels it has: see `driveLocksOf`. */
@@ -485,12 +487,15 @@ export const driveLocksOf = (
   const roles = LOCK_ROLES.filter((role) => dividers.some((divider) => divider.role === role));
   const now = working ?? { drive: placed, wheels };
   const joined = working ? dividersOf(working, engine) : dividers;
+  const whole = new Set(now.drive.flatMap(({ id, lockable }) => (lockable ? [id] : [])));
   const steps = roles.map((role, at): LockStep => {
     const upTo = joined.filter((divider) => roles.indexOf(divider.role) <= at);
+    const lost = !dividers.some((divider) => divider.role === role && whole.has(divider.fittingId));
     return {
       role,
       dividers: upTo.filter((divider) => divider.role === role),
       couplings: walkDrive(now.drive, engine, new Set(upTo.map(({ fittingId }) => fittingId))).couplings,
+      ...(lost && { lost }),
     };
   });
   const firstOpen = roles.findIndex((role) => dividers.some((divider) => divider.role === role && !divider.locked));
@@ -806,7 +811,7 @@ export interface PowertrainState {
 
 /** What asking for the next stage of the locks did: the stage now in, or why nothing changed. */
 export type LockChange =
-  | { readonly ok: true; readonly stage: LockStage }
+  | { readonly ok: true; readonly stage: LockStage; readonly unchanged?: true }
   | { readonly ok: false; readonly refusal: 'unfitted' | 'incomplete' | 'tooFast' };
 
 /**
@@ -1173,10 +1178,13 @@ export class Powertrain {
     return true;
   }
 
-  /** Releases every lock, at any speed. */
+  /** Releases every lock, at any speed. With none in, the selection stays as it was and says so. */
   releaseLocks(): LockChange {
     if (!this.plan.locks) {
       return { ok: false, refusal: 'unfitted' };
+    }
+    if (this.locked === 'open') {
+      return { ok: true, stage: 'open', unchanged: true };
     }
     this.locked = 'open';
     return { ok: true, stage: 'open' };
@@ -1191,7 +1199,8 @@ export class Powertrain {
     if (!locks) {
       return { ok: false, refusal: 'unfitted' };
     }
-    const next = locks.steps[locks.steps.findIndex(({ role }) => role === this.locked) + 1];
+    const at = locks.steps.findIndex(({ role }) => role === this.locked);
+    const next = locks.steps.slice(at + 1).find(({ lost }) => !lost);
     if (!next) {
       return this.locked === 'open' ? { ok: false, refusal: 'incomplete' } : this.releaseLocks();
     }

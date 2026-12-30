@@ -144,19 +144,22 @@ local automatic(box) = box + {
   name: 'Automatic ' + std.asciiLower(box.name),
   vehicle+: { gearbox: { ratios: box.vehicle.gearbox.ratios, reverseRatio: box.vehicle.gearbox.reverseRatio } + byItself },
 };
-// A transfer case divides the drive evenly between the front and rear shafts. It has no differential, so the two
-// shafts turn together and an axle that loses its grip cannot take the drive from the one that holds.
-local coupledHalves = { split: { front: 0.5, rear: 0.5 }, coupled: true };
+// A transfer case divides the drive evenly between the front and rear shafts. One with no differential turns the two
+// shafts together, so an axle that loses its grip cannot take the drive from the one that holds. One with a
+// differential has a lock for its driver, which these come with engaged, as four-wheel drive for the rough.
+local halves = { split: { front: 0.5, rear: 0.5 } };
+local coupledHalves = halves { coupled: true };
+local lockableHalves = halves { lockable: { role: 'centre', initiallyLocked: true } };
 // The LT230's low range, the case of the upright British 4x4s.
 local lt230LowRange = 3.32 / 1.22;
 // A four-wheel-drive build's gearbox also divides the drive between its front and rear shafts, in the gearbox's own
 // model, as the release has no transfer case for it. `lowRange` is for a build whose real case has two speeds. It is
 // the real low gear over the real high one, not the low gear itself, because the high range is direct here and the
 // final drives already carry what a real case's high gear adds.
-local withTransferCase(box, lowRange=null) = box + {
+local withTransferCase(box, lowRange=null, case=coupledHalves) = box + {
   id: box.id + '_4wd',
   name: box.name + ' with transfer case',
-  vehicle+: coupledHalves + { [if lowRange != null then 'lowRange']: lowRange },
+  vehicle+: case + { [if lowRange != null then 'lowRange']: lowRange },
 };
 local gearboxInline = gearbox('gearbox_inline', 'Inline gearbox', [4, 3], { ratios: [2.9, 1.9, 1.4, 1.0, 0.8], reverseRatio: 2.6 } + byHand)
                       + fitsAs('gearbox_longitudinal_car') + holds({ prop_shaft: 'Prop shaft' });
@@ -1572,7 +1575,7 @@ local cabOverBeam(wheel, arch) = {
     }) + holdsGearbox + fitsAs('engine_tactical'),
     gearboxTruck,
     // The light tactical vehicle's case, after the NP242 of the HMMWV, whose high range is direct.
-    withTransferCase(gearboxTruck, lowRange=2.72) + fitsAs('gearbox_truck_integral_transfer') + holdsShafts,
+    withTransferCase(gearboxTruck, lowRange=2.72, case=lockableHalves) + fitsAs('gearbox_truck_integral_transfer') + holdsShafts,
     part('radiator_van', 'Van radiator', [8, 4], []) + { vehicle+: { group: 'radiator' } },
     exhaustSection('exhaust_military', 'Military exhaust', [10, 2]) + vehicles.bulky,
     part('marker_lamp', 'Marker lamp', [2, 1], ['light']),
@@ -1676,7 +1679,7 @@ local cabOverBeam(wheel, arch) = {
     gearbox('classic_4x4_gearbox', '4×4 gearbox', [4, 3], gearboxInline.vehicle.gearbox)
     + fitsAs('gearbox_classic_4x4') + holds({ transfer_case: 'Transfer case' }),
     part('classic_4x4_transfer_case', '4×4 transfer case', [4, 3], ['transmission', 'structure']) + {
-      vehicle+: coupledHalves + { lowRange: lt230LowRange },
+      vehicle+: lockableHalves + { lowRange: lt230LowRange },
     } + fitsAs('transfer_classic_4x4') + holdsShafts + vehicles.bulky,
     part('classic_4x4_front_shaft', '4×4 front prop shaft', [8, 1], ['shaft']) + fitsAs('shaft_classic_front') + vehicles.bulky,
     part('classic_4x4_rear_shaft', '4×4 rear prop shaft', [8, 1], ['shaft']) + fitsAs('shaft_classic_rear') + vehicles.bulky,
@@ -1822,14 +1825,14 @@ local cabOverBeam(wheel, arch) = {
     // 0.375 m, since a brake's torque stops the car through its wheel; the handbrake is on the rear axle.
     portalAxle('cab_over_field_car_rear_axle', 'Cab-over 4×4 rear axle', cabOverFinalDrive) + {
       model: 'cab_over_field_car_axle',
-      vehicle+: cabOverBeam('rear_wheel_near', cabOver.rearArch),
+      vehicle+: cabOverBeam('rear_wheel_near', cabOver.rearArch) + { lockable: { role: 'rear' } },
     } + fitsAs('cab_over_rear_axle') + wheelSites('rear') + braked(2550, 5100),
     portalAxle('cab_over_field_car_front_axle', 'Cab-over 4×4 front axle', cabOverFinalDrive, ['steered', 'structure', 'axle']) + {
       model: 'cab_over_field_car_axle',
-      vehicle+: cabOverBeam('front_wheel_near', cabOver.frontArch),
+      vehicle+: cabOverBeam('front_wheel_near', cabOver.frontArch) + { lockable: { role: 'front' } },
     } + fitsAs('cab_over_front_axle') + wheelSites('front') + braked(2700),
     part('cab_over_field_car_transfer_case', 'Cab-over 4×4 transfer case', [4, 3], ['transmission', 'structure']) + {
-      vehicle+: coupledHalves + { lowRange: lt230LowRange },
+      vehicle+: lockableHalves + { lowRange: lt230LowRange },
     } + fitsAs('transfer_cab_over') + holdsShafts + vehicles.bulky,
     part('cab_over_field_car_front_prop_shaft', 'Cab-over 4×4 front prop shaft', [12, 1], ['shaft']) + fitsAs('shaft_cab_over_front') + vehicles.bulky,
     part('cab_over_field_car_rear_prop_shaft', 'Cab-over 4×4 rear prop shaft', [3, 1], ['shaft']) + fitsAs('shaft_cab_over_rear'),

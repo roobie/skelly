@@ -375,7 +375,9 @@ with no job in the simulation are cosmetic at any condition. See `packages/engin
 
 - **A failure takes only its own branch.** What still reaches the engine through working parts is driven, and each
   differential lock joins what it still can, so losing one shaft is not losing the car. A driver's chosen lock stays
-  chosen. See `packages/engine/src/core/vehicleDriveline.ts`, `workingDrive` and `driveLocksOf`.
+  chosen. A failed differential locks nothing, so the locks key passes it by and nothing says it is in, while the
+  other differentials lock as before. See `packages/engine/src/core/vehicleDriveline.ts`, `workingDrive`,
+  `driveLocksOf` and `changeLocks`.
 - **Failed is not missing.** A refusal or "Work on" names a failed part as failed, to be replaced, and an empty place
   as empty, to be filled. A failed tank or battery keeps what it holds, out of reach.
 - **Content says how much.** Each part's own entry gives the condition it works as new down to and what it loses below

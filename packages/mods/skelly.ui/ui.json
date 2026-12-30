@@ -468,6 +468,17 @@
         "craftLiquidSourceMissing": "I can't find the vessel for {liquid}",
         "craftLiquidUnavailable": "I can't draw {liquid} from {vessel}",
         "craftSourcesShort": "Not enough liquid in the selected vessels",
+        "diffLocksAll": "All three diffs locked.",
+        "diffLocksCentre": "Centre diff locked.",
+        "diffLocksCentreFront": "Centre and front diffs locked.",
+        "diffLocksCentreRear": "Centre and rear diffs locked.",
+        "diffLocksFront": "Front diff locked.",
+        "diffLocksFrontRear": "Front and rear diffs locked.",
+        "diffLocksIncomplete": "The drive's incomplete.",
+        "diffLocksOpen": "Diff locks off.",
+        "diffLocksRear": "Rear diff locked.",
+        "diffLocksTooFast": "The shafts are turning too fast.",
+        "diffLocksUnfitted": "No diff locks on this one.",
         "doorOpen": "The door is open",
         "engineRunning": "The engine's running",
         "failedBattery": "The battery has failed",
@@ -610,6 +621,10 @@
       "crafting": {
         "facetPageSize": 6,
         "pageSize": 8
+      },
+      "diffLockSounds": {
+        "engage": ["diff_lock_engage_1", "diff_lock_engage_2", "diff_lock_engage_3"],
+        "release": "diff_lock_release"
       },
       "doorCloseBlockedMessages": {
         "other": "Something's in the way",
@@ -1232,6 +1247,7 @@
           "openInventory": "Open inventory",
           "operate": "{key}: {action} the {part} ({vehicle}) · {key} (hold): work on it",
           "operateSeat": "{key}: {action} the {part} ({vehicle}) · {key} (hold): get in",
+          "operateTap": "{key}: {action} the {part} ({vehicle})",
           "partChoice": "{list} or {part}",
           "partDrag": "Drag",
           "partFailed": "Failed",

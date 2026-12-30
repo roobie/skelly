@@ -280,6 +280,24 @@ describe('tractionOf', () => {
     );
   });
 
+  it('predicts a differential the build comes with locked as the coupling it then is', () => {
+    const ahead = { tyres: [onFriction(0.1), onFriction(0.1), TYRE, TYRE] };
+    const open = car([FRONT, REAR], ahead);
+    const { couplings } = car([FRONT, REAR], { coupled: true }).drive;
+    const factory = (stage: 'open' | 'centre'): TractionBuild => ({
+      ...open,
+      drive: {
+        ...open.drive,
+        locks: { steps: [{ role: 'centre', dividers: [], couplings }], factory: stage, ends: [] },
+      },
+    });
+    expect(first(factory('centre')).launchAcceleration).toBe(
+      first(car([FRONT, REAR], { ...ahead, coupled: true })).launchAcceleration,
+    );
+    // One left open joins nothing.
+    expect(first(factory('open')).launchAcceleration).toBe(first(open).launchAcceleration);
+  });
+
   it('moves a coupling’s drive to a gripping shaft whose own share does not cover its rolling', () => {
     // The rear's 1% of the drive does not cover its rolling; the iced front takes the rest and cannot hold it, so the
     // coupling moves it to the rear, and the split no longer matters.

@@ -1,0 +1,38 @@
+{
+  "templates": [
+    {
+      "id": "vehicle_locks_look_crossed",
+      "layers": [
+        [
+          "ddddddddddddddddd",
+          "ddd....dddddddddd",
+          "ddd....dddddddddd",
+          "ddddddddddddddddd",
+          "ddddddddddddddddd",
+          "ddddddddd....dddd",
+          "ddddddddd....dddd",
+          "ddddddddddddddddd"
+        ],
+        [
+          "ddddddddddddddddd",
+          "ddd......dddddddd",
+          "ddd......dddddddd",
+          "ddddddddddddddddd",
+          "ddddddddddddddddd",
+          "ddddddddd......dd",
+          "ddddddddd......dd",
+          "ddddddddddddddddd"
+        ]
+      ],
+      "lootContext": {
+        "tier": "Tier1",
+        "usage": []
+      },
+      "palette": {
+        ".": "air",
+        "d": "dirt"
+      },
+      "size": [17, 2, 8]
+    }
+  ]
+}

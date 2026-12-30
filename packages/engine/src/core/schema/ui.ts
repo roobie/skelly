@@ -1,4 +1,4 @@
-import { check, type InferOutput, pipe, strictObject } from 'valibot';
+import { check, type InferOutput, pipe, strictObject, strictTuple } from 'valibot';
 import {
   ACTION_MENU_ACTIONS,
   ActionMenuTuningSchema,
@@ -68,6 +68,8 @@ const UiScreenTextSchema = strictObject({
     openInventory: [],
     /** A part that opens: a tap opens or shuts it with its own verb, a hold still opens the Work on screen. */
     operate: ['key', 'action', 'part', 'vehicle'],
+    /** A seat that opens and that refuses the player: the tap alone, with the reason on a line of its own. */
+    operateTap: ['key', 'action', 'part', 'vehicle'],
     /** A seat that opens and that the player can get into: a tap works it, a hold gets in. */
     operateSeat: ['key', 'action', 'part', 'vehicle'],
     /** A seat the player can get into: a tap opens the Work on screen, a hold gets in. */
@@ -704,6 +706,8 @@ export const UiTuningSchema = strictObject({
   actionMenu: ActionMenuTuningSchema,
   /** The sound event played when the player tries an action that cannot be completed. */
   refusalSound: Id,
+  /** What a driver hears as a car's differential locks let go, or take one, two or three stages. */
+  diffLockSounds: strictObject({ release: Id, engage: strictTuple([Id, Id, Id]) }),
   /** The audio options' volumes before the player saves any. */
   audioVolumes: strictObject({ master: Fraction, world: Fraction, body: Fraction, ui: Fraction }),
   /** What the rest card calls each kind of rest. */

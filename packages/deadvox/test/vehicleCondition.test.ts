@@ -1,6 +1,8 @@
-// What a fitted part's condition leaves a vehicle able to do (`docs/vehicles.md`, "A worn part does less"). The shipped
-// builds have no lockable parts, so these give the classic 4×4's transfer case and rear axle differentials of their own.
+// What a fitted part's condition leaves a vehicle able to do (`docs/vehicles.md`, "A worn part does less"). The lock
+// cases give the classic 4×4's transfer case and rear axle differentials of their own, both of them open as built,
+// whatever the shipped parts have.
 import type { Registry } from '@skelly/engine/content';
+import { claimed } from '@skelly/engine/internal/core/capabilities.ts';
 import { Inventory } from '@skelly/engine/inventory';
 import {
   carModelOf,
@@ -330,6 +332,23 @@ describe('a failed part', () => {
     // With nothing ahead of it to join, the centre lock changes nothing at any wheel.
     expect([centre.pose, centre.speeds]).toEqual([open.pose, open.speeds]);
     expect(rear.rear).toBeLessThan(open.rear / 2);
+  });
+
+  it.each([
+    ['transfer_case', 'diffLocksRear'],
+    ['rear_axle', 'diffLocksCentre'],
+  ] as const)('passes a failed differential by, and says only what is locked: %s', (fittingId, words) => {
+    const game = driveGame({ blueprint: 'classic_4x4', content: locking });
+    const { item } = game.inventory.vehicles.get(game.id)!.fittings.find(({ id }) => id === fittingId)!;
+    game.inventory.changeCondition(item.uid, -item.condition);
+    game.startRecording();
+    const told = game.notices.length;
+    for (let press = 0; press < 2; press++) {
+      game.tap('drive.locks');
+      game.frames(12);
+    }
+    const { coreMessages } = claimed(locking.ui, 'interface')!;
+    expect(game.notices.slice(told)).toEqual([coreMessages[words], coreMessages.diffLocksOpen]);
   });
 
   it('steers and brakes nothing by a failed axle, which still holds its wheels up', () => {
