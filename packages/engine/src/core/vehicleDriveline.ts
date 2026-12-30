@@ -43,6 +43,44 @@ export interface DriveCoupling {
   readonly outputs: readonly (readonly number[])[];
 }
 
+/** A driver's choice of locks: none, or every effective differential of the roles up to the one named. */
+export type LockStage = 'open' | VehicleLockable['role'];
+
+/** An end of an axle, by the position of the site its wheel is fitted at; wheels twinned on one end share it. */
+export type WheelEnd = 'near' | 'far';
+
+/** The wheels at one end of a leg, which a locked axle turns at the speed of its other end. */
+export interface LegEnd {
+  readonly leg: number;
+  readonly end: WheelEnd;
+}
+
+/** What one output of a coupling turns: legs as one shaft, or one end of a leg. */
+export type CoupledOutput = readonly number[] | LegEnd;
+
+/** A coupling as a selection of locks makes it, which may turn the two ends of a leg apart. */
+export interface SelectedCoupling {
+  readonly outputs: readonly CoupledOutput[];
+}
+
+/** One stage of a driver's locks: what engaging it joins, and every coupling once it and the stages before it are in. */
+export interface LockStep {
+  readonly role: VehicleLockable['role'];
+  /** For each differential of this role, the shafts it joins. */
+  readonly joins: readonly (readonly CoupledOutput[])[];
+  readonly couplings: readonly SelectedCoupling[];
+}
+
+/** The locks a build offers on the wheels it has: see `driveLocksOf`. */
+export interface DriveLocks {
+  /** In the order they engage; empty where no differential has wheels on both of the outputs it joins. */
+  readonly steps: readonly LockStep[];
+  /** What the build comes with locked. */
+  readonly factory: LockStage;
+  /** Each wheel's end of its axle, indexed like the wheels the locks were made for. */
+  readonly ends: readonly (WheelEnd | undefined)[];
+}
+
 /** What drives a build: its engine and gearbox, the legs the gearbox's output reaches, and what couples them. */
 export interface DrivePlan {
   readonly engine: VehicleEngine;
@@ -55,8 +93,10 @@ export interface DrivePlan {
    */
   readonly lowRange?: number;
   readonly legs: readonly DriveLeg[];
-  /** A coupling inside an output of another comes after it. */
+  /** A coupling inside an output of another comes after it. These are the fixed ones, with every lock released. */
   readonly couplings: readonly DriveCoupling[];
+  /** On a build with a differential its driver locks, what `driveLocksOf` found its wheels offer. */
+  readonly locks?: DriveLocks;
 }
 
 /**
@@ -66,7 +106,7 @@ export interface DrivePlan {
  */
 interface DriveReach {
   readonly within: readonly number[][];
-  readonly joins?: number[][];
+  readonly joins?: CoupledOutput[];
 }
 
 declare const admitted: unique symbol;
@@ -128,22 +168,26 @@ const sharesOf = (
  */
 export const drivesAWheel = (legOf: readonly (number | undefined)[]): boolean => legOf.some((leg) => leg !== undefined);
 
+/** A differential the walk of a drive met, and the shafts that locking it joins. */
+interface Divider {
+  readonly fittingId: string;
+  readonly role: VehicleLockable['role'];
+  readonly locked: boolean;
+  readonly outputs: readonly CoupledOutput[];
+}
+
 /**
- * The plan for a build's engine, or none for a build with no engine; the first engine in the build is the one that
- * drives it. The drive goes as far as parts are fitted: without a gearbox between the engine and a part with a final
- * drive, or past a chain of links a vacant site interrupts, it has no legs.
+ * The drive from `engine` with the differentials of the fittings in `locked` locked: the legs, which no lock changes,
+ * the couplings, and the differentials met on the way.
  */
-export const drivePlanOf = (placed: DriveTopology): DrivePlan | undefined => {
-  const engine = placed.find((fitting) => fitting.engine);
-  if (!engine) {
-    return undefined;
-  }
+const walkDrive = (placed: DriveTopology, engine: DriveFitting, locked: ReadonlySet<string>) => {
   const fed = fedBy(placed);
   const legs: DriveLeg[] = [];
-  const couplings: number[][][] = [];
+  const couplings: CoupledOutput[][] = [];
+  const dividers: Divider[] = [];
   const geared: { box?: VehicleGearbox; lowRange?: number } = {};
   /** The outputs the legs behind one output of a node belong to: `within`, and a new output of the coupling it makes. */
-  const outputIn = (outputs: number[][] | undefined, within: readonly number[][]): readonly number[][] => {
+  const outputIn = (outputs: CoupledOutput[] | undefined, within: readonly number[][]): readonly number[][] => {
     if (!outputs) {
       return within;
     }
@@ -151,8 +195,8 @@ export const drivePlanOf = (placed: DriveTopology): DrivePlan | undefined => {
     outputs.push(legsOf);
     return [...within, legsOf];
   };
-  const newCoupling = (): number[][] => {
-    const outputs: number[][] = [];
+  const newCoupling = (): CoupledOutput[] => {
+    const outputs: CoupledOutput[] = [];
     couplings.push(outputs);
     return outputs;
   };
@@ -162,10 +206,14 @@ export const drivePlanOf = (placed: DriveTopology): DrivePlan | undefined => {
     }
     legs.push({ fittingId, share, finalDrive, carries: new Set([fittingId, ...restingOn(placed, fittingId).any]) });
   };
+  const endsOf = (leg: number): readonly LegEnd[] => [
+    { leg, end: 'near' },
+    { leg, end: 'far' },
+  ];
   /** Where each fitting a node feeds puts its legs, the fittings fed from one output sharing it. */
   const reachesOf = (
     children: readonly DriveFitting[],
-    outputs: number[][] | undefined,
+    outputs: CoupledOutput[] | undefined,
     within: readonly number[][],
   ) => {
     const outputOf = ({ drive }: DriveFitting) => drive?.output ?? '';
@@ -182,12 +230,40 @@ export const drivePlanOf = (placed: DriveTopology): DrivePlan | undefined => {
       return [child, reach];
     });
   };
+  /** Whether a node turns the outputs of its split together: it has no differential, or its centre is locked. */
+  const turnsOutputs = (node: DriveFitting): boolean =>
+    node.coupled === true || (node.lockable?.role === 'centre' && locked.has(node.id));
+  /**
+   * The leg of an axle locked between its wheel ends. Its ends are outputs of the coupling the axle turns with, so
+   * that nothing settles that coupling afterwards on the two ends averaged: of the axle's own where it also turns a
+   * through drive, or of the one it is fed alone from. Sharing an output with other legs it is a coupling of its own,
+   * inside that output.
+   */
+  const addLockedLeg = (
+    node: DriveFitting,
+    ownShare: number,
+    reach: DriveReach,
+    { outputs, alone }: { outputs: CoupledOutput[] | undefined; alone: boolean },
+  ) => {
+    const leg = legs.length;
+    const joined = outputs ?? (alone ? reach.joins : undefined);
+    const within = joined ? reach.within : outputIn(reach.joins, reach.within);
+    (joined ?? newCoupling()).push(...endsOf(leg));
+    addLeg(node.id, ownShare, node.finalDrive!, within);
+    return within;
+  };
   /** Gives a node its place among the couplings, and its leg there if its wheels take a share: where its children go. */
   const placeOf = (node: DriveFitting, ownShare: number, children: readonly DriveFitting[], reach: DriveReach) => {
-    const outputs = node.coupled ? (reach.joins ?? newCoupling()) : undefined;
-    const within = node.coupled ? reach.within : outputIn(reach.joins, reach.within);
-    if (ownShare > 0 && node.finalDrive !== undefined) {
-      addLeg(node.id, ownShare, node.finalDrive, outputIn(outputs, within));
+    const turns = turnsOutputs(node);
+    const outputs = turns ? (reach.joins ?? newCoupling()) : undefined;
+    const drivesOwn = ownShare > 0 && node.finalDrive !== undefined;
+    if (drivesOwn && node.lockable && node.lockable.role !== 'centre' && locked.has(node.id)) {
+      const within = addLockedLeg(node, ownShare, reach, { outputs, alone: children.length === 0 });
+      return reachesOf(children, outputs, within);
+    }
+    const within = turns ? reach.within : outputIn(reach.joins, reach.within);
+    if (drivesOwn) {
+      addLeg(node.id, ownShare, node.finalDrive!, outputIn(outputs, within));
     }
     return reachesOf(children, outputs, within);
   };
@@ -201,6 +277,18 @@ export const drivePlanOf = (placed: DriveTopology): DrivePlan | undefined => {
       geared.lowRange = (geared.lowRange ?? 1) * node.lowRange;
     }
   };
+  /** The differential of a lockable node, once the walk has put the legs from `first` on behind it. */
+  const dividerOf = (node: DriveFitting, first: number, behind: ReadonlyMap<string, readonly number[]>) => {
+    const { role, initiallyLocked } = node.lockable!;
+    const own = legs.findIndex(({ fittingId }, leg) => leg >= first && fittingId === node.id);
+    let outputs: readonly CoupledOutput[];
+    if (role === 'centre') {
+      outputs = [...(own < 0 ? [] : [[own]]), ...behind.values()];
+    } else {
+      outputs = own < 0 ? [] : endsOf(own);
+    }
+    return { fittingId: node.id, role, locked: initiallyLocked === true, outputs };
+  };
   // Admission refuses loops, so the walk from the engine ends.
   const walk = (node: DriveFitting, share: number, past: boolean, reach: DriveReach): void => {
     gearBy(node, past);
@@ -208,24 +296,95 @@ export const drivePlanOf = (placed: DriveTopology): DrivePlan | undefined => {
     const children = fed.get(node.id) ?? [];
     const { own, each } = sharesOf(node, children, afterGearbox && node.finalDrive !== undefined);
     // A node that only carries the drive on has no place of its own: the fitting it feeds stands where it does.
-    const carriesOn = !node.coupled && own === 0 && children.length === 1;
+    const carriesOn = !turnsOutputs(node) && own === 0 && children.length === 1;
+    const first = legs.length;
     const reaches = carriesOn
       ? children.map((child) => [child, reach] as const)
       : placeOf(node, share * own, children, reach);
+    /** The legs behind each output of this node's split. */
+    const behind = new Map<string, number[]>();
     for (const [child, childReach] of reaches) {
+      const from = legs.length;
       walk(child, share * each.get(child)!, afterGearbox, childReach);
+      const output = child.drive!.output ?? '';
+      behind.set(output, [...(behind.get(output) ?? []), ...legs.slice(from).map((_, at) => from + at)]);
+    }
+    if (node.lockable) {
+      dividers.push(dividerOf(node, first, behind));
     }
   };
   walk(engine, 1, false, { within: [] });
+  const kept: readonly SelectedCoupling[] = couplings
+    .map((outputs) => ({ outputs: outputs.filter((output) => 'leg' in output || output.length > 0) }))
+    .filter(({ outputs }) => outputs.length > 1);
+  return { geared, legs, couplings: kept, dividers };
+};
+
+const engineAmong = (placed: DriveTopology): DriveFitting | undefined => placed.find((fitting) => fitting.engine);
+
+/**
+ * The plan for a build's engine, or none for a build with no engine; the first engine in the build is the one that
+ * drives it. The drive goes as far as parts are fitted: without a gearbox between the engine and a part with a final
+ * drive, or past a chain of links a vacant site interrupts, it has no legs.
+ */
+export const drivePlanOf = (placed: DriveTopology): DrivePlan | undefined => {
+  const engine = engineAmong(placed);
+  if (!engine) {
+    return undefined;
+  }
+  const { geared, legs, couplings } = walkDrive(placed, engine, new Set());
   return {
     engine: engine.engine!,
     ...(geared.box && { gearbox: geared.box }),
     ...(geared.lowRange === undefined ? {} : { lowRange: geared.lowRange }),
     legs,
-    couplings: couplings
-      .map((outputs) => ({ outputs: outputs.filter((legsOf) => legsOf.length > 0) }))
-      .filter(({ outputs }) => outputs.length > 1),
+    // With nothing locked every output is a set of legs.
+    couplings: couplings as readonly DriveCoupling[],
   };
+};
+
+/** A wheel as the locks read it: the leg that drives it, and the end of its axle it is at. */
+export interface LockWheel {
+  readonly leg: number | undefined;
+  readonly end: WheelEnd | undefined;
+}
+
+/** What of a differential the wheels let it join: none unless there are wheels on two of its outputs. */
+const effective = (divider: Divider, wheels: readonly LockWheel[]): Divider | undefined => {
+  const onLegs = (legsOf: readonly number[]) => wheels.some(({ leg }) => leg !== undefined && legsOf.includes(leg));
+  const outputs = divider.outputs.filter((output) =>
+    'leg' in output ? wheels.some(({ leg, end }) => leg === output.leg && end === output.end) : onLegs(output),
+  );
+  // A wheel at neither end of a locked axle would be driven by neither.
+  const stray = divider.outputs.some(
+    (output) => 'leg' in output && wheels.some(({ leg, end }) => leg === output.leg && end === undefined),
+  );
+  return outputs.length > 1 && !stray ? { ...divider, outputs } : undefined;
+};
+
+/**
+ * The locks the drive admitted as `placed` offers on `wheels`, or none for a build with no engine or no fitted
+ * differential to lock. A stage is offered for each role some differential of which has wheels on two of its outputs,
+ * so a build short of a wheel or a shaft skips the role it can no longer lock.
+ */
+export const driveLocksOf = (placed: DriveTopology, wheels: readonly LockWheel[]): DriveLocks | undefined => {
+  const engine = engineAmong(placed);
+  if (!(engine && placed.some(({ lockable }) => lockable))) {
+    return undefined;
+  }
+  const dividers = walkDrive(placed, engine, new Set()).dividers.flatMap((divider) => effective(divider, wheels) ?? []);
+  const roles = LOCK_ROLES.filter((role) => dividers.some((divider) => divider.role === role));
+  const steps = roles.map((role, at): LockStep => {
+    const upTo = dividers.filter((divider) => roles.indexOf(divider.role) <= at);
+    return {
+      role,
+      joins: upTo.filter((divider) => divider.role === role).map(({ outputs }) => outputs),
+      couplings: walkDrive(placed, engine, new Set(upTo.map(({ fittingId }) => fittingId))).couplings,
+    };
+  });
+  const firstOpen = roles.findIndex((role) => dividers.some((divider) => divider.role === role && !divider.locked));
+  const locked = firstOpen < 0 ? roles.length : firstOpen;
+  return { steps, factory: locked > 0 ? roles[locked - 1]! : 'open', ends: wheels.map(({ end }) => end) };
 };
 
 /** Whether a split declares `output` itself, so a name an object inherits, such as `constructor`, is none. */
@@ -1195,12 +1354,20 @@ const settle = (outputs: readonly (readonly ShaftWheel[])[], torques: number[], 
  * them.
  */
 export const couplingsOf = (
-  { legs, couplings }: DrivePlan,
+  { legs, couplings, locks }: Pick<DrivePlan, 'legs' | 'locks'> & { readonly couplings: readonly SelectedCoupling[] },
   legOf: readonly (number | undefined)[],
 ): Coupled | undefined => {
   const wheelsOn = (leg: number) => legOf.filter((own) => own === leg).length;
-  const shaftOf = (legsOf: readonly number[]): readonly ShaftWheel[] => {
-    const driving = legsOf.filter((leg) => wheelsOn(leg) > 0);
+  /** One end of a locked axle is a shaft of its own, geared by the axle's final drive. */
+  const endShaftOf = ({ leg, end }: LegEnd): readonly ShaftWheel[] => {
+    const atEnd = legOf.flatMap((own, wheel) => (own === leg && locks?.ends[wheel] === end ? [wheel] : []));
+    return atEnd.map((wheel) => ({ wheel, gain: legs[leg]!.finalDrive / atEnd.length }));
+  };
+  const shaftOf = (output: CoupledOutput): readonly ShaftWheel[] => {
+    if ('leg' in output) {
+      return endShaftOf(output);
+    }
+    const driving = output.filter((leg) => wheelsOn(leg) > 0);
     const shares = driving.reduce((sum, leg) => sum + legs[leg]!.share, 0);
     return legOf.flatMap((leg, wheel): ShaftWheel[] =>
       leg !== undefined && driving.includes(leg) && shares > 0
@@ -1223,4 +1390,22 @@ export const couplingsOf = (
     }
     return torques;
   };
+};
+
+/**
+ * `couplingsOf` for every selection of locks a build offers, compiled once: what turns the wheels with `selected` in,
+ * where none and `open` are the fixed couplings.
+ */
+export const selectableCouplingsOf = (
+  plan: DrivePlan,
+  legOf: readonly (number | undefined)[],
+): ((selected: LockStage | undefined) => Coupled | undefined) => {
+  const fixed = couplingsOf(plan, legOf);
+  const staged = new Map<LockStage, Coupled | undefined>(
+    plan.locks?.steps.map(({ role, couplings }) => [
+      role,
+      couplingsOf({ legs: plan.legs, locks: plan.locks!, couplings }, legOf),
+    ]),
+  );
+  return (selected) => (selected === undefined || selected === 'open' ? fixed : staged.get(selected));
 };

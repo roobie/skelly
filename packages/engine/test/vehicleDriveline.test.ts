@@ -8,13 +8,16 @@ import {
   type DrivePlan,
   type DriveSite,
   type DriveTopology,
+  driveLocksOf,
   drivePlanOf,
+  type LockStage,
   NEUTRAL_GEAR,
   Powertrain,
   peakRevsOf,
   REVERSE_GEAR,
   REVS_PER_RADIAN,
   type StepWheels,
+  selectableCouplingsOf,
 } from '../src/core/vehicleDriveline.ts';
 import { fuelOwed } from '../src/core/vehicleFuel.ts';
 
@@ -212,8 +215,8 @@ type Locks = Partial<Record<'centre' | 'rear' | 'front', boolean>>;
 
 /**
  * A four-wheel drive with a differential the driver locks at the case and at each axle. `fixedCentre` makes the case
- * turn its outputs together instead, and `tandem` hangs a second rear axle behind the first, through an open
- * differential.
+ * turn its outputs together instead, and `tandem` hangs a second rear axle behind the first, on a through drive the
+ * two always turn together.
  */
 const lockingDrive = ({
   locks = {},
@@ -257,10 +260,17 @@ const lockingDrive = ({
       finalDrive: finalDrives.rear,
       drive: { from: 'prop_shaft' },
       ...lockable('rear'),
-      ...(tandem ? { split: { wheels: 0.5, through: 0.5 } } : {}),
+      ...(tandem ? { split: { wheels: 0.5, through: 0.5 }, coupled: true } : {}),
     },
     ...(tandem
-      ? [{ id: 'last_axle', supportedBy: [], finalDrive: finalDrives.rear, drive: { from: 'rear_axle', output: 'through' } }]
+      ? [
+          {
+            id: 'last_axle',
+            supportedBy: [],
+            finalDrive: finalDrives.rear,
+            drive: { from: 'rear_axle', output: 'through' },
+          },
+        ]
       : []),
   ];
 };
@@ -301,6 +311,91 @@ describe('the couplings', () => {
         whole,
       ),
     ).toEqual([]);
+  });
+});
+
+describe('what a driver’s locks couple', () => {
+  /** Every wheel answers torque by an inertia of its own, so no two ends of anything answer alike. */
+  const Inertias = [1, 2, 3, 5, 4, 2];
+  const Torque = 20;
+
+  /** A locking drive with a wheel at each end of each axle, front axle first, and its wheels' answers. */
+  const lockedCar = (options: Parameters<typeof lockingDrive>[0] = {}, missing: readonly number[] = []) => {
+    const topology = admitted(lockingDrive(options));
+    const plan = drivePlanOf(topology)!;
+    const wheels = ['front_axle', 'rear_axle', ...(options.tandem ? ['last_axle'] : [])]
+      .flatMap((axle) => {
+        const leg = plan.legs.findIndex(({ fittingId }) => fittingId === axle);
+        return [
+          { leg, end: 'near' as const },
+          { leg, end: 'far' as const },
+        ];
+      })
+      .filter((_, wheel) => !missing.includes(wheel));
+    const locks = driveLocksOf(topology, wheels)!;
+    const couplingWith = selectableCouplingsOf(
+      { ...plan, locks },
+      wheels.map(({ leg }) => leg),
+    );
+    /** Each wheel's speed after a step from `speeds`, under an even drive with `selected` locked. */
+    const speedsAfter = (selected: LockStage, speeds: readonly number[]) => {
+      const driven = speeds.map(() => Torque);
+      const turned = (wheel: number, torque: number) => speeds[wheel]! + (torque * STEP) / Inertias[wheel]!;
+      return (couplingWith(selected)?.(driven, turned) ?? driven).map((torque, wheel) => turned(wheel, torque));
+    };
+    return { stages: locks.steps.map(({ role }) => role), speedsAfter };
+  };
+
+  const mean = (...of: readonly number[]) => of.reduce((sum, value) => sum + value, 0) / of.length;
+
+  it('leaves a free wheel to run away from a resisting one until a lock brings them to one speed', () => {
+    const { speedsAfter } = lockedCar();
+    const speeds = [0, 0, 40, 0];
+    const open = speedsAfter('open', speeds);
+    expect(open[2]! - open[3]!).toBeGreaterThan(30);
+    const [frontNear, frontFar, rearNear, rearFar] = speedsAfter('rear', speeds);
+    expect(rearNear).toBeCloseTo(rearFar!, 6);
+    expect(mean(frontNear!, frontFar!)).toBeCloseTo(rearNear!, 6);
+    // Releasing answers as though nothing had ever been locked.
+    expect(speedsAfter('open', speeds)).toEqual(open);
+  });
+
+  it('turns the shafts of a locked centre together and leaves each axle’s ends their own speeds', () => {
+    const [frontNear, frontFar, rearNear, rearFar] = lockedCar().speedsAfter('centre', [40, 0, 10, 2]);
+    expect(mean(frontNear!, frontFar!)).toBeCloseTo(mean(rearNear!, rearFar!), 6);
+    expect(frontNear! - frontFar!).toBeGreaterThan(30);
+    expect(Math.abs(rearNear! - rearFar!)).toBeGreaterThan(5);
+  });
+
+  it('holds a locked rear axle’s ends at one speed while the locked centre holds the shafts', () => {
+    const [frontNear, frontFar, rearNear, rearFar] = lockedCar().speedsAfter('rear', [40, 30, 10, 2]);
+    expect(rearNear).toBeCloseTo(rearFar!, 6);
+    expect(mean(frontNear!, frontFar!)).toBeCloseTo(rearNear!, 6);
+    expect(Math.abs(frontNear! - frontFar!)).toBeGreaterThan(1);
+  });
+
+  it('turns shafts geared unlike at one speed, each axle’s wheels by its own final drive', () => {
+    const [front, rear] = [3, 5];
+    const car = lockedCar({ finalDrives: { front, rear } });
+    const [frontNear, frontFar, rearNear, rearFar] = car.speedsAfter('front', [40, 30, 10, 2]);
+    expect(frontNear).toBeCloseTo(frontFar!, 6);
+    expect(rearNear).toBeCloseTo(rearFar!, 6);
+    expect(front * frontNear!).toBeCloseTo(rear * rearNear!, 6);
+  });
+
+  it('keeps a through drive’s axles turning with the locked axle that carries it', () => {
+    const car = lockedCar({ tandem: true });
+    const [, , rearNear, rearFar, lastNear, lastFar] = car.speedsAfter('rear', [40, 30, 10, 2, 7, 1]);
+    expect(rearNear).toBeCloseTo(rearFar!, 6);
+    expect(mean(lastNear!, lastFar!)).toBeCloseTo(rearNear!, 6);
+    expect(lastNear! - lastFar!).toBeGreaterThan(1);
+  });
+
+  it('offers no lock that lacks the wheels or the shaft to join', () => {
+    expect(lockedCar().stages).toEqual(['centre', 'rear', 'front']);
+    // Without a rear wheel there is nothing across the rear axle to lock, and the case still has two shafts.
+    expect(lockedCar({}, [3]).stages).toEqual(['centre', 'front']);
+    expect(lockedCar({}, [2, 3]).stages).toEqual(['front']);
   });
 });
 
