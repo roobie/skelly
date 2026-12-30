@@ -64,6 +64,7 @@ const GAME_WEATHERING_MAX_PATTERN = /export const WEATHERING_STRENGTH_MAX = (\d+
 const PLAY_LINK_PATTERN = /<a[^>]*class="playtest-action"[^>]*>/;
 const TUTORIAL_LINK_PATTERN = /<a[^>]*class="tutorial-action"[^>]*>/;
 const BEGINNER_LINK_PATTERN = /<a[^>]*class="beginner-action"[^>]*>/;
+const CREDITS_LINK_PATTERN = /<a[^>]*class="credits-link"[^>]*>/g;
 const ROUND1_STATIC_URL = playtestRound(1).url;
 const ROUND1_LANGUAGE_PATTERN = /lang=\$\{language\}/;
 const UMBRELLA_PLAYTEST_MARKUP_PATTERN = /playtestBrief|playtest-title|\bid=["']deadvox-playtest["']/;
@@ -758,6 +759,18 @@ describe('site launcher playtest entry', () => {
     assert.doesNotMatch(fallback, ROUND1_FALLBACK_PLAY_URL_PATTERN);
   });
 
+  /**
+   * What each credits link of a round's landing script opens in the assembled output.
+   * @param {number} round
+   * @param {string} output
+   * @param {string} script
+   */
+  const linkedCredits = (round, output, script) =>
+    (script.match(CREDITS_LINK_PATTERN) ?? []).map((link) => {
+      const url = new URL(link.match(HREF_PATTERN)?.[1] ?? '', playtestRound(round).url);
+      return readFileSync(join(output, url.pathname), 'utf8');
+    });
+
   it('dry-run pairs the current landing with the frozen game and carries every referenced local file', () => {
     const root = mkdtempSync(join(tmpdir(), 'skelly-playtest-'));
     try {
@@ -784,11 +797,13 @@ describe('site launcher playtest entry', () => {
           "import { mkdirSync, copyFileSync, realpathSync } from 'node:fs';",
           "import { dirname } from 'node:path';",
           "if (!realpathSync('../../node_modules/fixture-dep').startsWith(dirname(dirname(process.cwd())) + '/node_modules/')) throw new Error('Dependency escaped checkout');",
-          "mkdirSync('dist'); copyFileSync('index.html', 'dist/index.html');",
+          "mkdirSync('dist'); for (const page of ['index.html', 'credits.html']) copyFileSync(page, 'dist/' + page);",
         ].join('\n'),
       );
       const frozenGame = '<main>Frozen fixture game</main>';
+      const frozenCredits = '<main>Frozen fixture credits</main>';
       writeFileSync(join(root, 'packages/deadvox/index.html'), frozenGame);
+      writeFileSync(join(root, 'packages/deadvox/credits.html'), frozenCredits);
       /** @param {...string} args */
       const git = (...args) => execFileSync('git', ['-C', root, ...args], { env: gitEnvironment() });
       git('init', '-q');
@@ -874,6 +889,10 @@ describe('site launcher playtest entry', () => {
       const round2Script = readFileSync(join(round2.output, 'round2.js'), 'utf8');
       const round2Href = round2Script.match(PLAY_LINK_PATTERN)?.[0].match(HREF_PATTERN)?.[1];
       assert.equal(round2Href, playHref(playtestRound(2), playtestRound(2).scenario));
+      // A round has no launcher: each landing page links the credits itself, with and without its text catalogue.
+      const both = [frozenCredits, frozenCredits];
+      assert.deepEqual(linkedCredits(1, output, script), both);
+      assert.deepEqual(linkedCredits(2, round2.output, round2Script), both);
     } finally {
       rmSync(root, { recursive: true, force: true });
     }

@@ -39,7 +39,7 @@ const app = text
           <a class="tutorial-action" href="{{PRACTICE_URL}}">${text.tutorialLink}</a>
         </section>
       </section>
-      <footer><a href="https://roobie.github.io/skelly/">skelly projects</a></footer>
+      <footer><a class="credits-link" href="{{CREDITS_URL}}">${text.creditsLink}</a> · <a href="https://roobie.github.io/skelly/">skelly projects</a></footer>
     </main>`
   : html`<main>
       <header class="brand">
@@ -49,7 +49,7 @@ const app = text
         <h1 id="round-title" class="eyebrow">Deadvox · Round 2 Playtest</h1>
         <p>The playtest information could not be loaded. Please reload this page.</p>
       </section>
-      <footer><a href="https://roobie.github.io/skelly/">skelly projects</a></footer>
+      <footer><a class="credits-link" href="{{CREDITS_URL}}">Credits and licences</a> · <a href="https://roobie.github.io/skelly/">skelly projects</a></footer>
     </main>`;
 
 const root = document.getElementById('app');

@@ -163,7 +163,9 @@ export const publishPlaytest = ({ round, gameSha, dryRun = false, root = ROOT })
       .replaceAll('{{ROUND_URL}}', config.url)
       .replaceAll('{{PLAY_URL}}', playHref(config, config.scenario))
       .replaceAll('{{BEGINNER_URL}}', playHref(config, config.scenario, BEGINNER_MOD))
-      .replaceAll('{{PRACTICE_URL}}', playHref(config, PRACTICE_MOD));
+      .replaceAll('{{PRACTICE_URL}}', playHref(config, PRACTICE_MOD))
+      // A round has no launcher, so its landing page carries the credits the game no longer shows.
+      .replaceAll('{{CREDITS_URL}}', `${config.playPath}credits.html`);
     writeFileSync(path, file.endsWith('.html') ? addPagesAnalytics(source) : source);
   }
   buildGame(root, gameSha, join(output, config.playPath));
