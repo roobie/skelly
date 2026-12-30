@@ -12,6 +12,7 @@ import type { Registry } from '../content.ts';
 import type { Vec3 } from '../coords.ts';
 import { bitLength, type Rational } from '../exactLinear.ts';
 import { liftableFurniture } from '../furnitureMove.ts';
+import { createFittedItemIndex } from '../items.ts';
 import { type LootContext, type LootDepth, lootDepthOf, withLootDepth } from '../loot.ts';
 import type { RegistryReadMemo } from '../registryReads.ts';
 import type { ComposedSiteDef } from '../schema/scenarios.ts';
@@ -94,7 +95,7 @@ import {
   type LootExtractionContext,
 } from './lootBounds.ts';
 import { buildOperations } from './operations.ts';
-import { createPowerHook, extractHousingPartOps } from './power.ts';
+import { createPowerHook, extractHousingPartOps, slotHasInitialStock } from './power.ts';
 import {
   getCompiledMapPiece,
   getCompiledTemplate,
@@ -145,6 +146,7 @@ interface TemplateWalkParams {
   readonly wired?: boolean | undefined;
   readonly fixedLoot?: readonly FixedLootOverrideDef[] | undefined;
   readonly includeAuthoredMarkers: boolean;
+  readonly includeApproachSurfaces?: 'all' | 'trail' | undefined;
   readonly outfitMix?: string | undefined;
   readonly origin: string;
   readonly withoutSources?: ReadonlySet<string> | undefined;
@@ -339,6 +341,21 @@ const foldTemplateBlocks = (
   }
 };
 
+const addApproachSurface = (
+  approach: { readonly kind: 'trail' | 'steps'; readonly surface: string } | undefined,
+  bounds: WorldBounds,
+  params: TemplateWalkParams,
+): void => {
+  if (
+    approach &&
+    (params.includeApproachSurfaces === 'all' ||
+      (params.includeApproachSurfaces === 'trail' && approach.kind === 'trail')) &&
+    !isAblated(params.withoutSources, 'block', approach.surface)
+  ) {
+    addBlockToBounds(bounds, approach.surface, 'unbounded', `${params.origin}:approach`);
+  }
+};
+
 const foldCompiledTemplate = (view: Registry, compiled: CompiledTemplate, params: TemplateWalkParams): WorldBounds => {
   const bounds = createWorldBounds();
   const lootCtx: LootExtractionContext = {
@@ -369,6 +386,7 @@ const foldCompiledTemplate = (view: Registry, compiled: CompiledTemplate, params
     addVehicleToBounds(bounds, veh, 1);
   }
   foldTemplateBlocks(view, compiled, bounds, params);
+  addApproachSurface(compiled.access?.approach, bounds, params);
   return bounds;
 };
 
@@ -468,6 +486,7 @@ const foldMapAssembly = (
     mergeWorldBounds(out, seam, 'add');
   }
   addAssemblyFixedLoot(view, out, { params, resolvedContext, childDepth });
+  addApproachSurface(assembly.access?.approach, out, params);
   return out;
 };
 
@@ -515,7 +534,8 @@ const foldCacheKey = (
   const wired = params.wired === false ? '0' : '1';
   const markers = params.includeAuthoredMarkers ? '1' : '0';
   const hasGrid = params.grid === undefined ? '0' : '1';
-  return `${ref.kind}:${ref.id}:${style}:${params.storeys ?? 1}:${hasGrid}:${wired}:${markers}:${params.outfitMix ?? ''}:${serializeKeyPart(params.lootContext)}:${params.siteTier ?? ''}:${serializeKeyPart(params.inheritedDepth)}:${serializeKeyPart(params.aftermathOdds)}`;
+  const approach = params.includeApproachSurfaces ?? '';
+  return `${ref.kind}:${ref.id}:${style}:${params.storeys ?? 1}:${hasGrid}:${wired}:${markers}:${approach}:${params.outfitMix ?? ''}:${serializeKeyPart(params.lootContext)}:${params.siteTier ?? ''}:${serializeKeyPart(params.inheritedDepth)}:${serializeKeyPart(params.aftermathOdds)}`;
 };
 
 const foldResolvedTemplate = (view: Registry, id: string, params: TemplateWalkParams): WorldBounds | undefined => {
@@ -664,6 +684,37 @@ const foldLayoutActorsAndVehicles = (view: Registry, layout: SiteLayoutDef, boun
   }
 };
 
+const foldLayoutBuildings = (
+  view: Registry,
+  layout: SiteLayoutDef,
+  bounds: WorldBounds,
+  opts: SiteFoldInternalOptions,
+): void => {
+  const origin = `siteLayouts:${layout.id}`;
+  const includeApproachSurfaces = layout.tracks.length > 0 ? ('all' as const) : undefined;
+  for (let i = 0; i < layout.buildings.length; i += 1) {
+    const b = layout.buildings[i]!;
+    const part = foldBuildingId(view, b.template, {
+      lootContext: b.lootContext,
+      siteTier: b.lootContext ? undefined : layout.lootContext.tier,
+      style: b.style,
+      aftermathOdds: innerAftermathOdds(layout.aftermathOdds, b.aftermathOdds),
+      storeys: b.storeys ?? 1,
+      grid: b.grid ?? `layout:${layout.id}:b${i}`,
+      wired: b.wired,
+      fixedLoot: b.fixedLoot,
+      includeAuthoredMarkers: layout.authoredMarkers !== false,
+      includeApproachSurfaces,
+      outfitMix: b.outfitMix ?? layout.population?.defaultOutfitMix,
+      origin: `${origin}:building[${i}]`,
+      withoutSources: opts.withoutSources,
+      memo: opts.memo,
+      cache: opts.cache,
+    });
+    mergeWorldBounds(bounds, part, 'add');
+  }
+};
+
 const foldLayoutSite = (view: Registry, layout: SiteLayoutDef, opts: SiteFoldInternalOptions): SiteFoldResult => {
   const bounds = createWorldBounds();
   const defaultOutfitMixes = new Set<string>();
@@ -688,27 +739,7 @@ const foldLayoutSite = (view: Registry, layout: SiteLayoutDef, opts: SiteFoldInt
     defaultOutfitMixes.add(area.outfitMix);
   }
 
-  for (let i = 0; i < layout.buildings.length; i += 1) {
-    const b = layout.buildings[i]!;
-    const part = foldBuildingId(view, b.template, {
-      lootContext: b.lootContext,
-      siteTier: b.lootContext ? undefined : layout.lootContext.tier,
-      style: b.style,
-      aftermathOdds: innerAftermathOdds(layout.aftermathOdds, b.aftermathOdds),
-      storeys: b.storeys ?? 1,
-      grid: b.grid ?? `layout:${layout.id}:b${i}`,
-      wired: b.wired,
-      fixedLoot: b.fixedLoot,
-      includeAuthoredMarkers: layout.authoredMarkers !== false,
-      outfitMix: b.outfitMix ?? layout.population?.defaultOutfitMix,
-      origin: `${origin}:building[${i}]`,
-      withoutSources: opts.withoutSources,
-      memo: opts.memo,
-      cache: opts.cache,
-    });
-    mergeWorldBounds(bounds, part, 'add');
-  }
-
+  foldLayoutBuildings(view, layout, bounds, opts);
   foldLayoutShowroom(view, layout, bounds, opts);
   foldLayoutActorsAndVehicles(view, layout, bounds);
   return { bounds, defaultOutfitMixes };
@@ -893,10 +924,12 @@ const foldComposedSite = (view: Registry, site: ComposedSiteDef, opts: SiteFoldI
     withoutSources: opts.withoutSources,
   });
 
+  const hasRoads = site.asks.some((a) => a.kind === 'roads' && a.roads.length > 0);
   const baseWalk = (subOrigin: string, grid?: string): TemplateWalkParams => ({
     siteTier: site.lootContext.tier,
     aftermathOdds: site.aftermathOdds,
     includeAuthoredMarkers: site.population.authoredMarkers,
+    includeApproachSurfaces: hasRoads ? 'all' : undefined,
     grid,
     origin: subOrigin,
     withoutSources: opts.withoutSources,
@@ -1184,6 +1217,7 @@ const foldCityScenario = (view: Registry, scenario: CityScenarioDef, opts: SiteF
   const walk = (subOrigin: string, extra?: Partial<TemplateWalkParams>): TemplateWalkParams => ({
     aftermathOdds: scenario.aftermathOdds,
     includeAuthoredMarkers: scenario.population.authoredMarkers,
+    includeApproachSurfaces: 'trail',
     outfitMix: defaultMix,
     origin: subOrigin,
     withoutSources: opts.withoutSources,
@@ -1832,7 +1866,16 @@ const augmentHousingCraftMints = (
       const furnId = m.stock.type;
       const bpId = registry.furniture.get(furnId)?.takeApart?.parts;
       const bp = bpId ? registry.partBlueprints.get(bpId) : undefined;
-      return bp ? bp.slots.map((slot) => ({ stock: housingPartStock(furnId, slot.id), amount: m.amount })) : [];
+      if (!bp) {
+        return [];
+      }
+      const among = bp.failure?.among ?? [];
+      return bp.slots.flatMap((slot) => [
+        { stock: housingPartStock(furnId, slot.id), amount: m.amount },
+        ...(slotHasInitialStock(slot, among)
+          ? [{ stock: housingPartStock(furnId, `${slot.id}:initial`), amount: m.amount }]
+          : []),
+      ]);
     });
     return extraMints.length > 0 ? { ...op, mints: [...op.mints, ...extraMints] } : op;
   });
@@ -2003,12 +2046,25 @@ export const buildWorldClosureInput = (params: BuildWorldClosureParams): Closure
     memo,
   });
   const destructibleMode = params.destructibleMode ?? 'all';
-  const vehicleOut = extractVehicleSources(registry, workingBounds, withoutSources);
-  const housingOut = extractHousingPartOps(registry, workingBounds, withoutSources, destructibleMode);
+  const fittedIndex = createFittedItemIndex(registry);
+  const vehicleOut = extractVehicleSources(registry, workingBounds, withoutSources, fittedIndex);
+  const housingOut = extractHousingPartOps({
+    registry,
+    bounds: workingBounds,
+    withoutSources,
+    destructibleMode,
+    fittedIndex,
+  });
   const generatorsByLiquid = getGeneratorsByLiquid(registry, memo);
 
+  const placedFurnitureIds = new Set<string>();
+  for (const [id, entry] of workingBounds.placed) {
+    if (!isZeroCount(entry.count)) {
+      placedFurnitureIds.add(id);
+    }
+  }
   const hasStrikablePiece =
-    workingBounds.placed.size > 0 || [...registry.recipes.values()].some((r) => 'entity' in r.result);
+    placedFurnitureIds.size > 0 || [...registry.recipes.values()].some((r) => 'entity' in r.result);
   const hasBashableTerrain = [...workingBounds.blocks.entries()].some(([id, cnt]) => {
     const idx = registry.blockIds.get(id);
     const block = idx === undefined ? undefined : registry.blocks[idx];
@@ -2028,6 +2084,10 @@ export const buildWorldClosureInput = (params: BuildWorldClosureParams): Closure
       maxGuardableDamage: actorCombat.maxGuardableDamage,
       hasStrikablePiece,
       hasBashableTerrain,
+      actorBashBlows: actorCombat.actorBashBlows,
+      startAttributes: params.startAttributes,
+      placedFurnitureIds,
+      fittedIndex,
       generatorsByLiquid,
       fittedTanks: vehicleOut.fittedTanks,
       startFireStrengthByBlock: workingBounds.startFireStrengthByBlock,
@@ -2093,7 +2153,12 @@ export const buildWorldClosureInput = (params: BuildWorldClosureParams): Closure
     hasStrikablePiece,
     hasBashableTerrain,
     retainedPolicy: params.retainedPolicy,
-    powerHook: createPowerHook({ registry, bounds: workingBounds, vehicles: vehicleOut.vehicleDescriptors }),
+    powerHook: createPowerHook({
+      registry,
+      bounds: workingBounds,
+      vehicles: vehicleOut.vehicleDescriptors,
+      destructibleMode,
+    }),
     limits: params.limits,
     initialInternalError: sink.overflowError,
   };

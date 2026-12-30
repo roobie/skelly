@@ -386,6 +386,7 @@ describe('capability condition thresholds and repair bounds', () => {
       ...baseFurn,
       id: 'fx_subulp_housing',
       name: 'SubULP Housing',
+      breach: { ...baseFurn.breach, minimumStrength: 10_000 },
       workstation: undefined,
       power: undefined,
       charger: undefined,
@@ -428,11 +429,13 @@ describe('capability condition thresholds and repair bounds', () => {
       );
     };
 
-    // Negative control: without removal tool, worn part stays sealed and unbounded repair stays locked.
+    // Negative control: without removal tool (and with unsmashable breach strength), worn part stays sealed.
     const sealed = runHousing(false);
+    expect(sealed.getInternalError()).toBeUndefined();
     expect(sealed.admittedRecipes.has('fx_rep_subulp_hpart')).toBe(false);
     // Positive control: adding removal tool admits removal, unlocking unbounded sub-ULP repair & practice.
     const removed = runHousing(true);
+    expect(removed.getInternalError()).toBeUndefined();
     expect(removed.admittedRecipes.has('fx_rep_subulp_hpart')).toBe(true);
     expect(removed.achievableSkillLevels.get('crafting') ?? 0).toBeGreaterThanOrEqual(1);
 

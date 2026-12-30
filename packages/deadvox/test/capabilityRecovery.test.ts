@@ -2,7 +2,12 @@ import type { ItemDef, Registry } from '@skelly/engine/content';
 import { disassemblyLiquidOutputs } from '@skelly/engine/internal/core/disassembly.ts';
 import { ONE_RAT, type Rational } from '@skelly/engine/internal/core/exactLinear.ts';
 import { validLiquidRecoveryChoices } from '@skelly/engine/internal/core/liquids.ts';
-import { addItemToBounds, createWorldBounds } from '@skelly/engine/internal/core/reachability/bounds.ts';
+import {
+  addActorToBounds,
+  addItemToBounds,
+  addVehicleToBounds,
+  createWorldBounds,
+} from '@skelly/engine/internal/core/reachability/bounds.ts';
 import { computeClosure } from '@skelly/engine/internal/core/reachability/closure.ts';
 import {
   emptyVesselStock,
@@ -15,10 +20,11 @@ import {
   ZERO_STRICT,
 } from '@skelly/engine/internal/core/reachability/contract.ts';
 import { diagnoseRecipes } from '@skelly/engine/internal/core/reachability/diagnostics.ts';
-import { addFixedLootItemBounds } from '@skelly/engine/internal/core/reachability/lootBounds.ts';
+import { checkReachability } from '@skelly/engine/internal/core/reachability/index.ts';
+import { addFixedLootItemBounds, addStartKitBounds } from '@skelly/engine/internal/core/reachability/lootBounds.ts';
 import { buildOperations } from '@skelly/engine/internal/core/reachability/operations.ts';
 import { buildWorldClosureInput } from '@skelly/engine/internal/core/reachability/siteFold.ts';
-import { gameMinutes } from '@skelly/engine/internal/core/time.ts';
+import { gameMinutes, gamePerHour, simSeconds } from '@skelly/engine/internal/core/time.ts';
 import { describe, expect, it } from 'vitest';
 import { baseRegistry } from './baseRegistry.ts';
 
@@ -884,14 +890,343 @@ describe('capability recovery, mayHaveTwo, and sink evidence', () => {
 
     // Positive control: 1 donor + both receivers recovers BOTH liquids together and admits fx_use_both8.
     const both = run(true);
+    expect(both.getInternalError()).toBeUndefined();
     expect(both.drawableLiquids.has('fx_rec_a8')).toBe(true);
     expect(both.drawableLiquids.has('fx_rec_b8')).toBe(true);
     expect(both.admittedRecipes.has('fx_use_both8')).toBe(true);
 
     // Negative control: without a receiver for fx_rec_b8, only fx_rec_a8 is recovered and fx_use_both8 fails.
     const onlyA = run(false);
+    expect(onlyA.getInternalError()).toBeUndefined();
     expect(onlyA.drawableLiquids.has('fx_rec_a8')).toBe(true);
     expect(onlyA.drawableLiquids.has('fx_rec_b8')).toBe(false);
     expect(onlyA.admittedRecipes.has('fx_use_both8')).toBe(false);
+  });
+
+  it('aggregates repeated same-liquid component groups per result unit and skips indivisible volumes (R4 Finding 5)', () => {
+    const reg = baseRegistry();
+    reg.recipes.clear();
+    const sampleLiq = structuredClone(reg.liquids.values().next().value!);
+    reg.liquids.set('fx_sum_liq', { ...sampleLiq, id: 'fx_sum_liq', name: 'Sum Liquid' });
+    addItem(reg, 'fx_sum_solid');
+    addItem(reg, 'fx_sum_out');
+    addItem(reg, 'fx_sum_donor', {
+      disassembly: {
+        skill: 'crafting',
+        timeGameMinutes: gameMinutes(1),
+        qualities: {},
+        yields: [{ item: 'fx_sum_solid', count: 1, fractions: [1], rounding: 'floor' }],
+        liquidRecovery: { fractions: [1], rounding: 'floor' },
+      },
+    });
+    addItem(reg, 'fx_indiv_donor', {
+      disassembly: {
+        skill: 'crafting',
+        timeGameMinutes: gameMinutes(1),
+        qualities: {},
+        yields: [{ item: 'fx_sum_solid', count: 1, fractions: [1], rounding: 'floor' }],
+        liquidRecovery: { fractions: [1], rounding: 'floor' },
+      },
+    });
+    addItem(reg, 'fx_sum_jug', {
+      vessel: {
+        capacityMicrolitres: 2000,
+        accepts: ['fx_sum_liq'],
+        initialContents: { kind: 'filled', liquid: 'fx_sum_liq', volumeMicrolitres: 1000 },
+      },
+    });
+    addItem(reg, 'fx_sum_rx', {
+      vessel: { capacityMicrolitres: 2000, accepts: ['fx_sum_liq'], initialContents: { kind: 'empty' } },
+    });
+    // Single-result donor consumes TWO mandatory groups of 500 uL each -> 1,000 uL embedded per unit!
+    reg.recipes.set('fx_craft_sum_donor', {
+      id: 'fx_craft_sum_donor',
+      category: 'fixture',
+      tags: [],
+      searchTerms: [],
+      result: { item: 'fx_sum_donor', count: 1 },
+      timeGameMinutes: gameMinutes(1),
+      skills: {},
+      qualities: {},
+      components: [
+        [{ liquid: 'fx_sum_liq', volumeMicrolitres: 500 }],
+        [{ liquid: 'fx_sum_liq', volumeMicrolitres: 500 }],
+      ],
+    });
+    // Indivisible control: count 2 with 501 uL (501 % 2 !== 0) -> nextLiquidPerUnit skips it -> 0 uL embedded!
+    reg.recipes.set('fx_craft_indiv_donor', {
+      id: 'fx_craft_indiv_donor',
+      category: 'fixture',
+      tags: [],
+      searchTerms: [],
+      result: { item: 'fx_indiv_donor', count: 2 },
+      timeGameMinutes: gameMinutes(1),
+      skills: {},
+      qualities: {},
+      components: [[{ liquid: 'fx_sum_liq', volumeMicrolitres: 501 }]],
+    });
+    reg.recipes.set('fx_final_sum_craft', {
+      id: 'fx_final_sum_craft',
+      category: 'fixture',
+      tags: [],
+      searchTerms: [],
+      result: { item: 'fx_sum_out', count: 1 },
+      timeGameMinutes: gameMinutes(1),
+      skills: {},
+      qualities: {},
+      components: [[{ item: 'fx_sum_solid', count: 1 }], [{ liquid: 'fx_sum_liq', volumeMicrolitres: 1000 }]],
+    });
+    reg.recipes.set('fx_final_over_craft', {
+      id: 'fx_final_over_craft',
+      category: 'fixture',
+      tags: [],
+      searchTerms: [],
+      result: { item: 'fx_sum_out', count: 1 },
+      timeGameMinutes: gameMinutes(1),
+      skills: {},
+      qualities: {},
+      components: [[{ item: 'fx_sum_solid', count: 1 }], [{ liquid: 'fx_sum_liq', volumeMicrolitres: 1001 }]],
+    });
+
+    const bounds = createWorldBounds();
+    addItemToBounds(bounds, {
+      type: 'fx_sum_jug',
+      count: 1,
+      mayBeEmpty: false,
+      filledLiquid: { liquid: 'fx_sum_liq', minVolume: 1000, maxVolume: 1000 },
+      origin: 'test',
+    });
+    addItemToBounds(bounds, { type: 'fx_sum_rx', count: 1, origin: 'test' });
+    const res = computeClosure(
+      buildWorldClosureInput({
+        registry: reg,
+        bounds,
+        startingKnownRecipes: new Set(['fx_craft_sum_donor', 'fx_final_sum_craft', 'fx_final_over_craft']),
+      }),
+    );
+    expect(res.getInternalError()).toBeUndefined();
+    expect(res.admittedRecipes.has('fx_final_sum_craft')).toBe(true);
+    expect(res.admittedRecipes.has('fx_final_over_craft')).toBe(false);
+
+    // Indivisible negative control: no liquidRecover op is emitted for fx_indiv_donor.
+    const ops = buildOperations({ registry: reg });
+    expect(ops.some((o) => o.id === 'liquidRecover:disassembly:fx_indiv_donor')).toBe(false);
+  });
+
+  it('mints and extracts recursive factory-fitted comesWith children across recipes, disassembly, fixed loot, kits, and packages without double-counting (R4 Finding 4, Probe 3)', () => {
+    const reg = baseRegistry();
+    reg.recipes.clear();
+    addItem(reg, 'fx_fc_inner', { consumable: { capacity: 10 } });
+    addItem(reg, 'fx_fc_mid', {
+      consumable: { capacity: 10 },
+      consumableSlot: {
+        accepts: ['fx_fc_inner'],
+        swapSimSeconds: simSeconds(1),
+        drainPerGameHour: gamePerHour(1),
+        comesWith: 'fx_fc_inner',
+      },
+    });
+    addItem(reg, 'fx_fc_box');
+    addItem(reg, 'fx_fc_outer', {
+      consumableSlot: {
+        accepts: ['fx_fc_mid'],
+        swapSimSeconds: simSeconds(1),
+        drainPerGameHour: gamePerHour(1),
+        comesWith: 'fx_fc_mid',
+      },
+      packaging: { holder: 'fx_fc_box', count: 2 },
+    });
+    addItem(reg, 'fx_fc_raw');
+    addItem(reg, 'fx_fc_out');
+    reg.recipes.set('fx_fc_craft_outer', {
+      id: 'fx_fc_craft_outer',
+      category: 'fixture',
+      tags: [],
+      searchTerms: [],
+      result: { item: 'fx_fc_outer', count: 1 },
+      timeGameMinutes: gameMinutes(1),
+      skills: {},
+      qualities: {},
+      components: [[{ item: 'fx_fc_raw', count: 1 }]],
+    });
+    reg.recipes.set('fx_fc_use_two_inners', {
+      id: 'fx_fc_use_two_inners',
+      category: 'fixture',
+      tags: [],
+      searchTerms: [],
+      result: { item: 'fx_fc_out', count: 1 },
+      timeGameMinutes: gameMinutes(1),
+      skills: {},
+      qualities: {},
+      components: [[{ item: 'fx_fc_inner', count: 2 }]],
+    });
+    reg.recipes.set('fx_fc_use_one_inner', {
+      id: 'fx_fc_use_one_inner',
+      category: 'fixture',
+      tags: [],
+      searchTerms: [],
+      result: { item: 'fx_fc_out', count: 1 },
+      timeGameMinutes: gameMinutes(1),
+      skills: {},
+      qualities: {},
+      components: [[{ item: 'fx_fc_inner', count: 1 }]],
+    });
+
+    // 1. Recipe output mints recursive grandchild fx_fc_inner (exact count 1, NOT 2).
+    const craftBounds = createWorldBounds();
+    addItemToBounds(craftBounds, { type: 'fx_fc_raw', count: 1, origin: 'test' });
+    const craftRes = computeClosure(
+      buildWorldClosureInput({
+        registry: reg,
+        bounds: craftBounds,
+        startingKnownRecipes: new Set(['fx_fc_craft_outer', 'fx_fc_use_one_inner', 'fx_fc_use_two_inners']),
+      }),
+    );
+    expect(craftRes.getInternalError()).toBeUndefined();
+    expect(craftRes.admittedRecipes.has('fx_fc_use_one_inner')).toBe(true);
+    expect(craftRes.admittedRecipes.has('fx_fc_use_two_inners')).toBe(false);
+
+    // 2. Loose fixed loot extracts outer -> mid -> inner with exact count 1 (no double-counting mid or inner!).
+    const lootBounds = createWorldBounds();
+    addFixedLootItemBounds(
+      { registry: reg },
+      lootBounds,
+      { item: 'fx_fc_outer', count: 1, loose: true, placement: 'surface' },
+      { origin: 'test' },
+    );
+    expect(lootBounds.items.get('fx_fc_mid')?.count).toBe(1);
+    expect(lootBounds.items.get('fx_fc_inner')?.count).toBe(1);
+
+    // 3. Packaged fixed loot extracts 1 holder + 2 outer -> 2 mid -> 2 inner cleanly.
+    const pkgBounds = createWorldBounds();
+    addFixedLootItemBounds(
+      { registry: reg },
+      pkgBounds,
+      { item: 'fx_fc_outer', count: 1, placement: 'surface' },
+      { origin: 'test' },
+    );
+    expect(pkgBounds.items.get('fx_fc_box')?.count).toBe(1);
+    expect(pkgBounds.items.get('fx_fc_outer')?.count).toBe(2);
+    expect(pkgBounds.items.get('fx_fc_mid')?.count).toBe(2);
+    expect(pkgBounds.items.get('fx_fc_inner')?.count).toBe(2);
+
+    // 4. Start kit extracts recursive grandchild fx_fc_inner cleanly with exact count 1.
+    const sampleStart = structuredClone(reg.starts.values().next().value!);
+    const kitBounds = createWorldBounds();
+    addStartKitBounds({ registry: reg }, kitBounds, {
+      ...sampleStart,
+      id: 'fx_fc_kit_start',
+      kit: [{ id: 'o1', item: 'fx_fc_outer', destination: { kind: 'pile', pos: [0, 0, 0] } }],
+    });
+    expect(kitBounds.items.get('fx_fc_mid')?.count).toBe(1);
+    expect(kitBounds.items.get('fx_fc_inner')?.count).toBe(1);
+
+    // 5. scope: 'items' seed (checkReachability) extracts recursive grandchild fx_fc_inner cleanly.
+    const seedRes = checkReachability(reg, {
+      mode: 'any-alternative',
+      itemIds: new Set(['fx_fc_outer']),
+      startingKnownRecipes: new Set(['fx_fc_use_one_inner', 'fx_fc_use_two_inners']),
+      recipeIds: new Set(['fx_fc_use_one_inner', 'fx_fc_use_two_inners']),
+    });
+    expect(seedRes.internalErrors).toEqual([]);
+    expect(seedRes.presentItems.has('fx_fc_inner')).toBe(true);
+    expect(seedRes.executableRecipes.has('fx_fc_use_one_inner')).toBe(true);
+    expect(seedRes.executableRecipes.has('fx_fc_use_two_inners')).toBe(false);
+
+    // 6. Vehicle stowed cargo and removed vehicle part both mint recursive factory-fitted grandchildren.
+    const noObstruction = { sight: false, light: 0, sound: false, combat: false } as const;
+    addItem(reg, 'fx_fc_frame', { vehicle: { capabilities: [], obstruction: noObstruction } });
+    addItem(reg, 'fx_fc_part', {
+      consumableSlot: {
+        accepts: ['fx_fc_mid'],
+        swapSimSeconds: simSeconds(1),
+        drainPerGameHour: gamePerHour(1),
+        comesWith: 'fx_fc_mid',
+      },
+      vehicle: {
+        mount: 'fx_fc_mp',
+        capabilities: [],
+        obstruction: noObstruction,
+      },
+    });
+    reg.vehicleBlueprints.set('fx_fc_veh_bp', {
+      id: 'fx_fc_veh_bp',
+      name: 'Probe 3 Car',
+      fittings: [
+        { id: 'frame', part: 'fx_fc_frame', at: [0, 0, 0], supportedBy: [] },
+        {
+          id: 'part',
+          part: 'fx_fc_part',
+          at: [0, 1, 0],
+          supportedBy: ['frame'],
+          service: { mount: 'fx_fc_mp', qualities: {}, timeGameMinutes: gameMinutes(1) },
+        },
+      ],
+    });
+    reg.vehicleBlueprints.set('fx_fc_veh_stowed_bp', {
+      id: 'fx_fc_veh_stowed_bp',
+      name: 'Probe 3 Stowed Car',
+      fittings: [
+        { id: 'frame', part: 'fx_fc_frame', at: [0, 0, 0], supportedBy: [] },
+        {
+          id: 'part',
+          part: 'fx_fc_part',
+          at: [0, 1, 0],
+          supportedBy: ['frame'],
+          service: { mount: 'fx_fc_mp', qualities: {}, timeGameMinutes: gameMinutes(1) },
+          stowed: { kit: 'fx_fc_outer' },
+        },
+      ],
+    });
+    const stowedBounds = createWorldBounds();
+    addVehicleToBounds(stowedBounds, { blueprint: 'fx_fc_veh_stowed_bp' }, 1);
+    const stowedClosure = computeClosure(
+      buildWorldClosureInput({
+        registry: reg,
+        bounds: stowedBounds,
+        startingKnownRecipes: new Set(['fx_fc_use_one_inner', 'fx_fc_use_two_inners']),
+      }),
+    );
+    expect(stowedClosure.getInternalError()).toBeUndefined();
+    // 1 from stowed fx_fc_outer + 1 from removing fitted fx_fc_part = 2 total fx_fc_inner!
+    expect(stowedClosure.admittedRecipes.has('fx_fc_use_two_inners')).toBe(true);
+
+    const partOnlyBounds = createWorldBounds();
+    addVehicleToBounds(partOnlyBounds, { blueprint: 'fx_fc_veh_bp' }, 1);
+    const partOnlyClosure = computeClosure(
+      buildWorldClosureInput({
+        registry: reg,
+        bounds: partOnlyBounds,
+        startingKnownRecipes: new Set(['fx_fc_use_one_inner', 'fx_fc_use_two_inners']),
+      }),
+    );
+    expect(partOnlyClosure.getInternalError()).toBeUndefined();
+    expect(partOnlyClosure.admittedRecipes.has('fx_fc_use_one_inner')).toBe(true);
+    expect(partOnlyClosure.admittedRecipes.has('fx_fc_use_two_inners')).toBe(false);
+
+    // 7. Actor severed item extracts recursive grandchild fx_fc_inner cleanly with exact count 1.
+    const sampleActor = structuredClone([...reg.actors.values()].find((a) => a.severedItems !== null)!);
+    const firstBone = Object.keys(sampleActor.severedItems!)[0]!;
+    const firstEntry = sampleActor.severedItems![firstBone]![0]!;
+    reg.actors.set('fx_fc_actor', {
+      ...sampleActor,
+      id: 'fx_fc_actor',
+      loot: undefined,
+      outfitBag: undefined,
+      severedItems: { [firstBone]: [{ ...firstEntry, item: 'fx_fc_outer' }] },
+    });
+    const actorBounds = createWorldBounds();
+    addActorToBounds(actorBounds, 'fx_fc_actor', 1);
+    const actorClosure = computeClosure(
+      buildWorldClosureInput({
+        registry: reg,
+        bounds: actorBounds,
+        startingKnownRecipes: new Set(['fx_fc_use_one_inner', 'fx_fc_use_two_inners']),
+      }),
+    );
+    expect(actorClosure.getInternalError()).toBeUndefined();
+    expect(actorClosure.presentItems.has('fx_fc_inner')).toBe(true);
+    expect(actorClosure.admittedRecipes.has('fx_fc_use_one_inner')).toBe(true);
+    expect(actorClosure.admittedRecipes.has('fx_fc_use_two_inners')).toBe(false);
   });
 });

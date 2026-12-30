@@ -1,8 +1,12 @@
 // Compiles content definitions (recipes, recovery, unpacking, blocks, liquids, practice triggers) into Operations.
 
+import { innateAttributes } from '../attributes.ts';
+import { isBodyDoor } from '../blockEntities.ts';
+import { type Blow, strengthPast } from '../blow.ts';
+import type { DamageKind } from '../body.ts';
 import { claimed } from '../capabilities.ts';
 import { compareCodeUnits } from '../codeUnitOrder.ts';
-import type { ItemDef, RecipeDef, Registry } from '../content.ts';
+import type { FurnitureDef, ItemDef, RecipeDef, Registry } from '../content.ts';
 import {
   disassemblyLiquidOutputs,
   disassemblyOutputs,
@@ -11,7 +15,17 @@ import {
 } from '../disassembly.ts';
 import { ONE_RAT, type Rational, ratFromNumber } from '../exactLinear.ts';
 import { firearmSlotIds, isExportedSingleFit, isLongGun, LIGHT_MOUNT_SLOT, SLING_SLOT } from '../firearmFitting.ts';
+import { liftableFurniture } from '../furnitureMove.ts';
+import {
+  addFactoryFittedChildren,
+  addIndexedFactoryFittedChildren,
+  createFittedItemIndex,
+  type FittedItemIndex,
+  itemStackLimit,
+} from '../items.ts';
 import { vesselAccepts } from '../liquids.ts';
+import { resolveBodyStrike, resolveMeleeStrike } from '../meleeStrike.ts';
+import type { Modifier } from '../modifiers.ts';
 import { primaryActionForItemType } from '../primaryAction.ts';
 import { recipeSkillRequirements } from '../recipeSkills.ts';
 import { blockBreakYields, blockFallResult, rubbleClearWork } from '../rubble.ts';
@@ -24,10 +38,12 @@ import {
   skillActivityPracticeRate,
 } from '../skillTraining.ts';
 import { gameSecondsToMinutes } from '../time.ts';
+import { isAblated } from './bounds.ts';
 import { gapRepairOpportunityEffects, type RepairOppEffects, safeRepairCeiling } from './condition.ts';
 import {
   type AtomicRequirement,
   type EmptyingCredit,
+  housingPartStock,
   itemStock,
   liquidStock,
   type Operation,
@@ -55,7 +71,9 @@ export interface FittedTankTransferHost {
   readonly removeQualities?: Readonly<Record<string, number>> | undefined;
   readonly initialLiquids?: readonly string[] | undefined;
   readonly fillerQualities?: Readonly<Record<string, number>> | undefined;
+  readonly fillerRestorePartGroups?: readonly (readonly string[])[] | undefined;
   readonly fitQualities?: Readonly<Record<string, number>> | undefined;
+  readonly requiredSupportGroups?: readonly (readonly string[])[] | undefined;
 }
 
 export interface OperationBuildInput {
@@ -69,6 +87,10 @@ export interface OperationBuildInput {
   readonly maxGuardableDamage?: number | undefined;
   readonly hasStrikablePiece?: boolean | undefined;
   readonly hasBashableTerrain?: boolean | undefined;
+  readonly actorBashBlows?: readonly Blow[] | undefined;
+  readonly startAttributes?: Readonly<Record<string, number>> | undefined;
+  readonly placedFurnitureIds?: ReadonlySet<string> | undefined;
+  readonly fittedIndex?: FittedItemIndex | undefined;
   readonly generatorsByLiquid?: ReadonlyMap<string, readonly string[]> | undefined;
   readonly fittedTanks?: readonly FittedTankTransferHost[] | undefined;
   readonly startFireStrengthByBlock?: ReadonlyMap<string, number> | undefined;
@@ -77,10 +99,61 @@ export interface OperationBuildInput {
     | undefined;
 }
 
+const MAX_SAFE_BIGINT = BigInt(Number.MAX_SAFE_INTEGER);
 const intRat = (n: number): Rational => ({ num: BigInt(Math.round(n)), den: 1n });
-const mintItems = (registry: Registry, item: string, count: number): OperationMint[] => {
+
+/** Mints every recursively factory-fitted child created across `instances` parent instances (`ItemFactory.create`). */
+export const mintFactoryFittedChildren = (params: {
+  readonly registry: Registry;
+  readonly itemId: string;
+  readonly instances: bigint;
+  readonly fittedIndex?: FittedItemIndex | undefined;
+  readonly withoutSources?: ReadonlySet<string> | undefined;
+}): OperationMint[] => {
+  const { registry, itemId, instances, fittedIndex, withoutSources } = params;
+  if (instances <= 0n) {
+    return [];
+  }
+  const counts = new Map<string, bigint>();
+  if (fittedIndex) {
+    addIndexedFactoryFittedChildren(fittedIndex, counts, itemId, instances);
+  } else {
+    addFactoryFittedChildren(registry, counts, itemId, instances);
+  }
+  const out: OperationMint[] = [];
+  for (const [childId, qty] of [...counts.entries()].sort(([a], [b]) => compareCodeUnits(a, b))) {
+    if (qty <= 0n || isAblated(withoutSources, 'item', childId)) {
+      continue;
+    }
+    const childDef = registry.items.get(childId);
+    if (!childDef) {
+      continue;
+    }
+    const init = childDef.vessel?.initialContents;
+    const filled = init?.kind === 'filled' && init.volumeMicrolitres > 0;
+    out.push({
+      stock: itemStock(childId, ZERO_INCLUSIVE),
+      amount: { num: qty, den: 1n },
+      maxCondition: 1,
+      mayBeEmpty: !filled,
+    });
+    if (filled) {
+      out.push({
+        stock: liquidStock(init.liquid),
+        amount: { num: qty * BigInt(Math.round(init.volumeMicrolitres)), den: 1n },
+      });
+    }
+  }
+  return out;
+};
+
+const mintItems = (registry: Registry, item: string, count: number, fittedIndex?: FittedItemIndex): OperationMint[] => {
   const countBig = BigInt(Math.round(count));
-  const init = registry.items.get(item)?.vessel?.initialContents;
+  const def = registry.items.get(item);
+  const limit = BigInt(def ? itemStackLimit(def) : 1);
+  const instances = countBig > 0n ? (countBig + limit - 1n) / limit : 0n;
+  const children = mintFactoryFittedChildren({ registry, itemId: item, instances, fittedIndex });
+  const init = def?.vessel?.initialContents;
   if (init?.kind === 'filled' && init.volumeMicrolitres > 0) {
     const volBig = countBig * BigInt(Math.round(init.volumeMicrolitres));
     return [
@@ -91,10 +164,12 @@ const mintItems = (registry: Registry, item: string, count: number): OperationMi
         mayBeEmpty: false,
       },
       { stock: liquidStock(init.liquid), amount: { num: volBig, den: 1n } },
+      ...children,
     ];
   }
   return [
     { stock: itemStock(item, ZERO_INCLUSIVE), amount: { num: countBig, den: 1n }, maxCondition: 1, mayBeEmpty: true },
+    ...children,
   ];
 };
 
@@ -211,6 +286,7 @@ const placedIdOfResult = (result: Exclude<RecipeDef['result'], { item: string }>
 const recipeOutputs = (
   registry: Registry,
   recipe: RecipeDef,
+  fittedIndex?: FittedItemIndex,
 ): { mints: OperationMint[]; transitions: OperationTransition[]; outputItems: string[] } => {
   if (recipe.repair) {
     const target = repairTargetOf(recipe);
@@ -230,7 +306,7 @@ const recipeOutputs = (
   }
   if ('item' in recipe.result) {
     return {
-      mints: mintItems(registry, recipe.result.item, recipe.result.count),
+      mints: mintItems(registry, recipe.result.item, recipe.result.count, fittedIndex),
       transitions: [],
       outputItems: [recipe.result.item],
     };
@@ -249,12 +325,14 @@ const recipeKind = (recipe: RecipeDef): OperationKind => {
   return recipe.repair ? 'repair' : 'craft';
 };
 
-const buildRecipeOps = (
-  registry: Registry,
-  recipe: RecipeDef,
-  booksByRecipe: ReadonlyMap<string, readonly string[]>,
-  allowBooks: boolean,
-): Operation[] => {
+const buildRecipeOps = (params: {
+  readonly registry: Registry;
+  readonly recipe: RecipeDef;
+  readonly booksByRecipe: ReadonlyMap<string, readonly string[]>;
+  readonly allowBooks: boolean;
+  readonly fittedIndex?: FittedItemIndex | undefined;
+}): Operation[] => {
+  const { registry, recipe, booksByRecipe, allowBooks, fittedIndex } = params;
   const consumes: OperationGroup[] = recipe.components.map((group) => ({
     alternatives: group.map((part): OperationAlternative => {
       if ('item' in part) {
@@ -268,7 +346,7 @@ const buildRecipeOps = (
       };
     }),
   }));
-  const { mints, transitions, outputItems } = recipeOutputs(registry, recipe);
+  const { mints, transitions, outputItems } = recipeOutputs(registry, recipe, fittedIndex);
   const unlockProvider = recipe.skillUnlock ? claimed(registry.skills, recipe.skillUnlock.skill) : undefined;
   const base = makeOp({
     id: `recipe:${recipe.id}`,
@@ -302,14 +380,15 @@ const buildRecipeOps = (
   ];
 };
 
-export const computeItemDisassemblyMints = (
-  registry: Registry,
-  def: ItemDef,
-  skillLevel: number,
-  handheldToolLevel: (quality: string) => number,
-): OperationMint[] =>
-  disassemblyOutputs(def, skillLevel, handheldToolLevel, 'disassembly').flatMap(({ item, count }) =>
-    mintItems(registry, item, count),
+export const computeItemDisassemblyMints = (params: {
+  readonly registry: Registry;
+  readonly def: ItemDef;
+  readonly skillLevel: number;
+  readonly handheldToolLevel: (quality: string) => number;
+  readonly fittedIndex?: FittedItemIndex | undefined;
+}): OperationMint[] =>
+  disassemblyOutputs(params.def, params.skillLevel, params.handheldToolLevel, 'disassembly').flatMap(
+    ({ item, count }) => mintItems(params.registry, item, count, params.fittedIndex),
   );
 
 export const computeItemLiquidRecoveryMints = (params: {
@@ -319,10 +398,11 @@ export const computeItemLiquidRecoveryMints = (params: {
   liquids: readonly { readonly liquid: string; readonly volumeMicrolitres: number }[];
   skillLevel: number;
   handheldToolLevel: (quality: string) => number;
+  fittedIndex?: FittedItemIndex | undefined;
 }): OperationMint[] => {
-  const { registry, def, operation, liquids, skillLevel, handheldToolLevel } = params;
+  const { registry, def, operation, liquids, skillLevel, handheldToolLevel, fittedIndex } = params;
   const solid = disassemblyOutputs(def, skillLevel, handheldToolLevel, operation).flatMap(({ item, count }) =>
-    mintItems(registry, item, count),
+    mintItems(registry, item, count, fittedIndex),
   );
   const recovered =
     liquids.length > 0
@@ -342,11 +422,12 @@ export const computePieceTakeApartMints = (params: {
   boarding: string | undefined;
   skillLevel: number;
   handheldToolLevels: Record<string, number>;
+  fittedIndex?: FittedItemIndex | undefined;
 }): OperationMint[] => {
   const work = pieceRecoveryWork(params.registry, params.furnitureId, params.boarding);
   return work
     ? pieceDisassemblyOutputs(work, params.skillLevel, params.handheldToolLevels).flatMap(({ item, count }) =>
-        mintItems(params.registry, item, count),
+        mintItems(params.registry, item, count, params.fittedIndex),
       )
     : [];
 };
@@ -363,6 +444,32 @@ const recordEmbedded = (out: Map<string, Map<string, number>>, itemId: string, l
   map.set(liquid, Math.max(map.get(liquid) ?? 0, vol));
 };
 
+const addRecipeGroupLiquidMax = (
+  group: RecipeDef['components'][number],
+  resultCount: bigint,
+  recipeSum: Map<string, bigint>,
+): void => {
+  const groupMax = new Map<string, bigint>();
+  for (const part of group) {
+    if (!('liquid' in part)) {
+      continue;
+    }
+    const volBig = BigInt(Math.round(part.volumeMicrolitres));
+    if (volBig <= 0n || volBig > MAX_SAFE_BIGINT || volBig % resultCount !== 0n) {
+      continue;
+    }
+    const perUnit = volBig / resultCount;
+    if (perUnit > (groupMax.get(part.liquid) ?? 0n)) {
+      groupMax.set(part.liquid, perUnit);
+    }
+  }
+  for (const [liq, perUnit] of groupMax) {
+    const next = (recipeSum.get(liq) ?? 0n) + perUnit;
+    recipeSum.set(liq, next > MAX_SAFE_BIGINT ? MAX_SAFE_BIGINT : next);
+  }
+};
+
+/** Aggregates per-unit embedded liquids across component groups matching `packages/engine/src/core/crafting.ts`, `nextLiquidPerUnit`. */
 const collectEmbeddedLiquids = (
   registry: Registry,
   extra?: ReadonlyMap<string, readonly { readonly liquid: string; readonly volumeMicrolitres: number }[]>,
@@ -377,21 +484,31 @@ const collectEmbeddedLiquids = (
     if (recipe.repair || !('item' in recipe.result)) {
       continue;
     }
-    for (const part of recipe.components.flat()) {
-      if ('liquid' in part) {
-        recordEmbedded(out, recipe.result.item, part.liquid, part.volumeMicrolitres);
-      }
+    const resultCount = BigInt(Math.round(recipe.result.count));
+    if (resultCount <= 0n) {
+      continue;
+    }
+    const recipeSum = new Map<string, bigint>();
+    for (const group of recipe.components) {
+      addRecipeGroupLiquidMax(group, resultCount, recipeSum);
+    }
+    for (const [liq, total] of recipeSum) {
+      recordEmbedded(out, recipe.result.item, liq, Number(total));
     }
   }
   return out;
 };
 
-const buildItemLiquidRecoveryOps = (
-  registry: Registry,
-  item: ItemDef,
-  embedded: ReadonlyMap<string, number> | undefined,
-  vessels: readonly ItemDef[],
-): Operation[] => {
+interface ItemRecoveryParams {
+  readonly registry: Registry;
+  readonly item: ItemDef;
+  readonly embedded: ReadonlyMap<string, number> | undefined;
+  readonly vessels: readonly ItemDef[];
+  readonly fittedIndex?: FittedItemIndex | undefined;
+}
+
+const buildItemLiquidRecoveryOps = (params: ItemRecoveryParams): Operation[] => {
+  const { registry, item, embedded, vessels, fittedIndex } = params;
   if (!embedded?.size) {
     return [];
   }
@@ -444,6 +561,7 @@ const buildItemLiquidRecoveryOps = (
           liquids,
           skillLevel: 0,
           handheldToolLevel: () => 0,
+          fittedIndex,
         }),
         selfSource: itemStock(item.id, ZERO_INCLUSIVE),
         embeddedLiquidSpec: { item: item.id, op, liquids },
@@ -453,12 +571,8 @@ const buildItemLiquidRecoveryOps = (
   return ops;
 };
 
-const buildItemRecoveryAndUnpackOps = (
-  registry: Registry,
-  item: ItemDef,
-  embedded: ReadonlyMap<string, number> | undefined,
-  vessels: readonly ItemDef[],
-): Operation[] => {
+const buildItemRecoveryAndUnpackOps = (params: ItemRecoveryParams): Operation[] => {
+  const { registry, item, fittedIndex } = params;
   const ops: Operation[] = [];
   const origin = originOf('items', item.id);
   const source = `item:${item.id}`;
@@ -482,7 +596,13 @@ const buildItemRecoveryAndUnpackOps = (
           excludeItem: item.id,
         })),
         consumes: consumeEmpty,
-        mints: computeItemDisassemblyMints(registry, item, 0, () => 0),
+        mints: computeItemDisassemblyMints({
+          registry,
+          def: item,
+          skillLevel: 0,
+          handheldToolLevel: () => 0,
+          fittedIndex,
+        }),
         selfSource: selfStock,
       }),
     );
@@ -495,7 +615,7 @@ const buildItemRecoveryAndUnpackOps = (
         origin,
         source,
         consumes: consumeEmpty,
-        mints: item.salvage.flatMap(({ item: out, count }) => mintItems(registry, out, count)),
+        mints: item.salvage.flatMap(({ item: out, count }) => mintItems(registry, out, count, fittedIndex)),
         selfSource: selfStock,
       }),
     );
@@ -514,7 +634,7 @@ const buildItemRecoveryAndUnpackOps = (
           excludeItem: item.id,
         })),
         consumes: consumeAny,
-        mints: mintItems(registry, item.unpack.item, item.unpack.count),
+        mints: mintItems(registry, item.unpack.item, item.unpack.count, fittedIndex),
         selfSource: selfStock,
       }),
     );
@@ -527,16 +647,303 @@ const buildItemRecoveryAndUnpackOps = (
         origin,
         source,
         consumes: consumeAny,
-        mints: mintItems(registry, item.serving.empty, 1),
+        mints: mintItems(registry, item.serving.empty, 1, fittedIndex),
         selfSource: selfStock,
       }),
     );
   }
-  ops.push(...buildItemLiquidRecoveryOps(registry, item, embedded, vessels));
+  ops.push(...buildItemLiquidRecoveryOps(params));
   return ops;
 };
 
-const buildFurnitureAndBoardingOps = (registry: Registry): Operation[] => {
+type DirectRuinAccess =
+  | { readonly unconditional: true }
+  | { readonly unconditional: false; readonly reqs: AtomicRequirement[] };
+
+interface RuinEvalContext {
+  readonly registry: Registry;
+  readonly innates: Readonly<Record<string, number>>;
+  readonly actorBashBlows: readonly Blow[];
+  readonly allPositiveModifiers: readonly Modifier[];
+  readonly impulseBoostersByKind: ReadonlyMap<string, readonly string[]>;
+}
+
+const isBreachableDoor = (def: FurnitureDef): boolean => def.door !== undefined && !isBodyDoor(def);
+
+const positiveModifiersFor = (item: ItemDef): Modifier[] => {
+  const out: Modifier[] = [];
+  for (const m of item.modifiers ?? []) {
+    if ((m.multiply ?? 1) <= 1 && (m.add ?? 0) <= 0) {
+      continue;
+    }
+    if (m.attribute !== undefined) {
+      out.push({ source: item.id, attribute: m.attribute, multiply: m.multiply, add: m.add });
+    } else if (m.effect !== undefined) {
+      out.push({ source: item.id, effect: m.effect, multiply: m.multiply, add: m.add });
+    }
+  }
+  return out;
+};
+
+const itemBreaksBreach = (
+  ctx: RuinEvalContext,
+  item: ItemDef,
+  passes: (blow: Blow) => boolean,
+): AtomicRequirement | undefined => {
+  const melee = item.weapon?.melee;
+  if (melee) {
+    const kind = ctx.registry.damageKinds.get(melee.type);
+    const mult = melee.charge ? Math.max(1, melee.charge.impulseMultiplier) : 1;
+    const mods = ctx.allPositiveModifiers.length > 0 ? ctx.allPositiveModifiers : positiveModifiersFor(item);
+    const strike = resolveMeleeStrike({ damage: melee.damage, impulse: melee.impulse }, kind, {
+      attributes: ctx.innates,
+      modifiers: mods,
+    });
+    if (passes({ strength: strike.impulse * mult, kind: melee.type as DamageKind })) {
+      return { kind: 'usable', type: item.id };
+    }
+  }
+  const exp = item.explosive;
+  if (
+    exp &&
+    (passes({ strength: exp.blast.materialStrength, kind: exp.blast.materialKind as DamageKind }) ||
+      (exp.fragments.count > 0 && passes({ strength: exp.fragments.damage, kind: 'fragment' })))
+  ) {
+    return { kind: 'present', type: item.id };
+  }
+  return undefined;
+};
+
+const collectDirectRuinReqs = (
+  ctx: RuinEvalContext,
+  unarmedId: string | undefined,
+  passes: (blow: Blow) => boolean,
+): AtomicRequirement[] => {
+  const reqs = new Map<string, AtomicRequirement>();
+  const addReq = (req: AtomicRequirement): void => {
+    reqs.set(req.kind === 'usable' || req.kind === 'present' ? `${req.kind}:${req.type}` : JSON.stringify(req), req);
+  };
+  if (unarmedId && ctx.allPositiveModifiers.length > 0) {
+    const boosted = resolveBodyStrike(ctx.registry, unarmedId, {
+      attributes: ctx.innates,
+      modifiers: ctx.allPositiveModifiers,
+    });
+    if (passes({ strength: boosted.impulse, kind: boosted.kind as DamageKind })) {
+      for (const id of ctx.impulseBoostersByKind.get(boosted.kind) ?? []) {
+        addReq({ kind: 'present', type: id });
+      }
+    }
+  }
+  for (const item of ctx.registry.items.values()) {
+    const req = itemBreaksBreach(ctx, item, passes);
+    if (req) {
+      addReq(req);
+    }
+  }
+  return [...reqs.values()];
+};
+
+const computeDirectFurnitureRuin = (ctx: RuinEvalContext, def: FurnitureDef): DirectRuinAccess => {
+  if (isBreachableDoor(def)) {
+    return { unconditional: false, reqs: [] };
+  }
+  if (def.climbable?.load !== undefined) {
+    return { unconditional: true };
+  }
+  const mat = ctx.registry.furnitureMaterials.get(def.material);
+  if (!mat) {
+    return { unconditional: false, reqs: [] };
+  }
+  const passes = (blow: Blow): boolean =>
+    Object.hasOwn(mat.resistance, blow.kind) && strengthPast(blow, mat.resistance) >= def.breach.minimumStrength;
+  const unarmed = claimed(ctx.registry.meleeClasses, 'unarmed');
+  const baseUnarmed = unarmed?.body
+    ? resolveBodyStrike(ctx.registry, unarmed.id, { attributes: ctx.innates, modifiers: [] })
+    : undefined;
+  if (
+    (baseUnarmed && passes({ strength: baseUnarmed.impulse, kind: baseUnarmed.kind as DamageKind })) ||
+    ctx.actorBashBlows.some(passes)
+  ) {
+    return { unconditional: true };
+  }
+  return { unconditional: false, reqs: collectDirectRuinReqs(ctx, unarmed?.body ? unarmed.id : undefined, passes) };
+};
+
+const mergeRuinAccess = (a: DirectRuinAccess, b: DirectRuinAccess): DirectRuinAccess => {
+  if (a.unconditional || b.unconditional) {
+    return { unconditional: true };
+  }
+  const reqs = new Map<string, AtomicRequirement>();
+  for (const req of [...a.reqs, ...b.reqs]) {
+    reqs.set(req.kind === 'usable' || req.kind === 'present' ? `${req.kind}:${req.type}` : JSON.stringify(req), req);
+  }
+  return { unconditional: false, reqs: [...reqs.values()] };
+};
+
+const buildRuinEvalContext = (input: OperationBuildInput): RuinEvalContext => {
+  const { registry } = input;
+  const allPositiveModifiers: Modifier[] = [];
+  const impulseBoostersByKind = new Map<string, string[]>();
+  const attrsByKind = new Map<string, Set<string>>();
+  for (const [kindId, kindDef] of registry.damageKinds) {
+    attrsByKind.set(kindId, new Set(Object.keys(kindDef.attributes?.impulse ?? {})));
+  }
+  for (const item of registry.items.values()) {
+    const pos = positiveModifiersFor(item);
+    if (pos.length === 0) {
+      continue;
+    }
+    allPositiveModifiers.push(...pos);
+    for (const [kindId, attrs] of attrsByKind) {
+      if (pos.some((m) => m.effect === 'melee.impulse' || (m.attribute !== undefined && attrs.has(m.attribute)))) {
+        const list = impulseBoostersByKind.get(kindId) ?? [];
+        list.push(item.id);
+        impulseBoostersByKind.set(kindId, list);
+      }
+    }
+  }
+  return {
+    registry,
+    innates: innateAttributes(registry, input.startAttributes),
+    actorBashBlows: input.actorBashBlows ?? [],
+    allPositiveModifiers,
+    impulseBoostersByKind,
+  };
+};
+
+const resolveFurnitureRuinAccess = (
+  input: OperationBuildInput,
+  def: FurnitureDef,
+  directByFurn: ReadonlyMap<string, DirectRuinAccess>,
+): DirectRuinAccess => {
+  if (input.hasBashableTerrain) {
+    return { unconditional: true };
+  }
+  let access = directByFurn.get(def.id)!;
+  for (const otherId of input.placedFurnitureIds ?? []) {
+    if (access.unconditional) {
+      break;
+    }
+    const otherDef = otherId === def.id ? undefined : input.registry.furniture.get(otherId);
+    if (otherDef && otherDef.solid !== false && !isBreachableDoor(otherDef)) {
+      access = mergeRuinAccess(access, directByFurn.get(otherId)!);
+    }
+  }
+  return access;
+};
+
+const appendCascadeRuinOps = (params: {
+  readonly def: FurnitureDef;
+  readonly mints: OperationMint[];
+  readonly placedFurnitureIds: ReadonlySet<string> | undefined;
+  readonly craftableSolid: readonly string[];
+  readonly directByFurn: ReadonlyMap<string, DirectRuinAccess>;
+  readonly ops: Operation[];
+}): void => {
+  const { def, mints, placedFurnitureIds, craftableSolid, directByFurn, ops } = params;
+  const selfStock = placedStock(def.id);
+  for (const supId of craftableSolid) {
+    if (supId === def.id || placedFurnitureIds?.has(supId)) {
+      continue;
+    }
+    const supAccess = directByFurn.get(supId)!;
+    if (!supAccess.unconditional && supAccess.reqs.length === 0) {
+      continue;
+    }
+    ops.push(
+      makeOp({
+        id: `furnitureRuin:${def.id}:cascade:${supId}`,
+        kind: 'furnitureRuin',
+        origin: originOf('furniture', def.id),
+        source: `furniture:${def.id}`,
+        requires: [{ kind: 'placed', type: supId }, ...(supAccess.unconditional ? [] : [{ anyOf: supAccess.reqs }])],
+        consumes: [{ alternatives: [{ stock: selfStock, amount: ONE_RAT }] }],
+        mints,
+        selfSource: selfStock,
+      }),
+    );
+  }
+};
+
+const collectCraftableSolidFurniture = (registry: Registry): string[] =>
+  [
+    ...new Set(
+      [...registry.recipes.values()].flatMap((r) => {
+        if (r.repair || !('entity' in r.result)) {
+          return [];
+        }
+        const f = registry.furniture.get(r.result.entity);
+        return f && f.solid !== false && !isBreachableDoor(f) ? [f.id] : [];
+      }),
+    ),
+  ].sort(compareCodeUnits);
+
+const appendRuinOpsForFurniture = (params: {
+  readonly input: OperationBuildInput;
+  readonly def: FurnitureDef;
+  readonly fittedIndex: FittedItemIndex;
+  readonly craftableSolid: readonly string[];
+  readonly directByFurn: ReadonlyMap<string, DirectRuinAccess>;
+  readonly ops: Operation[];
+}): void => {
+  const { input, def, fittedIndex, craftableSolid, directByFurn, ops } = params;
+  if (isBreachableDoor(def)) {
+    return;
+  }
+  const bp = def.takeApart?.parts ? input.registry.partBlueprints.get(def.takeApart.parts) : undefined;
+  const debris = def.ruin?.debris ?? [];
+  if (debris.length === 0 && !bp) {
+    return;
+  }
+  const access = resolveFurnitureRuinAccess(input, def, directByFurn);
+  const selfStock = placedStock(def.id);
+  const mints: OperationMint[] = [
+    ...debris.flatMap(({ item, count }) => mintItems(input.registry, item, count, fittedIndex)),
+    ...(bp ? bp.slots.map((slot) => ({ stock: housingPartStock(def.id, `${slot.id}:ruin`), amount: ONE_RAT })) : []),
+  ];
+  if (access.unconditional || access.reqs.length > 0) {
+    ops.push(
+      makeOp({
+        id: `furnitureRuin:${def.id}`,
+        kind: 'furnitureRuin',
+        origin: originOf('furniture', def.id),
+        source: `furniture:${def.id}`,
+        requires: access.unconditional ? [] : [{ anyOf: access.reqs }],
+        consumes: [{ alternatives: [{ stock: selfStock, amount: ONE_RAT }] }],
+        mints,
+        selfSource: selfStock,
+      }),
+    );
+  }
+  if (!access.unconditional && liftableFurniture(def)) {
+    appendCascadeRuinOps({
+      def,
+      mints,
+      placedFurnitureIds: input.placedFurnitureIds,
+      craftableSolid,
+      directByFurn,
+      ops,
+    });
+  }
+};
+
+const buildFurnitureRuinOps = (input: OperationBuildInput, fittedIndex: FittedItemIndex): Operation[] => {
+  const { registry } = input;
+  const ctx = buildRuinEvalContext(input);
+  const directByFurn = new Map<string, DirectRuinAccess>();
+  for (const def of registry.furniture.values()) {
+    directByFurn.set(def.id, computeDirectFurnitureRuin(ctx, def));
+  }
+  const craftableSolid = collectCraftableSolidFurniture(registry);
+  const ops: Operation[] = [];
+  for (const def of registry.furniture.values()) {
+    appendRuinOpsForFurniture({ input, def, fittedIndex, craftableSolid, directByFurn, ops });
+  }
+  return ops;
+};
+
+const buildFurnitureAndBoardingOps = (input: OperationBuildInput, fittedIndex: FittedItemIndex): Operation[] => {
+  const { registry } = input;
   const ops: Operation[] = [];
   for (const furniture of registry.furniture.values()) {
     const work = furniture.takeApart?.yield;
@@ -563,6 +970,7 @@ const buildFurnitureAndBoardingOps = (registry: Registry): Operation[] => {
           boarding: undefined,
           skillLevel: 0,
           handheldToolLevels: {},
+          fittedIndex,
         }),
         selfSource: selfStock,
       }),
@@ -588,11 +996,13 @@ const buildFurnitureAndBoardingOps = (registry: Registry): Operation[] => {
           boarding: boarding.id,
           skillLevel: 0,
           handheldToolLevels: {},
+          fittedIndex,
         }),
         selfSource: selfStock,
       }),
     );
   }
+  ops.push(...buildFurnitureRuinOps(input, fittedIndex));
   return ops;
 };
 
@@ -600,6 +1010,7 @@ const buildOpsForBlock = (
   registry: Registry,
   block: NonNullable<Registry['blocks'][number]>,
   startFireStrengthByBlock?: ReadonlyMap<string, number>,
+  fittedIndex?: FittedItemIndex,
 ): Operation[] => {
   const material = registry.blockMaterials.get(block.material);
   if (!material) {
@@ -620,13 +1031,15 @@ const buildOpsForBlock = (
         origin,
         source,
         consumes,
-        mints: clearWork.outputs.flatMap(({ item, count }) => mintItems(registry, item, count)),
+        mints: clearWork.outputs.flatMap(({ item, count }) => mintItems(registry, item, count, fittedIndex)),
         selfSource: blockStock,
       }),
     );
   }
   if (block.solid && (material.breakable || material.crumblesUnderLoad)) {
-    const mints = blockBreakYields(registry, block).flatMap(({ item, count }) => mintItems(registry, item, count));
+    const mints = blockBreakYields(registry, block).flatMap(({ item, count }) =>
+      mintItems(registry, item, count, fittedIndex),
+    );
     const fallsTo = blockFallResult(registry, block);
     if ('block' in fallsTo && fallsTo.block !== block.id && registry.blockIds.has(fallsTo.block)) {
       mints.push({ stock: placedStock(`block:${fallsTo.block}`), amount: ONE_RAT });
@@ -715,6 +1128,7 @@ const buildVesselLiquidOps = (params: {
         consumes: [{ alternatives: [{ stock: liquidStock(liquid), amount: ONE_RAT }] }],
         empties,
         wholeRunEmptySpec: { vessel: item.id, liquid, consumesLiquid: true },
+        liquidTransfer: { liquid, donorItem: item.id },
       }),
     );
   }
@@ -734,6 +1148,7 @@ const buildVesselLiquidOps = (params: {
         consumes: [{ alternatives: [{ stock: liquidStock(liquid), amount: ONE_RAT }] }],
         empties,
         wholeRunEmptySpec: { vessel: item.id, liquid, consumesLiquid: true },
+        liquidTransfer: { liquid, donorItem: item.id },
       }),
     );
   }
@@ -766,10 +1181,19 @@ const buildVesselLiquidOps = (params: {
   return ops;
 };
 
-const fillerQualReqsOf = (tank: FittedTankTransferHost): AtomicRequirement[] =>
-  Object.entries(tank.fillerQualities ?? {}).map(([quality, level]) => ({ kind: 'quality', quality, level }));
+const partGroupReqs = (groups: readonly (readonly string[])[] | undefined): Requirement[] =>
+  (groups ?? []).map((parts) => ({
+    anyOf: parts.map((type): AtomicRequirement => ({ kind: 'present', type })),
+  }));
 
-const tankHostFitReqsOf = (tank: FittedTankTransferHost): AtomicRequirement[] => {
+const fillerReqsOf = (tank: FittedTankTransferHost): Requirement[] => [
+  ...Object.entries(tank.fillerQualities ?? {}).map(
+    ([quality, level]): AtomicRequirement => ({ kind: 'quality', quality, level }),
+  ),
+  ...partGroupReqs(tank.fillerRestorePartGroups),
+];
+
+const tankHostFitReqsOf = (tank: FittedTankTransferHost): Requirement[] => {
   if (!tank.playerFitted) {
     return [];
   }
@@ -782,6 +1206,7 @@ const tankHostFitReqsOf = (tank: FittedTankTransferHost): AtomicRequirement[] =>
         level,
       }),
     ),
+    ...partGroupReqs(tank.requiredSupportGroups),
   ];
 };
 
@@ -807,7 +1232,7 @@ const buildFillerPourOps = (
           { kind: 'usable', type: item.id },
           { kind: 'liquid', liquid, as: 'transferable' },
           ...tankHostFitReqsOf(tank),
-          ...fillerQualReqsOf(tank),
+          ...fillerReqsOf(tank),
           ...(distinctReq ? [distinctReq] : []),
         ],
         empties,
@@ -823,7 +1248,7 @@ const buildSingleTankDrainOp = (
   tank: FittedTankTransferHost,
   receiver: ItemDef,
   liquid: string,
-  baseReqs: readonly AtomicRequirement[],
+  baseReqs: readonly Requirement[],
 ): Operation => {
   const distinctReq = distinctTankRequirement(tank, receiver.id);
   const requires: Requirement[] = [
@@ -862,7 +1287,7 @@ const buildTankDrainOpsForTank = (
 ): Operation[] => {
   const ops: Operation[] = [];
   const liquids = (tank.initialLiquids ?? allLiquids).filter((l) => vesselAccepts(tank, l));
-  const baseReqs = [...tankHostFitReqsOf(tank), ...fillerQualReqsOf(tank)];
+  const baseReqs = [...tankHostFitReqsOf(tank), ...fillerReqsOf(tank)];
   for (const liquid of liquids) {
     for (const receiver of vessels) {
       if (receiver.vessel?.pour && vesselAccepts(receiver.vessel, liquid)) {
@@ -1246,6 +1671,7 @@ const buildAllLiquidOps = (
 
 export const buildOperations = (input: OperationBuildInput): Operation[] => {
   const { registry, withoutSources } = input;
+  const fittedIndex = input.fittedIndex ?? createFittedItemIndex(registry);
   const allowBooks = input.allowBooks ?? true;
   const booksByRecipe = getBooksByRecipe(registry);
   const vessels = [...registry.items.values()].filter((i) => i.vessel !== undefined);
@@ -1255,16 +1681,18 @@ export const buildOperations = (input: OperationBuildInput): Operation[] => {
 
   for (const recipe of registry.recipes.values()) {
     if (!input.recipeIds || input.recipeIds.has(recipe.id)) {
-      ops.push(...buildRecipeOps(registry, recipe, booksByRecipe, allowBooks));
+      ops.push(...buildRecipeOps({ registry, recipe, booksByRecipe, allowBooks, fittedIndex }));
     }
   }
   for (const item of registry.items.values()) {
-    ops.push(...buildItemRecoveryAndUnpackOps(registry, item, embeddedByItem.get(item.id), vessels));
+    ops.push(
+      ...buildItemRecoveryAndUnpackOps({ registry, item, embedded: embeddedByItem.get(item.id), vessels, fittedIndex }),
+    );
   }
-  ops.push(...buildFurnitureAndBoardingOps(registry));
+  ops.push(...buildFurnitureAndBoardingOps(input, fittedIndex));
   for (const block of registry.blocks) {
     if (block) {
-      ops.push(...buildOpsForBlock(registry, block, input.startFireStrengthByBlock));
+      ops.push(...buildOpsForBlock(registry, block, input.startFireStrengthByBlock, fittedIndex));
     }
   }
   ops.push(

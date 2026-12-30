@@ -11,7 +11,14 @@ import type { ItemDef, Registry } from '../content.ts';
 import type { Vec3 } from '../coords.ts';
 import { setInitialFill } from '../fill.ts';
 import { spawnHolder } from '../holders.ts';
-import { defaultFittedEntries, ItemFactory } from '../items.ts';
+import {
+  addFactoryFittedChildren,
+  addIndexedFactoryFittedChildren,
+  defaultFittedEntries,
+  type FittedItemIndex,
+  ItemFactory,
+  itemStackLimit,
+} from '../items.ts';
 import { toggleLight } from '../lights.ts';
 import { type LootContext, type LootDepth, lootTypeIssue, placedTypeIssue, withLootDepth } from '../loot.ts';
 import { magazineSpec } from '../magazine.ts';
@@ -20,8 +27,10 @@ import type { FixedLootItemDef, FixedLootOverrideDef, GroundLootSupply } from '.
 import {
   addEmbeddedLiquidToBounds,
   addItemToBounds,
+  type CountBound,
   createWorldBounds,
   isAblated,
+  isZeroCount,
   mergeWorldBounds,
   mulCount,
   scaleWorldBounds,
@@ -33,6 +42,7 @@ export interface LootExtractionContext {
   readonly withoutSources?: ReadonlySet<string> | undefined;
   readonly fixture?: boolean | undefined;
   readonly lootCache?: Map<string, WorldBounds> | undefined;
+  readonly fittedIndex?: FittedItemIndex | undefined;
 }
 
 const defaultChargeOf = (registry: Registry, def: ItemDef): number | undefined =>
@@ -128,6 +138,70 @@ const addLoadedCartridges = (
   mergeWorldBounds(target, choiceBounds, 'add');
 };
 
+const stackInstanceCount = (def: ItemDef, count: CountBound, perInstance: boolean): CountBound => {
+  if (perInstance || count === 'unbounded' || count === 'overflow' || isZeroCount(count)) {
+    return count;
+  }
+  const limit = itemStackLimit(def);
+  if (limit <= 1) {
+    return count;
+  }
+  const total = typeof count === 'bigint' ? count : BigInt(Math.round(count));
+  const limitBig = BigInt(limit);
+  return (total + limitBig - 1n) / limitBig;
+};
+
+/**
+ * Adds every recursively default-fitted descendant created by `ItemFactory.create` for `itemId`
+ * (without adding `itemId` itself, so callers avoid double-counting already extracted parents/direct slots).
+ */
+export const addFactoryFittedDescendantsToBounds = (
+  ctx: LootExtractionContext,
+  target: WorldBounds,
+  opts: {
+    readonly itemId: string;
+    readonly count: CountBound;
+    readonly origin: string;
+    readonly perInstance?: boolean | undefined;
+  },
+): void => {
+  const { itemId, count, origin, perInstance = false } = opts;
+  if (isZeroCount(count)) {
+    return;
+  }
+  const def = ctx.registry.items.get(itemId);
+  if (!def) {
+    return;
+  }
+  const instances = stackInstanceCount(def, count, perInstance);
+  const childCounts = new Map<string, bigint>();
+  if (ctx.fittedIndex) {
+    addIndexedFactoryFittedChildren(ctx.fittedIndex, childCounts, itemId, 1n);
+  } else {
+    addFactoryFittedChildren(ctx.registry, childCounts, itemId, 1n);
+  }
+  for (const [childId, qty] of childCounts) {
+    if (isAblated(ctx.withoutSources, 'item', childId)) {
+      continue;
+    }
+    const childDef = ctx.registry.items.get(childId);
+    if (!childDef) {
+      continue;
+    }
+    const liquid = vesselInitialLiquid(childDef);
+    addItemToBounds(target, {
+      type: childId,
+      count: mulCount(instances, qty),
+      minCondition: 1,
+      maxCondition: 1,
+      mayBeEmpty: liquid.mayBeEmpty,
+      filledLiquid: liquid.filledLiquid,
+      maxCharge: defaultChargeOf(ctx.registry, childDef),
+      origin,
+    });
+  }
+};
+
 const addDefaultAndAuthoredFittings = (
   ctx: LootExtractionContext,
   target: WorldBounds,
@@ -169,6 +243,12 @@ const addDefaultAndAuthoredFittings = (
       maxCharge,
       origin: opts.origin,
     });
+    addFactoryFittedDescendantsToBounds(ctx, target, {
+      itemId: childType,
+      count: opts.count,
+      origin: opts.origin,
+      perInstance: true,
+    });
   }
   return merged;
 };
@@ -194,14 +274,17 @@ const addPackagedItemBounds = (
       maxCondition: 1,
       origin: opts.origin,
     });
+    addFactoryFittedDescendantsToBounds(ctx, target, { itemId: opts.holder, count: opts.count, origin: opts.origin });
   }
+  const totalUnits = mulCount(opts.count, opts.units);
   addItemToBounds(target, {
     type: opts.type,
-    count: mulCount(opts.count, opts.units),
+    count: totalUnits,
     minCondition: opts.minCondition,
     maxCondition: opts.maxCondition,
     origin: opts.origin,
   });
+  addFactoryFittedDescendantsToBounds(ctx, target, { itemId: opts.type, count: totalUnits, origin: opts.origin });
 };
 
 export const addFixedLootItemBounds = (
@@ -605,6 +688,12 @@ const addKitDefaultFittings = (
       filledLiquid: liq.filledLiquid,
       maxCharge: defaultChargeOf(ctx.registry, childDef),
       origin: opts.origin,
+    });
+    addFactoryFittedDescendantsToBounds(ctx, target, {
+      itemId: defFit.item,
+      count: opts.count,
+      origin: opts.origin,
+      perInstance: true,
     });
   }
 };

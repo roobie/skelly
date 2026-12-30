@@ -5,7 +5,6 @@
 import { compareCodeUnits } from '../codeUnitOrder.ts';
 import { batteryCapacityMicrojoules } from '../consumable.ts';
 import type { Registry } from '../content.ts';
-import { defaultFittedEntries } from '../items.ts';
 import { isMachine } from '../machineWork.ts';
 import type { StartDef } from '../schema/starts.ts';
 import { startSkills } from '../startState.ts';
@@ -13,7 +12,7 @@ import { addItemToBounds, createWorldBounds, isAblated, mergeWorldBounds, type W
 import { collectCraftedOutputs, computeClosure } from './closure.ts';
 import type { CapabilityDiagnostic, ReachabilityScope } from './contract.ts';
 import { diagnoseRecipes, type RecipeDiagnostic } from './diagnostics.ts';
-import { addStartKitBounds } from './lootBounds.ts';
+import { addFactoryFittedDescendantsToBounds, addStartKitBounds } from './lootBounds.ts';
 import {
   attainableBlockIds,
   buildWorldClosureInput,
@@ -99,23 +98,11 @@ const addSeedSingleItem = (
     maxCharge: batteryCapacityMicrojoules(registry, itemId) ?? def.igniter?.capacity ?? def.consumable?.capacity,
     origin: 'scope:itemIds',
   });
-  for (const fitted of defaultFittedEntries(registry, def)) {
-    if (isAblated(withoutSources, 'item', fitted.item)) {
-      continue;
-    }
-    const childDef = registry.items.get(fitted.item);
-    addItemToBounds(bounds, {
-      type: fitted.item,
-      count: 1,
-      minCondition: 1,
-      maxCondition: 1,
-      maxCharge:
-        batteryCapacityMicrojoules(registry, fitted.item) ??
-        childDef?.igniter?.capacity ??
-        childDef?.consumable?.capacity,
-      origin: 'scope:itemIds:fitted',
-    });
-  }
+  addFactoryFittedDescendantsToBounds({ registry, withoutSources }, bounds, {
+    itemId,
+    count: 1,
+    origin: 'scope:itemIds:fitted',
+  });
 };
 
 const addSeedItemIds = (

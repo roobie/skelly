@@ -1,7 +1,9 @@
 // Bounded actor spawn, horde, event, wave, corpse, outfit, dismemberment and combat-fact extraction.
 
 import { wearableRecipes } from '../actorOutfits.ts';
+import type { Blow } from '../blow.ts';
 import type { Registry } from '../content.ts';
+import { createFittedItemIndex } from '../items.ts';
 import { corpseLootPoint } from '../loot.ts';
 import type { RegistryReadMemo } from '../registryReads.ts';
 import type { EventRuleDef, WavesDef } from '../schema/scenarios.ts';
@@ -18,6 +20,7 @@ import {
   type WorldBounds,
 } from './bounds.ts';
 import {
+  addFactoryFittedDescendantsToBounds,
   addFixedLootItemBounds,
   addGroundSupplyBounds,
   extractLootTableBounds,
@@ -32,6 +35,7 @@ export interface ActorCombatFacts {
   readonly hasHostileGuardableStrike: boolean;
   readonly maxGuardableDamage: number;
   readonly hostileDamageKinds: ReadonlySet<string>;
+  readonly actorBashBlows: readonly Blow[];
 }
 
 const threatAt = (threat: WavesDef['threat'], at: number): number => {
@@ -196,9 +200,16 @@ const recordActorCombat = (
     hasHostileGuardableStrike: boolean;
     maxGuardableDamage: number;
     readonly hostileDamageKinds: Set<string>;
+    readonly actorBashByKind: Map<string, Blow>;
   },
 ): void => {
   combat.hasActorTarget = true;
+  if (summary.bashBlow) {
+    const prev = combat.actorBashByKind.get(summary.bashBlow.kind);
+    if (!prev || summary.bashBlow.strength > prev.strength) {
+      combat.actorBashByKind.set(summary.bashBlow.kind, summary.bashBlow);
+    }
+  }
   if (!summary.hostile) {
     return;
   }
@@ -252,6 +263,7 @@ const expandSingleActor = (
     hasHostileGuardableStrike: boolean;
     maxGuardableDamage: number;
     readonly hostileDamageKinds: Set<string>;
+    readonly actorBashByKind: Map<string, Blow>;
   },
 ): void => {
   if (count === 0) {
@@ -284,7 +296,9 @@ const expandSingleActor = (
   );
   for (const itemId of summary.severedItemIds) {
     if (!isAblated(ctx.lootCtx.withoutSources, 'item', itemId)) {
-      addItemToBounds(ctx.derived, { type: itemId, count, origin: `actors:${actorId}:severed` });
+      const origin = `actors:${actorId}:severed`;
+      addItemToBounds(ctx.derived, { type: itemId, count, origin });
+      addFactoryFittedDescendantsToBounds(ctx.lootCtx, ctx.derived, { itemId, count, origin });
     }
   }
 };
@@ -303,12 +317,17 @@ export const expandActorSourcesAndCombatFacts = (
     readonly memo?: RegistryReadMemo | undefined;
   } = {},
 ): ActorCombatFacts => {
-  const lootCtx: LootExtractionContext = { registry, withoutSources: opts.withoutSources };
+  const lootCtx: LootExtractionContext = {
+    registry,
+    withoutSources: opts.withoutSources,
+    fittedIndex: createFittedItemIndex(registry),
+  };
   const combat = {
     hasActorTarget: false,
     hasHostileGuardableStrike: false,
     maxGuardableDamage: 0,
     hostileDamageKinds: new Set<string>(),
+    actorBashByKind: new Map<string, Blow>(),
   };
   const derived = createWorldBounds();
   const ctx = {
@@ -323,7 +342,13 @@ export const expandActorSourcesAndCombatFacts = (
     expandSingleActor(ctx, actorId, count, combat);
   }
   mergeWorldBounds(bounds, derived, 'add');
-  return combat;
+  return {
+    hasActorTarget: combat.hasActorTarget,
+    hasHostileGuardableStrike: combat.hasHostileGuardableStrike,
+    maxGuardableDamage: combat.maxGuardableDamage,
+    hostileDamageKinds: combat.hostileDamageKinds,
+    actorBashBlows: [...combat.actorBashByKind.values()],
+  };
 };
 
 export const countSettlementStragglers = (groupCount: number, extraStragglers: number): CountBound => {

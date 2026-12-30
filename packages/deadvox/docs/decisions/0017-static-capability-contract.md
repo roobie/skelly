@@ -114,8 +114,17 @@ Contract A may stay green when the only obstacle is one of these:
 5. **Vessel packing,** fill order, overflow assignment, emptying to make room, and the fill history of one crafted
    donor. Consuming a filled vessel as a solid component is not excluded.
 6. **Exact condition bins,** correlated condition rolls and finite tool-wear budgets.
-7. **Vehicle histories:** exact wreck enumeration, cargo settling and refitting sequences.
-8. **Energy over time:** run length, solar schedules, charge cycles, fuel shared by several machines, and stopgap plans.
+7. **Vehicle and housing configuration histories:** exact wreck enumeration, cargo settling, refitting sequences
+   (including restored site supports, restored filler-bearing parts, and non-conflicting multi-mount battery
+   allocation), and joint housing restoration allocation (competing multi-slot reservations, cross-slot exchanges, and
+   shared-spare competition across slots). Contract A still keeps finite removable stock, hand-lifting limits, actual
+   integer battery energy, positive-charge checks, and unserviceable-host rejections; for housings, it still evaluates
+   each seeded failure state separately, checks every requirement (including noncritical ones), accepts qualifying
+   baseline parts directly, requires reachable service skills and qualities plus an attainable compatible replacement
+   or repair route for each unmet slot, and rejects a single housing whose failed slot has no attainable replacement or
+   repair route other than its own unfailed baseline.
+8. **Energy over time:** run length, solar schedules, charge cycles, fuel shared by several machines, stopgap plans,
+   and movable batteries transporting attainable stored energy charged on any available grid to another grid.
 9. **Several tools sharing one energy cell,** or one tool using several cells in sequence.
 10. **Spatial access:** walking routes, and keys locked behind their own doors. Placement access belongs to
     `packages/deadvox/test/authoredFixedLoot.test.ts`.

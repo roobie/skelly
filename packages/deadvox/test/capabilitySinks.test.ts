@@ -1,4 +1,6 @@
 import type { FurnitureDef, ItemDef, RecipeDef, Registry } from '@skelly/engine/content';
+import { claimed } from '@skelly/engine/internal/core/capabilities.ts';
+import { housingContentIssues } from '@skelly/engine/internal/core/housing.ts';
 import { DEFAULT_BALANCE_LIMITS } from '@skelly/engine/internal/core/reachability/balance.ts';
 import {
   addItemToBounds,
@@ -778,16 +780,240 @@ describe('evidence-based source and sink lints (Contract D)', () => {
 
     // Negative control: unused generator definition alone must NOT admit generatorRefuel, empty credit, or hide orphan.
     const noGen = run({ placeGenerator: false, knowEmptyRecipe: true });
+    expect(noGen.closure.getInternalError()).toBeUndefined();
     expect(noGen.closure.admittedOps.has('generatorRefuel:fx_gcan7:fx_gfuel7')).toBe(false);
     expect(noGen.closure.admittedRecipes.has('fx_consume_empty_gcan7')).toBe(false);
     const noGenOrphan = run({ placeGenerator: false, knowEmptyRecipe: false });
+    expect(noGenOrphan.closure.getInternalError()).toBeUndefined();
+    expect(noGenOrphan.lints.filter((i) => i.code === 'reachability-internal')).toEqual([]);
     expect(noGenOrphan.lints.map((i) => i.path)).toContain('items:fx_gcan7');
 
     // Positive control: placing a compatible generator admits generatorRefuel, empties the can, and clears orphan.
     const withGen = run({ placeGenerator: true, knowEmptyRecipe: true });
+    expect(withGen.closure.getInternalError()).toBeUndefined();
     expect(withGen.closure.admittedOps.has('generatorRefuel:fx_gcan7:fx_gfuel7')).toBe(true);
     expect(withGen.closure.admittedRecipes.has('fx_consume_empty_gcan7')).toBe(true);
     const withGenSink = run({ placeGenerator: true, knowEmptyRecipe: false });
+    expect(withGenSink.closure.getInternalError()).toBeUndefined();
+    expect(withGenSink.lints.filter((i) => i.code === 'reachability-internal')).toEqual([]);
     expect(withGenSink.lints.find((i) => i.path === 'items:fx_gcan7')).toBeUndefined();
+  });
+
+  it('credits vessels from transfer and liquidRecover evidence rather than raw generator fuel membership (R4 Finding 6)', () => {
+    const reg = baseRegistry();
+    reg.recipes.clear();
+    const sampleLiq = structuredClone(reg.liquids.values().next().value!);
+    reg.liquids.set('fx_fuel_r4', { ...sampleLiq, id: 'fx_fuel_r4', name: 'Fuel R4' });
+    reg.liquids.set('fx_other_r4', { ...sampleLiq, id: 'fx_other_r4', name: 'Other R4' });
+    reg.powerDevices.set('fx_gen_r4', {
+      id: 'fx_gen_r4',
+      kind: 'generator',
+      priority: 1,
+      outputWatts: 500,
+      tank: { liquid: 'fx_fuel_r4', capacityLitres: 10 },
+      burnLitresPerGameHour: gamePerHour(1),
+    });
+    addFurniture(reg, 'fx_gen_furn_r4', { power: { device: 'fx_gen_r4', fuelLitres: 0, enabled: true } });
+    // Non-pourable filled vessel holding generator fuel: cannot refuel generator, must stay orphan.
+    addItem(reg, 'fx_sealed_fuel_r4', {
+      vessel: {
+        capacityMicrolitres: 2000,
+        accepts: ['fx_fuel_r4'],
+        initialContents: { kind: 'filled', liquid: 'fx_fuel_r4', volumeMicrolitres: 1000 },
+      },
+    });
+    // Non-pourable empty vessel accepting recovered liquid: receives via liquidRecover -> credited.
+    addItem(reg, 'fx_recv_np_r4', {
+      vessel: {
+        capacityMicrolitres: 2000,
+        accepts: ['fx_fuel_r4'],
+        initialContents: { kind: 'empty' },
+      },
+    });
+    // Incompatible empty vessel: stays orphan.
+    addItem(reg, 'fx_recv_other_r4', {
+      vessel: {
+        capacityMicrolitres: 2000,
+        accepts: ['fx_other_r4'],
+        initialContents: { kind: 'empty' },
+      },
+    });
+    addItem(reg, 'fx_scrap_r4');
+    addItem(reg, 'fx_donor_r4', {
+      disassembly: {
+        skill: 'crafting',
+        timeGameMinutes: gameMinutes(1),
+        qualities: {},
+        yields: [{ item: 'fx_scrap_r4', count: 1, fractions: [1], rounding: 'floor' }],
+        liquidRecovery: { fractions: [1], rounding: 'floor' },
+      },
+    });
+
+    // Part A: placed generator + non-pourable filled vessel -> vessel CANNOT participate -> stays orphan!
+    const genBounds = createWorldBounds();
+    addPlacedToBounds(genBounds, {
+      furniture: 'fx_gen_furn_r4',
+      count: 1,
+      removable: false,
+      nonEssential: true,
+      origin: 'test',
+    });
+    addItemToBounds(genBounds, {
+      type: 'fx_sealed_fuel_r4',
+      count: 1,
+      mayBeEmpty: false,
+      filledLiquid: { liquid: 'fx_fuel_r4', minVolume: 1000, maxVolume: 1000 },
+      origin: 'test',
+    });
+    const genClosure = computeClosure(buildWorldClosureInput({ registry: reg, bounds: genBounds }));
+    expect(genClosure.getInternalError()).toBeUndefined();
+    const genLints = checkSourceSinkLints(reg, { bounds: genBounds, closure: genClosure });
+    expect(genLints.filter((i) => i.code === 'reachability-internal')).toEqual([]);
+    expect(genLints.map((i) => i.path)).toContain('items:fx_sealed_fuel_r4');
+
+    // Part B: non-pourable empty vessel receiving liquidRecover output (with zero recipes consuming the liquid) -> credited!
+    const recBounds = createWorldBounds();
+    addItemToBounds(recBounds, { type: 'fx_donor_r4', count: 1, origin: 'test' });
+    recBounds.embeddedLiquids.set('fx_donor_r4', [{ liquid: 'fx_fuel_r4', volumeMicrolitres: 500 }]);
+    addItemToBounds(recBounds, { type: 'fx_recv_np_r4', count: 1, origin: 'test' });
+    addItemToBounds(recBounds, { type: 'fx_recv_other_r4', count: 1, origin: 'test' });
+    const recClosure = computeClosure(buildWorldClosureInput({ registry: reg, bounds: recBounds }));
+    expect(recClosure.getInternalError()).toBeUndefined();
+    expect(recClosure.admittedOps.has('liquidRecover:disassembly:fx_donor_r4')).toBe(true);
+    const recLints = checkSourceSinkLints(reg, { bounds: recBounds, closure: recClosure });
+    expect(recLints.filter((i) => i.code === 'reachability-internal')).toEqual([]);
+    expect(recLints.find((i) => i.path === 'items:fx_recv_np_r4')).toBeUndefined();
+    expect(recLints.map((i) => i.path)).toContain('items:fx_recv_other_r4');
+  });
+
+  it('does not credit a unique service tool for an empty housing slot with no obtainable part (Advisory E)', () => {
+    const reg = baseRegistry();
+    reg.recipes.clear();
+    addItem(reg, 'fx_unobtainable_part_e');
+    addItem(reg, 'fx_unique_tool_e', { tool: { qualities: { fxHousingQE: 1 } } });
+    reg.partBlueprints.set('fx_empty_bp_e', {
+      id: 'fx_empty_bp_e',
+      slots: [
+        {
+          id: 'empty_slot',
+          name: 'Empty Slot',
+          accepts: ['fx_unobtainable_part_e'],
+          service: { qualities: { fxHousingQE: 1 }, skills: {}, timeGameMinutes: gameMinutes(1) },
+        },
+      ],
+    });
+    addFurniture(reg, 'fx_empty_housing_e', { takeApart: { parts: 'fx_empty_bp_e' } });
+    expect(housingContentIssues(reg)).toEqual([]);
+
+    const run = (withPart: boolean) => {
+      const bounds = createWorldBounds();
+      addPlacedToBounds(bounds, {
+        furniture: 'fx_empty_housing_e',
+        count: 1,
+        removable: false,
+        nonEssential: true,
+        origin: 'test',
+      });
+      addItemToBounds(bounds, { type: 'fx_unique_tool_e', count: 1, origin: 'test' });
+      if (withPart) {
+        addItemToBounds(bounds, { type: 'fx_unobtainable_part_e', count: 1, origin: 'test' });
+      }
+      const closure = computeClosure(buildWorldClosureInput({ registry: reg, bounds }));
+      const lints = checkSourceSinkLints(reg, { bounds, closure });
+      return { closure, lints };
+    };
+
+    // Negative control: empty slot + absent part -> unique service tool has no legal service action -> orphan!
+    const absent = run(false);
+    expect(absent.closure.getInternalError()).toBeUndefined();
+    expect(absent.lints.filter((i) => i.code === 'reachability-internal')).toEqual([]);
+    expect(absent.lints.map((i) => i.path)).toContain('items:fx_unique_tool_e');
+
+    // Positive control: adding an obtainable spare part enables fitting -> unique service tool is credited.
+    const present = run(true);
+    expect(present.closure.getInternalError()).toBeUndefined();
+    expect(present.lints.filter((i) => i.code === 'reachability-internal')).toEqual([]);
+    expect(present.lints.find((i) => i.path === 'items:fx_unique_tool_e')).toBeUndefined();
+  });
+
+  it('strips unrestorable surelyGone supports when evaluating vehicle addon sinks (Probe 4)', () => {
+    const reg = baseRegistry();
+    reg.recipes.clear();
+    const cell = claimed(reg.inventory, 'player')!.cellMetres;
+    const baseModel = structuredClone(reg.models.get(reg.items.get('car_battery')!.model!)!);
+    const addPartModel = (id: string, max: [number, number, number]) => {
+      reg.models.set(id, {
+        ...baseModel,
+        id,
+        parts: {
+          body: { massKg: 1, centreOfMass: [0, 0, 0], voxelGrain: cell, collision: [{ min: [0, 0, 0], max }] },
+        },
+      });
+    };
+    addPartModel('fx_frame_p4_m', [4 * cell, cell, 3 * cell]);
+    addPartModel('fx_panel_p4_m', [4 * cell, cell, 3 * cell]);
+    addPartModel('fx_addon_p4_m', [cell, cell, cell]);
+    addItem(reg, 'fx_frame_p4', {
+      model: 'fx_frame_p4_m',
+      vehicle: { capabilities: [], obstruction: NO_OBSTRUCTION },
+    });
+    addItem(reg, 'fx_panel_p4', {
+      model: 'fx_panel_p4_m',
+      vehicle: { mount: 'fx_pm_p4', capabilities: ['load_floor'], obstruction: NO_OBSTRUCTION },
+    });
+    addItem(reg, 'fx_addon_p4', {
+      model: 'fx_addon_p4_m',
+      vehicle: {
+        capabilities: [],
+        obstruction: NO_OBSTRUCTION,
+        service: { mount: 'fx_am_p4', qualities: {}, timeGameMinutes: gameMinutes(1) },
+        addon: { requires: 'load_floor' },
+      },
+    });
+    // Blueprint 1: panel has NO service mount -> once removed (surelyGone), it is UNRESTORABLE.
+    reg.vehicleBlueprints.set('fx_bp_unrestorable_p4', {
+      id: 'fx_bp_unrestorable_p4',
+      name: 'Unrestorable P4',
+      fittings: [
+        { id: 'frame', part: 'fx_frame_p4', at: [0, 0, 0], supportedBy: [] },
+        { id: 'panel', part: 'fx_panel_p4', at: [0, cell, 0], supportedBy: ['frame'] },
+      ],
+    });
+    // Blueprint 2: panel HAS a service mount -> once removed, it IS restorable when loose panel is present.
+    reg.vehicleBlueprints.set('fx_bp_restorable_p4', {
+      id: 'fx_bp_restorable_p4',
+      name: 'Restorable P4',
+      fittings: [
+        { id: 'frame', part: 'fx_frame_p4', at: [0, 0, 0], supportedBy: [] },
+        {
+          id: 'panel',
+          part: 'fx_panel_p4',
+          at: [0, cell, 0],
+          supportedBy: ['frame'],
+          service: { mount: 'fx_pm_p4', qualities: {}, timeGameMinutes: gameMinutes(1) },
+        },
+      ],
+    });
+
+    // Negative control: unrestorable surelyGone support -> addon has no legal placement -> reported as orphan!
+    const negBounds = createWorldBounds();
+    addVehicleToBounds(negBounds, { blueprint: 'fx_bp_unrestorable_p4', removed: ['panel'] }, 1);
+    addItemToBounds(negBounds, { type: 'fx_addon_p4', count: 1, origin: 'test' });
+    const negClosure = computeClosure(buildWorldClosureInput({ registry: reg, bounds: negBounds }));
+    expect(negClosure.getInternalError()).toBeUndefined();
+    const negLints = checkSourceSinkLints(reg, { bounds: negBounds, closure: negClosure });
+    expect(negLints.filter((i) => i.code === 'reachability-internal')).toEqual([]);
+    expect(negLints.map((i) => i.path)).toContain('items:fx_addon_p4');
+
+    // Positive control: restorable support + present replacement panel -> addon can be fitted -> NOT orphan!
+    const posBounds = createWorldBounds();
+    addVehicleToBounds(posBounds, { blueprint: 'fx_bp_restorable_p4', removed: ['panel'] }, 1);
+    addItemToBounds(posBounds, { type: 'fx_panel_p4', count: 1, origin: 'test' });
+    addItemToBounds(posBounds, { type: 'fx_addon_p4', count: 1, origin: 'test' });
+    const posClosure = computeClosure(buildWorldClosureInput({ registry: reg, bounds: posBounds }));
+    expect(posClosure.getInternalError()).toBeUndefined();
+    const posLints = checkSourceSinkLints(reg, { bounds: posBounds, closure: posClosure });
+    expect(posLints.filter((i) => i.code === 'reachability-internal')).toEqual([]);
+    expect(posLints.find((i) => i.path === 'items:fx_addon_p4')).toBeUndefined();
   });
 });

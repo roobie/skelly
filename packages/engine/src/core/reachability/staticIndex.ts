@@ -1,6 +1,7 @@
 // Separately memoized derived static content tables for reachability validation.
 // Every computation reads exclusively through its frame's recording view and returns eager plain data.
 
+import type { Blow } from '../blow.ts';
 import { compareCodeUnits } from '../codeUnitOrder.ts';
 import type { Registry } from '../content.ts';
 import { resolveBodyStrike } from '../meleeStrike.ts';
@@ -105,6 +106,7 @@ export interface ActorStaticSummary {
   readonly hostile: boolean;
   readonly maxGuardableDamage: number;
   readonly hostileDamageKinds: readonly string[];
+  readonly bashBlow: Blow | undefined;
   readonly severedItemIds: readonly string[];
   readonly lootTable: string | undefined;
   readonly outfitBagMax: number;
@@ -153,11 +155,19 @@ const buildActorStaticSummary = (
   const combat = hostile
     ? collectHostileCombatSummary(view, actor)
     : { maxGuardableDamage: 0, damageKinds: new Set<string>() };
+  const bashStrike =
+    actor.agent && actor.bashStrike !== undefined
+      ? resolveBodyStrike(view, actor.bashStrike, { attributes: actor.attributes, modifiers: [] })
+      : undefined;
+  const bashBlow: Blow | undefined = bashStrike
+    ? { strength: bashStrike.impulse, kind: bashStrike.kind as Blow['kind'] }
+    : undefined;
   return {
     id: actor.id,
     hostile,
     maxGuardableDamage: combat.maxGuardableDamage,
     hostileDamageKinds: [...combat.damageKinds].sort(compareCodeUnits),
+    bashBlow,
     severedItemIds: collectSeveredItemIds(actor),
     lootTable: actor.loot,
     outfitBagMax: actor.outfitBag?.max ?? 1,

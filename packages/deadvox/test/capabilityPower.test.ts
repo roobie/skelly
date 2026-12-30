@@ -1,5 +1,7 @@
 import type { FurnitureDef, ItemDef, RecipeDef, Registry } from '@skelly/engine/content';
+import { isBodyDoor } from '@skelly/engine/internal/core/blockEntities.ts';
 import { claimed } from '@skelly/engine/internal/core/capabilities.ts';
+import { housingContentIssues } from '@skelly/engine/internal/core/housing.ts';
 import { PowerNetwork } from '@skelly/engine/internal/core/power.ts';
 import {
   addItemToBounds,
@@ -295,11 +297,12 @@ describe('capability power, housings, tool energy, and vehicle-engine charging',
     expect(withCable.admittedRecipes.has('fx_machine_job')).toBe(true);
   });
 
-  it('evaluates housing failure states separately, checks noncritical requirements, and forbids self-sparing', () => {
+  it('evaluates housing failure states separately, checks noncritical requirements, and forbids self-sparing (Advisory F)', () => {
     const reg = baseRegistry();
     makePowerFixture(reg);
     addItem(reg, 'fx_part_a');
     addItem(reg, 'fx_part_b');
+    addItem(reg, 'fx_part_alt');
 
     reg.partBlueprints.set('fx_housing_bp', {
       id: 'fx_housing_bp',
@@ -331,14 +334,41 @@ describe('capability power, housings, tool energy, and vehicle-engine charging',
         enabled: true,
         requires: [
           { slot: 'slot_a', parts: ['fx_part_a'], minimum: 0.5, critical: true },
-          { slot: 'slot_b', parts: ['fx_part_b'], minimum: 0.5 },
+          { slot: 'slot_b', parts: ['fx_part_b'], minimum: 0.5, critical: true },
         ],
       },
     });
+    // Separate legal housing testing a noncritical requirement: slot_nc starts healthy with fx_part_a,
+    // fails critically on fx_part_a@0, and also requires noncritical fx_part_a >= 0.8 (so fx_part_alt alone fails!).
+    reg.partBlueprints.set('fx_noncrit_bp', {
+      id: 'fx_noncrit_bp',
+      slots: [
+        {
+          id: 'slot_nc',
+          name: 'Slot NC',
+          accepts: ['fx_part_a', 'fx_part_alt'],
+          initial: { item: 'fx_part_a', condition: [1, 1] },
+          failed: { item: 'fx_part_a', condition: [0, 0] },
+          service: { timeGameMinutes: gameMinutes(1), qualities: {}, skills: {} },
+        },
+      ],
+      failure: { among: ['slot_nc'] },
+    });
+    addFurniture(reg, 'fx_noncrit_gen', {
+      takeApart: { parts: 'fx_noncrit_bp' },
+      power: {
+        device: 'fx_supply_500',
+        fuelLitres: 0,
+        enabled: true,
+        requires: [
+          { slot: 'slot_nc', parts: ['fx_part_a', 'fx_part_alt'], minimum: 0.5, critical: true },
+          { slot: 'slot_nc', parts: ['fx_part_a'], minimum: 0.8 },
+        ],
+      },
+    });
+    expect(housingContentIssues(reg)).toEqual([]);
 
-    // 1. One housing, zero external spares:
-    //    - Neither failure state is restorable without a spare (proves states are NOT unioned & noncritical slot_b IS checked!).
-    //    - Harvesting slot_a's initial part from THIS housing cannot act as its own spare!
+    // 1. One housing, zero external spares: neither failure state is restorable & self-sparing is forbidden.
     const oneHousing = createWorldBounds();
     oneHousing.power.wiredGrids.add('g1');
     addPlacedToBounds(oneHousing, {
@@ -378,6 +408,7 @@ describe('capability power, housings, tool energy, and vehicle-engine charging',
     const resOne = computeClosure(
       buildWorldClosureInput({ registry: reg, bounds: oneHousing, startingKnownRecipes: new Set(['fx_machine_job']) }),
     );
+    expect(resOne.getInternalError()).toBeUndefined();
     expect(resOne.operationalMachines.has('fx_machine')).toBe(false);
 
     // 2. Two independent identical housings: one can donate a healthy part to restore the other!
@@ -420,7 +451,50 @@ describe('capability power, housings, tool energy, and vehicle-engine charging',
     const resTwo = computeClosure(
       buildWorldClosureInput({ registry: reg, bounds: twoHousings, startingKnownRecipes: new Set(['fx_machine_job']) }),
     );
+    expect(resTwo.getInternalError()).toBeUndefined();
     expect(resTwo.operationalMachines.has('fx_machine')).toBe(true);
+
+    // 3. Noncritical requirement check on a legal housing: fx_part_alt satisfies critical only -> rejected; fx_part_a passes.
+    const runNonCrit = (spare: string) => {
+      const b = createWorldBounds();
+      b.power.wiredGrids.add('g_nc');
+      addPlacedToBounds(b, {
+        furniture: 'fx_noncrit_gen',
+        count: 1,
+        removable: false,
+        nonEssential: true,
+        origin: 't',
+      });
+      addPlacedToBounds(b, { furniture: 'fx_machine', count: 1, removable: false, nonEssential: true, origin: 't' });
+      b.power.authoredDevices.set('d_nc', {
+        id: 'd_nc',
+        furniture: 'fx_noncrit_gen',
+        grid: 'g_nc',
+        unwired: false,
+        wear: 0,
+        stored: undefined,
+        fixed: true,
+        origin: 't',
+      });
+      b.power.authoredDevices.set('d_ncm', {
+        id: 'd_ncm',
+        furniture: 'fx_machine',
+        grid: 'g_nc',
+        unwired: false,
+        wear: 0,
+        stored: undefined,
+        fixed: true,
+        origin: 't',
+      });
+      addItemToBounds(b, { type: spare, count: 1, origin: 't' });
+      return computeClosure(buildWorldClosureInput({ registry: reg, bounds: b }));
+    };
+    const altOnly = runNonCrit('fx_part_alt');
+    expect(altOnly.getInternalError()).toBeUndefined();
+    expect(altOnly.operationalMachines.has('fx_machine')).toBe(false);
+    const fullPart = runNonCrit('fx_part_a');
+    expect(fullPart.getInternalError()).toBeUndefined();
+    expect(fullPart.operationalMachines.has('fx_machine')).toBe(true);
   });
 
   it('applies tool energy, sharpening wheel exception, stationary chargers, and vehicle-engine charging', () => {
@@ -1258,208 +1332,120 @@ describe('capability power, housings, tool energy, and vehicle-engine charging',
     expect(okClosure.operationalMachines.has('fx_fit_mach9b')).toBe(true);
   });
 
-  it('finds an external housing spare past 256 conflicting repair routes without silent cutoff (R3 Finding 2)', () => {
+  it('admits 2-slot A<->B cross-slot housing exchange and repair-and-return while forbidding single-housing self-sparing (Option 1b, R4 Findings 2 & 7)', () => {
     const reg = baseRegistry();
     makePowerFixture(reg);
-    addItem(reg, 'fx_h2_part_a');
-    addItem(reg, 'fx_h2_part_b');
-    reg.partBlueprints.set('fx_bp_h2', {
-      id: 'fx_bp_h2',
+    addItem(reg, 'fx_x_a');
+    addItem(reg, 'fx_x_b');
+    addItem(reg, 'fx_x_repmat');
+
+    // Legal housing fixture: slot s1 accepts only fx_x_a (seeded failure), slot s2 accepts [fx_x_a, fx_x_b]
+    // and starts healthy with fx_x_a. With 1 loose fx_x_b, runtime moves fx_x_a from s2 -> s1 and puts fx_x_b in s2.
+    reg.partBlueprints.set('fx_bp_xchg', {
+      id: 'fx_bp_xchg',
       slots: [
         {
           id: 's1',
           name: 'Slot 1',
-          accepts: ['fx_h2_part_a'],
-          initial: { item: 'fx_h2_part_a', condition: [0.8, 0.8] },
-          failed: { item: 'fx_h2_part_a', condition: [0.1, 0.1] },
+          accepts: ['fx_x_a'],
+          initial: { item: 'fx_x_a', condition: [1, 1] },
+          failed: { item: 'fx_x_a', condition: [0.1, 0.1] },
           service: { qualities: {}, skills: {}, timeGameMinutes: gameMinutes(1) },
         },
         {
           id: 's2',
           name: 'Slot 2',
-          accepts: ['fx_h2_part_b'],
-          initial: { item: 'fx_h2_part_b', condition: [0.8, 0.8] },
+          accepts: ['fx_x_a', 'fx_x_b'],
+          initial: { item: 'fx_x_a', condition: [1, 1] },
           service: { qualities: {}, skills: {}, timeGameMinutes: gameMinutes(1) },
         },
       ],
       failure: { among: ['s1'] },
     });
-    addFurniture(reg, 'fx_h2_gen', {
-      takeApart: { parts: 'fx_bp_h2' },
+    addFurniture(reg, 'fx_xchg_gen', {
+      takeApart: { parts: 'fx_bp_xchg' },
       power: {
         device: 'fx_supply_500',
         fuelLitres: 0,
         enabled: true,
         requires: [
-          { slot: 's1', parts: ['fx_h2_part_a'], minimum: 0.5 },
-          { slot: 's2', parts: ['fx_h2_part_b'], minimum: 0.5 },
+          { slot: 's1', parts: ['fx_x_a'], minimum: 0.5, critical: true },
+          { slot: 's2', parts: ['fx_x_a', 'fx_x_b'], minimum: 0.5 },
         ],
       },
     });
-    addFurniture(reg, 'fx_h2_mach', {
-      workstation: { id: 'fx_ws_h2', qualities: {}, workFactorBonus: 0 },
-      power: { device: 'fx_load_400', fuelLitres: 0, enabled: true },
-    });
-
-    const known = new Set<string>();
-    const repairCount = 260;
-    for (let i = 0; i < repairCount; i += 1) {
-      const cat = `fx_h2_cat_${i}`;
-      addItem(reg, cat);
-      const rid = `fx_h2_rep_${i}`;
-      known.add(rid);
-      addRecipe(reg, rid, {
-        result: { item: 'fx_h2_part_a', count: 1 },
-        repair: { skill: 'crafting', amount: 0.6, perSkill: 0 },
-        components: [[{ item: 'fx_h2_part_b', count: 1 }], [{ item: cat, count: 1 }]],
-      });
-    }
-
-    const run = (withExternalSpare: boolean) => {
-      const bounds = createWorldBounds();
-      bounds.power.wiredGrids.add('g_h2');
-      addPlacedToBounds(bounds, {
-        furniture: 'fx_h2_gen',
-        count: 1,
-        removable: false,
-        nonEssential: true,
-        origin: 't',
-      });
-      addPlacedToBounds(bounds, {
-        furniture: 'fx_h2_mach',
-        count: 1,
-        removable: false,
-        nonEssential: true,
-        origin: 't',
-      });
-      bounds.power.authoredDevices.set('d_h2_gen', {
-        id: 'd_h2_gen',
-        furniture: 'fx_h2_gen',
-        grid: 'g_h2',
-        unwired: false,
-        stored: undefined,
-        wear: 0,
-        fixed: true,
-        count: 1,
-        origin: 't',
-      });
-      bounds.power.authoredDevices.set('d_h2_mach', {
-        id: 'd_h2_mach',
-        furniture: 'fx_h2_mach',
-        grid: 'g_h2',
-        unwired: false,
-        stored: undefined,
-        wear: 0,
-        fixed: true,
-        count: 1,
-        origin: 't',
-      });
-      for (let i = 0; i < repairCount; i += 1) {
-        addItemToBounds(bounds, { type: `fx_h2_cat_${i}`, count: 1, origin: 't' });
-      }
-      if (withExternalSpare) {
-        addItemToBounds(bounds, { type: 'fx_h2_part_a', count: 1, origin: 't' });
-      }
-      return computeClosure(buildWorldClosureInput({ registry: reg, bounds, startingKnownRecipes: known }));
-    };
-
-    // Negative control: all 260 repairs cannibalise s2 and fail joint housing reservation; no internal error.
-    const noSpare = run(false);
-    expect(noSpare.getInternalError()).toBeUndefined();
-    expect(noSpare.operationalMachines.has('fx_h2_mach')).toBe(false);
-
-    // Positive control: external spare of fx_h2_part_a restores the housing cleanly past 260 conflicting repairs.
-    const withSpare = run(true);
-    expect(withSpare.getInternalError()).toBeUndefined();
-    expect(withSpare.operationalMachines.has('fx_h2_mach')).toBe(true);
-  });
-
-  it('propagates housing-route-limit as reachability-internal when multi-slot combinations exhaust the cutoff (R3 Finding 2)', () => {
-    const reg = baseRegistry();
-    makePowerFixture(reg);
-    addItem(reg, 'fx_hm2_a');
-    addItem(reg, 'fx_hm2_b');
-    addItem(reg, 'fx_hm2_shared');
-    reg.partBlueprints.set('fx_bp_hm2', {
-      id: 'fx_bp_hm2',
+    // Disjoint 2-slot legal housing (s1: fx_x_a, s2: fx_x_b) to prove missing-part rejection & repair-and-return.
+    reg.partBlueprints.set('fx_bp_disj', {
+      id: 'fx_bp_disj',
       slots: [
         {
           id: 's1',
           name: 'Slot 1',
-          accepts: ['fx_hm2_a'],
-          initial: { item: 'fx_hm2_a', condition: [0.2, 0.2] },
+          accepts: ['fx_x_a'],
+          initial: { item: 'fx_x_a', condition: [1, 1] },
+          failed: { item: 'fx_x_a', condition: [0.1, 0.1] },
           service: { qualities: {}, skills: {}, timeGameMinutes: gameMinutes(1) },
         },
         {
           id: 's2',
           name: 'Slot 2',
-          accepts: ['fx_hm2_b'],
-          initial: { item: 'fx_hm2_b', condition: [0.2, 0.2] },
+          accepts: ['fx_x_b'],
+          initial: { item: 'fx_x_b', condition: [1, 1] },
+          failed: { item: 'fx_x_b', condition: [0.1, 0.1] },
           service: { qualities: {}, skills: {}, timeGameMinutes: gameMinutes(1) },
         },
       ],
+      failure: { among: ['s1', 's2'] },
     });
-    addFurniture(reg, 'fx_hm2_gen', {
-      takeApart: { parts: 'fx_bp_hm2' },
+    addFurniture(reg, 'fx_disj_gen', {
+      takeApart: { parts: 'fx_bp_disj' },
       power: {
         device: 'fx_supply_500',
         fuelLitres: 0,
         enabled: true,
         requires: [
-          { slot: 's1', parts: ['fx_hm2_a'], minimum: 0.5 },
-          { slot: 's2', parts: ['fx_hm2_b'], minimum: 0.5 },
+          { slot: 's1', parts: ['fx_x_a'], minimum: 0.5, critical: true },
+          { slot: 's2', parts: ['fx_x_b'], minimum: 0.5, critical: true },
         ],
       },
     });
-    addFurniture(reg, 'fx_hm2_mach', {
-      workstation: { id: 'fx_ws_hm2', qualities: {}, workFactorBonus: 0 },
+    addFurniture(reg, 'fx_xchg_mach', {
+      workstation: { id: 'fx_ws_xchg', qualities: {}, workFactorBonus: 0 },
       power: { device: 'fx_load_400', fuelLitres: 0, enabled: true },
     });
+    addRecipe(reg, 'fx_rep_x_a', {
+      result: { item: 'fx_x_a', count: 1 },
+      repair: { skill: 'crafting', amount: 0.6, perSkill: 0 },
+      components: [[{ item: 'fx_x_repmat', count: 1 }]],
+    });
+    expect(housingContentIssues(reg)).toEqual([]);
 
-    const known = new Set<string>();
-    const perSlot = 17; // 17 * 17 = 289 > 256 combinations
-    for (let i = 0; i < perSlot; i += 1) {
-      const ca = `fx_hm2_ca_${i}`;
-      const cb = `fx_hm2_cb_${i}`;
-      addItem(reg, ca);
-      addItem(reg, cb);
-      const ra = `fx_hm2_ra_${i}`;
-      const rb = `fx_hm2_rb_${i}`;
-      known.add(ra);
-      known.add(rb);
-      addRecipe(reg, ra, {
-        result: { item: 'fx_hm2_a', count: 1 },
-        repair: { skill: 'crafting', amount: 0.6, perSkill: 0 },
-        components: [[{ item: 'fx_hm2_shared', count: 1 }], [{ item: ca, count: 1 }]],
-      });
-      addRecipe(reg, rb, {
-        result: { item: 'fx_hm2_b', count: 1 },
-        repair: { skill: 'crafting', amount: 0.6, perSkill: 0 },
-        components: [[{ item: 'fx_hm2_shared', count: 1 }], [{ item: cb, count: 1 }]],
-      });
-    }
-
-    const run = (sharedCount: number) => {
+    const runHousing = (opts: {
+      readonly gen: string;
+      readonly count?: number;
+      readonly items?: readonly string[];
+      readonly known?: readonly string[];
+    }) => {
       const bounds = createWorldBounds();
-      bounds.power.wiredGrids.add('g_hm2');
+      bounds.power.wiredGrids.add('g_x');
       addPlacedToBounds(bounds, {
-        furniture: 'fx_hm2_gen',
-        count: 1,
+        furniture: opts.gen,
+        count: opts.count ?? 1,
         removable: false,
         nonEssential: true,
         origin: 't',
       });
       addPlacedToBounds(bounds, {
-        furniture: 'fx_hm2_mach',
+        furniture: 'fx_xchg_mach',
         count: 1,
         removable: false,
         nonEssential: true,
         origin: 't',
       });
-      bounds.power.authoredDevices.set('d_hm2_gen', {
-        id: 'd_hm2_gen',
-        furniture: 'fx_hm2_gen',
-        grid: 'g_hm2',
+      bounds.power.authoredDevices.set('d_xgen', {
+        id: 'd_xgen',
+        furniture: opts.gen,
+        grid: 'g_x',
         unwired: false,
         stored: undefined,
         wear: 0,
@@ -1467,10 +1453,10 @@ describe('capability power, housings, tool energy, and vehicle-engine charging',
         count: 1,
         origin: 't',
       });
-      bounds.power.authoredDevices.set('d_hm2_mach', {
-        id: 'd_hm2_mach',
-        furniture: 'fx_hm2_mach',
-        grid: 'g_hm2',
+      bounds.power.authoredDevices.set('d_xmach', {
+        id: 'd_xmach',
+        furniture: 'fx_xchg_mach',
+        grid: 'g_x',
         unwired: false,
         stored: undefined,
         wear: 0,
@@ -1478,33 +1464,121 @@ describe('capability power, housings, tool energy, and vehicle-engine charging',
         count: 1,
         origin: 't',
       });
-      addItemToBounds(bounds, { type: 'fx_hm2_shared', count: sharedCount, origin: 't' });
-      for (let i = 0; i < perSlot; i += 1) {
-        addItemToBounds(bounds, { type: `fx_hm2_ca_${i}`, count: 1, origin: 't' });
-        addItemToBounds(bounds, { type: `fx_hm2_cb_${i}`, count: 1, origin: 't' });
+      for (const item of opts.items ?? []) {
+        addItemToBounds(bounds, { type: item, count: 1, origin: 't' });
       }
-      const input = buildWorldClosureInput({ registry: reg, bounds, startingKnownRecipes: known });
-      const closure = computeClosure(input);
-      const diags = diagnoseRecipes({
-        registry: reg,
-        closureInput: input,
-        closure,
-        diagnosedRecipeIds: [],
-        mode: 'any-alternative',
-        allowBooks: true,
-      });
-      return { closure, diags };
+      return computeClosure(
+        buildWorldClosureInput({
+          registry: reg,
+          bounds,
+          startingKnownRecipes: new Set(opts.known ?? []),
+        }),
+      );
     };
 
-    // Exhaustion: 1 shared material passes single-slot prefilter for all 17+17 routes, but 289 joint pairs exceed 256.
-    const exhausted = run(1);
-    expect(exhausted.closure.getInternalError()?.reason).toBe('housing-route-limit');
-    expect(exhausted.diags).toContainEqual(expect.objectContaining({ code: 'reachability-internal' }));
+    // 1. A<->B cross-slot exchange passes with 1 loose fx_x_b (no internal error).
+    const xchg = runHousing({ gen: 'fx_xchg_gen', items: ['fx_x_b'] });
+    expect(xchg.getInternalError()).toBeUndefined();
+    expect(xchg.operationalMachines.has('fx_xchg_mach')).toBe(true);
 
-    // Positive control: 2 shared materials satisfy both slots on the first combination -> operational, no error.
-    const feasible = run(2);
-    expect(feasible.closure.getInternalError()).toBeUndefined();
-    expect(feasible.closure.operationalMachines.has('fx_hm2_mach')).toBe(true);
+    // 2. Single disjoint housing with zero spares fails (preserves :initial self-sparing prohibition).
+    const noSpare = runHousing({ gen: 'fx_disj_gen' });
+    expect(noSpare.getInternalError()).toBeUndefined();
+    expect(noSpare.operationalMachines.has('fx_xchg_mach')).toBe(false);
+
+    // 3. Independent donor housing (2 copies) restores the broken slot cleanly.
+    const twoCopies = runHousing({ gen: 'fx_disj_gen', count: 2 });
+    expect(twoCopies.getInternalError()).toBeUndefined();
+    expect(twoCopies.operationalMachines.has('fx_xchg_mach')).toBe(true);
+
+    // 4. Repair-and-return restores failed s1 on a single housing when repair material is present.
+    const repaired = runHousing({ gen: 'fx_disj_gen', items: ['fx_x_repmat'], known: ['fx_rep_x_a'] });
+    expect(repaired.getInternalError()).toBeUndefined();
+    expect(repaired.operationalMachines.has('fx_xchg_mach')).toBe(true);
+  });
+
+  it('selects peak solar phase using exact integer milliwatts and flags solar rate overflow (R4 Finding 3)', () => {
+    const reg = baseRegistry();
+    makePowerFixture(reg);
+    // Two solar devices whose float64 sum rounds identically at night and day (8_796_093_022_208.004 W),
+    // while exact BigInt milliwatts differ by 1 mW: night = ...003 mW (< demand), day = ...004 mW (=== demand).
+    const half = 4_398_046_511_104;
+    reg.powerDevices.set('fx_sol_a', {
+      id: 'fx_sol_a',
+      kind: 'solar',
+      priority: 1,
+      outputWatts: { night: half, dawn: 0, day: half, dusk: 0 },
+    });
+    reg.powerDevices.set('fx_sol_b_ok', {
+      id: 'fx_sol_b_ok',
+      kind: 'solar',
+      priority: 1,
+      outputWatts: { night: half + 0.003, dawn: 0, day: half + 0.004, dusk: 0 },
+    });
+    reg.powerDevices.set('fx_sol_b_short', {
+      id: 'fx_sol_b_short',
+      kind: 'solar',
+      priority: 1,
+      outputWatts: { night: half + 0.003, dawn: 0, day: half + 0.003, dusk: 0 },
+    });
+    reg.powerDevices.set('fx_sol_overflow', {
+      id: 'fx_sol_overflow',
+      kind: 'solar',
+      priority: 1,
+      outputWatts: { night: 0, dawn: 0, day: 1e16, dusk: 0 },
+    });
+    reg.powerDevices.set('fx_sol_load', {
+      id: 'fx_sol_load',
+      kind: 'consumer',
+      priority: 1,
+      demandWatts: half * 2 + 0.004,
+    });
+    addFurniture(reg, 'fx_sol_a_f', { power: { device: 'fx_sol_a', fuelLitres: 0, enabled: true } });
+    addFurniture(reg, 'fx_sol_b_ok_f', { power: { device: 'fx_sol_b_ok', fuelLitres: 0, enabled: true } });
+    addFurniture(reg, 'fx_sol_b_short_f', { power: { device: 'fx_sol_b_short', fuelLitres: 0, enabled: true } });
+    addFurniture(reg, 'fx_sol_ov_f', { power: { device: 'fx_sol_overflow', fuelLitres: 0, enabled: true } });
+    addFurniture(reg, 'fx_sol_mach_f', {
+      workstation: { id: 'fx_ws_sol', qualities: {}, workFactorBonus: 0 },
+      power: { device: 'fx_sol_load', fuelLitres: 0, enabled: true },
+    });
+
+    const runSolar = (secondSolar: string) => {
+      const bounds = createWorldBounds();
+      bounds.power.wiredGrids.add('g_sol');
+      for (const furn of ['fx_sol_a_f', secondSolar, 'fx_sol_mach_f']) {
+        addPlacedToBounds(bounds, { furniture: furn, count: 1, removable: false, nonEssential: true, origin: 't' });
+        bounds.power.authoredDevices.set(`d_${furn}`, {
+          id: `d_${furn}`,
+          furniture: furn,
+          grid: 'g_sol',
+          unwired: false,
+          stored: undefined,
+          wear: 0,
+          fixed: true,
+          count: 1,
+          origin: 't',
+        });
+      }
+      return computeClosure(buildWorldClosureInput({ registry: reg, bounds }));
+    };
+
+    // Sanity check: naive float64 addition collapses night and day sums to the same float.
+    expect(half + (half + 0.003)).toBe(half + (half + 0.004));
+
+    // Positive control: BigInt peak selection picks day (...002 mW) and runs the machine cleanly.
+    const exactOk = runSolar('fx_sol_b_ok_f');
+    expect(exactOk.getInternalError()).toBeUndefined();
+    expect(exactOk.operationalMachines.has('fx_sol_mach_f')).toBe(true);
+
+    // Negative control: 1 mW short (...001 mW in all phases) refuses cleanly with no internal error.
+    const shortRes = runSolar('fx_sol_b_short_f');
+    expect(shortRes.getInternalError()).toBeUndefined();
+    expect(shortRes.operationalMachines.has('fx_sol_mach_f')).toBe(false);
+
+    // Overflow control: non-exact huge solar rate raises magnitude-limit instead of silent precision loss.
+    const ovRes = runSolar('fx_sol_ov_f');
+    expect(ovRes.getInternalError()?.reason).toBe('magnitude-limit');
+    expect(ovRes.operationalMachines.has('fx_sol_mach_f')).toBe(false);
   });
 
   it('rejects non-round-tripping scaled power rates instead of over-crediting supply by one unit (R3 Finding 3)', () => {
@@ -1608,7 +1682,9 @@ describe('capability power, housings, tool energy, and vehicle-engine charging',
         },
       ],
     });
+    const sampleFurn9 = structuredClone(reg.furniture.values().next().value!);
     addFurniture(reg, 'fx_liq_housing9', {
+      breach: { ...sampleFurn9.breach, minimumStrength: 10_000 },
       takeApart: { parts: 'fx_bp_liq9' },
       power: {
         device: 'fx_supply_500',
@@ -1617,6 +1693,7 @@ describe('capability power, housings, tool energy, and vehicle-engine charging',
         requires: [{ slot: 'cartridge', parts: ['fx_coolant_cart9'] }],
       },
     });
+    expect(housingContentIssues(reg)).toEqual([]);
     addRecipe(reg, 'fx_use_coolant9', {
       result: { item: 'fx_out', count: 1 },
       components: [[{ liquid: 'fx_coolant9', volumeMicrolitres: 500 }]],
@@ -1647,18 +1724,273 @@ describe('capability power, housings, tool energy, and vehicle-engine charging',
       );
     };
 
-    // Negative control: without removal tool, neither the cartridge nor its liquid is available.
+    // Negative control: without removal tool (and with unsmashable breach strength), cartridge and liquid stay locked.
     const locked = run(false);
+    expect(locked.getInternalError()).toBeUndefined();
     expect(locked.presentItems.has('fx_coolant_cart9')).toBe(false);
     expect(locked.drawableLiquids.has('fx_coolant9')).toBe(false);
     expect(locked.admittedRecipes.has('fx_use_coolant9')).toBe(false);
 
     // Positive control: with removal tool, housingPartRemove supplies the vessel and its exact 500 uL liquid.
     const open = run(true);
+    expect(open.getInternalError()).toBeUndefined();
     expect(open.presentItems.has('fx_coolant_cart9')).toBe(true);
     expect(open.drawableLiquids.has('fx_coolant9')).toBe(true);
     expect(open.admittedRecipes.has('fx_use_coolant9')).toBe(true);
     expect(open.admittedRecipes.has('fx_too_much_coolant9')).toBe(false);
+  });
+
+  it('admits furniture ruin debris, housingPartRuin without service tools, cascading ruin, and excludes breachable doors (R4 Finding 1, Probe 5)', () => {
+    const reg = baseRegistry();
+    makePowerFixture(reg);
+    addItem(reg, 'fx_ruin_debris');
+    addItem(reg, 'fx_ruin_part');
+    addItem(reg, 'fx_ruin_cell', { consumable: { capacity: 100 } });
+    addItem(reg, 'fx_ruin_part_fitted', {
+      consumableSlot: {
+        accepts: ['fx_ruin_cell'],
+        swapSimSeconds: simSeconds(1),
+        drainPerGameHour: gamePerHour(10),
+        comesWith: 'fx_ruin_cell',
+      },
+    });
+    addItem(reg, 'fx_ruin_lock_tool', { tool: { qualities: { fxLockQ: 1 } } });
+    const sampleMelee = [...reg.items.values()].find((i) => i.weapon?.melee !== undefined)!.weapon!.melee!;
+    addItem(reg, 'fx_ruin_sledge', {
+      weapon: {
+        melee: {
+          ...structuredClone(sampleMelee),
+          type: 'blunt',
+          damage: 20,
+          impulse: 500,
+        },
+      },
+    });
+    const baseFurn = structuredClone(reg.furniture.values().next().value!);
+    const matKey = [...reg.furnitureMaterials.keys()][0]!;
+    reg.furnitureMaterials.set('fx_ruin_mat', {
+      ...structuredClone(reg.furnitureMaterials.get(matKey)!),
+      id: 'fx_ruin_mat',
+      resistance: { blunt: 0.1 },
+    });
+    reg.partBlueprints.set('fx_bp_ruin', {
+      id: 'fx_bp_ruin',
+      slots: [
+        {
+          id: 'core',
+          name: 'Core',
+          accepts: ['fx_ruin_part', 'fx_ruin_part_fitted'],
+          initial: { item: 'fx_ruin_part_fitted', condition: [1, 1] },
+          service: { qualities: { fxLockQ: 1 }, skills: {}, timeGameMinutes: gameMinutes(1) },
+        },
+      ],
+    });
+    // Strong housing (minimumStrength 400): unarmed cannot break it, sledge (500 - 10 = 490 >= 400) can!
+    addFurniture(reg, 'fx_strong_housing', {
+      material: 'fx_ruin_mat',
+      breach: { ...baseFurn.breach, minimumStrength: 400 },
+      ruin: { debris: [{ item: 'fx_ruin_debris', count: 1 }] },
+      takeApart: { parts: 'fx_bp_ruin' },
+      solid: true,
+    });
+    // Fragile solid supporter (minimumStrength 1): unarmed can break it -> cascades liftable fx_unsmash_housing.
+    addFurniture(reg, 'fx_fragile_sup', {
+      material: 'fx_ruin_mat',
+      breach: { ...baseFurn.breach, minimumStrength: 1 },
+      solid: true,
+    });
+    addFurniture(reg, 'fx_unsmash_housing', {
+      material: 'fx_ruin_mat',
+      breach: { ...baseFurn.breach, minimumStrength: 99_999 },
+      ruin: { debris: [{ item: 'fx_ruin_debris', count: 1 }] },
+      takeApart: { parts: 'fx_bp_ruin' },
+      solid: true,
+      massKg: 5,
+    });
+    // Breachable non-body door: must NOT emit furnitureRuin even with low breach strength.
+    const sampleDoor = [...reg.furniture.values()].find((f) => f.door !== undefined && !isBodyDoor(f))!.door!;
+    addFurniture(reg, 'fx_breach_door', {
+      material: 'fx_ruin_mat',
+      breach: { ...baseFurn.breach, minimumStrength: 1 },
+      ruin: { debris: [{ item: 'fx_ruin_debris', count: 1 }] },
+      door: structuredClone(sampleDoor),
+      shape: undefined,
+      container: undefined,
+    });
+    expect(isBodyDoor(reg.furniture.get('fx_breach_door')!)).toBe(false);
+    addRecipe(reg, 'fx_craft_from_fitted_cell', {
+      result: { item: 'fx_out', count: 1 },
+      components: [[{ item: 'fx_ruin_cell', count: 1 }]],
+    });
+    expect(housingContentIssues(reg)).toEqual([]);
+
+    // 1. Without sledge or lock tool: strong housing resists bare hands -> no debris, no part, no fitted cell.
+    const lockedBounds = createWorldBounds();
+    addPlacedToBounds(lockedBounds, {
+      furniture: 'fx_strong_housing',
+      count: 1,
+      removable: false,
+      nonEssential: true,
+      origin: 't',
+    });
+    const locked = computeClosure(
+      buildWorldClosureInput({
+        registry: reg,
+        bounds: lockedBounds,
+        startingKnownRecipes: new Set(['fx_craft_from_fitted_cell']),
+      }),
+    );
+    expect(locked.getInternalError()).toBeUndefined();
+    expect(locked.presentItems.has('fx_ruin_debris')).toBe(false);
+    expect(locked.presentItems.has('fx_ruin_part_fitted')).toBe(false);
+    expect(locked.presentItems.has('fx_ruin_cell')).toBe(false);
+
+    // 2. With sledge (and still NO lock tool): furnitureRuin + housingPartRuin yields debris, part, AND factory-fitted cell (R4 #1 + #4)!
+    addItemToBounds(lockedBounds, { type: 'fx_ruin_sledge', count: 1, origin: 't' });
+    const smashed = computeClosure(
+      buildWorldClosureInput({
+        registry: reg,
+        bounds: lockedBounds,
+        startingKnownRecipes: new Set(['fx_craft_from_fitted_cell']),
+      }),
+    );
+    expect(smashed.getInternalError()).toBeUndefined();
+    expect(smashed.presentItems.has('fx_ruin_debris')).toBe(true);
+    expect(smashed.presentItems.has('fx_ruin_part_fitted')).toBe(true);
+    expect(smashed.presentItems.has('fx_ruin_cell')).toBe(true);
+    expect(smashed.admittedRecipes.has('fx_craft_from_fitted_cell')).toBe(true);
+
+    // 3. Cascading support-loss ruin (Probe 5): unsmashable liftable housing placed alongside fragile solid supporter ruins!
+    const cascBounds = createWorldBounds();
+    addPlacedToBounds(cascBounds, {
+      furniture: 'fx_unsmash_housing',
+      count: 1,
+      removable: false,
+      nonEssential: true,
+      origin: 't',
+    });
+    const aloneUnsmash = computeClosure(buildWorldClosureInput({ registry: reg, bounds: cascBounds }));
+    expect(aloneUnsmash.getInternalError()).toBeUndefined();
+    expect(aloneUnsmash.presentItems.has('fx_ruin_debris')).toBe(false);
+
+    addPlacedToBounds(cascBounds, {
+      furniture: 'fx_fragile_sup',
+      count: 1,
+      removable: false,
+      nonEssential: true,
+      origin: 't',
+    });
+    const cascaded = computeClosure(buildWorldClosureInput({ registry: reg, bounds: cascBounds }));
+    expect(cascaded.getInternalError()).toBeUndefined();
+    expect(cascaded.presentItems.has('fx_ruin_debris')).toBe(true);
+    expect(cascaded.presentItems.has('fx_ruin_part_fitted')).toBe(true);
+
+    // 4. Breachable door exclusion: breaks into 'broken' instead of ruining into debris.
+    const doorBounds = createWorldBounds();
+    addPlacedToBounds(doorBounds, {
+      furniture: 'fx_breach_door',
+      count: 1,
+      removable: false,
+      nonEssential: true,
+      origin: 't',
+    });
+    const doorRes = computeClosure(buildWorldClosureInput({ registry: reg, bounds: doorBounds }));
+    expect(doorRes.getInternalError()).toBeUndefined();
+    expect(doorRes.presentItems.has('fx_ruin_debris')).toBe(false);
+  });
+
+  it('transports movable battery energy from a producer on Grid A to a fixed machine on disconnected Grid B without a cable (Advisory A)', () => {
+    const reg = baseRegistry();
+    makePowerFixture(reg);
+    reg.powerDevices.set('fx_mob_bat_dev', {
+      id: 'fx_mob_bat_dev',
+      kind: 'battery',
+      priority: 2,
+      capacityWh: 1000,
+      chargeEfficiency: 1,
+      dischargeEfficiency: 1,
+    });
+    addFurniture(reg, 'fx_mob_bat', {
+      massKg: 5,
+      power: { device: 'fx_mob_bat_dev', fuelLitres: 0, enabled: true },
+    });
+    addFurniture(reg, 'fx_fixed_bat', {
+      massKg: 500,
+      power: { device: 'fx_mob_bat_dev', fuelLitres: 0, enabled: true },
+    });
+
+    const runGrid = (opts: { readonly withProducerOnA: boolean; readonly movableBattery: boolean }) => {
+      const bounds = createWorldBounds();
+      bounds.power.wiredGrids.add('grid_a');
+      bounds.power.wiredGrids.add('grid_b');
+      const batFurn = opts.movableBattery ? 'fx_mob_bat' : 'fx_fixed_bat';
+      addPlacedToBounds(bounds, { furniture: batFurn, count: 1, removable: false, nonEssential: true, origin: 't' });
+      addPlacedToBounds(bounds, {
+        furniture: 'fx_machine',
+        count: 1,
+        removable: false,
+        nonEssential: true,
+        origin: 't',
+      });
+      bounds.power.authoredDevices.set('d_bat', {
+        id: 'd_bat',
+        furniture: batFurn,
+        grid: 'grid_a',
+        unwired: false,
+        stored: 0,
+        wear: 0,
+        fixed: !opts.movableBattery,
+        origin: 't',
+      });
+      bounds.power.authoredDevices.set('d_mach', {
+        id: 'd_mach',
+        furniture: 'fx_machine',
+        grid: 'grid_b',
+        unwired: false,
+        stored: undefined,
+        wear: 0,
+        fixed: true,
+        origin: 't',
+      });
+      if (opts.withProducerOnA) {
+        addPlacedToBounds(bounds, {
+          furniture: 'fx_source',
+          count: 1,
+          removable: false,
+          nonEssential: true,
+          origin: 't',
+        });
+        bounds.power.authoredDevices.set('d_src', {
+          id: 'd_src',
+          furniture: 'fx_source',
+          grid: 'grid_a',
+          unwired: false,
+          stored: undefined,
+          wear: 0,
+          fixed: true,
+          origin: 't',
+        });
+      }
+      return computeClosure(
+        buildWorldClosureInput({ registry: reg, bounds, startingKnownRecipes: new Set(['fx_machine_job']) }),
+      );
+    };
+
+    // Positive control: empty movable battery charges on Grid A and powers fixed machine on disconnected Grid B.
+    const carried = runGrid({ withProducerOnA: true, movableBattery: true });
+    expect(carried.getInternalError()).toBeUndefined();
+    expect(carried.operationalMachines.has('fx_machine')).toBe(true);
+    expect(carried.admittedRecipes.has('fx_machine_job')).toBe(true);
+
+    // Negative control 1: no producer on Grid A -> empty movable battery stays empty -> machine stays unpowered.
+    const noProd = runGrid({ withProducerOnA: false, movableBattery: true });
+    expect(noProd.getInternalError()).toBeUndefined();
+    expect(noProd.operationalMachines.has('fx_machine')).toBe(false);
+
+    // Negative control 2: fixed battery on Grid A cannot move to disconnected Grid B without a cable.
+    const fixedBat = runGrid({ withProducerOnA: true, movableBattery: false });
+    expect(fixedBat.getInternalError()).toBeUndefined();
+    expect(fixedBat.operationalMachines.has('fx_machine')).toBe(false);
   });
 });
 

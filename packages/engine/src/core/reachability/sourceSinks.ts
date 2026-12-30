@@ -12,13 +12,12 @@ import { pieceRecoveryWork } from '../disassembly.ts';
 import { ONE_RAT } from '../exactLinear.ts';
 import { housingBlueprint } from '../housing.ts';
 import { ItemFactory } from '../items.ts';
-import { vesselAccepts } from '../liquids.ts';
 import { isMachine } from '../machineWork.ts';
 import { magazineSpec } from '../magazine.ts';
-import { primaryActionForItemType } from '../primaryAction.ts';
 import { recipeSkillRequirements } from '../recipeSkills.ts';
 import { fallenWith, legalAddonPlacements } from '../vehicleBlueprint.ts';
-import type { WorldBounds } from './bounds.ts';
+import { surelyGone } from '../vehicleState.ts';
+import { isAblated, type VehiclePlacementSpec, type WorldBounds } from './bounds.ts';
 import { type ClosureResult, collectCraftedOutputs } from './closure.ts';
 import { type CapabilityDiagnostic, itemStock, type Operation, ZERO_INCLUSIVE } from './contract.ts';
 import { compatibleAttachmentsForGun } from './operations.ts';
@@ -26,6 +25,7 @@ import { getActorStaticSummary, partNeedsLiftingGear, spentCaseId } from './stat
 import {
   extractVehicleSources,
   type VehicleMountSinkDescriptor,
+  type VehicleRestorableFitting,
   type VehicleRuntimeDescriptor,
 } from './vehicleSources.ts';
 
@@ -53,8 +53,9 @@ interface SinkContext {
   readonly registry: Registry;
   readonly bounds: WorldBounds;
   readonly closure: ClosureResult;
+  readonly withoutSources?: ReadonlySet<string> | undefined;
   readonly sunkItems: Set<string>;
-  readonly consumedLiquids: Set<string>;
+  readonly drawnLiquids: Set<string>;
 }
 
 interface PresentGunInfo {
@@ -205,8 +206,8 @@ const creditEligibleAlternatives = (
     }
     if (alt.stock.dim === 'item') {
       ctx.sunkItems.add(alt.stock.type);
-    } else if (alt.stock.dim === 'liquid') {
-      ctx.consumedLiquids.add(alt.stock.liquid);
+    } else if (alt.liquidDraw) {
+      ctx.drawnLiquids.add(alt.liquidDraw.liquid);
     }
   }
 };
@@ -218,6 +219,9 @@ const creditOperationEvidence = (ctx: SinkContext, op: Operation): void => {
     if (prov.role === 'tool' || prov.role === 'transferDonor' || prov.role === 'transferReceiver') {
       ctx.sunkItems.add(prov.type);
     }
+  }
+  if (op.kind === 'liquidBurn' && op.wholeRunEmptySpec?.vessel) {
+    ctx.sunkItems.add(op.wholeRunEmptySpec.vessel);
   }
   if (op.kind === 'repair' || op.kind === 'sharpen') {
     for (const tr of op.transitions) {
@@ -235,11 +239,25 @@ const collectOperationEvidenceSinks = (ctx: SinkContext): void => {
   }
 };
 
+const housingSlotHasSeededPart = (
+  ctx: SinkContext,
+  slot: NonNullable<ReturnType<typeof housingBlueprint>>['slots'][number],
+  among: readonly string[],
+): boolean => {
+  const alwaysFails = among.length === 1 && among[0] === slot.id;
+  const initOk = Boolean(slot.initial && !alwaysFails && !isAblated(ctx.withoutSources, 'item', slot.initial.item));
+  const failOk = Boolean(
+    slot.failed && among.includes(slot.id) && !isAblated(ctx.withoutSources, 'item', slot.failed.item),
+  );
+  return initOk || failOk;
+};
+
 const creditHousingSlots = (ctx: SinkContext, furnId: string): void => {
   const bp = housingBlueprint(ctx.registry, furnId);
   if (!bp) {
     return;
   }
+  const among = bp.failure?.among ?? [];
   for (const slot of bp.slots) {
     const skillsOk = recipeSkillRequirements(ctx.registry, { skills: slot.service.skills }).every(
       ({ skill, level }) => (ctx.closure.achievableSkillLevels.get(skill) ?? 0) >= level,
@@ -247,12 +265,13 @@ const creditHousingSlots = (ctx: SinkContext, furnId: string): void => {
     if (!(skillsOk && qualitiesMetInClosure(ctx.registry, ctx.closure, slot.service.qualities))) {
       continue;
     }
-    for (const part of slot.accepts) {
-      if (ctx.closure.presentItems.has(part)) {
-        ctx.sunkItems.add(part);
-      }
+    const spares = slot.accepts.filter((part) => ctx.closure.presentItems.has(part));
+    for (const part of spares) {
+      ctx.sunkItems.add(part);
     }
-    creditQualityTools(ctx, slot.service.qualities);
+    if (spares.length > 0 || housingSlotHasSeededPart(ctx, slot, among)) {
+      creditQualityTools(ctx, slot.service.qualities);
+    }
   }
 };
 
@@ -362,10 +381,6 @@ const collectHousingAndFurnitureSinks = (
     if ((def.power?.sockets?.length ?? 0) > 0) {
       hasSocketedFurniture = true;
     }
-    const dev = def.power ? ctx.registry.powerDevices.get(def.power.device) : undefined;
-    if (dev?.kind === 'generator' && dev.tank?.liquid) {
-      ctx.consumedLiquids.add(dev.tank.liquid);
-    }
     creditHousingSlots(ctx, furnId);
     lockDiagnostics.push(
       ...collectDoorForcingAndLockDiagnostics({
@@ -380,27 +395,71 @@ const collectHousingAndFurnitureSinks = (
   return { hasSocketedFurniture, lockDiagnostics };
 };
 
-const buildAddonStubFittings = (registry: Registry, blueprintId: string, removedIds: readonly string[] | undefined) => {
-  const blueprint = registry.vehicleBlueprints.get(blueprintId);
+const restoredPartInClosure = (ctx: SinkContext, rest: VehicleRestorableFitting): string | undefined => {
+  const part = rest.parts.find((p) => ctx.closure.presentItems.has(p));
+  if (
+    !(
+      part &&
+      rest.supportGroups.every((g) => g.some((p) => ctx.closure.presentItems.has(p))) &&
+      qualitiesMetInClosure(ctx.registry, ctx.closure, rest.qualities)
+    )
+  ) {
+    return undefined;
+  }
+  return part;
+};
+
+const buildAddonStubFittings = (
+  ctx: SinkContext,
+  spec: VehiclePlacementSpec,
+  descriptor: VehicleRuntimeDescriptor | undefined,
+) => {
+  const blueprint = ctx.registry.vehicleBlueprints.get(spec.blueprint);
   if (!blueprint) {
     return;
   }
-  const removed = fallenWith(blueprint.fittings, removedIds ?? []);
-  return blueprint.fittings
-    .filter((f) => !removed.has(f.id))
-    .map((f, idx) => ({
+  const state = spec.state ? ctx.registry.vehicleStates.get(spec.state) : undefined;
+  const gone = state
+    ? surelyGone(ctx.registry, state, blueprint, spec)
+    : fallenWith(blueprint.fittings, spec.removed ?? []);
+  const kept: {
+    id: string;
+    at: (typeof blueprint.fittings)[number]['at'];
+    mirror: (typeof blueprint.fittings)[number]['mirror'];
+    supportedBy: (typeof blueprint.fittings)[number]['supportedBy'];
+    item: {
+      uid: number;
+      type: string;
+      count: number;
+      condition: number;
+      cargo?: [number, number, number];
+    };
+  }[] = [];
+  for (let idx = 0; idx < blueprint.fittings.length; idx += 1) {
+    const f = blueprint.fittings[idx]!;
+    let partType: string | undefined = f.part;
+    if (gone.has(f.id)) {
+      const rest = descriptor?.restorableFittings.get(f.id);
+      partType = rest ? restoredPartInClosure(ctx, rest) : undefined;
+    }
+    if (!partType) {
+      continue;
+    }
+    kept.push({
       id: f.id,
       at: f.at,
       mirror: f.mirror,
       supportedBy: f.supportedBy,
       item: {
         uid: idx + 1,
-        type: f.part,
+        type: partType,
         count: 1,
         condition: 1,
         ...(f.cargo ? { cargo: [...f.cargo] as [number, number, number] } : {}),
       },
-    }));
+    });
+  }
+  return kept;
 };
 
 const createAddonStubItem = (factory: ItemFactory, registry: Registry, addonDef: ItemDef) => {
@@ -413,7 +472,7 @@ const createAddonStubItem = (factory: ItemFactory, registry: Registry, addonDef:
   return cargoSpaceItem(factory, registry, addonDef.id, sampleCargo);
 };
 
-const collectVehicleAddonSinks = (ctx: SinkContext): void => {
+const collectVehicleAddonSinks = (ctx: SinkContext, descriptors: readonly VehicleRuntimeDescriptor[]): void => {
   const { registry, bounds, closure } = ctx;
   const addonItems = [...closure.presentItems]
     .map((id) => registry.items.get(id))
@@ -421,9 +480,10 @@ const collectVehicleAddonSinks = (ctx: SinkContext): void => {
   if (addonItems.length === 0 || bounds.vehicles.size === 0) {
     return;
   }
+  const bySpecKey = new Map(descriptors.map((d) => [d.specKey, d]));
   const factory = new ItemFactory();
-  for (const { spec, count } of bounds.vehicles.values()) {
-    const stubFittings = count === 0 ? undefined : buildAddonStubFittings(registry, spec.blueprint, spec.removed);
+  for (const [specKey, { spec, count }] of bounds.vehicles) {
+    const stubFittings = count === 0 ? undefined : buildAddonStubFittings(ctx, spec, bySpecKey.get(specKey));
     if (!stubFittings) {
       continue;
     }
@@ -433,7 +493,7 @@ const collectVehicleAddonSinks = (ctx: SinkContext): void => {
         continue;
       }
       const stubItem = createAddonStubItem(factory, registry, addonDef);
-      if (legalAddonPlacements(registry, stubItem, { fittings: stubFittings }).length > 0) {
+      if (legalAddonPlacements(registry, stubItem, { fittings: stubFittings }).some((p) => p.cells.length > 0)) {
         ctx.sunkItems.add(addonDef.id);
         creditQualityTools(ctx, svcQuals);
       }
@@ -441,8 +501,12 @@ const collectVehicleAddonSinks = (ctx: SinkContext): void => {
   }
 };
 
+const mountSupportsReady = (ctx: SinkContext, mount: VehicleMountSinkDescriptor): boolean =>
+  mount.supportsCanStay ||
+  Boolean(mount.requiredSupportGroups?.every((g) => g.some((p) => ctx.closure.presentItems.has(p))));
+
 const creditVehicleMountSink = (ctx: SinkContext, mount: VehicleMountSinkDescriptor): void => {
-  if (!(mount.supportsCanStay && mount.siteProviderAvailable && mount.coverClearable)) {
+  if (!(mountSupportsReady(ctx, mount) && mount.siteProviderAvailable && mount.coverClearable)) {
     return;
   }
   const canClearExisting =
@@ -470,16 +534,11 @@ const creditVehicleMountSink = (ctx: SinkContext, mount: VehicleMountSinkDescrip
 
 const collectVehicleHostSinks = (ctx: SinkContext, descriptors: readonly VehicleRuntimeDescriptor[]): void => {
   for (const veh of descriptors) {
-    for (const eng of veh.engines) {
-      if (veh.tanks.some((t) => t.hasAccessibleFiller && (t.accepts === 'any' || t.accepts.includes(eng.fuel)))) {
-        ctx.consumedLiquids.add(eng.fuel);
-      }
-    }
     for (const mount of veh.mounts) {
       creditVehicleMountSink(ctx, mount);
     }
   }
-  collectVehicleAddonSinks(ctx);
+  collectVehicleAddonSinks(ctx, descriptors);
 };
 
 const pairCanCoexist = (closure: ClosureResult, a: string, b: string): boolean => {
@@ -571,11 +630,6 @@ const creditSingleItemEquipmentSink = (params: {
   readonly solidBlocks: ReturnType<typeof collectSolidBlockMaterials>;
 }): void => {
   const { ctx, itemId, def, hasSocketedFurniture, presentGuns, solidBlocks } = params;
-  if (def.light?.liquidFuel) {
-    for (const liq of def.light.liquidFuel.accepts) {
-      ctx.consumedLiquids.add(liq);
-    }
-  }
   if (
     isDirectlyUsableItem(def) ||
     def.book?.recipes.some((rId) => ctx.closure.admittedRecipes.has(rId)) ||
@@ -596,79 +650,57 @@ const creditSingleItemEquipmentSink = (params: {
   }
 };
 
-const collectDrawnLiquids = (closure: ClosureResult): Set<string> => {
-  const drawnLiquids = new Set<string>();
+const collectRemovedPartLiquids = (closure: ClosureResult): Map<string, Set<string>> => {
+  const removed = new Map<string, Set<string>>();
   for (const op of closure.admittedOps.values()) {
-    for (const group of op.consumes) {
-      for (const alt of group.alternatives) {
-        if (alt.liquidDraw) {
-          drawnLiquids.add(alt.liquidDraw.liquid);
-        }
-      }
+    const outItem = op.kind === 'partRemove' ? op.outputItems?.[0] : undefined;
+    if (!(outItem && op.unlocksDrawableLiquids?.length)) {
+      continue;
     }
+    const set = removed.get(outItem) ?? new Set<string>();
+    for (const liq of op.unlocksDrawableLiquids) {
+      set.add(liq);
+    }
+    removed.set(outItem, set);
   }
-  return drawnLiquids;
+  return removed;
 };
 
-const creditSingleVesselSink = (
+const vesselHoldsDrawnLiquid = (
   ctx: SinkContext,
   itemId: string,
   def: ItemDef,
-  drawnLiquids: ReadonlySet<string>,
-): void => {
-  if (!def.vessel) {
-    return;
+  removedLiquids: ReadonlySet<string> | undefined,
+): boolean => {
+  const init = def.vessel?.initialContents;
+  if (init?.kind === 'filled' && init.volumeMicrolitres > 0 && ctx.drawnLiquids.has(init.liquid)) {
+    return true;
   }
-  const heldLiquids = new Set<string>(ctx.bounds.items.get(itemId)?.minFillByLiquid.keys() ?? []);
-  if (def.vessel.initialContents.kind === 'filled' && def.vessel.initialContents.volumeMicrolitres > 0) {
-    heldLiquids.add(def.vessel.initialContents.liquid);
-  }
-  if ([...heldLiquids].some((l) => ctx.consumedLiquids.has(l))) {
-    ctx.sunkItems.add(itemId);
-    return;
-  }
-  if (!def.vessel.pour) {
-    return;
-  }
-  const passesFiller = primaryActionForItemType(ctx.registry, itemId) === 'none';
-  const poursConsumed = [...ctx.consumedLiquids].some(
-    (l) => ctx.closure.drawableLiquids.has(l) && vesselAccepts(def.vessel!, l) && (passesFiller || drawnLiquids.has(l)),
-  );
-  if (poursConsumed) {
-    ctx.sunkItems.add(itemId);
-  }
-};
-
-const collectDrainTransferReceiversByLiquid = (closure: ClosureResult): Map<string, Set<string>> => {
-  const byLiquid = new Map<string, Set<string>>();
-  for (const op of closure.admittedOps.values()) {
-    const tr = op.kind === 'liquidDrain' ? op.liquidTransfer : undefined;
-    if (!(tr?.receiverItem && closure.usableItems.has(tr.receiverItem))) {
-      continue;
+  for (const liq of ctx.bounds.items.get(itemId)?.filledLiquids ?? []) {
+    if (ctx.drawnLiquids.has(liq)) {
+      return true;
     }
-    const set = byLiquid.get(tr.liquid) ?? new Set<string>();
-    set.add(tr.receiverItem);
-    byLiquid.set(tr.liquid, set);
   }
-  return byLiquid;
+  for (const liq of removedLiquids ?? []) {
+    if (ctx.drawnLiquids.has(liq)) {
+      return true;
+    }
+  }
+  return false;
 };
 
 const creditVesselSinks = (ctx: SinkContext): void => {
-  const drawnLiquids = collectDrawnLiquids(ctx.closure);
-  const drainReceivers = collectDrainTransferReceiversByLiquid(ctx.closure);
+  if (ctx.drawnLiquids.size === 0) {
+    return;
+  }
+  const removedPartLiquids = collectRemovedPartLiquids(ctx.closure);
   for (const itemId of ctx.closure.usableItems) {
-    const def = ctx.registry.items.get(itemId);
-    if (!def) {
+    if (ctx.sunkItems.has(itemId)) {
       continue;
     }
-    creditSingleVesselSink(ctx, itemId, def, drawnLiquids);
-    if (def.vessel && !ctx.sunkItems.has(itemId)) {
-      for (const [liq, receivers] of drainReceivers) {
-        if (vesselAccepts(def.vessel, liq) && [...receivers].some((r) => r !== itemId || ctx.closure.mayHaveTwo(r))) {
-          ctx.sunkItems.add(itemId);
-          break;
-        }
-      }
+    const def = ctx.registry.items.get(itemId);
+    if (def?.vessel && vesselHoldsDrawnLiquid(ctx, itemId, def, removedPartLiquids.get(itemId))) {
+      ctx.sunkItems.add(itemId);
     }
   }
 };
@@ -773,8 +805,9 @@ export const checkSourceSinkLints = (
     registry,
     bounds,
     closure,
+    withoutSources: input.withoutSources,
     sunkItems: new Set<string>(),
-    consumedLiquids: new Set<string>(),
+    drawnLiquids: new Set<string>(),
   };
   collectOperationEvidenceSinks(ctx);
   const postOpErr = closure.getInternalError();

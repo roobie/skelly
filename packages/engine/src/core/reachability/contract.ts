@@ -194,6 +194,7 @@ export type OperationKind =
   | 'salvage'
   | 'liquidRecover'
   | 'pieceTakeApart'
+  | 'furnitureRuin'
   | 'boardingRemove'
   | 'rubbleClear'
   | 'blockBreak'

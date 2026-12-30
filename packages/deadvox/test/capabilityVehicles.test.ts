@@ -1081,12 +1081,304 @@ describe('capability vehicles: cargo, covers, supports, grouped wreck losses, an
 
     // Positive control: substitute provider B allows fitting fx_rep_bat10 and credits Contract D mount participation.
     const ok = run(subBp.id);
+    expect(ok.closure.getInternalError()).toBeUndefined();
     expect(ok.closure.runnableVehicles.size).toBe(1);
+    expect(ok.lints.filter((i) => i.code === 'reachability-internal')).toEqual([]);
     expect(ok.lints.find((i) => i.path === 'items:fx_rep_bat10')).toBeUndefined();
 
     // Negative control: non-substitute provider C rejects the site fit and leaves fx_rep_bat10 orphaned.
     const bad = run(badBp.id);
+    expect(bad.closure.getInternalError()).toBeUndefined();
     expect(bad.closure.runnableVehicles.size).toBe(0);
+    expect(bad.lints.filter((i) => i.code === 'reachability-internal')).toEqual([]);
     expect(bad.lints.map((i) => i.path)).toContain('items:fx_rep_bat10');
+  });
+
+  it('restores a missing filler-bearing panel to unlock tank draining and engine fueling (Advisory B)', () => {
+    const reg = baseRegistry();
+    reg.recipes.clear();
+    const sampleLiq = structuredClone(reg.liquids.values().next().value!);
+    reg.liquids.set('fx_fb_fuel', { ...sampleLiq, id: 'fx_fb_fuel', name: 'Filler Fuel' });
+    const fillerSpec = [
+      {
+        id: 'filler',
+        frame: {
+          position: [0, 0, 0] as [number, number, number],
+          normal: [0, 1, 0] as [number, number, number],
+          up: [0, 0, 1] as [number, number, number],
+        },
+        envelope: {
+          min: [-0.1, -0.1, -0.1] as [number, number, number],
+          max: [0.1, 0.1, 0.1] as [number, number, number],
+        },
+      },
+    ];
+    const sampleModel = structuredClone(reg.models.values().next().value!);
+    reg.models.set('fx_fb_panel_m', {
+      ...sampleModel,
+      id: 'fx_fb_panel_m',
+      parts: undefined,
+      fillers: fillerSpec,
+    });
+    const heavySample = [...reg.items.values()].find((i) => partNeedsLiftingGear(reg, i.id))!;
+    reg.models.set('fx_fb_heavy_panel_m', {
+      ...structuredClone(reg.models.get(heavySample.model!)!),
+      id: 'fx_fb_heavy_panel_m',
+      fillers: fillerSpec,
+    });
+    addItem(reg, 'fx_fb_frame', { vehicle: { capabilities: [], obstruction: NO_OBSTRUCTION } });
+    addItem(reg, 'fx_fb_panel', {
+      model: 'fx_fb_panel_m',
+      vehicle: { mount: 'fx_fb_pm', capabilities: [], obstruction: NO_OBSTRUCTION },
+    });
+    addItem(reg, 'fx_fb_heavy_panel', {
+      model: 'fx_fb_heavy_panel_m',
+      vehicle: { mount: 'fx_fb_pm', capabilities: [], obstruction: NO_OBSTRUCTION },
+    });
+    expect(partNeedsLiftingGear(reg, 'fx_fb_panel')).toBe(false);
+    expect(partNeedsLiftingGear(reg, 'fx_fb_heavy_panel')).toBe(true);
+    addItem(reg, 'fx_fb_tank', {
+      vessel: {
+        capacityMicrolitres: 10_000,
+        accepts: ['fx_fb_fuel'],
+        initialContents: { kind: 'filled', liquid: 'fx_fb_fuel', volumeMicrolitres: 5000 },
+      },
+      vehicle: { capabilities: ['fuel'], obstruction: NO_OBSTRUCTION },
+    });
+    addItem(reg, 'fx_fb_can', {
+      vessel: { capacityMicrolitres: 10_000, accepts: ['fx_fb_fuel'], pour: POUR, initialContents: { kind: 'empty' } },
+    });
+    addItem(reg, 'fx_fb_out');
+    addRecipe(reg, 'fx_fb_use_fuel', {
+      result: { item: 'fx_fb_out', count: 1 },
+      components: [[{ liquid: 'fx_fb_fuel', volumeMicrolitres: 1000 }]],
+    });
+    reg.vehicleBlueprints.set('fx_fb_car', {
+      id: 'fx_fb_car',
+      name: 'Filler Restore Car',
+      fittings: [
+        { id: 'frame', part: 'fx_fb_frame', at: [0, 0, 0], supportedBy: [] },
+        {
+          id: 'panel',
+          part: 'fx_fb_panel',
+          at: [0, 1, 0],
+          supportedBy: ['frame'],
+          fillers: { filler: 'tank' },
+          service: { mount: 'fx_fb_pm', qualities: {}, timeGameMinutes: gameMinutes(1) },
+        },
+        { id: 'tank', part: 'fx_fb_tank', at: [0, 0, 1], supportedBy: ['frame'] },
+      ],
+    });
+
+    const run = (panelItem: string | undefined) => {
+      const bounds = createWorldBounds();
+      addVehicleToBounds(bounds, { blueprint: 'fx_fb_car', removed: ['panel'] }, 1);
+      addItemToBounds(bounds, { type: 'fx_fb_can', count: 1, origin: 'test' });
+      if (panelItem) {
+        addItemToBounds(bounds, { type: panelItem, count: 1, origin: 'test' });
+      }
+      return computeClosure(
+        buildWorldClosureInput({
+          registry: reg,
+          bounds,
+          startingKnownRecipes: new Set(['fx_fb_use_fuel']),
+        }),
+      );
+    };
+
+    // Negative control 1: missing filler panel with no replacement keeps tank undrainable.
+    const noPanel = run(undefined);
+    expect(noPanel.getInternalError()).toBeUndefined();
+    expect(noPanel.admittedRecipes.has('fx_fb_use_fuel')).toBe(false);
+
+    // Negative control 2: replacement panel requiring lifting gear cannot be fitted by hand.
+    const heavyPanel = run('fx_fb_heavy_panel');
+    expect(heavyPanel.getInternalError()).toBeUndefined();
+    expect(heavyPanel.admittedRecipes.has('fx_fb_use_fuel')).toBe(false);
+
+    // Positive control: hand-fittable replacement panel restores the filler cap and unlocks tank drain + craft!
+    const restored = run('fx_fb_panel');
+    expect(restored.getInternalError()).toBeUndefined();
+    expect(restored.drawableLiquids.has('fx_fb_fuel')).toBe(true);
+    expect(restored.admittedRecipes.has('fx_fb_use_fuel')).toBe(true);
+  });
+
+  it('maximizes pooled vehicle battery energy with exact bipartite matching across asymmetric mounts (Probe 1)', () => {
+    const reg = baseRegistry();
+    reg.recipes.clear();
+    const sampleLiq = structuredClone(reg.liquids.values().next().value!);
+    reg.liquids.set('fx_p1_fuel', { ...sampleLiq, id: 'fx_p1_fuel', name: 'P1 Fuel' });
+    const sampleEng = [...reg.items.values()].find((i) => i.vehicle?.engine)!.vehicle!.engine!;
+    addItem(reg, 'fx_p1_frame', { vehicle: { capabilities: [], obstruction: NO_OBSTRUCTION } });
+    addItem(reg, 'fx_p1_seat', { vehicle: { capabilities: ['seat'], obstruction: NO_OBSTRUCTION } });
+    addItem(reg, 'fx_p1_tank', {
+      vessel: {
+        capacityMicrolitres: 5000,
+        accepts: ['fx_p1_fuel'],
+        initialContents: { kind: 'filled', liquid: 'fx_p1_fuel', volumeMicrolitres: 5000 },
+      },
+      vehicle: { capabilities: ['fuel'], obstruction: NO_OBSTRUCTION },
+    });
+    // startWattHours: 1 Wh = 3_600_000_000 uJ (3.6e9 uJ); startMicrojoules rounds to 3_000_000_000 uJ with 3/3.6 Wh = 5/6 Wh.
+    addItem(reg, 'fx_p1_eng', {
+      vehicle: {
+        capabilities: ['power'],
+        obstruction: NO_OBSTRUCTION,
+        engine: { ...structuredClone(sampleEng), fuel: 'fx_p1_fuel', startWattHours: 5 / 6 },
+      },
+    });
+    expect(startMicrojoules(reg.items.get('fx_p1_eng')!.vehicle!.engine!)).toBe(3_000_000_000);
+    // fx_p1_bed has 'load_floor', fx_p1_frame does not.
+    // fx_p1_cell_shared (2.0e9 uJ) is a normal mount battery fitting BOTH b_wide and b_narrow.
+    // fx_p1_cell_alt (1.5e9 uJ) is an addon battery requiring 'load_floor', fitting ONLY b_wide!
+    addItem(reg, 'fx_p1_body', { vehicle: { capabilities: ['load_floor'], obstruction: NO_OBSTRUCTION } });
+    addItem(reg, 'fx_p1_cell_shared', {
+      consumable: { capacity: 100, rechargeable: { microjoulesPerCharge: 20_000_000 } }, // 2.0e9 uJ total
+      vehicle: {
+        mount: 'fx_p1_mbat',
+        capabilities: ['battery'],
+        obstruction: NO_OBSTRUCTION,
+      },
+    });
+    addItem(reg, 'fx_p1_cell_alt', {
+      consumable: { capacity: 100, rechargeable: { microjoulesPerCharge: 15_000_000 } }, // 1.5e9 uJ total
+      vehicle: {
+        mount: 'fx_p1_mbat',
+        capabilities: ['battery'],
+        obstruction: NO_OBSTRUCTION,
+        addon: { requires: 'load_floor' },
+      },
+    });
+    // b_wide is listed FIRST (supported by fx_p1_body -> has both 'frame' and 'body' -> accepts shared 2.0e9 OR alt 1.5e9).
+    // b_narrow is listed SECOND (supported by fx_p1_frame -> has ONLY 'frame' -> accepts ONLY shared 2.0e9).
+    // Greedy picks shared (2.0e9) for b_wide, leaving 0 for b_narrow (total 2.0e9 < 3.0e9).
+    // Exact Hungarian assigns alt (1.5e9) -> b_wide and shared (2.0e9) -> b_narrow (total 3.5e9 >= 3.0e9)!
+    reg.vehicleBlueprints.set('fx_p1_car', {
+      id: 'fx_p1_car',
+      name: 'Battery Matching Car',
+      fittings: [
+        { id: 'frame', part: 'fx_p1_frame', at: [0, 0, 0], supportedBy: [] },
+        { id: 'body', part: 'fx_p1_body', at: [1, 0, 0], supportedBy: ['frame'] },
+        { id: 'seat', part: 'fx_p1_seat', at: [0, 1, 0], supportedBy: ['frame'] },
+        { id: 'tank', part: 'fx_p1_tank', at: [0, 0, 1], supportedBy: ['frame'] },
+        { id: 'eng', part: 'fx_p1_eng', at: [0, 1, 1], supportedBy: ['frame'] },
+        {
+          id: 'b_wide',
+          part: 'fx_p1_cell_shared',
+          at: [1, 1, 0],
+          supportedBy: ['body'],
+          service: { mount: 'fx_p1_mbat', qualities: {}, timeGameMinutes: gameMinutes(1) },
+        },
+        {
+          id: 'b_narrow',
+          part: 'fx_p1_cell_shared',
+          at: [0, 1, 2],
+          supportedBy: ['frame'],
+          service: { mount: 'fx_p1_mbat', qualities: {}, timeGameMinutes: gameMinutes(1) },
+        },
+      ],
+    });
+
+    const run = (withAlt: boolean) => {
+      const bounds = createWorldBounds();
+      addVehicleToBounds(bounds, { blueprint: 'fx_p1_car', removed: ['b_wide', 'b_narrow'] }, 1);
+      addItemToBounds(bounds, { type: 'fx_p1_cell_shared', count: 1, maxCharge: 2_000_000_000, origin: 'test' });
+      if (withAlt) {
+        addItemToBounds(bounds, { type: 'fx_p1_cell_alt', count: 1, maxCharge: 1_500_000_000, origin: 'test' });
+      }
+      return computeClosure(buildWorldClosureInput({ registry: reg, bounds }));
+    };
+
+    // Positive control: exact matching yields 3.5e9 uJ >= 3.0e9 uJ -> engine starts!
+    const matched = run(true);
+    expect(matched.getInternalError()).toBeUndefined();
+    expect(matched.runnableVehicles.size).toBe(1);
+
+    // Negative control: 1 shared cell alone yields only 2.0e9 uJ < 3.0e9 uJ -> engine cannot start.
+    const single = run(false);
+    expect(single.getInternalError()).toBeUndefined();
+    expect(single.runnableVehicles.size).toBe(0);
+  });
+
+  it('allows restoring a missing vehicle support and site provider before fitting a dependent battery (Probe 2)', () => {
+    const reg = baseRegistry();
+    reg.recipes.clear();
+    const sampleLiq = structuredClone(reg.liquids.values().next().value!);
+    reg.liquids.set('fx_p2_fuel', { ...sampleLiq, id: 'fx_p2_fuel', name: 'P2 Fuel' });
+    const sampleEng = [...reg.items.values()].find((i) => i.vehicle?.engine)!.vehicle!.engine!;
+    addItem(reg, 'fx_p2_frame', { vehicle: { capabilities: [], obstruction: NO_OBSTRUCTION } });
+    addItem(reg, 'fx_p2_tray', {
+      vehicle: {
+        mount: 'fx_p2_mtray',
+        capabilities: [],
+        obstruction: NO_OBSTRUCTION,
+        sites: { bay: { main: 'Main' } },
+      },
+    });
+    addItem(reg, 'fx_p2_seat', { vehicle: { capabilities: ['seat'], obstruction: NO_OBSTRUCTION } });
+    addItem(reg, 'fx_p2_tank', {
+      vessel: {
+        capacityMicrolitres: 5000,
+        accepts: ['fx_p2_fuel'],
+        initialContents: { kind: 'filled', liquid: 'fx_p2_fuel', volumeMicrolitres: 5000 },
+      },
+      vehicle: { capabilities: ['fuel'], obstruction: NO_OBSTRUCTION },
+    });
+    addItem(reg, 'fx_p2_eng', {
+      vehicle: {
+        capabilities: ['power'],
+        obstruction: NO_OBSTRUCTION,
+        engine: { ...structuredClone(sampleEng), fuel: 'fx_p2_fuel', startWattHours: 0.5 },
+      },
+    });
+    addItem(reg, 'fx_p2_bat', {
+      consumable: { capacity: 100, rechargeable: { microjoulesPerCharge: 50_000_000 } },
+      vehicle: { mount: 'fx_p2_mbat', capabilities: ['battery'], obstruction: NO_OBSTRUCTION },
+    });
+    reg.vehicleBlueprints.set('fx_p2_car', {
+      id: 'fx_p2_car',
+      name: 'Support Restore Car',
+      fittings: [
+        { id: 'frame', part: 'fx_p2_frame', at: [0, 0, 0], supportedBy: [] },
+        { id: 'seat', part: 'fx_p2_seat', at: [0, 1, 0], supportedBy: ['frame'] },
+        { id: 'tank', part: 'fx_p2_tank', at: [0, 0, 1], supportedBy: ['frame'] },
+        { id: 'eng', part: 'fx_p2_eng', at: [0, 1, 1], supportedBy: ['frame'] },
+        {
+          id: 'tray',
+          part: 'fx_p2_tray',
+          at: [1, 0, 0],
+          supportedBy: ['frame'],
+          service: { mount: 'fx_p2_mtray', qualities: {}, timeGameMinutes: gameMinutes(1) },
+        },
+        {
+          id: 'bat',
+          part: 'fx_p2_bat',
+          at: [1, 1, 0],
+          supportedBy: ['tray'],
+          site: { provider: 'fx_p2_tray', key: 'bay', position: 'main' },
+          service: { mount: 'fx_p2_mbat', qualities: {}, timeGameMinutes: gameMinutes(1) },
+        },
+      ],
+    });
+
+    const run = (includeTray: boolean) => {
+      const bounds = createWorldBounds();
+      addVehicleToBounds(bounds, { blueprint: 'fx_p2_car', removed: ['tray', 'bat'] }, 1);
+      addItemToBounds(bounds, { type: 'fx_p2_bat', count: 1, maxCharge: 5_000_000_000, origin: 'test' });
+      if (includeTray) {
+        addItemToBounds(bounds, { type: 'fx_p2_tray', count: 1, origin: 'test' });
+      }
+      return computeClosure(buildWorldClosureInput({ registry: reg, bounds }));
+    };
+
+    // Negative control: missing support tray without loose replacement keeps battery unfittable.
+    const noTray = run(false);
+    expect(noTray.getInternalError()).toBeUndefined();
+    expect(noTray.runnableVehicles.size).toBe(0);
+
+    // Positive control: loose replacement tray restores support & site provider, unlocking battery fit and engine start!
+    const withTray = run(true);
+    expect(withTray.getInternalError()).toBeUndefined();
+    expect(withTray.runnableVehicles.size).toBe(1);
   });
 });

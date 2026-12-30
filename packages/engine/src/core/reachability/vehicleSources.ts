@@ -4,6 +4,7 @@ import { compareCodeUnits } from '../codeUnitOrder.ts';
 import { batteryCapacityMicrojoules, consumableCharge, quantizeBatteryFillShare } from '../consumable.ts';
 import type { ItemDef, Registry } from '../content.ts';
 import { ONE_RAT, type Rational } from '../exactLinear.ts';
+import { createFittedItemIndex, type FittedItemIndex } from '../items.ts';
 import { vesselAccepts } from '../liquids.ts';
 import type { VehicleFittingDef } from '../schema/files.ts';
 import type { VehicleStateDef } from '../schema/items.ts';
@@ -26,14 +27,27 @@ import {
   liquidStock,
   type Operation,
   type OperationMint,
+  type Requirement,
   vehiclePartStock,
   ZERO_INCLUSIVE,
 } from './contract.ts';
-import type { FittedTankTransferHost } from './operations.ts';
+import { addFactoryFittedDescendantsToBounds } from './lootBounds.ts';
+import { type FittedTankTransferHost, mintFactoryFittedChildren } from './operations.ts';
 import { partNeedsLiftingGear } from './staticIndex.ts';
 
 /** Strict `< 1` maximum returned by `Rng.next()` (`(0xffff_ffff >>> 0) / 0x1_0000_0000`). */
 const MAX_RNG_NEXT = 4_294_967_295 / 4_294_967_296;
+
+export interface VehicleFillerRestoreRoute {
+  readonly partGroups: readonly (readonly string[])[];
+  readonly qualities: Readonly<Record<string, number>>;
+}
+
+export interface VehicleRestorableFitting {
+  readonly parts: readonly string[];
+  readonly supportGroups: readonly (readonly string[])[];
+  readonly qualities: Readonly<Record<string, number>>;
+}
 
 export interface VehicleBatteryDescriptor {
   readonly fittingId: string;
@@ -45,6 +59,7 @@ export interface VehicleBatteryDescriptor {
   readonly reusableAfterFit: boolean;
   readonly removeQualities: Readonly<Record<string, number>>;
   readonly fittableQualities: Readonly<Record<string, number>> | undefined;
+  readonly requiredSupportGroups?: readonly (readonly string[])[] | undefined;
   readonly coverClearable: boolean;
   readonly coverQualities: Readonly<Record<string, number>>;
 }
@@ -57,7 +72,9 @@ export interface VehicleTankDescriptor {
   readonly initialFuels: readonly { readonly liquid: string; readonly maxVolume: number }[];
   readonly hasAccessibleFiller: boolean;
   readonly fillerCoverQualities: Readonly<Record<string, number>>;
+  readonly fillerRestoreRoutes?: readonly VehicleFillerRestoreRoute[] | undefined;
   readonly fittableQualities: Readonly<Record<string, number>> | undefined;
+  readonly requiredSupportGroups?: readonly (readonly string[])[] | undefined;
 }
 
 export interface VehicleEngineSiteDescriptor {
@@ -67,6 +84,7 @@ export interface VehicleEngineSiteDescriptor {
   readonly startMicrojoules: number;
   readonly canStayPresent: boolean;
   readonly fittableQualities: Readonly<Record<string, number>> | undefined;
+  readonly requiredSupportGroups?: readonly (readonly string[])[] | undefined;
 }
 
 export interface VehicleSeatSiteDescriptor {
@@ -74,6 +92,7 @@ export interface VehicleSeatSiteDescriptor {
   readonly part: string;
   readonly canStayPresent: boolean;
   readonly fittableQualities: Readonly<Record<string, number>> | undefined;
+  readonly requiredSupportGroups?: readonly (readonly string[])[] | undefined;
 }
 
 export interface VehicleMountSinkDescriptor {
@@ -82,6 +101,7 @@ export interface VehicleMountSinkDescriptor {
   readonly canBeAbsentWithSupports: boolean;
   readonly supportsCanStay: boolean;
   readonly siteProviderAvailable: boolean;
+  readonly requiredSupportGroups?: readonly (readonly string[])[] | undefined;
   readonly removable: boolean;
   readonly removeQualities: Readonly<Record<string, number>>;
   readonly fitQualities: Readonly<Record<string, number>>;
@@ -96,6 +116,7 @@ export interface VehicleRuntimeDescriptor {
   readonly batteries: readonly VehicleBatteryDescriptor[];
   readonly tanks: readonly VehicleTankDescriptor[];
   readonly mounts: readonly VehicleMountSinkDescriptor[];
+  readonly restorableFittings: ReadonlyMap<string, VehicleRestorableFitting>;
 }
 
 export interface VehicleExtractionOutput {
@@ -251,11 +272,20 @@ interface RemovalPlan {
   readonly qualities: Record<string, number>;
 }
 
+interface RestorableState {
+  readonly canStayPresent: boolean;
+  readonly parts: readonly string[];
+  readonly supportGroups: readonly (readonly string[])[];
+  readonly qualities: Readonly<Record<string, number>>;
+}
+
 interface VehicleEvalContext {
   readonly registry: Registry;
   readonly analysis: DrawAnalysis;
   readonly spec: VehiclePlacementSpec;
   readonly removalMemo: Map<string, RemovalPlan>;
+  readonly restorable: Map<string, RestorableState>;
+  readonly fittedIndex: FittedItemIndex;
 }
 
 const analyzeFittingRemoval = (ctx: VehicleEvalContext, fittingId: string, visiting: Set<string>): RemovalPlan => {
@@ -496,29 +526,70 @@ const tankInitialLiquids = (
   return out;
 };
 
-const tankFillerAccess = (
-  ctx: VehicleEvalContext,
+interface FillerAccessInfo {
+  readonly accessible: boolean;
+  readonly qualities: Record<string, number>;
+  readonly restoreRoutes: readonly VehicleFillerRestoreRoute[];
+}
+
+const partDrawsTankFillerPort = (
+  registry: Registry,
+  fillers: Readonly<Record<string, string | null>>,
   tankId: string,
-): { readonly accessible: boolean; readonly qualities: Record<string, number> } => {
+  partId: string,
+): boolean => {
+  const model = registry.models.get(registry.items.get(partId)?.model ?? '');
+  const drawnPorts = model?.fillers ? new Set(model.fillers.map((f) => f.id)) : undefined;
+  return Object.entries(fillers).some(([port, target]) => target === tankId && (!drawnPorts || drawnPorts.has(port)));
+};
+
+const fillerRestoreRouteForOwner = (
+  ctx: VehicleEvalContext,
+  owner: VehicleFittingDef,
+  tankId: string,
+): VehicleFillerRestoreRoute | undefined => {
+  const rest = ctx.restorable.get(owner.id);
+  if (!rest || rest.canStayPresent || !owner.fillers) {
+    return undefined;
+  }
+  const compatParts = rest.parts.filter((partId) =>
+    partDrawsTankFillerPort(ctx.registry, owner.fillers!, tankId, partId),
+  );
+  if (compatParts.length === 0) {
+    return undefined;
+  }
+  const cover = coverClearanceForAccess(ctx, owner.id, []);
+  if (!cover.clearable) {
+    return undefined;
+  }
+  return {
+    partGroups: [compatParts, ...rest.supportGroups],
+    qualities: mergeQualities({ ...rest.qualities }, cover.qualities),
+  };
+};
+
+const tankFillerAccess = (ctx: VehicleEvalContext, tankId: string): FillerAccessInfo => {
   const { registry, analysis } = ctx;
+  const restoreRoutes: VehicleFillerRestoreRoute[] = [];
   for (const owner of analysis.fittings) {
-    if (!owner.fillers) {
+    if (!(owner.fillers && Object.values(owner.fillers).includes(tankId))) {
       continue;
     }
-    const model = registry.models.get(registry.items.get(owner.part)?.model ?? '');
-    const drawnPorts = model?.fillers ? new Set(model.fillers.map((f) => f.id)) : undefined;
-    const bindsTank = Object.entries(owner.fillers).some(
-      ([port, target]) => target === tankId && (!drawnPorts || drawnPorts.has(port)),
-    );
-    if (!(bindsTank && canAbsenceCoexistWithKept(analysis, [], [owner.id]))) {
-      continue;
+    if (
+      canAbsenceCoexistWithKept(analysis, [], [owner.id]) &&
+      partDrawsTankFillerPort(registry, owner.fillers, tankId, owner.part)
+    ) {
+      const cover = coverClearanceForAccess(ctx, owner.id);
+      if (cover.clearable) {
+        return { accessible: true, qualities: cover.qualities, restoreRoutes: [] };
+      }
     }
-    const cover = coverClearanceForAccess(ctx, owner.id);
-    if (cover.clearable) {
-      return { accessible: true, qualities: cover.qualities };
+    const route = fillerRestoreRouteForOwner(ctx, owner, tankId);
+    if (route) {
+      restoreRoutes.push(route);
     }
   }
-  return { accessible: false, qualities: {} };
+  return { accessible: false, qualities: {}, restoreRoutes };
 };
 
 const stowedItemLiquidInfo = (
@@ -544,7 +615,7 @@ const stowedItemLiquidInfo = (
 };
 
 const addStowedCargo = (
-  registry: Registry,
+  ctx: VehicleEvalContext,
   bounds: WorldBounds,
   fitting: VehicleFittingDef,
   opts: {
@@ -555,9 +626,11 @@ const addStowedCargo = (
     readonly withoutSources?: ReadonlySet<string> | undefined;
   },
 ): void => {
+  const { registry, fittedIndex } = ctx;
   if (!fitting.stowed || (!opts.isNamed && opts.state && opts.state.kit <= 0)) {
     return;
   }
+  const lootCtx = { registry, withoutSources: opts.withoutSources, fittedIndex };
   for (const [slot, itemType] of Object.entries(fitting.stowed)) {
     if (isAblated(opts.withoutSources, 'item', itemType)) {
       continue;
@@ -580,6 +653,7 @@ const addStowedCargo = (
       maxCharge,
       origin: opts.origin,
     });
+    addFactoryFittedDescendantsToBounds(lootCtx, bounds, { itemId: itemType, count: opts.count, origin: opts.origin });
   }
 };
 
@@ -691,6 +765,7 @@ const buildBatteryDescriptor = (
     readonly removableOpId: string | undefined;
     readonly cover: { readonly clearable: boolean; readonly qualities: Record<string, number> };
     readonly fittableQuals: Record<string, number> | undefined;
+    readonly requiredSupportGroups?: readonly (readonly string[])[] | undefined;
   },
 ): VehicleBatteryDescriptor => {
   const part = info.part ?? fitting.part;
@@ -705,6 +780,7 @@ const buildBatteryDescriptor = (
     reusableAfterFit,
     removeQualities,
     fittableQualities: info.cover.clearable ? info.fittableQuals : undefined,
+    ...(info.requiredSupportGroups?.length ? { requiredSupportGroups: info.requiredSupportGroups } : {}),
     coverClearable: info.cover.clearable,
     coverQualities: info.cover.qualities,
   };
@@ -714,18 +790,18 @@ interface FitCandidate {
   readonly id: string;
   readonly def: ItemDef;
   readonly fitQualities: Record<string, number>;
+  readonly requiredSupportGroups?: readonly (readonly string[])[] | undefined;
 }
 
 const addonSupportsMatch = (
-  registry: Registry,
-  analysis: DrawAnalysis,
+  ctx: VehicleEvalContext,
   fitting: VehicleFittingDef,
   requiredCap: NonNullable<NonNullable<ItemDef['vehicle']>['addon']>['requires'],
 ): boolean =>
   fitting.supportedBy.length > 0 &&
   fitting.supportedBy.every((supId) => {
-    const sup = analysis.byId.get(supId);
-    return Boolean(sup && registry.items.get(sup.part)?.vehicle?.capabilities.includes(requiredCap));
+    const rest = ctx.restorable.get(supId);
+    return Boolean(rest?.parts.some((p) => ctx.registry.items.get(p)?.vehicle?.capabilities.includes(requiredCap)));
   });
 
 const isCompatibleMountItem = (params: {
@@ -736,7 +812,7 @@ const isCompatibleMountItem = (params: {
   readonly withoutSources: ReadonlySet<string> | undefined;
 }): ItemDef | undefined => {
   const { ctx, fitting, mount, candId, withoutSources } = params;
-  const { registry, analysis } = ctx;
+  const { registry } = ctx;
   if (isAblated(withoutSources, 'item', candId) || partNeedsLiftingGear(registry, candId)) {
     return undefined;
   }
@@ -748,10 +824,125 @@ const isCompatibleMountItem = (params: {
   if (!(fitting.service || (veh.addon && veh.service))) {
     return undefined;
   }
-  if (veh.addon && !addonSupportsMatch(registry, analysis, fitting, veh.addon.requires)) {
+  if (veh.addon && !addonSupportsMatch(ctx, fitting, veh.addon.requires)) {
     return undefined;
   }
   return candDef;
+};
+
+const collectRestoredSiteParts = (
+  ctx: VehicleEvalContext,
+  fitting: VehicleFittingDef,
+  quals: Record<string, number>,
+): string[] => {
+  if (!fitting.site) {
+    return [];
+  }
+  const siteParts = new Set<string>();
+  for (const supId of fitting.supportedBy) {
+    const rest = ctx.restorable.get(supId)!;
+    for (const p of rest.parts) {
+      if (standsIn(ctx.registry, fitting.site, p)) {
+        siteParts.add(p);
+        if (!rest.canStayPresent) {
+          mergeQualities(quals, rest.qualities);
+        }
+      }
+    }
+  }
+  return [...siteParts].sort(compareCodeUnits);
+};
+
+const resolveSupportRestoration = (
+  ctx: VehicleEvalContext,
+  fitting: VehicleFittingDef,
+): {
+  readonly available: boolean;
+  readonly staying: boolean;
+  readonly requiredSupportGroups: readonly (readonly string[])[];
+  readonly qualities: Record<string, number>;
+} => {
+  const { registry, analysis, restorable } = ctx;
+  const supportsCanStay =
+    fitting.supportedBy.length === 0 || canAbsenceCoexistWithKept(analysis, [], fitting.supportedBy);
+  const siteProviderStays = hasQualifyingSiteProvider(registry, analysis, fitting);
+  if (supportsCanStay && siteProviderStays) {
+    return { available: true, staying: true, requiredSupportGroups: [], qualities: {} };
+  }
+  if (!fitting.supportedBy.every((id) => restorable.has(id))) {
+    return { available: false, staying: false, requiredSupportGroups: [], qualities: {} };
+  }
+  const groups: (readonly string[])[] = [];
+  const quals: Record<string, number> = {};
+  for (const supId of fitting.supportedBy) {
+    const rest = restorable.get(supId)!;
+    if (!rest.canStayPresent) {
+      groups.push(rest.parts, ...rest.supportGroups);
+      mergeQualities(quals, rest.qualities);
+    }
+  }
+  if (fitting.site && !siteProviderStays) {
+    const siteParts = collectRestoredSiteParts(ctx, fitting, quals);
+    if (siteParts.length === 0) {
+      return { available: false, staying: false, requiredSupportGroups: [], qualities: {} };
+    }
+    groups.push(siteParts);
+  }
+  return { available: true, staying: false, requiredSupportGroups: groups, qualities: quals };
+};
+
+const tryRestoreMissingFitting = (
+  ctx: VehicleEvalContext,
+  fitting: VehicleFittingDef,
+  sortedItemIds: readonly string[],
+  withoutSources: ReadonlySet<string> | undefined,
+): RestorableState | undefined => {
+  const service = fittingServiceOf(ctx.registry, fitting);
+  if (!service?.mount) {
+    return undefined;
+  }
+  const sup = resolveSupportRestoration(ctx, fitting);
+  if (!sup.available) {
+    return undefined;
+  }
+  const cover = coverClearanceForAccess(ctx, fitting.id, sup.staying ? fitting.supportedBy : []);
+  if (!cover.clearable) {
+    return undefined;
+  }
+  const parts = sortedItemIds.filter(
+    (candId) => isCompatibleMountItem({ ctx, fitting, mount: service.mount!, candId, withoutSources }) !== undefined,
+  );
+  if (parts.length === 0) {
+    return undefined;
+  }
+  const quals: Record<string, number> = { ...service.qualities };
+  mergeQualities(quals, cover.qualities);
+  mergeQualities(quals, sup.qualities);
+  return { canStayPresent: false, parts, supportGroups: sup.requiredSupportGroups, qualities: quals };
+};
+
+const computeRestorableFittings = (ctx: VehicleEvalContext, withoutSources: ReadonlySet<string> | undefined): void => {
+  const { registry, analysis, restorable } = ctx;
+  for (const fitting of analysis.fittings) {
+    if (canAbsenceCoexistWithKept(analysis, [], [fitting.id])) {
+      restorable.set(fitting.id, { canStayPresent: true, parts: [fitting.part], supportGroups: [], qualities: {} });
+    }
+  }
+  const sortedItemIds = [...registry.items.keys()].sort(compareCodeUnits);
+  let changed = true;
+  while (changed) {
+    changed = false;
+    for (const fitting of analysis.fittings) {
+      if (restorable.has(fitting.id)) {
+        continue;
+      }
+      const next = tryRestoreMissingFitting(ctx, fitting, sortedItemIds, withoutSources);
+      if (next) {
+        restorable.set(fitting.id, next);
+        changed = true;
+      }
+    }
+  }
 };
 
 const buildCandidateFitQualities = (params: {
@@ -760,12 +951,14 @@ const buildCandidateFitQualities = (params: {
   readonly mountCover: { readonly qualities: Record<string, number> };
   readonly removal: RemovalPlan;
   readonly canBeAbsentWithSupports: boolean;
+  readonly supportQualities: Readonly<Record<string, number>>;
 }): Record<string, number> => {
-  const { fitting, candDef, mountCover, removal, canBeAbsentWithSupports } = params;
+  const { fitting, candDef, mountCover, removal, canBeAbsentWithSupports, supportQualities } = params;
   const fitQualities: Record<string, number> = {
     ...(fitting.service ? fitting.service.qualities : (candDef.vehicle?.service?.qualities ?? {})),
   };
   mergeQualities(fitQualities, mountCover.qualities);
+  mergeQualities(fitQualities, supportQualities);
   if (!canBeAbsentWithSupports) {
     mergeQualities(fitQualities, removal.qualities);
   }
@@ -793,19 +986,19 @@ const collectCompatibleFitCandidates = (params: {
   readonly fitting: VehicleFittingDef;
   readonly removal: RemovalPlan;
   readonly mountCover: { readonly clearable: boolean; readonly qualities: Record<string, number> };
+  readonly sup: ReturnType<typeof resolveSupportRestoration>;
 }): FitCandidate[] => {
-  const { ctx, acc, fitting, removal, mountCover } = params;
+  const { ctx, acc, fitting, removal, mountCover, sup } = params;
   const { registry, analysis } = ctx;
   const service = fittingServiceOf(registry, fitting);
-  if (!(service?.mount && mountCover.clearable)) {
+  if (!(service?.mount && mountCover.clearable && sup.available)) {
     return [];
   }
-  const supportsCanStay =
-    fitting.supportedBy.length === 0 || canAbsenceCoexistWithKept(analysis, [], fitting.supportedBy);
-  const siteProviderAvailable = hasQualifyingSiteProvider(registry, analysis, fitting);
   const canBeAbsentWithSupports =
-    analysis.handRemoved.has(fitting.id) || canAbsenceCoexistWithKept(analysis, [fitting.id], fitting.supportedBy);
-  if (!(supportsCanStay && siteProviderAvailable && (canBeAbsentWithSupports || removal.removable))) {
+    !sup.staying ||
+    analysis.handRemoved.has(fitting.id) ||
+    canAbsenceCoexistWithKept(analysis, [fitting.id], fitting.supportedBy);
+  if (!(canBeAbsentWithSupports || removal.removable)) {
     return [];
   }
   const out: FitCandidate[] = [];
@@ -826,8 +1019,14 @@ const collectCompatibleFitCandidates = (params: {
       mountCover,
       removal,
       canBeAbsentWithSupports,
+      supportQualities: sup.qualities,
     });
-    out.push({ id: candId, def: candDef, fitQualities });
+    out.push({
+      id: candId,
+      def: candDef,
+      fitQualities,
+      ...(sup.requiredSupportGroups.length > 0 ? { requiredSupportGroups: sup.requiredSupportGroups } : {}),
+    });
   }
   return out;
 };
@@ -836,7 +1035,7 @@ const emitPlayerFittedTankHost = (params: {
   readonly acc: VehicleAccumulator;
   readonly fittingId: string;
   readonly cand: FitCandidate;
-  readonly filler: { readonly accessible: boolean; readonly qualities: Record<string, number> };
+  readonly filler: FillerAccessInfo;
   readonly removalAfterFit: {
     readonly reusableAfterFit: boolean;
     readonly removeQualities: Readonly<Record<string, number>>;
@@ -844,18 +1043,33 @@ const emitPlayerFittedTankHost = (params: {
 }): void => {
   const { acc, fittingId, cand, filler, removalAfterFit } = params;
   const { vessel } = cand.def;
-  if (!(filler.accessible && vessel)) {
+  if (!vessel) {
     return;
   }
-  acc.out.fittedTanks.push({
-    id: `${acc.specKey}:${fittingId}:fit:${cand.id}`,
+  const base = {
     itemType: cand.id,
     accepts: vessel.accepts,
     playerFitted: true,
     reusableAfterFit: removalAfterFit.reusableAfterFit,
     removeQualities: removalAfterFit.removeQualities,
-    fillerQualities: filler.qualities,
     fitQualities: cand.fitQualities,
+    ...(cand.requiredSupportGroups?.length ? { requiredSupportGroups: cand.requiredSupportGroups } : {}),
+  };
+  if (filler.accessible) {
+    acc.out.fittedTanks.push({
+      ...base,
+      id: `${acc.specKey}:${fittingId}:fit:${cand.id}`,
+      fillerQualities: filler.qualities,
+    });
+    return;
+  }
+  filler.restoreRoutes.forEach((route, idx) => {
+    acc.out.fittedTanks.push({
+      ...base,
+      id: `${acc.specKey}:${fittingId}:fit:${cand.id}:fr${idx}`,
+      fillerQualities: route.qualities,
+      fillerRestorePartGroups: route.partGroups,
+    });
   });
 };
 
@@ -868,10 +1082,11 @@ const recordVehicleTank = (
     readonly canStayPresent: boolean;
     readonly removableOpId: string | undefined;
     readonly fittableQuals: Record<string, number> | undefined;
-    readonly filler: { readonly accessible: boolean; readonly qualities: Record<string, number> };
+    readonly requiredSupportGroups?: readonly (readonly string[])[] | undefined;
+    readonly filler: FillerAccessInfo;
   },
 ): void => {
-  const { vessel, tankFuel, canStayPresent, removableOpId, fittableQuals, filler } = info;
+  const { vessel, tankFuel, canStayPresent, removableOpId, fittableQuals, requiredSupportGroups, filler } = info;
   const initialLiquids = canStayPresent ? tankInitialLiquids(tankFuel) : [];
   for (const entry of initialLiquids) {
     addLiquidToBounds(acc.bounds, entry.liquid, mulCount(acc.count, entry.maxVolume), false);
@@ -898,15 +1113,29 @@ const recordVehicleTank = (
       }
     }
   }
-  if (canStayPresent && filler.accessible) {
-    acc.out.fittedTanks.push({
-      id: `${acc.specKey}:${fitting.id}`,
-      itemType: fitting.part,
-      accepts: vessel.accepts,
-      excludeRemovalOp: removableOpId,
-      initialLiquids: initialLiquids.map((e) => e.liquid),
-      fillerQualities: filler.qualities,
-    });
+  if (canStayPresent) {
+    if (filler.accessible) {
+      acc.out.fittedTanks.push({
+        id: `${acc.specKey}:${fitting.id}`,
+        itemType: fitting.part,
+        accepts: vessel.accepts,
+        excludeRemovalOp: removableOpId,
+        initialLiquids: initialLiquids.map((e) => e.liquid),
+        fillerQualities: filler.qualities,
+      });
+    } else {
+      filler.restoreRoutes.forEach((route, idx) => {
+        acc.out.fittedTanks.push({
+          id: `${acc.specKey}:${fitting.id}:fr${idx}`,
+          itemType: fitting.part,
+          accepts: vessel.accepts,
+          excludeRemovalOp: removableOpId,
+          initialLiquids: initialLiquids.map((e) => e.liquid),
+          fillerQualities: route.qualities,
+          fillerRestorePartGroups: route.partGroups,
+        });
+      });
+    }
   }
   acc.tanks.push({
     fittingId: fitting.id,
@@ -916,7 +1145,9 @@ const recordVehicleTank = (
     initialFuels: initialLiquids.map(({ liquid, maxVolume }) => ({ liquid, maxVolume })),
     hasAccessibleFiller: filler.accessible,
     fillerCoverQualities: filler.qualities,
+    ...(filler.restoreRoutes.length > 0 ? { fillerRestoreRoutes: filler.restoreRoutes } : {}),
     fittableQualities: fittableQuals,
+    ...(requiredSupportGroups?.length ? { requiredSupportGroups } : {}),
   });
 };
 
@@ -954,6 +1185,13 @@ const maybeEmitPartRemoveOp = (
           },
         ]
       : [];
+  const fittedChildMints = mintFactoryFittedChildren({
+    registry: ctx.registry,
+    itemId: fitting.part,
+    instances: 1n,
+    fittedIndex: ctx.fittedIndex,
+    withoutSources: acc.withoutSources,
+  });
   const op = buildPartRemoveOp({
     specKey: acc.specKey,
     fitting,
@@ -962,7 +1200,7 @@ const maybeEmitPartRemoveOp = (
     maxCondition: condRange[1],
     mayBeEmpty: info.isTank ? (info.tankFuel?.mayStartDry ?? true) : info.def.vessel?.initialContents.kind !== 'filled',
     maxCharge,
-    extraMints: [...nonTankLiquidMints, ...repairEffects.mints],
+    extraMints: [...fittedChildMints, ...nonTankLiquidMints, ...repairEffects.mints],
     unlocksDrawableLiquids,
     unlocksUnboundedRepairOpps: repairEffects.unlocksUnbounded,
   });
@@ -975,30 +1213,34 @@ const maybeEmitPartRemoveOp = (
 };
 
 const buildMountSinkDescriptor = (params: {
-  readonly registry: Registry;
-  readonly analysis: VehicleEvalContext['analysis'];
+  readonly ctx: VehicleEvalContext;
   readonly fitting: VehicleFittingDef;
   readonly removal: { readonly removable: boolean; readonly qualities: Record<string, number> };
   readonly cover: { readonly clearable: boolean; readonly qualities: Record<string, number> };
+  readonly sup: ReturnType<typeof resolveSupportRestoration>;
 }): VehicleMountSinkDescriptor | undefined => {
-  const { registry, analysis, fitting, removal, cover } = params;
+  const { ctx, fitting, removal, cover, sup } = params;
+  const { analysis } = ctx;
   if (!fitting.service?.mount) {
     return undefined;
   }
-  const supportsCanStay =
-    fitting.supportedBy.length === 0 || canAbsenceCoexistWithKept(analysis, [], fitting.supportedBy);
   const canBeAbsentWithSupports =
-    analysis.handRemoved.has(fitting.id) || canAbsenceCoexistWithKept(analysis, [fitting.id], fitting.supportedBy);
-  const siteProviderAvailable = hasQualifyingSiteProvider(registry, analysis, fitting);
+    !sup.staying ||
+    analysis.handRemoved.has(fitting.id) ||
+    canAbsenceCoexistWithKept(analysis, [fitting.id], fitting.supportedBy);
+  const fitQualities: Record<string, number> = { ...fitting.service.qualities };
+  mergeQualities(fitQualities, cover.qualities);
+  mergeQualities(fitQualities, sup.qualities);
   return {
     fittingId: fitting.id,
     mount: fitting.service.mount,
     canBeAbsentWithSupports,
-    supportsCanStay,
-    siteProviderAvailable,
+    supportsCanStay: sup.staying,
+    siteProviderAvailable: sup.available,
+    ...(sup.requiredSupportGroups.length > 0 ? { requiredSupportGroups: sup.requiredSupportGroups } : {}),
     removable: removal.removable,
     removeQualities: removal.qualities,
-    fitQualities: { ...fitting.service.qualities, ...cover.qualities },
+    fitQualities,
     coverClearable: cover.clearable,
   };
 };
@@ -1009,13 +1251,14 @@ const recordSingleReplacementCandidate = (params: {
   readonly fitting: VehicleFittingDef;
   readonly cand: FitCandidate;
   readonly mountCover: { readonly clearable: boolean; readonly qualities: Record<string, number> };
-  readonly filler: { readonly accessible: boolean; readonly qualities: Record<string, number> };
+  readonly filler: FillerAccessInfo;
 }): void => {
   const { ctx, acc, fitting, cand, mountCover, filler } = params;
   const veh = cand.def.vehicle;
   if (!veh) {
     return;
   }
+  const supField = cand.requiredSupportGroups?.length ? { requiredSupportGroups: cand.requiredSupportGroups } : {};
   if (veh.engine) {
     acc.engines.push({
       fittingId: fitting.id,
@@ -1024,6 +1267,7 @@ const recordSingleReplacementCandidate = (params: {
       startMicrojoules: startMicrojoules(veh.engine),
       canStayPresent: false,
       fittableQualities: cand.fitQualities,
+      ...supField,
     });
   }
   if (veh.capabilities.includes('seat')) {
@@ -1032,6 +1276,7 @@ const recordSingleReplacementCandidate = (params: {
       part: cand.id,
       canStayPresent: false,
       fittableQualities: cand.fitQualities,
+      ...supField,
     });
   }
   if (veh.capabilities.includes('battery')) {
@@ -1045,6 +1290,7 @@ const recordSingleReplacementCandidate = (params: {
           removableOpId: undefined,
           cover: mountCover,
           fittableQuals: cand.fitQualities,
+          requiredSupportGroups: cand.requiredSupportGroups,
         }),
       );
     }
@@ -1058,7 +1304,9 @@ const recordSingleReplacementCandidate = (params: {
       initialFuels: [],
       hasAccessibleFiller: filler.accessible,
       fillerCoverQualities: filler.qualities,
+      ...(filler.restoreRoutes.length > 0 ? { fillerRestoreRoutes: filler.restoreRoutes } : {}),
       fittableQualities: cand.fitQualities,
+      ...supField,
     });
   }
 };
@@ -1069,7 +1317,7 @@ const recordReplacementCandidates = (params: {
   readonly fitting: VehicleFittingDef;
   readonly candidates: readonly FitCandidate[];
   readonly mountCover: { readonly clearable: boolean; readonly qualities: Record<string, number> };
-  readonly filler: { readonly accessible: boolean; readonly qualities: Record<string, number> };
+  readonly filler: FillerAccessInfo;
 }): void => {
   const { ctx, acc, fitting, candidates, mountCover, filler } = params;
   for (const cand of candidates) {
@@ -1111,6 +1359,9 @@ const emitPlayerFittedTankBurnOps = (acc: VehicleAccumulator): void => {
       quality,
       level,
     }));
+    const supportReqs: Requirement[] = (cand.requiredSupportGroups ?? []).map((parts) => ({
+      anyOf: parts.map((type): AtomicRequirement => ({ kind: 'present', type })),
+    }));
     for (const fuel of [...fuels].sort(compareCodeUnits)) {
       acc.out.operations.push({
         id: `vehicleEngineBurnFit:${acc.specKey}:${fittingId}:${cand.id}:${fuel}`,
@@ -1121,6 +1372,7 @@ const emitPlayerFittedTankBurnOps = (acc: VehicleAccumulator): void => {
           { kind: 'vehicleEngine', vehicle: acc.specKey, fuel },
           { kind: 'present', type: cand.id },
           ...qualReqs,
+          ...supportReqs,
         ],
         consumes: [{ alternatives: [{ stock: liquidStock(fuel), amount: ONE_RAT }] }],
         mints: [],
@@ -1133,6 +1385,82 @@ const emitPlayerFittedTankBurnOps = (acc: VehicleAccumulator): void => {
   }
 };
 
+const recordOriginalFittingRoles = (params: {
+  readonly ctx: VehicleEvalContext;
+  readonly acc: VehicleAccumulator;
+  readonly fitting: VehicleFittingDef;
+  readonly def: ItemDef;
+  readonly canStayPresent: boolean;
+  readonly mountCover: { readonly clearable: boolean; readonly qualities: Record<string, number> };
+  readonly origFit: FitCandidate | undefined;
+  readonly filler: FillerAccessInfo;
+  readonly removableOpId: string | undefined;
+  readonly isTank: boolean;
+  readonly tankFuel: ReturnType<typeof fittingTankInitialFuel> | undefined;
+  readonly batteryInit: ReturnType<typeof fittingBatteryInitialMicrojoules>;
+}): void => {
+  const {
+    ctx,
+    acc,
+    fitting,
+    def,
+    canStayPresent,
+    mountCover,
+    origFit,
+    filler,
+    removableOpId,
+    isTank,
+    tankFuel,
+    batteryInit,
+  } = params;
+  const origFitQuals = origFit?.fitQualities;
+  const origSupportGroups = origFit?.requiredSupportGroups;
+  const supField = origSupportGroups?.length ? { requiredSupportGroups: origSupportGroups } : {};
+  if (def.vehicle?.engine) {
+    acc.engines.push({
+      fittingId: fitting.id,
+      part: fitting.part,
+      fuel: def.vehicle.engine.fuel,
+      startMicrojoules: startMicrojoules(def.vehicle.engine),
+      canStayPresent,
+      fittableQualities: origFitQuals,
+      ...supField,
+    });
+  }
+  if (def.vehicle?.capabilities.includes('seat')) {
+    acc.seats.push({
+      fittingId: fitting.id,
+      part: fitting.part,
+      canStayPresent,
+      fittableQualities: origFitQuals,
+      ...supField,
+    });
+  }
+  if (batteryInit) {
+    acc.batteries.push(
+      buildBatteryDescriptor(ctx, fitting, {
+        canStayPresent,
+        batteryInit,
+        removableOpId,
+        cover: mountCover,
+        fittableQuals: origFitQuals,
+        requiredSupportGroups: origSupportGroups,
+      }),
+    );
+  }
+  if (isTank && def.vessel && tankFuel) {
+    recordVehicleTank(acc, fitting, {
+      vessel: def.vessel,
+      tankFuel,
+      canStayPresent,
+      removableOpId,
+      fittableQuals: origFitQuals,
+      requiredSupportGroups: origSupportGroups,
+      filler,
+    });
+  }
+};
+
 const extractVehicleFitting = (ctx: VehicleEvalContext, acc: VehicleAccumulator, fitting: VehicleFittingDef): void => {
   const { registry, analysis } = ctx;
   const def = registry.items.get(fitting.part);
@@ -1142,13 +1470,13 @@ const extractVehicleFitting = (ctx: VehicleEvalContext, acc: VehicleAccumulator,
   const canStayPresent = canAbsenceCoexistWithKept(analysis, [], [fitting.id]);
   const removal = analyzeFittingRemoval(ctx, fitting.id, new Set());
   const presentCover = coverClearanceForAccess(ctx, fitting.id);
-  const mountCover = coverClearanceForAccess(ctx, fitting.id, fitting.supportedBy);
-  const fitCandidates = collectCompatibleFitCandidates({ ctx, acc, fitting, removal, mountCover });
-  const origFitQuals = fitCandidates.find((c) => c.id === fitting.part)?.fitQualities;
+  const sup = resolveSupportRestoration(ctx, fitting);
+  const mountCover = coverClearanceForAccess(ctx, fitting.id, sup.staying ? fitting.supportedBy : []);
+  const fitCandidates = collectCompatibleFitCandidates({ ctx, acc, fitting, removal, mountCover, sup });
   const filler = tankFillerAccess(ctx, fitting.id);
 
   if (canStayPresent && presentCover.clearable) {
-    addStowedCargo(registry, acc.bounds, fitting, {
+    addStowedCargo(ctx, acc.bounds, fitting, {
       count: acc.count,
       state: analysis.state,
       isNamed: analysis.named.has(fitting.id),
@@ -1164,45 +1492,24 @@ const extractVehicleFitting = (ctx: VehicleEvalContext, acc: VehicleAccumulator,
     : undefined;
   const removableOpId = maybeEmitPartRemoveOp(ctx, acc, fitting, { def, removal, isTank, tankFuel, batteryInit });
 
-  const mountDesc = buildMountSinkDescriptor({ registry, analysis, fitting, removal, cover: mountCover });
+  const mountDesc = buildMountSinkDescriptor({ ctx, fitting, removal, cover: mountCover, sup });
   if (mountDesc) {
     acc.mounts.push(mountDesc);
   }
-
-  if (def.vehicle?.engine) {
-    acc.engines.push({
-      fittingId: fitting.id,
-      part: fitting.part,
-      fuel: def.vehicle.engine.fuel,
-      startMicrojoules: startMicrojoules(def.vehicle.engine),
-      canStayPresent,
-      fittableQualities: origFitQuals,
-    });
-  }
-  if (def.vehicle?.capabilities.includes('seat')) {
-    acc.seats.push({ fittingId: fitting.id, part: fitting.part, canStayPresent, fittableQualities: origFitQuals });
-  }
-  if (batteryInit) {
-    acc.batteries.push(
-      buildBatteryDescriptor(ctx, fitting, {
-        canStayPresent,
-        batteryInit,
-        removableOpId,
-        cover: mountCover,
-        fittableQuals: origFitQuals,
-      }),
-    );
-  }
-  if (isTank && def.vessel && tankFuel) {
-    recordVehicleTank(acc, fitting, {
-      vessel: def.vessel,
-      tankFuel,
-      canStayPresent,
-      removableOpId,
-      fittableQuals: origFitQuals,
-      filler,
-    });
-  }
+  recordOriginalFittingRoles({
+    ctx,
+    acc,
+    fitting,
+    def,
+    canStayPresent,
+    mountCover,
+    origFit: fitCandidates.find((c) => c.id === fitting.part),
+    filler,
+    removableOpId,
+    isTank,
+    tankFuel,
+    batteryInit,
+  });
   recordReplacementCandidates({ ctx, acc, fitting, candidates: fitCandidates, mountCover, filler });
 };
 
@@ -1212,9 +1519,10 @@ const extractOneVehicle = (params: {
   readonly specKey: string;
   readonly entry: { readonly spec: VehiclePlacementSpec; readonly count: CountBound };
   readonly out: VehicleExtractionOutput;
+  readonly fittedIndex: FittedItemIndex;
   readonly withoutSources?: ReadonlySet<string> | undefined;
 }): void => {
-  const { registry, bounds, specKey, entry, out, withoutSources } = params;
+  const { registry, bounds, specKey, entry, out, fittedIndex, withoutSources } = params;
   const { spec, count } = entry;
   if (count === 0) {
     return;
@@ -1235,6 +1543,8 @@ const extractOneVehicle = (params: {
     registry,
     spec,
     removalMemo: new Map(),
+    restorable: new Map(),
+    fittedIndex,
     analysis: {
       fittings: blueprint.fittings,
       byId: new Map(blueprint.fittings.map((f) => [f.id, f])),
@@ -1248,6 +1558,7 @@ const extractOneVehicle = (params: {
       surelyGoneSet: state ? surelyGone(registry, state, blueprint, spec) : handRemoved,
     },
   };
+  computeRestorableFittings(ctx, withoutSources);
   const engineFuel = blueprint.fittings
     .map(({ part }) => registry.items.get(part)?.vehicle?.engine?.fuel)
     .find((fuel) => fuel !== undefined);
@@ -1270,6 +1581,16 @@ const extractOneVehicle = (params: {
     extractVehicleFitting(ctx, acc, fitting);
   }
   emitPlayerFittedTankBurnOps(acc);
+  const restorableFittings = new Map<string, VehicleRestorableFitting>();
+  for (const [id, info] of ctx.restorable) {
+    if (!info.canStayPresent) {
+      restorableFittings.set(id, {
+        parts: info.parts,
+        supportGroups: info.supportGroups,
+        qualities: info.qualities,
+      });
+    }
+  }
   out.vehicleDescriptors.push({
     specKey,
     blueprint: blueprint.id,
@@ -1278,6 +1599,7 @@ const extractOneVehicle = (params: {
     batteries: acc.batteries,
     tanks: acc.tanks,
     mounts: acc.mounts,
+    restorableFittings,
   });
 };
 
@@ -1285,7 +1607,9 @@ export const extractVehicleSources = (
   registry: Registry,
   bounds: WorldBounds,
   withoutSources?: ReadonlySet<string>,
+  fittedIndex?: FittedItemIndex,
 ): VehicleExtractionOutput => {
+  const index = fittedIndex ?? createFittedItemIndex(registry);
   const out: VehicleExtractionOutput = {
     operations: [],
     fittedTanks: [],
@@ -1295,7 +1619,7 @@ export const extractVehicleSources = (
     vehicleDescriptors: [],
   };
   for (const [specKey, entry] of bounds.vehicles) {
-    extractOneVehicle({ registry, bounds, specKey, entry, out, withoutSources });
+    extractOneVehicle({ registry, bounds, specKey, entry, out, fittedIndex: index, withoutSources });
   }
   return out;
 };

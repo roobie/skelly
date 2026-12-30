@@ -223,7 +223,7 @@ export interface ItemSourceBound {
   readonly minFillByLiquid: Map<string, number>;
   /** All liquids carried with positive maximum fill in any source of this vessel type. */
   readonly filledLiquids: Set<string>;
-  /** Maximum initial charge (in item's charge units) observed across sources of this type. */
+  /** Maximum initial charge (integer microjoules for rechargeable batteries; charge units otherwise). */
   maxCharge: number | undefined;
   /** Per-condition-band counts `(condition, count)` for exact threshold aggregation. */
   readonly conditionBands: Map<number, CountBound>;

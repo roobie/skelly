@@ -3,11 +3,14 @@
 // before support/removability checks, excludes essential shelter and random supply, and intersects variants.
 
 import { type AftermathOdds, aftermathWeight, innerAftermathOdds } from '../aftermathOdds.ts';
+import { claimed } from '../capabilities.ts';
 import { compareCodeUnits } from '../codeUnitOrder.ts';
 import type { Registry } from '../content.ts';
 import type { Vec3 } from '../coords.ts';
 import { liftableFurniture } from '../furnitureMove.ts';
+import { defaultFittedEntries } from '../items.ts';
 import { type LootContext, type LootDepth, lootDepthOf, withLootDepth } from '../loot.ts';
+import { magazineSpec } from '../magazine.ts';
 import type { RegistryReadMemo } from '../registryReads.ts';
 import type { ComposedSiteDef } from '../schema/scenarios.ts';
 import type { StartDef } from '../schema/starts.ts';
@@ -482,6 +485,28 @@ export const intersectQualifiedBounds = (branches: readonly WorldBounds[]): Worl
   return out;
 };
 
+const minGuaranteedMagazineLoad = (
+  registry: Registry,
+  row: NonNullable<CompiledTemplate['pieces'][number]['items']>[number],
+): number | undefined => {
+  if (row.load !== undefined) {
+    return row.load;
+  }
+  const def = registry.items.get(row.item);
+  if (!def) {
+    return undefined;
+  }
+  const magType = magazineSpec(registry, row.item)
+    ? row.item
+    : (row.fitted?.magazine ?? defaultFittedEntries(registry, def).find((e) => e.slot === 'magazine')?.item);
+  const mag = magType ? magazineSpec(registry, magType) : undefined;
+  if (!mag) {
+    return undefined;
+  }
+  const spread = claimed(registry.lootPolicy, 'magazines')?.magazineLoad;
+  return spread === undefined ? 0 : Math.min(mag.capacity, Math.max(0, Math.round(spread[0] * mag.capacity)));
+};
+
 const addDeterministicFixedRows = (params: {
   readonly lootCtx: LootExtractionContext;
   readonly target: WorldBounds;
@@ -491,9 +516,11 @@ const addDeterministicFixedRows = (params: {
 }): void => {
   const { lootCtx, target, rows, context, origin } = params;
   for (const row of rows) {
+    const load = minGuaranteedMagazineLoad(lootCtx.registry, row);
     const deterministic = {
       ...row,
       cartridgeOdds: undefined,
+      ...(load === undefined ? {} : { load }),
       ...(row.condition !== undefined && row.condition <= 0 ? { liquidContents: { kind: 'empty' as const } } : {}),
     };
     addFixedLootItemBounds(lootCtx, target, deterministic, { context, origin });

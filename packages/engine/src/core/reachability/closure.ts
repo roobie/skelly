@@ -6,6 +6,7 @@ import { batteryCapacityMicrojoules, consumableFits } from '../consumable.ts';
 import type { RecipeDef, Registry } from '../content.ts';
 import { pieceRecoveryWork } from '../disassembly.ts';
 import { ONE_RAT, type Rational, ratCompare, ratDiv } from '../exactLinear.ts';
+import { createFittedItemIndex, type FittedItemIndex } from '../items.ts';
 import { vesselAccepts } from '../liquids.ts';
 import { isMachine } from '../machineWork.ts';
 import { SKILL_LEVEL_LEGENDARY } from '../skillLevels.ts';
@@ -398,6 +399,7 @@ const minimalHittingSets = (
 class ClosureState {
   readonly input: ClosureInput;
   readonly itemThresholds: ReadonlyMap<string, readonly Threshold[]>;
+  private readonly fittedIndex: FittedItemIndex;
   readonly startingSkills: Readonly<Record<string, number>>;
   readonly startingKnownRecipes: ReadonlySet<string>;
   readonly limits: BalanceLimits;
@@ -453,6 +455,7 @@ class ClosureState {
       (input.retainedPolicy ?? []).flatMap((d) => (d.stock.dim === 'item' ? [d.stock.type] : [])),
     );
     this.itemThresholds = collectItemThresholds(input.registry, retainedIds);
+    this.fittedIndex = createFittedItemIndex(input.registry);
     this.startingSkills = input.startingSkills ?? {};
     this.startingKnownRecipes = input.startingKnownRecipes ?? new Set();
     this.limits = input.limits ?? DEFAULT_BALANCE_LIMITS;
@@ -1063,6 +1066,7 @@ class ClosureState {
       boarding,
       skillLevel: this.skillLevelForRole(work.skill),
       handheldToolLevels,
+      fittedIndex: this.fittedIndex,
     });
   }
 
@@ -1099,9 +1103,13 @@ class ClosureState {
   private materializeMints(op: Operation): readonly OperationMint[] {
     if (op.kind === 'disassembly' && op.selfSource?.dim === 'item') {
       const def = this.registry.items.get(op.selfSource.type)!;
-      return computeItemDisassemblyMints(this.registry, def, this.skillLevelForRole(def.disassembly?.skill), (q) =>
-        this.handheldToolLevel(q, def.id),
-      );
+      return computeItemDisassemblyMints({
+        registry: this.registry,
+        def,
+        skillLevel: this.skillLevelForRole(def.disassembly?.skill),
+        handheldToolLevel: (q) => this.handheldToolLevel(q, def.id),
+        fittedIndex: this.fittedIndex,
+      });
     }
     if (op.kind === 'liquidRecover' && op.embeddedLiquidSpec) {
       const { item, op: recOp, liquids } = op.embeddedLiquidSpec;
@@ -1115,6 +1123,7 @@ class ClosureState {
         liquids: eligible,
         skillLevel: this.skillLevelForRole(role),
         handheldToolLevel: (q) => this.handheldToolLevel(q, item),
+        fittedIndex: this.fittedIndex,
       });
     }
     if (op.kind === 'pieceTakeApart' || op.kind === 'boardingRemove') {
@@ -1649,22 +1658,42 @@ class ClosureState {
     }
   }
 
-  private collectTransferEvidence(op: Operation, providers: ProviderEntry[]): void {
-    const tr = op.liquidTransfer;
-    if (!tr) {
+  private collectLiquidRecoverProviders(op: Operation, providers: ProviderEntry[]): void {
+    const donorItem = op.embeddedLiquidSpec?.item;
+    if (!(op.kind === 'liquidRecover' && donorItem)) {
       return;
     }
-    if (tr.donorItem) {
-      providers.push({ role: 'transferDonor', type: tr.donorItem });
+    const recovered = op.mints.filter((m) => m.stock.dim === 'liquid' && m.amount.num > 0n);
+    if (recovered.length === 0) {
+      return;
     }
-    if (tr.receiverItem) {
-      providers.push({ role: 'transferReceiver', type: tr.receiverItem });
-    }
-    for (const recvId of tr.looseReceivers ?? []) {
-      if (this.usableItems.has(recvId) && (recvId !== tr.donorItem || this.mayHaveTwo(recvId))) {
+    for (const recvId of this.usableItems) {
+      if (recvId === donorItem && !this.mayHaveTwo(recvId)) {
+        continue;
+      }
+      const vessel = this.registry.items.get(recvId)?.vessel;
+      if (vessel && recovered.some((m) => m.stock.dim === 'liquid' && vesselAccepts(vessel, m.stock.liquid))) {
         providers.push({ role: 'transferReceiver', type: recvId });
       }
     }
+  }
+
+  private collectTransferEvidence(op: Operation, providers: ProviderEntry[]): void {
+    const tr = op.liquidTransfer;
+    if (tr) {
+      if (tr.donorItem) {
+        providers.push({ role: 'transferDonor', type: tr.donorItem });
+      }
+      if (tr.receiverItem) {
+        providers.push({ role: 'transferReceiver', type: tr.receiverItem });
+      }
+      for (const recvId of tr.looseReceivers ?? []) {
+        if (this.usableItems.has(recvId) && (recvId !== tr.donorItem || this.mayHaveTwo(recvId))) {
+          providers.push({ role: 'transferReceiver', type: recvId });
+        }
+      }
+    }
+    this.collectLiquidRecoverProviders(op, providers);
   }
 
   private collectAlternativeEvidence(

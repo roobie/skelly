@@ -833,10 +833,21 @@ describe('capability world-source upper bounds', () => {
       });
     };
 
-    // Positive control: scenario start fire >= ignitionStrength ignites fx_scen_burn5 -> yields ash -> admits craft.
-    expect(runWithFire(5).issues).toEqual([]);
-    // Negative control: weak fire (< ignitionStrength 2) cannot ignite fx_scen_burn5 -> craft fails.
-    expect(runWithFire(1).issues.length).toBeGreaterThan(0);
+    // Positive control: scenario start fire > ignitionStrength ignites fx_scen_burn5 -> yields ash -> admits craft.
+    const hot = runWithFire(5);
+    expect(hot.internalErrors).toEqual([]);
+    expect(hot.issues).toEqual([]);
+    expect(hot.executableRecipes.has('fx_scen_craft5')).toBe(true);
+    // Negative control: fire equal to ignitionStrength (2) does NOT strictly exceed 2 -> craft fails cleanly.
+    const equal = runWithFire(2);
+    expect(equal.internalErrors).toEqual([]);
+    expect(equal.executableRecipes.has('fx_scen_craft5')).toBe(false);
+    expect(equal.issues.map((i) => i.recipe)).toContain('fx_scen_craft5');
+    // Negative control: weak fire (< ignitionStrength 2) cannot ignite fx_scen_burn5 -> craft fails cleanly.
+    const weak = runWithFire(1);
+    expect(weak.internalErrors).toEqual([]);
+    expect(weak.executableRecipes.has('fx_scen_craft5')).toBe(false);
+    expect(weak.issues.map((i) => i.recipe)).toContain('fx_scen_craft5');
   });
 
   it('includes authored layout track surfaces in literal-layout start-cell fallback without overriding solid buildings (R3 Finding 5)', () => {
@@ -893,5 +904,85 @@ describe('capability world-source upper bounds', () => {
     expect(resolver([10, 0, 20])).not.toContain('fx_track_blk5');
     // Negative control 2: cell [4, 0, 0] is covered by solid building block -> only fx_stone_blk5, not track fallback.
     expect(resolver([4, 0, 0])).toEqual(['fx_stone_blk5']);
+  });
+
+  it('admits authored layout building access.approach.surface as block stock when tracks exist (Advisory C)', () => {
+    const reg = baseRegistry();
+    reg.recipes.clear();
+    addItem(reg, 'fx_appr_rubble');
+    addItem(reg, 'fx_appr_out');
+    const sampleBlock = structuredClone(reg.blocks.find((b) => b.solid)!);
+    const sampleMat = structuredClone(reg.blockMaterials.values().next().value!);
+    reg.blockMaterials.set('fx_appr_mat', {
+      ...sampleMat,
+      id: 'fx_appr_mat',
+      breakable: true,
+      crumblesUnderLoad: false,
+      rubbleClearTimeGameMinutes: gameMinutes(1),
+      rubble: [{ item: 'fx_appr_rubble', count: 1 }],
+    });
+    reg.blocks.push(
+      { ...sampleBlock, id: 'fx_appr_surf', name: 'Approach Surface', material: 'fx_appr_mat', solid: true },
+      { ...sampleBlock, id: 'fx_appr_wall', name: 'Approach Wall', solid: true },
+      { ...sampleBlock, id: 'fx_appr_track', name: 'Approach Track', solid: true },
+    );
+    reg.blockIds.set('fx_appr_surf', reg.blocks.length - 3);
+    reg.blockIds.set('fx_appr_wall', reg.blocks.length - 2);
+    reg.blockIds.set('fx_appr_track', reg.blocks.length - 1);
+    reg.templates.set('fx_appr_tpl', {
+      id: 'fx_appr_tpl',
+      lootContext: { tier: 'Tier1', usage: ['Residential'] },
+      size: [1, 1, 1],
+      palette: { w: 'fx_appr_wall' },
+      layers: [['w']],
+      access: {
+        ground: 'fx_appr_wall',
+        entrance: [0, 0, 0],
+        front: 's',
+        approach: { kind: 'trail', surface: 'fx_appr_surf', widthMetres: 2 },
+        storeys: [],
+        stairs: [],
+      },
+    });
+    const sampleLayout = structuredClone(reg.layouts.values().next().value!);
+    reg.layouts.set('fx_appr_lay_with_track', {
+      ...sampleLayout,
+      id: 'fx_appr_lay_with_track',
+      buildings: [{ template: 'fx_appr_tpl', position: [2, 0, 0], rotation: 0 }],
+      paving: [],
+      tracks: [
+        {
+          surface: 'fx_appr_track',
+          width: 2,
+          points: [
+            [0, 0],
+            [10, 0],
+          ],
+        },
+      ],
+      vehicles: [],
+      actors: [],
+      hordes: [],
+      showroom: undefined,
+    });
+    reg.layouts.set('fx_appr_lay_no_track', {
+      ...reg.layouts.get('fx_appr_lay_with_track')!,
+      id: 'fx_appr_lay_no_track',
+      tracks: [],
+    });
+
+    // Positive control: layout with tracks admits building approach surface as block stock.
+    const withTracks = foldSiteBounds(reg, 'fx_appr_lay_with_track');
+    expect(withTracks.bounds.blocks.has('fx_appr_surf')).toBe(true);
+
+    // Ablation negative control: ablating block:fx_appr_surf removes it from block stock.
+    const ablated = foldSiteBounds(reg, 'fx_appr_lay_with_track', {
+      withoutSources: new Set(['block:fx_appr_surf']),
+    });
+    expect(ablated.bounds.blocks.has('fx_appr_surf')).toBe(false);
+
+    // No-tracks negative control: layout with no tracks does not generate approach links.
+    const noTracks = foldSiteBounds(reg, 'fx_appr_lay_no_track');
+    expect(noTracks.bounds.blocks.has('fx_appr_surf')).toBe(false);
   });
 });

@@ -1,4 +1,8 @@
 import type { FurnitureDef, ItemDef, RecipeDef, Registry } from '@skelly/engine/content';
+import { claimed } from '@skelly/engine/internal/core/capabilities.ts';
+import { housingContentIssues } from '@skelly/engine/internal/core/housing.ts';
+import { placedTypeIssue } from '@skelly/engine/internal/core/loot.ts';
+import { magazineSpec } from '@skelly/engine/internal/core/magazine.ts';
 import type { GuaranteePolicy } from '@skelly/engine/internal/core/reachability/contract.ts';
 import {
   checkHoldoutStructuralFloor,
@@ -799,9 +803,11 @@ describe('holdout zero-book invariants (Contract C)', () => {
     reg.scenarios.set(scenario.id, scenario);
     const start = makeStart('fx_plant_start11', scenario.id, { recipes: ['fx_build_bench', 'fx_hammer_job11'] });
     reg.starts.set(start.id, start);
+    expect(housingContentIssues(reg)).toEqual([]);
 
-    // Contract C (structural floor): must NOT harvest fx_hammer from the essential housing.
+    // Contract C (structural floor): must NOT harvest fx_hammer from the essential housing (even via ruin).
     const floorRes = checkHoldoutStructuralFloor(reg, scenario, start, { policy: FLOOR_POLICY });
+    expect(floorRes.issues.filter((i) => i.code === 'reachability-internal')).toEqual([]);
     expect(floorRes.issues.map((i) => i.code)).toContain('floor-hammer');
 
     // Contract A (ordinary reachability): CAN still extract fx_hammer from the housing and run fx_hammer_job11.
@@ -809,7 +815,9 @@ describe('holdout zero-book invariants (Contract C)', () => {
       mode: 'any-alternative',
       recipeIds: new Set(['fx_hammer_job11']),
     });
+    expect(reachRes.internalErrors).toEqual([]);
     expect(reachRes.issues).toEqual([]);
+    expect(reachRes.executableRecipes.has('fx_hammer_job11')).toBe(true);
   });
 
   it('applies parent rotation to nested assembly slot origins when checking guaranteed-source support (R3 Finding 12)', () => {
@@ -915,6 +923,7 @@ describe('holdout zero-book invariants (Contract C)', () => {
     const rotated = runWithSubTurn(2);
     expect(rotated.shelfPos).toEqual([2, 0, 0]);
     expect(rotated.capPos).toEqual([2, 1, 0]);
+    expect(rotated.issues).not.toContain('reachability-internal');
     expect(rotated.issues).toContain('floor-plank');
 
     // Non-rotated control (turn 0): shelf stays at [0,0,0], disjoint from cap at [2,1,0] -> removable, passes floor.
@@ -922,5 +931,86 @@ describe('holdout zero-book invariants (Contract C)', () => {
     expect(unrotated.shelfPos).toEqual([0, 0, 0]);
     expect(unrotated.capPos).toEqual([2, 1, 0]);
     expect(unrotated.issues).toEqual([]);
+  });
+
+  it('bounds guaranteed fixed magazine cartridges by minimum drawLoad spread under Contract C (Advisory D)', () => {
+    const runWithLoadSpread = (spread: readonly [number, number]) => {
+      const reg = baseRegistry();
+      setupFloorBase(reg);
+      const sampleMag = [...reg.items.values()].find((i) => {
+        const spec = magazineSpec(reg, i.id);
+        return Boolean(spec && spec.capacity >= 4);
+      })!;
+      const magSpec = magazineSpec(reg, sampleMag.id)!;
+      const sampleCart = [...reg.items.values()].find((i) => i.ammo?.calibre === magSpec.calibre)!;
+      const magPolicy = claimed(reg.lootPolicy, 'magazines')!;
+      reg.lootPolicy.set(magPolicy.id, { ...magPolicy, magazineLoad: [spread[0], spread[1]] });
+      const minExpected = Math.round(spread[0] * magSpec.capacity);
+      addItem(reg, 'fx_ammo_min_out');
+      addItem(reg, 'fx_ammo_plus_out');
+      addRecipe(reg, 'fx_need_min_ammo', {
+        result: { item: 'fx_ammo_min_out', count: 1 },
+        components: [[{ item: sampleCart.id, count: Math.max(1, minExpected) }]],
+      });
+      addRecipe(reg, 'fx_need_plus_one_ammo', {
+        result: { item: 'fx_ammo_plus_out', count: 1 },
+        components: [[{ item: sampleCart.id, count: minExpected + 1 }]],
+      });
+      const usages = ['Residential', 'Industrial', 'Police', 'Military', 'Hunting'] as const;
+      const tier = (['Tier1', 'Tier2', 'Tier3', 'Tier4'] as const).find(
+        (t) => placedTypeIssue(reg, sampleMag.id, { tier: t, usage: [...usages] }, {}) === undefined,
+      )!;
+      const lootContext = { tier, usage: [...usages] };
+      expect(placedTypeIssue(reg, sampleMag.id, lootContext, {})).toBeUndefined();
+      reg.templates.set('fx_mag_home', {
+        id: 'fx_mag_home',
+        lootContext,
+        size: [2, 1, 2],
+        palette: {
+          '.': 'air',
+          a: {
+            furniture: 'fx_shelf',
+            items: [{ item: sampleMag.id, count: 1, cartridge: sampleCart.id, placement: 'surface' }],
+          },
+        },
+        layers: [['a.', '..']],
+      });
+      const scenario = {
+        ...makeComposedScenario(reg, 'fx_mag_scen', [
+          { kind: 'place', id: 'home', template: 'fx_mag_home', at: [0, 0], supplies: [] },
+        ]),
+        lootContext,
+      };
+      reg.scenarios.set(scenario.id, scenario);
+      const start = makeStart('fx_mag_start', scenario.id, { recipes: ['fx_need_min_ammo', 'fx_need_plus_one_ammo'] });
+      reg.starts.set(start.id, start);
+      const policy: GuaranteePolicy = {
+        floor: [{ id: 'floor-ammo', kind: 'usableItem', item: 'fx_ammo_min_out' }],
+        mandatoryMilestones: [],
+        stages: [],
+      };
+      const floor = checkHoldoutStructuralFloor(reg, scenario, start, { policy });
+      const exactPlusOne = checkHoldoutStructuralFloor(reg, scenario, start, {
+        policy: {
+          floor: [{ id: 'floor-ammo-plus', kind: 'usableItem', item: 'fx_ammo_plus_out' }],
+          mandatoryMilestones: [],
+          stages: [],
+        },
+      });
+      return { floor, exactPlusOne, minExpected };
+    };
+
+    // Spread starting at 0: a legal variant draws 0 cartridges, so Contract C must NOT guarantee any cartridges.
+    const zeroFloor = runWithLoadSpread([0, 0.8]);
+    expect(zeroFloor.minExpected).toBe(0);
+    expect(zeroFloor.floor.issues.filter((i) => i.code === 'reachability-internal')).toEqual([]);
+    expect(zeroFloor.floor.issues.map((i) => i.code)).toContain('floor-ammo');
+
+    // Positive control: spread [0.5, 1.0] guarantees Math.round(0.5 * capacity) cartridges, and not one more.
+    const halfFloor = runWithLoadSpread([0.5, 1.0]);
+    expect(halfFloor.minExpected).toBeGreaterThanOrEqual(2);
+    expect(halfFloor.floor.issues).toEqual([]);
+    expect(halfFloor.exactPlusOne.issues.filter((i) => i.code === 'reachability-internal')).toEqual([]);
+    expect(halfFloor.exactPlusOne.issues.map((i) => i.code)).toContain('floor-ammo-plus');
   });
 });
