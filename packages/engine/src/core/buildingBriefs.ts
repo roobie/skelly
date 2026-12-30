@@ -1,3 +1,4 @@
+import { type AftermathOdds, aftermathWeight, innerAftermathOdds } from './aftermathOdds.ts';
 import { boardableDoor } from './blockEntities.ts';
 import type { Registry } from './content.ts';
 import type { Vec3 } from './coords.ts';
@@ -267,6 +268,8 @@ interface Variant {
   readonly slots: readonly (readonly Variant[])[];
   /** Set on an alternative of a doorway slot, whose claimed cells a walk may cross. */
   readonly doorway?: { readonly blocked: string | undefined };
+  /** Whether a draw can pick it under the odds its assemblies set; an outer place's odds can only drop more. */
+  readonly drawn: boolean;
 }
 
 /**
@@ -299,6 +302,7 @@ const doorwayBlock = (registry: Registry, piece: CompiledTemplate): string | und
 interface VariantContext {
   readonly registry: Registry;
   readonly style: string | undefined;
+  readonly odds: AftermathOdds | undefined;
   readonly pieceCache: Map<string, CompiledTemplate>;
 }
 
@@ -314,17 +318,26 @@ const slotVariants = (
   path: string,
 ): Variant[][] => {
   const { registry, style, pieceCache } = context;
-  const slots: { id: string; at: Vec3; turn: Turn; choices: { ref: KitRef }[]; doorway?: true | undefined }[] = [
+  const odds = innerAftermathOdds(context.odds, assembly.aftermathOdds);
+  const slots: {
+    id: string;
+    at: Vec3;
+    turn: Turn;
+    choices: { ref: KitRef; weight: number }[];
+    doorway?: true | undefined;
+  }[] = [
     ...assembly.slots.map((slot) => ({ ...slot, choices: kitSlotChoices(registry, slot) })),
     ...assembly.joins.map(({ id, seam }) => ({
       id: `seam_${id}`,
       at: seam.at,
       turn: seam.turn,
-      choices: [{ ref: { kind: 'piece', id: seam.piece } as const }],
+      choices: [{ ref: { kind: 'piece', id: seam.piece } as const, weight: 1 }],
     })),
   ];
   return slots.map(({ id, at: origin, turn, choices, doorway }) =>
-    choices.map(({ ref }): Variant => {
+    choices.map((choice): Variant => {
+      const { ref } = choice;
+      const drawn = aftermathWeight(registry, choice, odds) > 0;
       const at = `${path}/${id}=${ref.kind}:${ref.id}`;
       const inner = ref.style ?? style;
       const placed = (size: Vec3): Frame[] => [{ size, origin, turn }, ...frames];
@@ -335,7 +348,8 @@ const slotVariants = (
           pieces: [],
           vehicles: [],
           owned: [],
-          slots: slotVariants({ ...context, style: inner }, nested, placed(nested.size), at),
+          slots: slotVariants({ ...context, style: inner, odds }, nested, placed(nested.size), at),
+          drawn,
           ...(doorway ? { doorway: { blocked: 'builds an assembly, not a door piece' } } : {}),
         };
       }
@@ -362,6 +376,7 @@ const slotVariants = (
           .filter((_, index) => (piece.ownership?.[index] ?? 0) !== 0)
           .map((cell) => lift.reduce((lifted, frame) => placedCell(frame, lifted), cell)),
         slots: [],
+        drawn,
         ...(doorway ? { doorway: { blocked: doorwayBlock(registry, piece) } } : {}),
       };
     }),
@@ -371,6 +386,12 @@ const slotVariants = (
 /** Every alternative under `variant`, at any depth. */
 const everyChoice = (variant: Variant): Variant[] =>
   variant.slots.flat().flatMap((choice) => [choice, ...everyChoice(choice)]);
+
+/** `variant` with only the alternatives a draw can pick, which is all a proof about draws may read. */
+const drawable = (variant: Variant): Variant => ({
+  ...variant,
+  slots: variant.slots.map((choices) => choices.filter(({ drawn }) => drawn).map(drawable)),
+});
 
 /** A root compile and the doorway cells its walks may cross. */
 interface Built {
@@ -525,8 +546,9 @@ const serviceFitIssues = (
     built.doorway,
   );
   const beside = new Set<Furniture>();
+  const wanted = (piece: Furniture) => services.some((service) => serves(piece, service));
   for (const leaf of leafVariants(built.template.size, root)) {
-    const fixtures = leaf.variant.pieces.filter((piece) => services.some((service) => serves(piece, service)));
+    const fixtures = leaf.variant.pieces.filter(wanted);
     if (fixtures.length > 0) {
       const reaches = variantReach(registry, built, draws, leaf);
       for (const piece of fixtures.filter(reaches)) {
@@ -604,15 +626,17 @@ const placedFitIssues = (
     }
     return issues;
   }
-  const context = { registry, style, pieceCache };
-  const root: Variant = {
+  const context = { registry, style, odds: undefined, pieceCache };
+  const every: Variant = {
     at: assembly.id,
     pieces: [],
     vehicles: [],
     owned: [],
     slots: slotVariants(context, assembly, [], assembly.id),
+    drawn: true,
   };
-  doorwayIssues(root, (detail, choice) => report('doorways', '.slots', detail, `${styleLabel(style)}, ${choice}`));
+  doorwayIssues(every, (detail, choice) => report('doorways', '.slots', detail, `${styleLabel(style)}, ${choice}`));
+  const root = drawable(every);
   const crossed = new Map(root.slots.flatMap((slot) => [...doorwayCells(template.size, slot)]));
   const built: Built = { template, doorway: (cell) => crossed.has(ownershipCell(template.size, cell)) };
   builtFitIssues(registry, built, rooms, (rule, path, detail) =>

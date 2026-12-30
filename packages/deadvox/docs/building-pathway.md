@@ -173,6 +173,9 @@ See `packages/engine/src/core/buildingBriefs.ts`, `buildingBriefIssues`.
 A fit must hold for whatever a seed draws, so the check covers every alternative an answer
 can be built as: every slot variant, and every style an outer pool or slot places it in.
 Styles and pieces are read from the slot tree without compiling, so every variant is seen.
+An alternative that the assemblies' aftermath odds zero is never drawn, so it neither opens,
+blocks nor lacks anything in a walk or a service; its style and its slot's contracts are
+still checked (`packages/engine/src/core/aftermathOdds.ts`, `aftermathWeight`).
 The entrance and program rules compile once per style and walk only reserved circulation
 and doorways, because the slot contract keeps reserved cells, solid support, anchors and the
 furniture standing in reserved cells equal across a slot's variants
@@ -241,7 +244,8 @@ the author can find the variant without replaying draws. The rules, cheap ones f
   any of its variants is never free, and a door outside a doorway slot is never free, since
   nothing proves a draw leaves it open. Another slot is one a draw can place beside the
   fixture's own, at any depth of nesting; the other alternatives of a slot the fixture sits in
-  are never drawn with it, so their furniture and vehicles cannot block its walk. Doorway cells are always free. The fit check runs
+  are never drawn with it, so their furniture and vehicles cannot block its walk. A doorway's
+  cells are free where every draw the walk stands for has it. The fit check runs
   for every pack selection validate checks, so its cost must follow the distinct geometry, not the number of
   variants: each variant's walk extends one shared walk only where its own cells or
   furniture could change it (`packages/engine/src/core/templateSpatial.ts`,

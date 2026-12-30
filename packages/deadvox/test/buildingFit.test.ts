@@ -25,6 +25,7 @@ const route = KITS.mapAssemblies!.find(({ id }) => id === 'fixture_route')!;
 const roomA = KITS.mapPieces!.find(({ id }) => id === 'room_a')!;
 
 const SERVICE = 'fixture_service';
+const AFTERMATH = 'fixture_broken';
 
 /**
  * Room A with its north-east column taken out of reserved circulation, so a fixture may stand there. Fitted and bare
@@ -608,7 +609,7 @@ describe('building doorway contract', () => {
     expect(rulesOf(issues)).toEqual([{ path: `${ANSWER}.anchors.back`, rule: 'program' }]);
   });
 
-  it('walks through no doorway that only one of the alternative assemblies declares', () => {
+  const gapAnswer = (odds?: Assembly['aftermathOdds']) => {
     const size: Assembly['size'] = [2, 4, 1];
     const gap = (id: string, doorway: boolean): Assembly => ({
       id,
@@ -633,11 +634,19 @@ describe('building doorway contract', () => {
       ref: { kind: 'assembly', id },
       weight: 1,
     }));
-    const issues = fitIssues(assembly, doorBrief(), {
+    return contentIssues({ ...assembly, ...(odds ? { aftermathOdds: odds } : {}) }, doorBrief(), {
       ...doorContent(),
-      mapAssemblies: [gap('declared_gap', true), gap('plain_gap', false)],
+      aftermathTags: [{ id: AFTERMATH }],
+      mapAssemblies: [gap('declared_gap', true), { ...gap('plain_gap', false), aftermath: [AFTERMATH] }],
     });
-    expect(rulesOf(issues)).toEqual([{ path: `${ANSWER}.anchors.back`, rule: 'program' }]);
+  };
+
+  it('walks through no doorway that only one of the alternative assemblies declares', () => {
+    expect(rulesOf(gapAnswer())).toEqual([{ path: `${ANSWER}.anchors.back`, rule: 'program' }]);
+  });
+
+  it('walks through a doorway every alternative declares that the aftermath odds leave in the draw', () => {
+    expect(gapAnswer({ [AFTERMATH]: 0 })).toEqual([]);
   });
 
   it.each([
@@ -732,6 +741,35 @@ describe('building services check', () => {
     );
     expect(rulesOf(issues)).toEqual([{ path: `${ANSWER}.slots`, rule: 'services' }]);
     expect(issues[0]!.message).toContain('front=piece:bare_other_room');
+  });
+
+  it('asks no service of an alternative that odds set on an outer assembly zero', () => {
+    const size: Assembly['size'] = [4, 5, 2];
+    const content = serviceContent();
+    content.aftermathTags = [{ id: AFTERMATH }];
+    content.mapPieces!.find(({ id }) => id === 'boxed_nook')!.aftermath = [AFTERMATH];
+    content.mapAssemblies = [
+      {
+        id: 'tuned_nook',
+        lootContext: route.lootContext,
+        size,
+        slots: [
+          {
+            id: 'held',
+            at: [0, 0, 0],
+            size,
+            turn: 0,
+            choices: ['open_nook', 'boxed_nook'].map((id) => ({ ref: { kind: 'piece', id }, weight: 1 })),
+          },
+        ],
+        joins: [],
+        anchors: {},
+        ports: [],
+      },
+    ];
+    const assembly = nookAnswer(['open_nook']);
+    assembly.slots.at(-1)!.choices = [{ ref: { kind: 'assembly', id: 'tuned_nook' }, weight: 1 }];
+    expect(contentIssues({ ...assembly, aftermathOdds: { [AFTERMATH]: 0 } }, nookBrief(), content)).toEqual([]);
   });
 
   it('accepts a fixture reached through the floor its own variant leaves free', () => {
@@ -1020,6 +1058,32 @@ describe('building services check', () => {
       expect(issuesWith('crate_under')).toEqual([
         expect.stringContaining(`no piece serving "${SERVICE}" stands beside a walk from the entrance`),
       ]);
+    });
+
+    it('lets no alternative the aftermath odds zero block the way from the slot beside', () => {
+      const content = lampContent(lampNook('gapped_nook', 3, '.'), underLamp('open_under', false), {
+        ...underLamp('crate_under', true),
+        aftermath: [AFTERMATH],
+      });
+      content.aftermathTags = [{ id: AFTERMATH }];
+      const { slot, mapAssemblies } = nestedNook(['gapped_nook'], NookSize);
+      const under: Assembly['slots'][number] = {
+        id: 'under',
+        at: [0, 0, NOOK_AT],
+        size: NookSize,
+        turn: 0,
+        choices: ['open_under', 'crate_under'].map((id) => ({ ref: { kind: 'piece', id }, weight: 1 })),
+      };
+      const assembly = answer({
+        size: [route.size[0], NookSize[1], NOOK_AT + NookSize[2]],
+        slots: [...structuredClone(route.slots), slot, under],
+        aftermathOdds: { [AFTERMATH]: 0 },
+      });
+      const answered = brief({
+        plot: { along: route.size[0], depth: NOOK_AT + NookSize[2] },
+        program: SERVICED_PROGRAM,
+      });
+      expect(contentIssues(assembly, answered, { ...content, mapAssemblies })).toEqual([]);
     });
 
     it('lets no vehicle of one alternative assembly block the way in another', () => {
