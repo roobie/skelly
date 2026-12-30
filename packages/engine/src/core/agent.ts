@@ -450,8 +450,9 @@ export class AgentController {
     const engine = this.takesEngine();
     let drawn: number | undefined;
     const { actor, player, pos, tier, sees, heard, blockSize, lightTarget } = scratch;
-    // A passing crunch must not keep an unrelated search alive when its bearing was refused.
-    let refreshSound = tier !== undefined && !heard?.glass;
+    // A passing crunch must not keep an unrelated search alive when its bearing was refused, nor a sound that does not
+    // turn a member from an engine keep it at one it can't get to.
+    let refreshSound = tier !== undefined && !heard?.glass && actor.agent!.engine === undefined;
     const { activeLight } = actor.agent!;
     const sameLightTarget = lightTarget && activeLight && sameLightPlace(activeLight.pos, lightTarget.pos);
     if (sees) {
@@ -1305,6 +1306,10 @@ export class AgentController {
       return { direction: [0, 0, 0], speed: 0 };
     }
     scratch.sees = actor.agent!.mode === 'chase';
+    // A walk to an engine ends out here as it does near the player: it goes on for as long as the engine runs.
+    if (actor.agent!.engine) {
+      this.checkInvestigationArrival();
+    }
     const target = this.backgroundTarget(actor, player);
     let direction: Vec3;
     let speed: number;

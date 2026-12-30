@@ -38,7 +38,16 @@ const carAt =
 /** The step a horde is moved on by, beside its members' own ticks. */
 const BACKGROUND = 0.5;
 
-const world = ({ walls = () => false, horde = false }: { walls?: SolidAt; horde?: boolean } = {}) => {
+const world = ({
+  walls = () => false,
+  horde = false,
+  background = false,
+}: {
+  walls?: SolidAt;
+  horde?: boolean;
+  /** The player is far enough off that the listener moves on the distant tier. */
+  background?: boolean;
+} = {}) => {
   const sounding = engine();
   const state = { running: true, noises: [] as NonNullable<PlayerSense['noises']> };
   const ownCell = (x: number, y: number, z: number) => carAt(sounding.pos)(x, y, z);
@@ -66,7 +75,7 @@ const world = ({ walls = () => false, horde = false }: { walls?: SolidAt; horde?
       physics: physicsFor(SCALE),
       tuning: TEST_SENSE_TUNING,
       actorFigureFiles: stackActorFigureFiles(registry),
-      activeActorRadiusMetres: 10_000,
+      activeActorRadiusMetres: background ? 100 : 10_000,
       hurtPlayer: () => undefined,
     });
   const game = {
@@ -88,7 +97,8 @@ const world = ({ walls = () => false, horde = false }: { walls?: SolidAt; horde?
         }
         const before = Math.floor(game.time / BACKGROUND);
         game.time += STEP;
-        game.system.tick(STEP, game.time);
+        // As play ticks them: a distant listener is left to the background step.
+        game.system.tick(STEP, game.time, undefined, 'active');
         if (Math.floor(game.time / BACKGROUND) > before) {
           game.system.tickBackground(BACKGROUND, game.time);
         }
@@ -196,6 +206,47 @@ describe('one of the dead and a running engine', () => {
     expect(game.until(() => drawn(game), 10)).toBe(false);
   });
 
+  it('walks on from a bearing to a far one, on the distant tier too', () => {
+    const game = world({ background: true });
+    // Far enough past where it is heard near that a whole bearing walked leaves it there.
+    const { hearing, hearingModel } = SHAMBLER.agent!;
+    game.sounding.pos[0] = ((hearingModel.farMultiplier - 0.2) * RADIUS * hearing) / SCALE.blockSize;
+    expect(game.until(() => drawn(game), 5)).toBe(true);
+    expect(game.actor().tier).toBe('background');
+    expect(game.agent().investigationTier).toBe('far');
+    expect(game.until(() => usedToIt(game), 600)).toBe(true);
+    expect(game.metresOff()).toBeLessThan(GAP_METRES / 2);
+  });
+
+  it('gives up on one it cannot get to in its own time, whatever else it half hears', () => {
+    const ring: SolidAt = (x, y, z) => y <= 8 && Math.max(Math.abs(x), Math.abs(z)) === 3;
+    const game = world({ walls: ring });
+    const { hearing } = SHAMBLER.agent!;
+    const { hearingRangeScale } = TEST_SENSE_TUNING.wall;
+    game.sounding.radiusMetres = RADIUS / hearingRangeScale;
+    expect(game.until(() => drawn(game), 5)).toBe(true);
+    // A loud noise, again and again, too far off to leave the engine for.
+    const far: Vec3 = [0, 1, (1.5 * RADIUS * hearing * hearingRangeScale) / SCALE.blockSize];
+    let id = 0;
+    const clatter = (): void => {
+      if (game.time >= id) {
+        id += 1;
+        game.state.noises = [{ id, pos: far, radiusMetres: RADIUS, expiresAt: game.time + 1 }];
+      }
+    };
+    const givenUp = (): boolean => {
+      clatter();
+      return usedToIt(game);
+    };
+    expect(game.until(givenUp, SHAMBLER.agent!.stimulusMemorySimSeconds + 10)).toBe(true);
+    // The noise was in earshot all along: free of the engine, the listener goes after it.
+    const after = (): boolean => {
+      clatter();
+      return game.agent().investigationTier === 'far';
+    };
+    expect(game.until(after, 10)).toBe(true);
+  });
+
   it('carries on through a save, on its way and after', () => {
     const game = world();
     expect(game.until(() => drawn(game), 5)).toBe(true);
@@ -221,6 +272,33 @@ describe('a horde and a running engine', () => {
     expect(game.until(() => following(game), 30)).toBe(false);
     game.sounding.start += 1;
     expect(game.until(() => following(game), 5)).toBe(true);
+  });
+
+  /** Where an engine as loud as `RADIUS` is heard only as a bearing. */
+  const farMetres = (SHAMBLER.agent!.hearingModel.farMultiplier - 0.2) * RADIUS * SHAMBLER.agent!.hearing;
+
+  it.each([
+    ['heard near, goes for the new run', GAP_METRES, RADIUS],
+    ['known by a bearing, takes a new one', farMetres, RADIUS],
+    ['not even where it does not hear it', GAP_METRES, 1],
+  ])('owes a restarted engine nothing of its stall: %s', (_what, metres, radiusMetres) => {
+    const ring: SolidAt = (x, y, z) => y <= 8 && Math.max(Math.abs(x), Math.abs(z)) === 3;
+    const game = world({ walls: ring, horde: true });
+    const { hordeArrivalStallSimSeconds } = SHAMBLER.agent!;
+    game.sounding.pos[0] = metres / SCALE.blockSize;
+    game.sounding.radiusMetres = RADIUS / TEST_SENSE_TUNING.wall.hearingRangeScale;
+    const stalled = (): number => groupOf(game).approach?.stalledSimSeconds ?? 0;
+    expect(game.until(() => stalled() >= hordeArrivalStallSimSeconds - 2 * BACKGROUND, 120)).toBe(true);
+    game.reload();
+    expect(groupOf(game).followed?.start).toBe(game.sounding.start);
+    restart(game);
+    game.sounding.radiusMetres = radiusMetres / TEST_SENSE_TUNING.wall.hearingRangeScale;
+    if (radiusMetres === RADIUS) {
+      // At the horde's next step, not once it has given up on the old run.
+      expect(game.until(() => groupOf(game).followed?.start === game.sounding.start, BACKGROUND)).toBe(true);
+      expect(stalled()).toBeLessThan(hordeArrivalStallSimSeconds / 2);
+    }
+    expect(game.until(() => doneWithIt(game), 4 * BACKGROUND)).toBe(false);
   });
 
   it('leaves the engine for a shot heard as clearly', () => {

@@ -1041,7 +1041,9 @@ const horde = obj({
   mode: enumeration(HORDE_MODES),
   roamTimer: nonNegative,
   riledUntilSimSeconds: opt(nonNegative),
-  followed: opt(obj({ tier: enumeration(['near', 'far']), source: str({ nonEmpty: true }) })),
+  followed: opt(
+    obj({ tier: enumeration(['near', 'far']), source: str({ nonEmpty: true }), start: opt(nonNegativeInt) }),
+  ),
   approach: opt(hordeApproach),
   siege: opt(obj({ leg: vec3, approach: hordeApproach })),
   refused: opt(obj({ leg: vec3, remainingSimSeconds: positive })),

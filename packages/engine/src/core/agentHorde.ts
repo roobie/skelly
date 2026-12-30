@@ -25,6 +25,8 @@ import { isEngineSource } from './vehicleNoise.ts';
 export interface HordeFollowed {
   tier: HearingTier;
   source: string;
+  /** The run of an engine, which alone carries one: started again, it is a new source. */
+  start?: number | undefined;
 }
 /**
  * How near a horde has come to the source it follows, how long it has gained no ground on it, and how long only blows
@@ -95,7 +97,10 @@ const validFollowed = (horde: HordeState): boolean =>
     : (horde.mode === 'noise' || horde.mode === 'light') &&
       hearingTiers.includes(horde.followed.tier) &&
       horde.followed.source.length > 0 &&
+      validRun(horde.followed) &&
       validApproach(horde.approach);
+const validRun = ({ source, start }: HordeFollowed): boolean =>
+  isEngineSource(source) ? Number.isSafeInteger(start) && start! >= 0 : start === undefined;
 export const validHordeSnapshotState = (
   horde: HordeState,
   hasHorde: boolean,
@@ -177,6 +182,9 @@ export const snapshotHorde = (horde: Omit<HordeState, 'rng'>, rng: Rng): HordeSn
 const PLAYER_NOISE_SOURCE = 'player-noise';
 const GLASS_SOURCE = 'glass:';
 const lightKey = (pos: Readonly<Vec3>): string => `world-light:${pos.join(',')}`;
+/** What a commitment keeps of an engine's run; every engine sounds as a `ContinuousSound`. */
+const runOf = (key: string, source: SoundSource): { start?: number } =>
+  isEngineSource(key) ? { start: (source as ContinuousSound).start } : {};
 /** A wander or release point is a place to walk to, so it is reached close by; a followed source uses its arrival radius. */
 export const HORDE_ARRIVAL_METRES = 3;
 const reached = (from: Vec3, target: Vec3, blockSize: number, withinMetres = HORDE_ARRIVAL_METRES): boolean =>
@@ -210,21 +218,24 @@ const surerCandidate = (a: { key: string; hearing: SoundHearing }, b: { key: str
 };
 
 /**
- * Equal-certainty sources cannot keep diverting a commitment; an exact re-observation can refine its own target, and a
- * shot or a smash interrupts an engine no surer than it.
+ * Equal-certainty sources cannot keep diverting a commitment; an exact re-observation can refine its own target, an
+ * engine started again is heard afresh, and a shot or a smash interrupts an engine no surer than it.
  */
 const movesHorde = ({
   horde,
   tier,
   source,
+  start,
 }: {
   horde: Omit<HordeState, 'rng'>;
   tier: HearingTier;
   source: string;
+  start?: number | undefined;
 }): boolean =>
   horde.followed === undefined ||
   surerTier(tier, horde.followed.tier) ||
   (tier === 'near' && source === horde.followed.source) ||
+  (source === horde.followed.source && start !== horde.followed.start) ||
   (isDiscrete(source) && isEngineSource(horde.followed.source) && !surerTier(horde.followed.tier, tier));
 
 const freshApproach = (from: Vec3, target: Vec3, blockSize: number): HordeApproach => ({
@@ -744,7 +755,7 @@ export class AgentHorde {
       if (
         hearing &&
         !deafTo?.(source.pos) &&
-        movesHorde({ horde, tier: hearing.tier, source: key }) &&
+        movesHorde({ horde, tier: hearing.tier, source: key, ...runOf(key, source) }) &&
         (!surest || surerCandidate({ key, hearing }, surest))
       ) {
         surest = { source, key, hearing, glass };
@@ -756,7 +767,7 @@ export class AgentHorde {
     const { tier } = surest.hearing;
     return {
       target: heardTarget({ def, from, source: surest.source, tier, blockSize, rng }),
-      followed: { tier, source: surest.key },
+      followed: { tier, source: surest.key, ...runOf(surest.key, surest.source) },
       glass: surest.glass,
     };
   }
@@ -875,7 +886,8 @@ export class AgentHorde {
       if (noticed) {
         acceptGlass(horde.glass, light ? undefined : sound?.glass);
         // Re-observing the same source must not reset progress, or a steady source could never stall.
-        const sameSource = horde.followed?.source === noticed.followed.source;
+        const sameSource =
+          horde.followed?.source === noticed.followed.source && horde.followed.start === noticed.followed.start;
         if (!(sameSource && horde.approach && this.keepsApproach(horde, center, noticed))) {
           horde.approach = freshApproach(center, noticed.target, blockSize);
         }
@@ -890,14 +902,16 @@ export class AgentHorde {
         (horde.mode === 'noise' || horde.mode === 'light') &&
         this.arrivedAtSource({ horde, approach: horde.approach!, center, dt, agent, attacking })
       ) {
-        const { tier, source } = horde.followed!;
+        const { tier, source, start } = horde.followed!;
         // Only a located source was found to hold nothing; a bearing waypoint must hear the source again. An engine
         // the horde can't get to, though, would hold it for as long as it runs.
         const gaveUp = horde.approach!.stalledSimSeconds >= agent.hordeArrivalStallSimSeconds;
         if ((tier === 'near' || (gaveUp && isEngineSource(source))) && !isDiscrete(source)) {
           // An engine heard near was last where the horde was going; a bearing says nothing of where it is.
           const at = tier === 'near' ? horde.target : undefined;
-          horde.habituated = familiarise(horde.habituated, sources, source, at);
+          // What was found to hold nothing is the run followed, not one started since.
+          const followedRun = start === undefined ? sources : sources.filter((other) => other.start === start);
+          horde.habituated = familiarise(horde.habituated, followedRun, source, at);
         }
         settle(horde, night);
       } else if (horde.mode === 'release' && arrived) {
