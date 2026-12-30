@@ -34,6 +34,7 @@ const HANDBRAKE = { ...BRAKE, handbrakeNewtonMetres: 500 };
 const BRAKE_PATH = /\.vehicle\.brake$/;
 const BUILD_PATH = /^vehicleBlueprints\[0\]/;
 const ABOUT_BRAKES = /brake/;
+const LOCKABLE_PATH = /\.vehicle\.lockable$/;
 
 const part = (id: string, capabilities: readonly string[], vehicle: object = {}) => ({
   id,
@@ -87,7 +88,7 @@ describe('a differential a driver locks', () => {
           part('fixture_axle_without_drive', ['axle'], lock('rear')),
         ],
       },
-      /\.vehicle\.lockable$/,
+      LOCKABLE_PATH,
     );
     expect(issues.map(({ path }) => path)).toEqual([2, 3, 4, 5].map((at) => `items[${at}].vehicle.lockable`));
   });

@@ -149,6 +149,36 @@ const couplingIssue = (
     ? `only a structure part, which others rest on, has ${what}`
     : undefined;
 
+/** A differential a driver locks is one the part has: between the outputs of its split, or between its wheels. */
+const lockableIssues = ({
+  capabilities,
+  finalDrive,
+  split,
+  coupled,
+  lockable,
+}: Pick<
+  NonNullable<ItemDef['vehicle']>,
+  'capabilities' | 'finalDrive' | 'split' | 'coupled' | 'lockable'
+>): PathIssue[] => {
+  if (!lockable) {
+    return [];
+  }
+  const path = '.vehicle.lockable';
+  if (lockable.role !== 'centre') {
+    return capabilities.includes('axle') && finalDrive !== undefined
+      ? []
+      : [[path, 'only an axle with a final drive has a differential between its wheels']];
+  }
+  const issues: PathIssue[] = [];
+  if (!(split && capabilities.includes('transmission'))) {
+    issues.push([path, 'only a transmission part with a split has a centre differential']);
+  }
+  if (coupled) {
+    issues.push([path, 'a part whose outputs are coupled has no centre differential to lock']);
+  }
+  return issues;
+};
+
 /** An engine is the part that makes the drive, and a gearbox or a split belongs to a part that passes it on. */
 const driveDataIssues = ({
   capabilities,
@@ -173,16 +203,7 @@ const driveDataIssues = ({
   if (coupled !== undefined && !split) {
     issues.push(['.vehicle.coupled', 'only a part that divides the drive couples its outputs']);
   }
-  if (lockable?.role === 'centre') {
-    if (!(split && capabilities.includes('transmission'))) {
-      issues.push(['.vehicle.lockable', 'only a transmission part with a split has a centre differential']);
-    }
-    if (coupled) {
-      issues.push(['.vehicle.lockable', 'a part whose outputs are coupled has no centre differential to lock']);
-    }
-  } else if (lockable && !(capabilities.includes('axle') && finalDrive !== undefined)) {
-    issues.push(['.vehicle.lockable', 'only an axle with a final drive has a differential between its wheels']);
-  }
+  issues.push(...lockableIssues({ capabilities, finalDrive, split, coupled, lockable }));
   if (lowRange !== undefined && !capabilities.includes('transmission')) {
     issues.push(['.vehicle.lowRange', 'only a transmission part has a low range']);
   }
@@ -1191,7 +1212,10 @@ const placeDrive = (
     'engine' | 'gearbox' | 'finalDrive' | 'split' | 'coupled' | 'lockable' | 'lowRange'
   >,
   { drive }: VehicleFittingDef,
-): Pick<PlacedFitting, 'engine' | 'gearbox' | 'finalDrive' | 'split' | 'coupled' | 'lockable' | 'lowRange' | 'drive'> => ({
+): Pick<
+  PlacedFitting,
+  'engine' | 'gearbox' | 'finalDrive' | 'split' | 'coupled' | 'lockable' | 'lowRange' | 'drive'
+> => ({
   ...(engine ? { engine } : {}),
   ...(gearbox ? { gearbox } : {}),
   ...(finalDrive === undefined ? {} : { finalDrive }),
