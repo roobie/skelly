@@ -315,6 +315,18 @@ describe('vehicle export contract', () => {
       '.vehicle.addon',
     ],
     [
+      'cargo with a pocket of its own',
+      (() => {
+        const space = modPart('fixture_cell', ['storage'], undefined, {
+          cargoSpace: { handlingSimSeconds: 1 },
+          addon: { requires: 'load_floor' },
+        });
+        const container = { pockets: [{ grid: [2, 2], handlingSimSeconds: 1 }] };
+        return { ...space, items: space.items.map((item) => ({ ...item, container })) };
+      })(),
+      'items[0].container',
+    ],
+    [
       'work requirements with a different mount',
       modPart('fixture_cell', [], undefined, {
         mount: 'fixture_mount',

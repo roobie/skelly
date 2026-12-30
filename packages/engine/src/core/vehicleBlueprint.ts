@@ -266,7 +266,13 @@ const needIssues = ({ items }: Registry, id: string, part: NonNullable<ItemDef['
   ),
 ];
 
-const mountIssues = (part: NonNullable<ItemDef['vehicle']>, { vehicleMounts }: Registry): PathIssue[] => {
+/** A cargo space's one pocket is its floor. Kit in a slot of its own would block while its reservation is undrawn. */
+const cargoContainerIssues = ({ vehicle, container }: ItemDef): PathIssue[] =>
+  vehicle?.cargoSpace && container
+    ? [['.container', "a cargo space's one pocket is its floor, so it has no pockets or slots of its own"]]
+    : [];
+
+const mountIssues = (part: NonNullable<ItemDef['vehicle']>,{ vehicleMounts }: Registry): PathIssue[] => {
   if (part.mount === undefined) {
     return [];
   }
@@ -996,6 +1002,7 @@ export const vehicleContentIssues = (registry: Registry): VehicleIssue[] => {
           ...partMetadataIssues(item.vehicle, registry),
           ...mountIssues(item.vehicle, registry),
           ...needIssues(registry, item.id, item.vehicle),
+          ...cargoContainerIssues(item),
         ].map(([path, problem]) => ({ section: 'items' as const, id: item.id, path, message: problem })),
       );
     }
