@@ -59,8 +59,10 @@ const behaviours = {
 };
 /** Every replayed car must get at least this far, so a car that never moves cannot agree vacuously. */
 const REPLAY_MOVED_METRES = 2;
-/** How much farther than where it locked a car stalled on crossed ground must get to have driven out. */
+/** How far from where it locked a car stalled on crossed ground must get to have driven out. */
 const CLIMBED_OUT_METRES = 2;
+/** A car stalled on crossed ground gets no farther than this before it locks. */
+const STALLED_METRES = 0.5;
 /**
  * @param {DrivingSuite} baseline
  * @param {typeof Driving.driving} driving
@@ -100,7 +102,7 @@ function inspectReplays(replays, { DOOR_OPENED, DOOR_KEPT_SHUT }, contact) {
   // Otherwise the engines would agree on a drive in which the shape taken on the way never told.
   assert.notDeepEqual(traceOf(DOOR_OPENED), traceOf(DOOR_KEPT_SHUT), 'the door opened on the way shapes the trace');
   for (const [cell, replay] of Object.entries(replays)) {
-    const { movedMetres, gears, rangesWhenAsked, stalledAt, launch, locks, lockedAtMetres } = replay;
+    const { movedMetres, gears, rangesWhenAsked, stalledAt, launch, locks } = replay;
     assert(movedMetres > REPLAY_MOVED_METRES, `${cell}: the replayed car moves (${movedMetres} m)`);
     if (cell.startsWith('four-wheel gear change')) {
       assert(gears.length > 1, `${cell}: the replayed car changes gear (${gears})`);
@@ -118,9 +120,16 @@ function inspectReplays(replays, { DOOR_OPENED, DOOR_KEPT_SHUT }, contact) {
       assert.deepEqual(locks, ['open', 'centre', 'rear', 'open'], `${cell}: the replayed car locks and releases`);
       // Only the raycast model turns each wheel by itself, so only there does an open drive stall on a hanging wheel.
       if (contact === 'raycast') {
+        const { openMovedMetres, openSpinning, lockedMovedMetres } = replay;
         assert(
-          lockedAtMetres !== undefined && movedMetres > lockedAtMetres + CLIMBED_OUT_METRES,
-          `${cell}: the replayed car gets out once locked (locked at ${lockedAtMetres} m, got ${movedMetres} m)`,
+          openMovedMetres < STALLED_METRES,
+          `${cell}: the replayed car stays put with no lock in (${openMovedMetres} m)`,
+        );
+        // The wheels over the hollows spin, one on each axle and side, and the two on the ground stand.
+        assert.deepEqual(openSpinning, [true, false, false, true], `${cell}: the unloaded wheels spin`);
+        assert(
+          lockedMovedMetres > CLIMBED_OUT_METRES,
+          `${cell}: the replayed car gets out while locked (${lockedMovedMetres} m)`,
         );
       }
     }

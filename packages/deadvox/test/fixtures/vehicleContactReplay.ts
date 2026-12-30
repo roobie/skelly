@@ -482,8 +482,12 @@ export interface ContactReplay {
   readonly launch: Launch | undefined;
   /** The stages of the locks the car was in, one entry for each change; empty for a car with none to lock. */
   readonly locks: readonly LockStage[];
-  /** How far from its start the car had got when a lock first engaged; none if none did. */
-  readonly lockedAtMetres: number | undefined;
+  /** How far from its start the car got before any lock engaged. */
+  readonly openMovedMetres: number;
+  /** Which wheels spun at the last throttle before any lock engaged, in the car's wheel order. */
+  readonly openSpinning: readonly boolean[];
+  /** How far the car got from where a lock first engaged while one was in; none of it without a lock. */
+  readonly lockedMovedMetres: number;
 }
 
 /** Whether the car stands still with every driven wheel on the ground and pressed onto it, as the contact model left it. */
@@ -496,22 +500,53 @@ const standing = ({ wheels, velocity: { x, y, z } }: MotionStep, car: CarModel):
   return grounded && Math.sqrt(x * x + y * y + z * z) < STANDSTILL_METRES_PER_SECOND;
 };
 
-/** What a replay notes of its car's locks, from each step's stage and how far the car had got by then. */
+/** A wheel turning faster than this, in radians a second, spins rather than rocks. */
+const SPINNING = 1;
+
+/**
+ * What a replay notes of its car's locks, step by step: the stages it was in; while none had yet engaged, how far the car
+ * got and which wheels the last throttle turned; and how far it got from where one engaged, while one was in.
+ */
 const lockLog = () => {
   const locks: LockStage[] = [];
-  let lockedAtMetres: number | undefined;
+  let openMovedMetres = 0;
+  let openSpinning: readonly boolean[] = [];
+  let engagedAt: { readonly x: number; readonly z: number } | undefined;
+  let lockedMovedMetres = 0;
   return {
-    note: (stage: LockStage | undefined, metres: number): void => {
+    note: (
+      stage: LockStage | undefined,
+      { x, z }: { readonly x: number; readonly z: number },
+      fromStartMetres: number,
+      wheels: { readonly throttle: number; readonly speeds: readonly number[] },
+    ): void => {
       if (stage && stage !== locks.at(-1)) {
         locks.push(stage);
-        if (stage !== 'open') {
-          lockedAtMetres ??= metres;
+      }
+      const locked = stage !== undefined && stage !== 'open';
+      if (locked) {
+        engagedAt ??= { x, z };
+        const [dx, dz] = [x - engagedAt.x, z - engagedAt.z];
+        lockedMovedMetres = Math.max(lockedMovedMetres, Math.sqrt(dx * dx + dz * dz));
+      } else if (!engagedAt) {
+        openMovedMetres = Math.max(openMovedMetres, fromStartMetres);
+        if (wheels.throttle > 0) {
+          openSpinning = wheels.speeds.map((speed) => Math.abs(speed) > SPINNING);
         }
       }
     },
-    read: () => ({ locks, lockedAtMetres }),
+    read: () => ({ locks, openMovedMetres, openSpinning, lockedMovedMetres }),
   };
 };
+
+/** What a replay traces of its car's drive from a step's reading; a model that reads none yet traces stand-ins. */
+const driveFields = (reading: MotionStep['reading']) => ({
+  gear: reading?.gear ?? 0,
+  revs: reading?.revs ?? 0,
+  stalled: reading?.stopped ?? false,
+  low: reading?.range === 'low',
+  locks: reading?.locks ?? '',
+});
 
 /** A body upright at `position`, turned by `yaw`; exactly rounded, so every engine starts from the same bits. */
 const startPose = ([x, y, z]: readonly [number, number, number], yaw: number): BodyPose => {
@@ -584,20 +619,15 @@ const replayOf = (
     }
     const [dx, dz] = [position.x - start[0], position.z - start[2]];
     farthestSquared = Math.max(farthestSquared, dx * dx + dz * dz);
-    locked.note(reading?.locks, Math.sqrt(dx * dx + dz * dz));
+    locked.note(reading?.locks, position, Math.sqrt(dx * dx + dz * dz), {
+      throttle: input.throttle,
+      speeds: port.wheelSpeeds(),
+    });
     trace.push(
       fieldTrace(tick, [
         ['position', { ...position }],
         ['rotation', { ...rotation }],
-        [
-          'drive',
-          {
-            gear: reading?.gear ?? 0,
-            revs: reading?.revs ?? 0,
-            stalled: reading?.stopped ?? false,
-            low: reading?.range === 'low',
-          },
-        ],
+        ['drive', driveFields(reading)],
       ]),
     );
   }
