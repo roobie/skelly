@@ -1920,7 +1920,8 @@ try {
     launchChromium('primary-action-pixel', {
       headless: true,
       args: ['--enable-webgl'],
-      renderMode: 'pixel',
+      // The downed-actor search reads no pixel; see `saved-body-flow.mjs`, `downedActorFlow`.
+      renderMode: group === 'downed-actor' ? 'render-free' : 'pixel',
     }),
   );
   /** @type {Record<PixelGroup, PixelCheck>} */

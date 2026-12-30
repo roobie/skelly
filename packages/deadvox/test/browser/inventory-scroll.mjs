@@ -27,6 +27,24 @@ const logPhase = (name) => {
   );
   phaseStarted = now;
 };
+/**
+ * Runs a page's navigation and readiness, ending at once with its first page error: a module that throws never becomes
+ * ready, and the step's bound is too short to outlast a wait's own timeout and still print the error. The error is
+ * listened for across the whole run, so one raised during navigation also reaches the caller and its teardown.
+ * @param {Page} page
+ * @param {() => Promise<unknown>} run
+ */
+const untilPageError = async (page, run) => {
+  /** @type {PromiseWithResolvers<never>} */
+  const failure = Promise.withResolvers();
+  const fail = (/** @type {Error} */ error) => failure.reject(error);
+  page.on('pageerror', fail);
+  try {
+    await Promise.race([failure.promise, run()]);
+  } finally {
+    page.off('pageerror', fail);
+  }
+};
 const root = fileURLToPath(new URL('../..', import.meta.url));
 const houseStart = {
   density: null,
@@ -518,14 +536,10 @@ try {
     await refusal.addInitScript(() => {
       globalThis.skellyRefuseFixture = true;
     });
-    const startupError = refusal.waitForEvent('pageerror').then((error) => {
-      throw error;
+    await untilPageError(refusal, async () => {
+      await refusal.goto(`http://127.0.0.1:${serverPort}/?mods=1`);
+      await refusal.waitForFunction(() => document.getElementById('errors')?.textContent.includes('fixture.missing'));
     });
-    await refusal.goto(`http://127.0.0.1:${serverPort}/?mods=1`);
-    await Promise.race([
-      startupError,
-      refusal.waitForFunction(() => document.getElementById('errors')?.textContent.includes('fixture.missing')),
-    ]);
     assert.ok(
       ((await refusal.locator('#errors').textContent()) ?? '').includes('fixture.inventory-work'),
       'refused pack is named',
@@ -535,13 +549,10 @@ try {
     assert.equal(await refusal.locator('#mods-screen').isVisible(), false, 'refusal retires the empty mod screen');
     assert.deepEqual(refusalErrors, [], 'refusal displays admission diagnostics without a page exception');
     await refusal.close();
-    await page.goto(`http://127.0.0.1:${serverPort}/__scroll.html`);
-    try {
+    await untilPageError(page, async () => {
+      await page.goto(`http://127.0.0.1:${serverPort}/__scroll.html`);
       await page.waitForFunction(() => Boolean(globalThis.scrollFixture));
-    } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      throw new Error(`${message}${errors.length > 0 ? `; page errors: ${errors.join('; ')}` : ''}`, { cause: error });
-    }
+    });
     assert.equal(
       await page.locator('#inventory [data-body-region]').count(),
       await page.evaluate(() => globalThis.scrollFixture.bodyRegions.length),

@@ -20,6 +20,7 @@ import { waitForSimulation } from './simulation-wait.mjs';
 import { browserStageUrl } from './stage-mode.mjs';
 
 /** @import { Browser,Page } from 'playwright' */
+/** @import { BrowserStageMode } from './stage-mode.mjs' */
 /** @param {string} line */
 const record = (line) => process.stdout.write(`SAVED_BODY ${line}\n`);
 /** @param {Page} page */
@@ -141,15 +142,18 @@ const searchDowned = async (page, { id }, front) => {
   );
   return await page.evaluate((actorId) => globalThis.savedBodies.finishedBody(actorId), id);
 };
-/** @typedef {{ browser: Browser, port: number, root: string, createPage: typeof openStagePage }} Stage */
+/**
+ * @typedef {{ browser: Browser, port: number, root: string, createPage: typeof openStagePage }} Stage
+ * @typedef {Stage & { renderMode?: BrowserStageMode }} Fixture a group that reads no pixel or drawn voxel is render-free
+ */
 /**
  * Boots the saved-body fixture with its proof installed, runs `check` on it, and keeps a failure screenshot. Each
  * group keeps its evidence in its own folder, so a later group's failure cannot overwrite an earlier one's.
  * @param {string} group
- * @param {Stage} stage
+ * @param {Fixture} fixture
  * @param {(page: Page, pageErrors: string[], artifacts: string) => Promise<void>} check
  */
-const onFixture = async (group, { browser, port, root, createPage }, check) => {
+const onFixture = async (group, { browser, port, root, createPage, renderMode = 'pixel' }, check) => {
   // World picking and drawn-voxel witnesses need no review-sized software-rendered canvas.
   const { page, pageErrors } = await createPage(browser, { width: 320, height: 240 });
   const artifacts = resolve(root, 'test-results/saved-bodies', group);
@@ -195,19 +199,23 @@ const onFixture = async (group, { browser, port, root, createPage }, check) => {
           ...stageLookBaseline,
         },
       }),
+      renderMode,
     );
     await timePhase('saved-body-boot', async () => {
       await loadStartScreen(page, url);
       await enterLoadedWorld(page);
       record(
-        await page.evaluate(() => {
+        await page.evaluate((mode) => {
           const gl = globalThis.skellyPlayTest.engine.renderer?.getContext();
+          if ((gl === undefined) !== (mode === 'render-free')) {
+            throw new Error(`Saved body fixture did not boot in ${mode} mode`);
+          }
           if (!gl) {
-            throw new Error('Saved body fixture is not rendered');
+            return mode;
           }
           const debug = gl.getExtension('WEBGL_debug_renderer_info');
           return debug ? gl.getParameter(debug.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER);
-        }),
+        }, renderMode),
       );
       await install(page);
     });
@@ -237,24 +245,30 @@ const fixtureSubjects = async (page) => {
 /**
  * Searching a downed actor and finishing it off is its own step: it joined this fixture's flow and pushed the
  * saved-body step past its bound on a slow runner (#2575). The nearest floor subject keeps the walk short.
+ * It asserts targeting, reach and simulation state alone, so it boots render-free: software-rendered frames held its
+ * finish-off close to the step's bound.
  * @param {Browser} browser
  * @param {number} port
  * @param {string} root
  * @param {typeof openStagePage} createPage
  */
 export const downedActorFlow = (browser, port, root, createPage) =>
-  onFixture('downed-actor', { browser, port, root, createPage }, async (page, pageErrors) => {
-    const { floor, front } = await fixtureSubjects(page);
-    const here = await playerPosition(page);
-    const away = (/** @type {{ position: [number,number,number] }} */ { position }) =>
-      Math.hypot(position[0] - here[0], position[2] - here[2]);
-    const [downed] = floor.sort((a, b) => away(a) - away(b));
-    assert.ok(downed !== undefined, 'the fixture keeps a living subject to down');
-    const finished = await searchDowned(page, downed, front);
-    assert.equal(finished?.searched, true, 'finishing a searched downed actor leaves a searched body');
-    assert.deepEqual(pageErrors, []);
-    record(JSON.stringify({ downed: downed.id, finished, errors: pageErrors }));
-  });
+  onFixture(
+    'downed-actor',
+    { browser, port, root, createPage, renderMode: 'render-free' },
+    async (page, pageErrors) => {
+      const { floor, front } = await fixtureSubjects(page);
+      const here = await playerPosition(page);
+      const away = (/** @type {{ position: [number,number,number] }} */ { position }) =>
+        Math.hypot(position[0] - here[0], position[2] - here[2]);
+      const [downed] = floor.sort((a, b) => away(a) - away(b));
+      assert.ok(downed !== undefined, 'the fixture keeps a living subject to down');
+      const finished = await searchDowned(page, downed, front);
+      assert.equal(finished?.searched, true, 'finishing a searched downed actor leaves a searched body');
+      assert.deepEqual(pageErrors, []);
+      record(JSON.stringify({ downed: downed.id, finished, errors: pageErrors }));
+    },
+  );
 /**
  * Kills the raised subjects and waits until their bodies are supported with their outer torso voxels drawn.
  * @param {Page} page
