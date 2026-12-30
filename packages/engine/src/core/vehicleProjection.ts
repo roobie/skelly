@@ -73,7 +73,10 @@ export interface VehiclePartProjection {
   readonly vehicleId: number;
   readonly fittingId: string;
   readonly item: Item;
+  /** What it is drawn from; a reservation has none. */
   readonly model: string | undefined;
+  /** The room a reservation marks out, in world metres and posed as `boxes` are. It is no part of what blocks. */
+  readonly reserved?: ModelBox;
   readonly transform: VehicleFittingTransform;
   /**
    * How far the part stands moved from where it is built, in world metres: its own motion and what it rests on
@@ -654,11 +657,13 @@ const partsOfRig = (registry: Registry, vehicleId: number, rig: VehicleRig): rea
     const shape = shapeOf(registry, fitting);
     const own = posedOwnPieces(rig, shape, pose);
     const kit = rig.stowed[index]!.map((body) => ({ body, pieces: posedKitPieces(rig, body.pieces, pose) }));
+    const { reserved } = rig.placed[index]!;
     const part: VehiclePartProjection = {
       vehicleId,
       fittingId: fitting.id,
       item: fitting.item,
-      model: registry.items.get(fitting.item.type)?.model,
+      model: reserved ? undefined : registry.items.get(fitting.item.type)?.model,
+      ...(reserved ? { reserved: worldBoxes(rig, [reserved], pose)[0]! } : {}),
       transform: vehicleFittingTransform(vehicle, fitting, blockSize),
       pose: posed,
       boxes: worldBoxes(rig, rig.placed[index]!.collision, pose),

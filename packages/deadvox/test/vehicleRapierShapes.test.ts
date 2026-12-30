@@ -206,12 +206,11 @@ describe('a car hitting a wall', () => {
     }
   });
 
-  it('stops at the corner of a cargo body turned 45 degrees', () => {
+  it('stops at the corner of a body turned 45 degrees', () => {
     const car = parkedCars(registry).find(({ blueprint }) => blueprint === 'pickup')!;
     const pose = againstWall(registry, car, { axis: 'x', overlap: -0.4, rotation: yawed(Math.PI / 4) });
     const driven = driveCar(car, walled('x'), { registry, pose });
     const corner = worldPoints(driven, pose).reduce((far, point) => (point.x > far.x ? point : far));
-    expect(driven.port.envelopes().some(({ part }) => part === 'cargo')).toBe(true);
     // It drops onto its hull first, then hits.
     driven.run(1 / STEP_SECONDS);
     throwAt(driven, { x: 6, y: 0, z: 0 });

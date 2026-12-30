@@ -239,7 +239,8 @@ describe('vehicle export contract', () => {
       for (const placed of vehicle.fittings) {
         const model = base.registry.models.get(base.registry.items.get(placed.part)!.model!)!;
         expect(placed.massKg).toBe(modelMassKg({ parts: model.parts! }));
-        expect(placed.collision.length).toBeGreaterThan(0);
+        // A reservation is room with nothing to meet; see `packages/engine/src/core/cargoSpace.ts`, `roomBoxes`.
+        expect(placed.collision.length > 0 || placed.reserved !== undefined).toBe(true);
       }
       return new Set(vehicle.fittings.map(({ part }) => part));
     });
@@ -312,6 +313,18 @@ describe('vehicle export contract', () => {
       'cargo without an add-on face requirement',
       modPart('fixture_cell', ['storage'], undefined, { cargoSpace: { handlingSimSeconds: 1 } }),
       '.vehicle.addon',
+    ],
+    [
+      'cargo with a pocket of its own',
+      (() => {
+        const space = modPart('fixture_cell', ['storage'], undefined, {
+          cargoSpace: { handlingSimSeconds: 1 },
+          addon: { requires: 'load_floor' },
+        });
+        const container = { pockets: [{ grid: [2, 2], handlingSimSeconds: 1 }] };
+        return { ...space, items: space.items.map((item) => ({ ...item, container })) };
+      })(),
+      'items[0].container',
     ],
     [
       'work requirements with a different mount',

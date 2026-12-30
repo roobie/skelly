@@ -1431,8 +1431,8 @@ export const ItemSchema = strictObject({
        */
       lowRange: optional(pipe(number(), finite(), gtValue(1, 'must gear the drive down, so be above 1'))),
       /**
-       * A cargo space: a block whose footprint is its one pocket (`packages/deadvox/DESIGN.md`, "Vehicles", **Cargo space.**).
-       * Its block is a fitting's `cargo` cells, whatever voxels its model is drawn in.
+       * A cargo space: room whose footprint is its one pocket (`packages/deadvox/DESIGN.md`, "Vehicles", **Cargo space.**).
+       * Its size is a fitting's `cargo` cells, whatever voxels its model is drawn in.
        */
       cargoSpace: optional(
         strictObject({

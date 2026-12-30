@@ -141,7 +141,8 @@ const keptBoxes = (registry: Registry, blockSize: number) => {
   const places = new Map<string, { shape: string; box: ReturnType<VehicleSiteSource['box']> }>();
   const measured = (vehicleId: number, vehicle: Parameters<typeof projectVehicleParts>[2]) => {
     const [placed] = projectVehicleParts(registry, vehicleId, vehicle, blockSize);
-    const { boxes } = placed!;
+    // A reservation blocks nothing, and its place is still marked by the room it takes.
+    const boxes = placed!.reserved ? [placed!.reserved] : placed!.boxes;
     if (boxes.length === 0) {
       return;
     }
