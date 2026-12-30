@@ -15,6 +15,7 @@ import { dispatchMenuPointerClick, dispatchMenuPointerMove } from './menu-pointe
 import { waitForSimulation } from './simulation-wait.mjs';
 import { browserStageUrl } from './stage-mode.mjs';
 import { createStageServer, listeningPort } from './stageServer.mjs';
+import { waitForWorldLoaded } from './world-loading.mjs';
 
 /**
  * @import { Locator, ViewportSize } from 'playwright'
@@ -188,19 +189,12 @@ try {
   }
   await page.locator('#go').click();
   await page.waitForFunction(() => globalThis.readingWitness, undefined, { timeout: 60_000 });
+  await waitForWorldLoaded(page);
   await page.waitForFunction(
-    () => {
-      const loading = document.querySelector('#world-loading');
-      return (
-        loading instanceof HTMLElement &&
-        loading.dataset.state === 'ready' &&
-        globalThis.skellyPlayTest.input.locked &&
-        !globalThis.skellyPlayTest.session.sim.paused &&
-        [...globalThis.skellyPlayTest.engine.entities.all].some((entity) => entity.type === 'crate')
-      );
-    },
-    undefined,
-    { timeout: 60_000 },
+    () =>
+      globalThis.skellyPlayTest.input.locked &&
+      !globalThis.skellyPlayTest.session.sim.paused &&
+      [...globalThis.skellyPlayTest.engine.entities.all].some((entity) => entity.type === 'crate'),
   );
   /** @param {string} label */
   const record = async (label) => {
@@ -1466,15 +1460,13 @@ try {
     await page.waitForFunction(() => document.querySelector('#go')?.getAttribute('aria-disabled') === 'false');
     // The forest start mod is its own save namespace, so the house save leaves nothing here to replace.
     await page.locator('#go').click();
-    await page.waitForFunction(() => {
-      const loading = document.querySelector('#world-loading');
-      return (
-        loading instanceof HTMLElement &&
-        loading.dataset.state === 'ready' &&
-        globalThis.skellyPlayTest?.input.locked &&
-        [...globalThis.skellyPlayTest.engine.entities.all].filter((entity) => entity.type === 'crate').length === 2
-      );
-    });
+    await page.waitForFunction(() => Boolean(globalThis.skellyPlayTest));
+    await waitForWorldLoaded(page);
+    await page.waitForFunction(
+      () =>
+        globalThis.skellyPlayTest.input.locked &&
+        [...globalThis.skellyPlayTest.engine.entities.all].filter((entity) => entity.type === 'crate').length === 2,
+    );
     const mapCoverages = [];
     for (const index of [0, 1]) {
       const source = await page.evaluate((which) => {
@@ -1925,18 +1917,12 @@ try {
     await page.locator('#go').click();
     await page.locator('#save-confirmation').waitFor({ state: 'visible' });
     await page.locator('#save-replace-confirm').click();
-    await page.waitForFunction(
-      () => {
-        const loading = document.querySelector('#world-loading');
-        return (
-          loading instanceof HTMLElement &&
-          loading.dataset.state === 'ready' &&
-          globalThis.readingWitness &&
-          globalThis.skellyPlayTest.session.sim.dead === undefined
-        );
-      },
+    await page.waitForFunction(() => globalThis.readingWitness, undefined, { timeout: 60_000 });
+    await waitForWorldLoaded(page);
+    assert.equal(
+      await page.evaluate(() => globalThis.skellyPlayTest.session.sim.dead),
       undefined,
-      { timeout: 60_000 },
+      'the replacement world starts with a living player',
     );
     assert.equal(await page.locator('#save-confirmation').isVisible(), false);
     assert.notEqual(
