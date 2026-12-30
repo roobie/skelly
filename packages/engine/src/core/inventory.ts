@@ -1138,7 +1138,10 @@ export class Inventory {
     lookup: (item: Item) => Location | undefined = (owned) => this.locate(owned),
   ): string | undefined {
     const from = lookup(item);
-    return from ? this.heldRefusal(item, from, lookup) : coreMessage(this.registry, 'gone');
+    if (!from) {
+      return coreMessage(this.registry, 'gone');
+    }
+    return this.loadMovingRefusal(item) ?? this.heldRefusal(item, from, lookup);
   }
 
   /**
@@ -2201,7 +2204,7 @@ export class Inventory {
     if (!this.reachable(place)) {
       return 'unreachable';
     }
-    if (this.stowedMovingRefusal(item)) {
+    if (this.loadMovingRefusal(item)) {
       return 'still-moving';
     }
     if (this.heldRefusal(item, at) || this.accessRefusal(place, undefined)) {
@@ -3604,20 +3607,23 @@ export class Inventory {
     );
   }
 
-  /** A moving build's parts and slotted kit stay as they are until it rests: they are its shape and its weight. */
+  /**
+   * A moving build's parts, slotted kit and cargo stay as they are until it rests: they are its shape and its weight.
+   * Its other containers stay open to the hands (`packages/deadvox/docs/vehicles.md`, "A moving build").
+   */
   private movingRefusal(vehicleId: number): string | undefined {
     return this.vehicles.carried(vehicleId)?.moving ? actionText(this.registry).vehicleParts.stillMoving : undefined;
   }
 
-  /** `movingRefusal` for an item at or inside a slot pocket. */
-  stowedMovingRefusal(item: Item): string | undefined {
-    return this.locationKitRefusal(this.locate(item));
+  /** `movingRefusal` for an item at or inside a slot pocket or a cargo space. */
+  loadMovingRefusal(item: Item): string | undefined {
+    return this.locationLoadRefusal(this.locate(item));
   }
 
-  private locationKitRefusal(from: Location | undefined): string | undefined {
+  private locationLoadRefusal(from: Location | undefined): string | undefined {
     let at = from;
     while (at && (at.kind === 'pocket' || at.kind === 'slot' || at.kind === 'work')) {
-      const refusal = at.kind === 'pocket' ? this.slottedRefusal(at.owner, at.pocket) : undefined;
+      const refusal = at.kind === 'pocket' ? this.loadPocketRefusal(at.owner, at.pocket) : undefined;
       if (refusal) {
         return refusal;
       }
@@ -3626,23 +3632,25 @@ export class Inventory {
     return undefined;
   }
 
-  /** `movingRefusal` for kit at or inside a slot pocket, at either end of a move. */
-  private movingKitRefusal(from: Location, target: Target): string | undefined {
+  /** `loadMovingRefusal` at either end of a move. */
+  private movingLoadRefusal(from: Location, target: Target): string | undefined {
     const into =
       target.kind === 'pocket'
-        ? (this.slottedRefusal(target.owner, target.pocket) ?? this.stowedMovingRefusal(target.owner))
+        ? (this.loadPocketRefusal(target.owner, target.pocket) ?? this.loadMovingRefusal(target.owner))
         : undefined;
-    return this.locationKitRefusal(from) ?? into;
+    return this.locationLoadRefusal(from) ?? into;
   }
 
-  /** Why the move's ends can't be reached into, or a moving build's slot holds what is in it. */
+  /** Why the move's ends can't be reached into, or a moving build holds what is in them. */
   private moveAccessRefusal(from: Location, target: Target): string | undefined {
-    return this.movingKitRefusal(from, target) ?? this.accessRefusal(this.placeOf(from), this.targetPlace(target));
+    return this.movingLoadRefusal(from, target) ?? this.accessRefusal(this.placeOf(from), this.targetPlace(target));
   }
 
-  private slottedRefusal(owner: Item, pocket: number): string | undefined {
-    const slotted = defOf(this.registry, owner.type).container?.pockets[pocket]?.slot !== undefined;
-    const fitted = slotted ? this.vehicles.fittingOf(owner) : undefined;
+  private loadPocketRefusal(owner: Item, pocket: number): string | undefined {
+    // A cargo space's item carries its size, and its pocket comes from that rather than from its type.
+    const locked =
+      owner.cargo !== undefined || defOf(this.registry, owner.type).container?.pockets[pocket]?.slot !== undefined;
+    const fitted = locked ? this.vehicles.fittingOf(owner) : undefined;
     return fitted && this.movingRefusal(fitted.vehicleId);
   }
 

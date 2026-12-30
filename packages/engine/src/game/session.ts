@@ -858,7 +858,7 @@ const playerTreatmentHooks = (
     if (!(item && treatment)) {
       return text.gone;
     }
-    const stowed = inventory.stowedMovingRefusal(item);
+    const stowed = inventory.loadMovingRefusal(item);
     if (stowed) {
       return stowed;
     }

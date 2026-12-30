@@ -24,6 +24,7 @@ import { beforeAll, describe, expect, it, onTestFinished } from 'vitest';
 import { createRapierPort, type RapierPort, type RapierPortState } from '../src/vehicleMotion/rapierPort.ts';
 import { simulationTerrainSource } from '../src/vehicleMotion/terrainSource.ts';
 import { stackActorFigureFiles } from './baseContentFiles.ts';
+import { fitCargo, holdsCargo } from './cargoFitSupport.ts';
 import { fixtureIds } from './fixtures/capabilityIds.ts';
 import { registerFuelled } from './fixtures/fuelledVehicle.ts';
 import { fixtureTerrain } from './fixtures/terrain.ts';
@@ -102,6 +103,15 @@ const MANUAL_BUILD = [...registry.vehicleBlueprints.keys()].find((blueprint) => 
   const id = probe.registerVehicle({ blueprint, placementKey: 'motion.probe', origin: ORIGIN, facing: 'n' });
   const vehicle = probe.vehicles.get(id)!;
   return driverSeatOf(registry, vehicle) && carModelOf(registry, vehicle).drive?.gearbox?.shift === 'manual';
+})!;
+
+const CARGO_CELLS = [2, 1, 2] as const;
+
+/** A build a driver can sit in with a load floor that takes a small cargo space. */
+const CARGO_BUILD = [...registry.vehicleBlueprints.keys()].find((blueprint) => {
+  const probe = new Inventory(registry, undefined, new BlockEntities(registry, 1));
+  const id = probe.registerVehicle({ blueprint, placementKey: 'motion.probe', origin: ORIGIN, facing: 'n' });
+  return driverSeatOf(registry, probe.vehicles.get(id)!) && holdsCargo(probe, id, CARGO_CELLS);
 })!;
 
 /**
@@ -806,6 +816,38 @@ describe('a moving car does not change', () => {
     expect(session.sim.actions.treatment!.validate('torso', bandage.uid, bandage.type)).toBe(stillMoving);
     const craft = session.sim.actions.craft!;
     expect(craft.admit({ kind: 'disassembly', source: bandage } as never, undefined as never)).toBe(stillMoving);
+  });
+
+  it('drives with its cargo’s weight, and lets nothing into or out of the cargo space while it moves', () => {
+    const f = fixture({ blueprint: CARGO_BUILD });
+    const { inventory, id, session } = f;
+    const space = fitCargo(inventory, id, CARGO_CELLS);
+    const empty = carModelOf(registry, inventory.vehicles.get(id)!).massKg;
+    const device = inventory.create('flashlight', 1);
+    const bandage = inventory.create('bandage', 1);
+    inventory.fitSlot(device, CONSUMABLE_SLOT, inventory.create('aa_battery', 1));
+    for (const item of [device, bandage]) {
+      expect(inventory.add(item, { kind: 'pocket', owner: space, pocket: 0 })).toBe(true);
+    }
+    f.driveOff();
+    expect(f.activations.at(-1)!.build.car.massKg).toBeGreaterThan(empty);
+
+    const held = inventory.create('aa_battery', 1);
+    expect(inventory.add(held, { kind: 'hand', side: 'left' })).toBe(true);
+    for (const [item, target] of [
+      [bandage, { kind: 'hand', side: 'right' }],
+      [held, { kind: 'pocket', owner: space, pocket: 0 }],
+    ] as const) {
+      const move = inventory.plan(item, target);
+      expect(move.ok ? undefined : move.reason).toBe(stillMoving);
+    }
+    expect(swapConsumable(inventory, device, held, () => undefined)).toBe(stillMoving);
+    expect(unloadConsumable(inventory, device, () => undefined)).toBe(stillMoving);
+    expect(session.sim.actions.treatment!.validate('torso', bandage.uid, bandage.type)).toBe(stillMoving);
+    expect(
+      session.sim.actions.craft!.admit({ kind: 'disassembly', source: bandage } as never, undefined as never),
+    ).toBe(stillMoving);
+    expect(inventory.fittingSourceRefusal(bandage)).toBe(stillMoving);
   });
 
   it('drops the wall a parked car held up once it drives off', () => {
