@@ -904,7 +904,11 @@ try {
   /** @param {SaveBackend} backend */
   // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: browser contract exercises save entry, recovery, and replacement end to end.
   const testTitleAndAutosave = async (backend) => {
-    const appUrl = browserStageUrl(stageId, `http://127.0.0.1:${port}/?save-backend=${backend}&save-test=1#{seed:73}`);
+    // A small, plain view: this checks saves, and software rendering of a full view delays input past its limit.
+    const appUrl = browserStageUrl(
+      stageId,
+      `http://127.0.0.1:${port}/?save-backend=${backend}&save-test=1#{seed:73,radius:32,post:false,sunshadow:false,torchshadow:false}`,
+    );
     /** @param {string} step
      * @param {string} [address]
      */
@@ -1048,7 +1052,8 @@ try {
     await navigatePage('leave through the Launcher link', () =>
       Promise.all([
         page.waitForNavigation({ waitUntil: 'domcontentloaded', timeout: STAGE_TIMEOUT_MS }),
-        launcher.click({ timeout: STAGE_TIMEOUT_MS }),
+        // By key: a pointer click first waits for still animation frames, which are slow under software rendering.
+        launcher.press('Enter', { timeout: STAGE_TIMEOUT_MS }),
       ]),
     );
     page.off('dialog', leave);
