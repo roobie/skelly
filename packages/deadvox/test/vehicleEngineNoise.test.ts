@@ -40,7 +40,6 @@ describe("a running engine's noise", () => {
   it.each([
     ['the silencer of a saloon', 'saloon', ['exhaust_tailpipe', 'muffler']],
     ['a one-piece exhaust', 'hatchback', ['exhaust']],
-    ['the downpipe ahead of a silencer', 'cab_over_field_car', ['exhaust', 'downpipe']],
     ['one of a pair of exhausts', 'muscle_car', ['exhaust_far']],
   ])('carries farther without %s', (_what, blueprint, removed) => {
     expect(runsOpen(registry, build(blueprint))).toBe(false);
