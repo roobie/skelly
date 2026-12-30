@@ -265,7 +265,7 @@ export const createRaycastModel = (context: ContactContext): ContactModel => {
   /** How fast each wheel turns, in radians a second, positive along the nose. */
   const spinRates = car.wheels.map(() => 0);
   /** How far each wheel has turned, as it is drawn. */
-  const spins = car.wheels.map(() => 0);
+  const spins = car.wheels.map((_, index) => context.drawnSpins?.[index] ?? 0);
   /** Whether the last step's wheels held the car up. */
   let bearing = false;
   const touching = car.wheels.map(() => false);
@@ -550,7 +550,12 @@ export const createRaycastModel = (context: ContactContext): ContactModel => {
    */
   const wheelTorques = (input: DriveInput, index: number, drive = torques[index] ?? 0): WheelTorques => {
     // Rolling resistance is a deceleration: a force on the car's whole weight at this wheel's share, held at the rim.
-    const rolling = resistance.rollingDecel * shares[index]! * car.massKg * radii[index]!;
+    let rolling = resistance.rollingDecel * shares[index]! * car.massKg * radii[index]!;
+    // Worn running gear holds its own wheel back, so the car pulls towards a bad corner.
+    const { drag } = car.wheels[index]!;
+    if (drag !== undefined) {
+      rolling += drag * gravity * shares[index]! * car.massKg * radii[index]!;
+    }
     return { drive, held: rolling + brakeTorque(car.brakes[index]!, input.brake, input.handbrake) };
   };
 

@@ -7,25 +7,21 @@ import { claimed } from './capabilities.ts';
 import type { Registry } from './content.ts';
 import type { VehiclePlaceNeeds } from './schema.ts';
 import { fillText } from './textTemplate.ts';
+import { failedFittings } from './vehicleCondition.ts';
 import { type VehicleInstance, vehicleSiteName } from './vehicleInstances.ts';
 
 type Build = Pick<VehicleInstance, 'sites' | 'fittings'>;
 
-/**
- * The build's empty places among those the part fitted at `holder` needs; with `position`, those of one side and those
- * both sides share. A build with no such place, as one whose axle draws no brake parts, lacks nothing.
- */
-export const unfilledPlaces = (
-  { sites, fittings }: Build,
+/** The build's places among those the part fitted at `holder` needs, filled or not. */
+const neededPlaces = (
+  { sites }: Build,
   holder: string,
   needs: VehiclePlaceNeeds,
-  position?: string,
-): string[] => {
-  const filled = new Set(fittings.map(({ id }) => id));
-  return sites
+  position: string | undefined,
+): string[] =>
+  sites
     .filter(
-      ({ id, site, supportedBy }) =>
-        !filled.has(id) &&
+      ({ site, supportedBy }) =>
         needs.some(
           ({ key, provider }) =>
             site?.key === key && (provider === undefined ? supportedBy.includes(holder) : site.provider === provider),
@@ -33,7 +29,27 @@ export const unfilledPlaces = (
         (position === undefined || site?.position === undefined || site.position === position),
     )
     .map(({ id }) => id);
+
+/**
+ * The build's empty places among those the part fitted at `holder` needs; with `position`, those of one side and those
+ * both sides share. A build with no such place, as one whose axle draws no brake parts, lacks nothing.
+ */
+export const unfilledPlaces = (build: Build, holder: string, needs: VehiclePlaceNeeds, position?: string): string[] => {
+  const filled = new Set(build.fittings.map(({ id }) => id));
+  return neededPlaces(build, holder, needs, position).filter((id) => !filled.has(id));
 };
+
+/** As `unfilledPlaces`, the places whose fitted part has failed. */
+export const failedPlaces = (build: Build, holder: string, needs: VehiclePlaceNeeds, position?: string): string[] => {
+  const failed = failedFittings(build);
+  return neededPlaces(build, holder, needs, position).filter((id) => failed.has(id));
+};
+
+/** The places that can't do their job, empty or failed. */
+export const unmetPlaces = (build: Build, holder: string, needs: VehiclePlaceNeeds, position?: string): string[] => [
+  ...unfilledPlaces(build, holder, needs, position),
+  ...failedPlaces(build, holder, needs, position),
+];
 
 /** The empty places that cost a build braking or steering, each once, in the build's site order. */
 export interface MissingForControl {
@@ -41,15 +57,19 @@ export interface MissingForControl {
   readonly steering: readonly string[];
 }
 
-export const missingForControl = (registry: Registry, vehicle: VehicleInstance): MissingForControl => {
+const controlPlaces = (
+  registry: Registry,
+  vehicle: VehicleInstance,
+  places: typeof unfilledPlaces,
+): MissingForControl => {
   const lacking = (needsOf: (type: string) => VehiclePlaceNeeds | undefined): string[] => {
-    const empty = new Set(
+    const found = new Set(
       vehicle.fittings.flatMap(({ id, item }) => {
         const needs = needsOf(item.type);
-        return needs ? unfilledPlaces(vehicle, id, needs) : [];
+        return needs ? places(vehicle, id, needs) : [];
       }),
     );
-    return vehicle.sites.flatMap(({ id }) => (empty.has(id) ? [id] : []));
+    return vehicle.sites.flatMap(({ id }) => (found.has(id) ? [id] : []));
   };
   return {
     brakes: lacking((type) => registry.items.get(type)?.vehicle?.brake?.needs),
@@ -57,13 +77,25 @@ export const missingForControl = (registry: Registry, vehicle: VehicleInstance):
   };
 };
 
+export const missingForControl = (registry: Registry, vehicle: VehicleInstance): MissingForControl =>
+  controlPlaces(registry, vehicle, unfilledPlaces);
+
+/** The fitted parts that cost a build braking or steering by having failed. */
+export const failedForControl = (registry: Registry, vehicle: VehicleInstance): MissingForControl =>
+  controlPlaces(registry, vehicle, failedPlaces);
+
 export type EngineJob = 'start' | 'run' | 'charge';
 
 /**
  * The empty places that cost the engine that drives the build `job`, in the build's site order; those of `start` hold
  * those of `run`, as an engine that can't run can't start.
  */
-export const missingForEngine = (registry: Registry, vehicle: VehicleInstance, job: EngineJob): string[] => {
+const enginePlaces = (
+  registry: Registry,
+  vehicle: VehicleInstance,
+  job: EngineJob,
+  found: typeof unfilledPlaces,
+): string[] => {
   // The first engine in the build, as `vehicleFuel.ts`, `engineOf`, takes it.
   const fitted = vehicle.fittings.find(({ item }) => registry.items.get(item.type)?.vehicle?.engine);
   const needs = fitted && registry.items.get(fitted.item.type)!.vehicle!.engine!.needs;
@@ -71,8 +103,15 @@ export const missingForEngine = (registry: Registry, vehicle: VehicleInstance, j
     return [];
   }
   const places = job === 'start' ? [...(needs.start ?? []), ...(needs.run ?? [])] : (needs[job] ?? []);
-  return unfilledPlaces(vehicle, fitted.id, places);
+  return found(vehicle, fitted.id, places);
 };
+
+export const missingForEngine = (registry: Registry, vehicle: VehicleInstance, job: EngineJob): string[] =>
+  enginePlaces(registry, vehicle, job, unfilledPlaces);
+
+/** The fitted parts that cost the engine `job` by having failed. */
+export const failedForEngine = (registry: Registry, vehicle: VehicleInstance, job: EngineJob): string[] =>
+  enginePlaces(registry, vehicle, job, failedPlaces);
 
 /** The places' names as one list, as content joins them. */
 export const placeList = (registry: Registry, vehicle: VehicleInstance, places: readonly string[]): string => {

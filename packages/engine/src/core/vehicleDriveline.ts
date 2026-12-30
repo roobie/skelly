@@ -84,10 +84,24 @@ export interface DriveLocks {
 }
 
 /** What drives a build: its engine and gearbox, the legs the gearbox's output reaches, and what couples them. */
+/** What wear has taken from a drive (`vehicleCondition.ts`). */
+export interface DriveWear {
+  /** What is left of the engine's torque with the throttle open. */
+  readonly torqueScale?: number;
+  /** The highest forward gear the box still takes, where that is fewer than it has. */
+  readonly topGear?: number;
+  /** A failed engine, which the starter does not turn. */
+  readonly seized?: true;
+}
+
 export interface DrivePlan {
   readonly engine: VehicleEngine;
   /** None on a build with no gearbox, whose engine then drives nothing. */
   readonly gearbox?: VehicleGearbox;
+  /** The fitting that holds `gearbox`. */
+  readonly gearboxId?: string;
+  /** What wear has taken from the engine and the box; absent on a sound drive. */
+  readonly condition?: DriveWear;
   /**
    * The ratio the low range gears every leg down by, on a build with a part that offers one. It is one ratio for the
    * whole drive because such a part stands ahead of every leg (`admitDrive`), so a coupling, which works between
@@ -187,7 +201,7 @@ const walkDrive = (placed: DriveTopology, engine: DriveFitting, locked: Readonly
   const legs: DriveLeg[] = [];
   const couplings: CoupledOutput[][] = [];
   const dividers: Divider[] = [];
-  const geared: { box?: VehicleGearbox; lowRange?: number } = {};
+  const geared: { box?: VehicleGearbox; boxId?: string; lowRange?: number } = {};
   /** The outputs the legs behind one output of a node belong to: `within`, and a new output of the coupling it makes. */
   const outputIn = (outputs: CoupledOutput[] | undefined, within: readonly number[][]): readonly number[][] => {
     if (!outputs) {
@@ -273,6 +287,7 @@ const walkDrive = (placed: DriveTopology, engine: DriveFitting, locked: Readonly
   const gearBy = (node: DriveFitting, past: boolean): void => {
     if (!past && node.gearbox) {
       geared.box = node.gearbox;
+      geared.boxId = node.id;
     }
     if (node.lowRange !== undefined) {
       // Reductions one behind another multiply, as a box with one built in ahead of a two-speed case would.
@@ -339,7 +354,7 @@ export const drivePlanOf = (placed: DriveTopology): DrivePlan | undefined => {
   const { geared, legs, couplings } = walkDrive(placed, engine, new Set());
   return {
     engine: engine.engine!,
-    ...(geared.box && { gearbox: geared.box }),
+    ...(geared.box && { gearbox: geared.box, gearboxId: geared.boxId! }),
     ...(geared.lowRange === undefined ? {} : { lowRange: geared.lowRange }),
     legs,
     // With nothing locked every output is a set of legs.
@@ -418,29 +433,69 @@ const effective = (divider: Divider, wheels: readonly LockWheel[]): Divider | un
   return outputs.length > 1 && !stray ? { ...divider, outputs } : undefined;
 };
 
+/** Whether the drive passes through the part, or is wired on from it. An engine's own part gives it and passes none. */
+export const carriesDrive = (fitting: DriveFitting): boolean =>
+  [
+    fitting.gearbox,
+    fitting.finalDrive,
+    fitting.split,
+    fitting.coupled,
+    fitting.lockable,
+    fitting.lowRange,
+    fitting.drive,
+  ].some((value) => value !== undefined && value !== false);
+
+/**
+ * `drive` without what the parts in `failed` carry, so nothing is driven through them, whatever they are still wired
+ * to. The engine stays, as a failed one is still the build's engine.
+ */
+export const workingDrive = (drive: DriveTopology, failed: ReadonlySet<string>): DriveTopology =>
+  freezeSnapshot(
+    drive.map((fitting) =>
+      failed.has(fitting.id) && !fitting.engine ? { id: fitting.id, supportedBy: fitting.supportedBy } : fitting,
+    ),
+  ) as readonly DriveFitting[] as DriveTopology;
+
+/** A drive and its wheels. */
+interface Wheeled {
+  readonly drive: DriveTopology;
+  readonly wheels: readonly LockWheel[];
+}
+
+/** The differentials a drive's wheels let it join. */
+const dividersOf = ({ drive, wheels }: Wheeled, engine: DriveFitting) =>
+  walkDrive(drive, engine, new Set()).dividers.flatMap((divider) => effective(divider, wheels) ?? []);
+
 /**
  * The locks the drive admitted as `placed` offers on `wheels`, or none for a build with no engine or no fitted
  * differential to lock. A stage is offered for each role some differential of which has wheels on two of its outputs,
- * so a build short of a wheel or a shaft skips the role it can no longer lock.
+ * so a build short of a wheel or a shaft skips the role it can no longer lock. `working` is what failed parts leave of
+ * the drive: the same stages are offered, so a driver's choice stands, and each joins only what still works.
  */
-export const driveLocksOf = (placed: DriveTopology, wheels: readonly LockWheel[]): DriveLocks | undefined => {
+export const driveLocksOf = (
+  placed: DriveTopology,
+  wheels: readonly LockWheel[],
+  working?: Wheeled,
+): DriveLocks | undefined => {
   const engine = engineAmong(placed);
   if (!(engine && placed.some(({ lockable }) => lockable))) {
     return undefined;
   }
-  const dividers = walkDrive(placed, engine, new Set()).dividers.flatMap((divider) => effective(divider, wheels) ?? []);
+  const dividers = dividersOf({ drive: placed, wheels }, engine);
   const roles = LOCK_ROLES.filter((role) => dividers.some((divider) => divider.role === role));
+  const now = working ?? { drive: placed, wheels };
+  const joined = working ? dividersOf(working, engine) : dividers;
   const steps = roles.map((role, at): LockStep => {
-    const upTo = dividers.filter((divider) => roles.indexOf(divider.role) <= at);
+    const upTo = joined.filter((divider) => roles.indexOf(divider.role) <= at);
     return {
       role,
       dividers: upTo.filter((divider) => divider.role === role),
-      couplings: walkDrive(placed, engine, new Set(upTo.map(({ fittingId }) => fittingId))).couplings,
+      couplings: walkDrive(now.drive, engine, new Set(upTo.map(({ fittingId }) => fittingId))).couplings,
     };
   });
   const firstOpen = roles.findIndex((role) => dividers.some((divider) => divider.role === role && !divider.locked));
   const locked = firstOpen < 0 ? roles.length : firstOpen;
-  return { steps, factory: locked > 0 ? roles[locked - 1]! : 'open', ends: wheels.map(({ end }) => end) };
+  return { steps, factory: locked > 0 ? roles[locked - 1]! : 'open', ends: now.wheels.map(({ end }) => end) };
 };
 
 /** Whether a split declares `output` itself, so a name an object inherits, such as `constructor`, is none. */
@@ -865,6 +920,10 @@ export class Powertrain {
       this.starterHeld = from.starterHeld;
       // A gearbox changed at rest may have fewer gears than the one left in, or be gone.
       this.gear = plan.gearbox ? Math.min(from.gear, plan.gearbox.ratios.length) : NEUTRAL_GEAR;
+      // A gear wear has taken drops out.
+      if (this.gearLost(this.gear)) {
+        this.gear = NEUTRAL_GEAR;
+      }
       this.low = from.low;
       this.shifting = from.shifting;
       this.slipped = from.slipped;
@@ -892,6 +951,19 @@ export class Powertrain {
 
   get stopped(): boolean {
     return !this.running;
+  }
+
+  /** Whether wear has taken the forward gear `gear` from the box. */
+  gearLost(gear: number): boolean {
+    const { gearbox, condition } = this.plan;
+    return condition?.topGear !== undefined && gear > condition.topGear && gear <= gearbox!.ratios.length;
+  }
+
+  /** What the engine's curve gives at `revs`, less what wear has taken. */
+  private curveTorque(revs: number): number {
+    const torque = curveAt(this.plan.engine.torqueCurve, revs);
+    const scale = this.plan.condition?.torqueScale;
+    return scale === undefined ? torque : torque * scale;
   }
 
   /** What the engine did on the drive step since the last call; undefined when there was none, or it is stopped. */
@@ -1023,6 +1095,11 @@ export class Powertrain {
     return gearbox !== undefined && this.shiftIn(gearbox, to, speeds);
   }
 
+  /** Whether the box takes the forward gear `to`; an automatic picks its own, so any asks it to drive forwards. */
+  private hasGear({ shift, ratios }: VehicleGearbox, to: number): boolean {
+    return Number.isInteger(to) && to >= 1 && (shift === 'automatic' || (to <= ratios.length && !this.gearLost(to)));
+  }
+
   private shiftIn(gearbox: VehicleGearbox, to: number, speeds: readonly number[]): boolean {
     const { engine } = this.plan;
     const automatic = gearbox.shift === 'automatic';
@@ -1030,7 +1107,7 @@ export class Powertrain {
       this.gear = NEUTRAL_GEAR;
       return true;
     }
-    if (to !== REVERSE_GEAR && !(Number.isInteger(to) && to >= 1 && (automatic || to <= gearbox.ratios.length))) {
+    if (to !== REVERSE_GEAR && !this.hasGear(gearbox, to)) {
       return false;
     }
     const forward = this.gear > NEUTRAL_GEAR;
@@ -1120,7 +1197,7 @@ export class Powertrain {
 
   /** The torque an automatic box's engine makes at `revs` with the throttle open: never slower than its peak torque. */
   private torqueAt(revs: number): number {
-    return curveAt(this.plan.engine.torqueCurve, Math.max(revs, this.launchRevs));
+    return this.curveTorque(Math.max(revs, this.launchRevs));
   }
 
   /** The speed of an engine the wheels do not turn: it follows the pedal from idle to the redline. */
@@ -1141,7 +1218,8 @@ export class Powertrain {
     { throttle, pullIn }: GearChoice,
   ): number {
     const { idleRevs, redlineRevs } = this.plan.engine;
-    const [highest, revsIn] = [ratios.length, (at: number) => speed * ratios[at - 1]! * REVS_PER_RADIAN];
+    const highest = this.plan.condition?.topGear ?? ratios.length;
+    const revsIn = (at: number) => speed * ratios[at - 1]! * REVS_PER_RADIAN;
     if (throttle > 0) {
       const holding = pullIn(gear);
       if (gear < highest && pullIn(gear + 1) > holding * (1 + shiftMargin)) {
@@ -1199,7 +1277,7 @@ export class Powertrain {
       const rev = (revs - engine.idleRevs) / (engine.redlineRevs - engine.idleRevs);
       return {
         revs,
-        drive: throttle * curveAt(engine.torqueCurve, turning) * ratio,
+        drive: throttle * this.curveTorque(turning) * ratio,
         braking: -Math.sign(output) * (1 - throttle) * engine.brakingNm * rev * ratio,
         ...(throttle <= 0 && turning > engine.idleRevs && { overrun: true }),
       };
@@ -1241,7 +1319,7 @@ export class Powertrain {
   private slipping(throttle: number, ratio: number, turning: number): Output {
     const revs = this.heldRevs(throttle);
     this.engagement = Math.min(Math.max(turning / revs, 0), 1);
-    return { revs, drive: throttle * curveAt(this.plan.engine.torqueCurve, revs) * ratio, braking: 0 };
+    return { revs, drive: throttle * this.curveTorque(revs) * ratio, braking: 0 };
   }
 
   private stop(): void {
@@ -1269,7 +1347,7 @@ export class Powertrain {
     this.starterHeld = undefined;
     if (this.running) {
       this.stop();
-    } else {
+    } else if (!this.plan.condition?.seized) {
       this.running = true;
       this.slipped = 0;
     }

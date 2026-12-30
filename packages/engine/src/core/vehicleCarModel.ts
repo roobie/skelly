@@ -4,9 +4,18 @@ import type { Registry } from './content.ts';
 import type { VehicleTyre } from './schema.ts';
 import { type PlacedFitting, rollingRadius } from './vehicleBlueprint.ts';
 import { brakesOf, type WheelBrake } from './vehicleBrakes.ts';
-import { type DrivePlan, driveLocksOf, driveReachOf, lockWheelsOf } from './vehicleDriveline.ts';
+import { engineWear, failedFittings, runningGearWear, topGearOf } from './vehicleCondition.ts';
+import {
+  type DriveLocks,
+  type DrivePlan,
+  driveLocksOf,
+  driveReachOf,
+  lockWheelsOf,
+  workingDrive,
+} from './vehicleDriveline.ts';
+import { engineFitting } from './vehicleFuel.ts';
 import { buildDrive, type VehicleInstance } from './vehicleInstances.ts';
-import { unfilledPlaces } from './vehicleNeeds.ts';
+import { unmetPlaces } from './vehicleNeeds.ts';
 import type { ParkedPlacement } from './vehiclePose.ts';
 import { assembledBuild, yawForFacing } from './vehicleProjection.ts';
 import { type AntiRollBar, type SuspensionBeam, springsOf, suspensionOf } from './vehicleSuspension.ts';
@@ -57,6 +66,8 @@ export interface WheelFitting {
    * it. Absent on a wheel with none.
    */
   readonly hubParts?: readonly HubPart[];
+  /** Extra rolling resistance from worn running gear, as a share of the load on the wheel; absent on sound gear. */
+  readonly drag?: number;
 }
 
 /** A fitting at a wheel's hub. */
@@ -150,6 +161,7 @@ export const laidTrack = (wrapped: readonly WheelFitting[], bandMassKg: number):
           leg: from.leg,
           sprung: false,
           ...(from.trackSide === undefined ? {} : { trackSide: from.trackSide }),
+          ...(from.drag === undefined ? {} : { drag: from.drag }),
         };
       }),
     ];
@@ -205,14 +217,21 @@ export const carModelOf = (registry: Registry, vehicle: VehicleInstance): CarMod
   const steered = resting(
     placed.map((part) => {
       const needs = registry.items.get(part.part)?.vehicle?.steeringNeeds;
-      return needs && unfilledPlaces(vehicle, part.id, needs).length > 0
+      return needs && unmetPlaces(vehicle, part.id, needs).length > 0
         ? { ...part, capabilities: part.capabilities.filter((capability) => capability !== 'steered') }
         : part;
     }),
     'steered',
   );
   const topology = buildDrive(vehicle, placed);
-  const { plan: drive, roadWheels: onRoad, runs: onTracks } = driveReachOf(topology, placed);
+  const failed = failedFittings(vehicle);
+  const working = failed.size > 0 ? workingDrive(topology, failed) : topology;
+  const { plan: drive, roadWheels: onRoad, runs: onTracks } = driveReachOf(working, placed);
+  /** What a wheel, or a track and what it wraps, takes of the drive and the drag its running gear adds. */
+  const worn = (ids: readonly string[], leg: number | undefined) => {
+    const { drag, cut } = runningGearWear(registry, vehicle, ids);
+    return { leg: cut ? undefined : leg, ...(drag > 0 && { drag }) };
+  };
   const authored = registry.vehicleBlueprints.get(vehicle.blueprint ?? '')?.fittings ?? [];
   const tracks = placed.filter(({ capabilities }) => capabilities.includes('track'));
   const at = new Map(vehicle.fittings.map((fitting) => [fitting.id, fitting.at]));
@@ -237,11 +256,14 @@ export const carModelOf = (registry: Registry, vehicle: VehicleInstance): CarMod
     leg,
     sprung: fitting.capabilities.includes('wheel'),
   });
-  const roadRims = onRoad.map(({ part, leg }) => wheelOf(part, leg));
-  const trackRims = onTracks.map(({ track, wrapped, leg }) => ({
-    track,
-    rims: wrapped.map((fitting) => wheelOf(fitting, leg, track)),
-  }));
+  const roadRims = onRoad.map(({ part, leg }): WheelFitting => {
+    const { leg: kept, ...drag } = worn([part.id], leg);
+    return { ...wheelOf(part, kept), ...drag };
+  });
+  const trackRims = onTracks.map(({ track, wrapped, leg }) => {
+    const { leg: kept, ...drag } = worn([track.id, ...wrapped.map(({ id }) => id)], leg);
+    return { track, rims: wrapped.map((fitting): WheelFitting => ({ ...wheelOf(fitting, kept, track), ...drag })) };
+  });
   const hubs = hubPartsOf(placed, [...roadRims, ...trackRims.flatMap(({ rims }) => rims)], at, spinning);
   const withHubs = (rim: WheelFitting): WheelFitting => {
     const hubParts = hubs.get(rim.fittingId!);
@@ -280,17 +302,37 @@ export const carModelOf = (registry: Registry, vehicle: VehicleInstance): CarMod
   ];
   const { beams, bars } = suspensionOf(placed, wheels);
   // In the order of `wheels`, which the locks' ends are read by.
-  const locks =
-    drive && topology.some(({ lockable }) => lockable)
-      ? driveLocksOf(
-          topology,
-          lockWheelsOf(
-            vehicle.sites,
-            roadWheels,
-            bands.flatMap(({ stations }) => stations),
-          ),
-        )
-      : undefined;
+  const lockLegs = lockWheelsOf(
+    vehicle.sites,
+    roadWheels,
+    bands.flatMap(({ stations }) => stations),
+  );
+  /** The stages a build's locks engage in are those of its parts as fitted, whatever has failed among them. */
+  const locksOf = (): DriveLocks | undefined => {
+    if (!(drive && topology.some(({ lockable }) => lockable))) {
+      return undefined;
+    }
+    if (working === topology) {
+      return driveLocksOf(topology, lockLegs);
+    }
+    const fitted = driveReachOf(topology, placed);
+    const road = fitted.roadWheels.map(({ part, leg }) => ({ fittingId: part.id, leg }));
+    return driveLocksOf(topology, lockWheelsOf(vehicle.sites, road, fitted.runs), {
+      drive: working,
+      wheels: lockLegs,
+    });
+  };
+  const locks = locksOf();
+  const engine = engineFitting(registry, vehicle);
+  const box = drive?.gearboxId === undefined ? undefined : vehicle.fittings.find(({ id }) => id === drive.gearboxId);
+  const gears = drive?.gearbox?.ratios.length ?? 0;
+  const topGear = box ? topGearOf(registry, box.item, gears) : gears;
+  const wear = { ...(engine && engineWear(registry, engine.item)), ...(topGear < gears && { topGear }) };
+  const plan = drive && {
+    ...drive,
+    ...(locks && { locks }),
+    ...(Object.keys(wear).length > 0 && { condition: wear }),
+  };
   return {
     massKg,
     centreOfMass,
@@ -300,13 +342,13 @@ export const carModelOf = (registry: Registry, vehicle: VehicleInstance): CarMod
       .filter(({ id, capabilities }) => !(capabilities.includes('wheel') || runningGear.has(id)))
       .flatMap(({ collision }) => collision),
     wheels,
-    drive: locks ? { ...drive!, locks } : drive,
+    drive: plan,
     beams,
     bars,
     brakes: brakesOf(placed, turning, (holder, wheel) => {
       const needs = placed.find(({ id }) => id === holder)?.brake?.needs;
       const position = vehicle.sites.find(({ id }) => id === wheel)?.site?.position;
-      return !needs || unfilledPlaces(vehicle, holder, needs, position).length === 0;
+      return !needs || unmetPlaces(vehicle, holder, needs, position).length === 0;
     }),
   };
 };

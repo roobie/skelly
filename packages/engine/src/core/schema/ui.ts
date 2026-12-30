@@ -113,6 +113,22 @@ const UiScreenTextSchema = strictObject({
     /** An empty place named as missing that offers no work. */
     noWork: [],
     cancel: [],
+    /** A place whose part has failed, as a line names it. */
+    failedPart: ['part'],
+    /** The lines naming the failed parts that cost a build braking, steering or charging. */
+    failedBrakes: ['parts'],
+    failedSteering: ['parts'],
+    failedCharging: ['parts'],
+    /** What a fitted part's condition costs, on its site. */
+    partReducedPower: [],
+    partTopGear: ['gear'],
+    partDrag: [],
+    partNoDrive: [],
+    partNoStart: [],
+    partNoCharge: [],
+    partNoBrakes: [],
+    partNoSteering: [],
+    partFailed: [],
   }),
   /**
    * Firearm slot names: one per exported mount kind, numbered in export order among slots of that kind, plus the

@@ -25,6 +25,8 @@ export interface ContactContext {
    * stopped engine outlast the model when the car is set down again.
    */
   readonly powertrain: Powertrain | undefined;
+  /** How far each wheel was drawn turned by the model this one replaces; a drawing only, which no step reads. */
+  readonly drawnSpins?: readonly number[];
   /** Whether the terrain built around the car reaches `point`; beyond it a ray that finds no ground proves nothing. */
   readonly groundKnownAt: (point: { readonly x: number; readonly y: number; readonly z: number }) => boolean;
 }

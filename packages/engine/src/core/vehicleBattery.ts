@@ -7,6 +7,7 @@
 import { batteryCapacityMicrojoules, batteryEnergy } from './consumable.ts';
 import type { Registry } from './content.ts';
 import type { VehicleEngine } from './schema.ts';
+import { partFailed } from './vehicleCondition.ts';
 import type { VehicleInstance } from './vehicleInstances.ts';
 
 const MICROJOULES_PER_JOULE = 1_000_000;
@@ -14,11 +15,18 @@ const MICROJOULES_PER_WATT_HOUR = 3600 * MICROJOULES_PER_JOULE;
 
 type Fitting = VehicleInstance['fittings'][number];
 
-/** The fitted batteries, in build order. */
-export const batteriesOf = (registry: Registry, vehicle: VehicleInstance): readonly Fitting[] =>
+const fittedBatteries = (registry: Registry, vehicle: VehicleInstance): readonly Fitting[] =>
   vehicle.fittings.filter(
     ({ item }) => registry.items.get(item.type)?.vehicle?.capabilities.includes('battery') === true,
   );
+
+/** The fitted batteries that still give and take charge, in build order: a failed one keeps what it holds. */
+export const batteriesOf = (registry: Registry, vehicle: VehicleInstance): readonly Fitting[] =>
+  fittedBatteries(registry, vehicle).filter(({ item }) => !partFailed(item));
+
+/** Whether a fitted battery has failed. */
+export const batteryFailed = (registry: Registry, vehicle: VehicleInstance): boolean =>
+  fittedBatteries(registry, vehicle).some(({ item }) => partFailed(item));
 
 export const startMicrojoules = ({ startWattHours }: VehicleEngine): number =>
   Math.round(startWattHours * MICROJOULES_PER_WATT_HOUR);

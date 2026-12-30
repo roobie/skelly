@@ -168,11 +168,14 @@ export const createArcadeModel = (context: ContactContext): ContactModel => {
     steered,
   }));
   let steer = 0;
-  const spins = wheels.map(() => 0);
+  const spins = wheels.map((_, index) => context.drawnSpins?.[index] ?? 0);
   const offsets = wheels.map(() => -ARCADE_TUNING.travelMetres);
   const grounded = wheels.map(() => false);
   const pressings = wheels.map(() => 0);
   const loads = restingLoadShares(car.wheels, car.centreOfMass).map((share) => share * massKg);
+  // This model has one speed for the whole car, so worn corners drag it by their share of its weight, to neither side.
+  const wornDrag =
+    loads.reduce((sum, load, index) => sum + (car.wheels[index]!.drag ?? 0) * load, 0) * (gravity / massKg);
   const stiffness = loads.map(
     (load) => load * (2 * Math.PI * ARCADE_TUNING.suspensionHz) * (2 * Math.PI * ARCADE_TUNING.suspensionHz),
   );
@@ -313,7 +316,7 @@ export const createArcadeModel = (context: ContactContext): ContactModel => {
   /** The change in speed along the nose from the tyres and the brakes. */
   const braking = (input: DriveInput, along: number): number => {
     const brakes = ARCADE_TUNING.brakeDecel * Math.max(input.brake, input.handbrake ? 1 : 0);
-    return slowing(along, resistance.rollingDecel + brakes);
+    return slowing(along, resistance.rollingDecel + wornDrag + brakes);
   };
 
   /** The extra braking that stops a car short of a drop it is moving towards. */
