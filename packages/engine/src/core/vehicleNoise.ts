@@ -4,18 +4,8 @@
  */
 import type { Registry } from './content.ts';
 import { engineOf } from './vehicleFuel.ts';
-import type { VehicleInstance } from './vehicleInstances.ts';
+import type { EngineEffort, VehicleInstance } from './vehicleInstances.ts';
 import { missingForEngine } from './vehicleNeeds.ts';
-
-/** How hard the engine works, as `DrivenState` keeps it: each from none to all of it. */
-export interface EngineEffort {
-  /** The share of the way from idle to the redline. */
-  readonly revShare: number;
-  /** The throttle. */
-  readonly load: number;
-}
-
-export const IDLE_EFFORT: EngineEffort = { revShare: 0, load: 0 };
 
 /** The key an engine's sound goes by, which tells it from every other source; see `agentHearing.ts`. */
 const ENGINE_SOURCE = 'engine:';

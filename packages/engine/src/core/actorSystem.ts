@@ -136,6 +136,7 @@ import type { SiteSpill } from './siteSpill.ts';
 import { freezeSnapshot } from './snapshotData.ts';
 import { type SolidBricks, testedBricks } from './solidBricks.ts';
 import type { SoundId } from './soundEvents.ts';
+import { copyFamiliar } from './soundFamiliarity.ts';
 import { footprintsTouch, humanBodyDimensions, spawnFootprint } from './spawnClearance.ts';
 import { updateStepOffset } from './stepOffset.ts';
 import type { VehicleSolids } from './vehicleSolids.ts';
@@ -1185,7 +1186,7 @@ export class ActorSystem {
           ...(horde.approach === undefined ? {} : { approach: { ...horde.approach } }),
           ...(horde.siege === undefined ? {} : { siege: copySiege(horde.siege) }),
           ...(horde.refused === undefined ? {} : { refused: copyRefusal(horde.refused) }),
-          habituated: horde.habituated.map((habituation) => ({ ...habituation })),
+          habituated: copyFamiliar(horde.habituated),
           glass: copyGlassMemory(horde.glass),
           lastNoiseId: horde.lastNoiseId,
         },
@@ -1379,6 +1380,8 @@ export class ActorSystem {
                     ? {}
                     : { activeLight: lightSpotOf(actor.agent.activeLight) }),
                   spentLights: copySpentLights(actor.agent.spentLights),
+                  ...(actor.agent.engine === undefined ? {} : { engine: { ...actor.agent.engine } }),
+                  familiar: copyFamiliar(actor.agent.familiar),
                 },
               }),
           ...fields,
@@ -1469,6 +1472,7 @@ export class ActorSystem {
               modeTimer: 0,
               searchAnchor: undefined,
               spentLights: [],
+              familiar: [],
               searchTimer: 0,
               searchStrolling: false,
               searchHeading: copy(direction),

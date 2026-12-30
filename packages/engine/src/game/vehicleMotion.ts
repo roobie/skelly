@@ -3,6 +3,7 @@
  * that blocks no cells, and the owner carries the build by it each physics step.
  */
 
+import type { ContinuousSound } from '../core/actorSense.ts';
 import type { Registry } from '../core/content.ts';
 import type { Vec3 } from '../core/coords.ts';
 import type { Body } from '../core/physics.ts';
@@ -20,7 +21,12 @@ import {
 import { engineStep } from '../core/vehicleEngineStep.ts';
 import { engineOf } from '../core/vehicleFuel.ts';
 import { starterRefusal, starterRefusalMessage } from '../core/vehicleIgnition.ts';
-import type { DrivenState, VehicleInstance, VehicleInstances } from '../core/vehicleInstances.ts';
+import {
+  type DrivenState,
+  IDLE_EFFORT,
+  type VehicleInstance,
+  type VehicleInstances,
+} from '../core/vehicleInstances.ts';
 import type {
   DriverState,
   MotionStep,
@@ -29,6 +35,7 @@ import type {
   VehicleMotionState,
   Velocity,
 } from '../core/vehicleMotionPort.ts';
+import { engineRadiusMetres, engineSourceKey } from '../core/vehicleNoise.ts';
 import type { ObstacleSource } from '../core/vehicleObstacles.ts';
 import { type BodyPose, bodyPoseOf, carriedPose, IDENTITY_POSE } from '../core/vehiclePose.ts';
 import { asksToStart, atRest, type RestState, restStep } from '../core/vehicleRest.ts';
@@ -93,7 +100,12 @@ interface Drove {
   readonly work: EngineWork | undefined;
   /** Whether its engine caught on this step. */
   readonly caught: boolean;
+  /** What the step read and asked of the engine. */
+  readonly revs: number;
+  readonly throttle: number;
 }
+
+const share = (value: number): number => Math.min(1, Math.max(0, value));
 
 /** A powertrain cut out with its starter still to be let go, as `Powertrain.cutOut` leaves a moving one. */
 const stoppedUnderKey = ({ starterHeld: _, ...state }: PowertrainState): PowertrainState => ({
@@ -125,6 +137,8 @@ export class VehicleMotion {
   private pending: DriveInput | undefined;
   private starterRefused = false;
   private moving: Moving | undefined;
+  /** See `engineSounds`; dropped by every step. */
+  private sounds: readonly ContinuousSound[] | undefined;
   /** See `shapeOf`. */
   private readonly shapes = new WeakMap<VehicleInstance, CarModel>();
   /** What the last step of an engine that turns no wheel read, for `driveView`; a save drops it. */
@@ -183,6 +197,7 @@ export class VehicleMotion {
     }
     // Before any early return: engines run on whether or not anyone sits in a car or a body is awake.
     this.burn(drove);
+    this.sounds = undefined;
     const { occupied } = seat;
     if (!occupied) {
       return;
@@ -213,6 +228,37 @@ export class VehicleMotion {
     }
     const takes = (next: VehicleInstance) => port!.reshape(vehicleId, next);
     return vehicles.swingOpen(registry, vehicleId, { ...change, ...(moving && { takes }) }, atSimSeconds);
+  }
+
+  /**
+   * What every running engine sounds to the dead, as the last step left it: one list, built once for all who listen. A
+   * standing build's own cells do not muffle it.
+   */
+  engineSounds(): readonly ContinuousSound[] {
+    this.sounds ??= [...this.options.vehicles.drivenRecords].flatMap(([vehicleId, driven]) =>
+      driven.powertrain?.running ? this.engineSound(vehicleId, driven) : [],
+    );
+    return this.sounds;
+  }
+
+  private engineSound(vehicleId: number, { runs = 0, effort = IDLE_EFFORT }: DrivenState): ContinuousSound[] {
+    const { registry, vehicles, blockSize, cellsOf } = this.options;
+    const radiusMetres = engineRadiusMetres(registry, vehicles.get(vehicleId)!, effort);
+    if (radiusMetres === undefined) {
+      return [];
+    }
+    const moving = this.moving?.vehicleId === vehicleId ? this.moving : undefined;
+    const { x, y, z } = (moving?.pose ?? this.parkedPose(vehicleId)).position;
+    const own = moving ? undefined : new Set(cellsOf(vehicleId).map((cell) => cell.join()));
+    return [
+      {
+        key: engineSourceKey(vehicleId),
+        start: runs,
+        pos: [x / blockSize, y / blockSize, z / blockSize],
+        radiusMetres,
+        ...(own && { ownCell: (cx: number, cy: number, cz: number) => own.has(`${cx},${cy},${cz}`) }),
+      },
+    ];
   }
 
   driveView(vehicleId: number): DriveView | undefined {
@@ -463,7 +509,7 @@ export class VehicleMotion {
     }
     this.free = { vehicleId, reading };
     this.keep(vehicleId, { handbrake: input.handbrake, powertrain: powertrain.state() });
-    return { vehicleId, work: powertrain.takeWork(), caught };
+    return { vehicleId, work: powertrain.takeWork(), caught, revs: reading.revs, throttle: input.throttle };
   }
 
   /**
@@ -484,7 +530,7 @@ export class VehicleMotion {
     const { registry, vehicles, seat, stepSimSeconds, notice } = this.options;
     const vehicle = vehicles.get(vehicleId)!;
     const engine = engineOf(registry, vehicle);
-    const { handbrake, powertrain, fuelRemainder = 0, chargeRemainder = 0 } = driven;
+    const { handbrake, powertrain, fuelRemainder = 0, chargeRemainder = 0, runs = 0 } = driven;
     if (!(powertrain && engine)) {
       return;
     }
@@ -509,6 +555,14 @@ export class VehicleMotion {
       handbrake,
       powertrain: stops ? (moving?.state() ?? stoppedUnderKey(powertrain)) : powertrain,
       ...owed,
+      runs: drove?.caught ? runs + 1 : runs,
+      effort:
+        drove && !stops
+          ? {
+              revShare: share((drove.revs - engine.idleRevs) / (engine.redlineRevs - engine.idleRevs)),
+              load: share(drove.throttle),
+            }
+          : IDLE_EFFORT,
     });
     if (stops && seat.occupied?.vehicleId === vehicleId) {
       notice(why);
@@ -522,11 +576,15 @@ export class VehicleMotion {
       powertrain,
       fuelRemainder = this.options.vehicles.driven(vehicleId)?.fuelRemainder,
       chargeRemainder = this.options.vehicles.driven(vehicleId)?.chargeRemainder,
+      runs = this.options.vehicles.driven(vehicleId)?.runs,
+      effort = this.options.vehicles.driven(vehicleId)?.effort,
     }: {
       handbrake: boolean;
       powertrain: PowertrainState | undefined;
       fuelRemainder?: DrivenState['fuelRemainder'];
       chargeRemainder?: DrivenState['chargeRemainder'];
+      runs?: DrivenState['runs'];
+      effort?: DrivenState['effort'];
     },
   ): void {
     const { vehicles } = this.options;
@@ -536,6 +594,8 @@ export class VehicleMotion {
         ...(powertrain && { powertrain }),
         ...(fuelRemainder && { fuelRemainder }),
         ...(chargeRemainder && { chargeRemainder }),
+        ...(runs && { runs }),
+        ...(effort && (effort.revShare > 0 || effort.load > 0) && { effort }),
       });
     }
   }
@@ -586,7 +646,9 @@ export class VehicleMotion {
     }
     let drove: Drove | undefined;
     if (powertrain) {
-      drove = { vehicleId, work: powertrain.takeWork(), caught };
+      // A step the model reads nothing on is taken as idling.
+      const revs = step.reading?.revs ?? car.drive!.engine.idleRevs;
+      drove = { vehicleId, work: powertrain.takeWork(), caught, revs, throttle: input.throttle };
       this.keep(vehicleId, { handbrake: input.handbrake, powertrain: powertrain.state() });
     } else {
       drove = this.freeStep(vehicleId, car, input);

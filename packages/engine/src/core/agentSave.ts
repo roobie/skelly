@@ -11,6 +11,7 @@ import type { Vec3 } from './coords.ts';
 import { copyGlassMemory, validGlassMemory } from './glassHearing.ts';
 import { copySpentLights, lightSpotOf, sameLightPlace, validLightMemory } from './lightMemory.ts';
 import type { RngState } from './random.ts';
+import { copyFamiliar, validFamiliar } from './soundFamiliarity.ts';
 
 export const validObstacleWanderState = (actor: ActorState): boolean =>
   actor.agent === undefined ||
@@ -55,6 +56,7 @@ export const validActorEventState = (actor: ActorState): boolean =>
       (Number.isSafeInteger(actor.agent.lastNoiseId) && actor.agent.lastNoiseId >= 0)) &&
     validLightMemory(actor.agent) &&
     validLightWorkState(actor) &&
+    validFamiliar(actor.agent.familiar) &&
     (actor.agent.stimulusAt === undefined ||
       (Number.isFinite(actor.agent.stimulusAt) && actor.agent.stimulusAt >= 0)) &&
     (actor.agent.lastAlertAt === undefined ||
@@ -100,6 +102,8 @@ const agentSnapshotProjectors = {
   lastPerceived: (actor) => (actor.lastPerceived === undefined ? undefined : [...actor.lastPerceived]),
   activeLight: (actor) => (actor.activeLight === undefined ? undefined : lightSpotOf(actor.activeLight)),
   spentLights: (actor) => copySpentLights(actor.spentLights),
+  engine: (actor) => (actor.engine === undefined ? undefined : { ...actor.engine }),
+  familiar: (actor) => copyFamiliar(actor.familiar),
   stimulusAt: (actor) => actor.stimulusAt,
   lastAlertAt: (actor) => actor.lastAlertAt,
 } satisfies {

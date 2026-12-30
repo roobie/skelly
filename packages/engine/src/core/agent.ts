@@ -22,18 +22,22 @@ import {
   unit,
   WalkingSpeedOwner,
 } from './actorMotion.ts';
-import type { ContinuousSound, PlayerSense } from './actorSense.ts';
+import type { ContinuousSound, PlayerSense, SoundHearing } from './actorSense.ts';
 import { type Actor, type AgentMode, copy } from './actorState.ts';
 import type { ActorSystemOptions, ObstacleBlow } from './actorSystem.ts';
 import type { ActorTickScratch } from './actorTickScratch.ts';
 import type { AgentHorde, StrikeTarget } from './agentHorde.ts';
 import {
   farBearingTarget,
+  heardTarget,
   hearingTier,
   hearPulses,
   sameInvestigationFloor,
   seesPlayer,
   seesSpotDark,
+  soundTier,
+  surerHearing,
+  surerTier,
   visibleLightTarget,
 } from './agentPerception.ts';
 import type { Blow } from './blow.ts';
@@ -45,7 +49,11 @@ import { resolveBodyStrike } from './meleeStrike.ts';
 import { newNoises } from './noise.ts';
 import { type Body, CONTACT_SKIN, type PhysicsParams, stepBody } from './physics.ts';
 import { rayBox, type SolidAt } from './raycast.ts';
+import { familiarise, listensNow, stillFamiliar } from './soundFamiliarity.ts';
+import { isEngineSource } from './vehicleNoise.ts';
 
+/** How near its body an investigator has found the engine it went for, as near as it comes to any place it walks to. */
+const ENGINE_FOUND_METRES = 1;
 /** How far past its own box a body strikes a piece it attacks: less than any wall, so never through one. */
 const STRIKE_REACH_METRES = 0.25;
 
@@ -113,7 +121,13 @@ export class AgentController {
     this.queueHarm = queueHarm;
   }
 
-  private readonly chainStimuli: { caller: Actor; origin: Vec3; target: Vec3; glass: GlassOrigin | null }[] = [];
+  private readonly chainStimuli: {
+    caller: Actor;
+    origin: Vec3;
+    target: Vec3;
+    glass: GlassOrigin | null;
+    engine: { source: string; start: number } | undefined;
+  }[] = [];
 
   prepareDecisionRng(): void {
     this.tickScratch.rng = this.tickScratch.actor.agent!.behaviorRng;
@@ -183,6 +197,109 @@ export class AgentController {
       noises,
     );
     scratch.tier = scratch.sees ? undefined : (scratch.heard?.tier ?? hearingTier(hearing));
+    scratch.engine = this.listenForEngine(soundBlocking);
+  }
+
+  /**
+   * The engine this member hears, on the steps it listens: the surest of those it isn't used to, and the one it is
+   * already after unless another is surer. A horde's members leave listening to their horde.
+   */
+  private listenForEngine(soundBlocking: SolidAt): ActorTickScratch['engine'] {
+    const { actor, player, time, dt, id, blockSize, sees } = this.tickScratch;
+    const { tuning } = this.options;
+    const agent = actor.agent!;
+    if (agent.hordeId !== undefined || !listensNow(id, time, dt, tuning)) {
+      return;
+    }
+    const sources = player.soundSources ?? [];
+    agent.familiar = stillFamiliar(agent.familiar, sources, tuning, blockSize);
+    const { engine } = agent;
+    if (engine && !sources.some(({ key, start }) => key === engine.source && start === engine.start)) {
+      agent.engine = undefined;
+    }
+    return sees ? undefined : this.surestEngine(sources, soundBlocking);
+  }
+
+  private surestEngine(sources: readonly ContinuousSound[], isSolid: SolidAt): ActorTickScratch['engine'] {
+    const { actor, type, pos, blockSize } = this.tickScratch;
+    const { familiar, engine } = actor.agent!;
+    const { tuning } = this.options;
+    let surest: { source: ContinuousSound; hearing: SoundHearing } | undefined;
+    let followed: typeof surest;
+    for (const source of sources) {
+      if (!isEngineSource(source.key) || familiar.some((used) => used.source === source.key)) {
+        continue;
+      }
+      const hearing = soundTier({ def: type, from: pos, source, blockSize, isSolid, tuning });
+      if (!hearing) {
+        continue;
+      }
+      if (source.key === engine?.source) {
+        followed = { source, hearing };
+      }
+      if (!surest || surerHearing(hearing, surest.hearing) < 0) {
+        surest = { source, hearing };
+      }
+    }
+    const best = followed && surest && !surerTier(surest.hearing.tier, followed.hearing.tier) ? followed : surest;
+    return best && { source: best.source, tier: best.hearing.tier };
+  }
+
+  /** Whether the engine heard this step draws the member: `follow` for the one it is after, moved on. */
+  private takesEngine(): 'accept' | 'follow' | undefined {
+    const { actor, engine: heard } = this.tickScratch;
+    if (!heard) {
+      return;
+    }
+    const { mode, engine, investigationTier, activeLight } = actor.agent!;
+    if (engine?.source === heard.source.key && (mode === 'investigate' || mode === 'hesitate')) {
+      // A bearing is walked out before another is listened for.
+      return heard.tier === 'near' ? 'follow' : undefined;
+    }
+    const free = mode === 'idle' || mode === 'stroll' || mode === 'hesitate' || mode === 'search' || mode === 'return';
+    const surer = mode === 'investigate' && investigationTier === 'far' && heard.tier === 'near';
+    return !activeLight && (free || surer) ? 'accept' : undefined;
+  }
+
+  /** Keeps the member used to the engine it was after, where it was last heard near. */
+  private getUsedToEngine(actor: Actor): void {
+    const agent = actor.agent!;
+    const { engine } = agent;
+    if (!engine) {
+      return;
+    }
+    const run = (this.tickScratch.player.soundSources ?? []).filter(({ start }) => start === engine.start);
+    const at = agent.investigationTier === 'near' ? agent.lastPerceived : undefined;
+    agent.familiar = familiarise(agent.familiar, run, engine.source, at);
+    agent.engine = undefined;
+  }
+
+  /** Whether the member stands by the engine it went for, whose own body keeps it from the middle of it. */
+  private atEngine(actor: Actor): boolean {
+    const { engine, investigationTier } = actor.agent!;
+    const { player, blockSize } = this.tickScratch;
+    if (!engine || investigationTier !== 'near') {
+      return false;
+    }
+    const own = player.soundSources?.find(({ key }) => key === engine.source)?.ownCell;
+    if (!own) {
+      return false;
+    }
+    const { body } = actor;
+    const reach = ENGINE_FOUND_METRES / blockSize;
+    const [x, y, z] = body.pos;
+    const halfWidth = body.halfWidth + reach;
+    const halfDepth = (body.halfDepth ?? body.halfWidth) + reach;
+    for (let cx = Math.floor(x - halfWidth); cx <= Math.floor(x + halfWidth); cx++) {
+      for (let cz = Math.floor(z - halfDepth); cz <= Math.floor(z + halfDepth); cz++) {
+        for (let cy = Math.floor(y); cy <= Math.floor(y + body.height); cy++) {
+          if (own(cx, cy, cz)) {
+            return true;
+          }
+        }
+      }
+    }
+    return false;
   }
 
   private tickHesitation(): boolean {
@@ -199,6 +316,7 @@ export class AgentController {
       this.setMode(actor, 'investigate');
       actor.agent!.stimulusAt = time;
     } else {
+      this.getUsedToEngine(actor);
       actor.agent!.leanTarget = copy(actor.agent!.lastPerceived!);
       actor.agent!.refusedAt = time;
       actor.agent!.lastPerceived = undefined;
@@ -217,20 +335,19 @@ export class AgentController {
       return;
     }
     this.ignoreLightsWhileAttacking();
-    this.resolveAttention();
+    const drawn = this.resolveAttention();
     const suspicious =
       actor.agent!.refusedAt !== undefined &&
       time - actor.agent!.refusedAt < actor.type.agent!.hearingModel.refusalSuspicionSimSeconds;
     if (
       (previous === 'idle' || previous === 'stroll') &&
       actor.agent!.mode === 'investigate' &&
-      tier &&
-      this.tickScratch.heard &&
+      (drawn !== undefined || (tier && this.tickScratch.heard)) &&
       !sees &&
       !lightTarget &&
       actor.agent!.hordeId === undefined &&
       !suspicious &&
-      this.tickScratch.heard.radiusMetres < actor.type.agent!.hearingModel.loudNoiseRadiusMetres
+      (drawn ?? this.tickScratch.heard!.radiusMetres) < actor.type.agent!.hearingModel.loudNoiseRadiusMetres
     ) {
       actor.agent!.hesitationFrom = previous;
       this.setMode(actor, 'hesitate');
@@ -281,27 +398,44 @@ export class AgentController {
       caller: actor,
       origin: copy(actor.body.pos),
       target: copy(actor.agent!.lastPerceived!),
+      engine: actor.agent!.engine && { ...actor.agent!.engine },
     });
+  }
+
+  /** Whether an actor near enough takes up another's alert, which none does for an engine it is used to. */
+  private answersCall({
+    id,
+    actor,
+    stimulus,
+    time,
+  }: {
+    id: EntityId;
+    actor: Actor;
+    stimulus: AgentController['chainStimuli'][number];
+    time: number;
+  }): boolean {
+    const agent = actor.agent!;
+    const { chainRadiusMetres, chainChance } = stimulus.caller.type.agent!.hearingModel;
+    const { glass, engine } = stimulus;
+    return !(
+      (agent.mode !== 'idle' && agent.mode !== 'stroll' && agent.mode !== 'hesitate') ||
+      horizontalDistance(actor.body.pos, stimulus.origin) * this.options.blockSize > chainRadiusMetres ||
+      (glass && (glass.emitter === id || suppressGlass(agent.glass, glass, time))) ||
+      (engine && agent.familiar.some(({ source }) => source === engine.source)) ||
+      agent.soundRng.next() >= chainChance
+    );
   }
 
   processChainStimuli(time: number): void {
     // Drain to closure before movement so entity iteration cannot delay a later caller's listeners.
     for (const stimulus of this.chainStimuli) {
-      const { chainRadiusMetres, chainChance } = stimulus.caller.type.agent!.hearingModel;
       for (const [id, actor] of this.store.entries()) {
-        if (
-          actor.incapacitated ||
-          !actor.agent ||
-          (actor.agent.mode !== 'idle' && actor.agent.mode !== 'stroll' && actor.agent.mode !== 'hesitate') ||
-          horizontalDistance(actor.body.pos, stimulus.origin) * this.options.blockSize > chainRadiusMetres ||
-          (stimulus.glass &&
-            (stimulus.glass.emitter === id || suppressGlass(actor.agent.glass, stimulus.glass, time))) ||
-          actor.agent.soundRng.next() >= chainChance
-        ) {
+        if (actor.incapacitated || !actor.agent || !this.answersCall({ id, actor, stimulus, time })) {
           continue;
         }
         acceptGlass(actor.agent.glass, stimulus.glass ?? undefined);
         this.setMode(actor, 'investigate');
+        actor.agent.engine = stimulus.engine && { ...stimulus.engine };
         actor.agent.hesitationFrom = undefined;
         actor.agent.investigationTier = 'far';
         actor.agent.searchAnchor = undefined;
@@ -317,14 +451,17 @@ export class AgentController {
   }
 
   // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: Preserve precedence between sight, near/far noise, prior chase, and horde attention.
-  private resolveAttention(): void {
+  private resolveAttention(): number | undefined {
     const scratch = this.tickScratch;
+    const engine = this.takesEngine();
+    let drawn: number | undefined;
     const { actor, player, pos, tier, sees, heard, blockSize, lightTarget } = scratch;
     // A passing crunch must not keep an unrelated search alive when its bearing was refused.
     let refreshSound = tier !== undefined && !heard?.glass;
     const { activeLight } = actor.agent!;
     const sameLightTarget = lightTarget && activeLight && sameLightPlace(activeLight.pos, lightTarget.pos);
     if (sees) {
+      actor.agent!.engine = undefined;
       actor.agent!.glass.interest = null;
       actor.agent!.activeLight = undefined;
       this.setMode(actor, 'chase');
@@ -337,6 +474,7 @@ export class AgentController {
     } else if (tier === 'near') {
       refreshSound = true;
       acceptGlass(actor.agent!.glass, heard?.glass);
+      actor.agent!.engine = undefined;
       actor.agent!.activeLight = undefined;
       this.setMode(actor, 'investigate');
       actor.agent!.investigationTier = 'near';
@@ -345,6 +483,7 @@ export class AgentController {
       actor.agent!.searchStrolling = false;
       actor.agent!.lastPerceived = copy(heard?.tier === 'near' ? heard.target : player.pos);
     } else if (lightTarget) {
+      actor.agent!.engine = undefined;
       actor.agent!.glass.interest = null;
       if (!sameLightTarget || actor.agent!.mode === 'chase') {
         this.setMode(actor, 'investigate');
@@ -360,10 +499,12 @@ export class AgentController {
       (actor.agent!.mode === 'idle' ||
         actor.agent!.mode === 'stroll' ||
         actor.agent!.mode === 'search' ||
-        actor.agent!.mode === 'hesitate')
+        actor.agent!.mode === 'hesitate' ||
+        (actor.agent!.engine !== undefined && actor.agent!.investigationTier === 'far'))
     ) {
       refreshSound = true;
       acceptGlass(actor.agent!.glass, heard?.glass);
+      actor.agent!.engine = undefined;
       actor.agent!.activeLight = undefined;
       this.setMode(actor, 'investigate');
       actor.agent!.investigationTier = 'far';
@@ -374,18 +515,30 @@ export class AgentController {
         heard?.tier === 'far'
           ? heard.target
           : farBearingTarget({ def: actor.type, from: pos, source: player.pos, rng: scratch.rng, blockSize });
-      const { terrainFloor } = this.options;
-      const footprint = {
-        halfWidth: actor.body.halfWidth,
-        halfDepth: actor.body.halfDepth ?? actor.body.halfWidth,
-      };
-      if (terrainFloor && onTerrainFloor(pos, terrainFloor, footprint)) {
-        actor.agent!.lastPerceived[1] = terrainStance(
-          actor.agent!.lastPerceived[0],
-          actor.agent!.lastPerceived[2],
-          terrainFloor,
-          footprint,
-        );
+      this.standBearingOnTerrain(actor);
+    } else if (engine) {
+      const heardEngine = scratch.engine!;
+      if (engine === 'accept') {
+        refreshSound = true;
+        drawn = heardEngine.source.radiusMetres;
+        actor.agent!.glass.interest = null;
+        actor.agent!.engine = { source: heardEngine.source.key, start: heardEngine.source.start };
+        this.setMode(actor, 'investigate');
+        actor.agent!.searchAnchor = undefined;
+        actor.agent!.searchTimer = 0;
+        actor.agent!.searchStrolling = false;
+      }
+      actor.agent!.investigationTier = heardEngine.tier;
+      actor.agent!.lastPerceived = heardTarget({
+        def: actor.type,
+        from: pos,
+        source: heardEngine.source,
+        tier: heardEngine.tier,
+        blockSize,
+        rng: scratch.rng,
+      });
+      if (heardEngine.tier === 'far') {
+        this.standBearingOnTerrain(actor);
       }
     } else if (actor.agent!.mode === 'chase') {
       this.setMode(actor, 'investigate');
@@ -417,6 +570,17 @@ export class AgentController {
       actor.agent!.searchStrolling = false;
       actor.agent!.lastPerceived = groupTarget;
     }
+    return drawn;
+  }
+
+  /** A far bearing from an actor on terrain keeps to the ground where it leads. */
+  private standBearingOnTerrain(actor: Actor): void {
+    const { terrainFloor } = this.options;
+    const footprint = { halfWidth: actor.body.halfWidth, halfDepth: actor.body.halfDepth ?? actor.body.halfWidth };
+    const target = actor.agent!.lastPerceived!;
+    if (terrainFloor && onTerrainFloor(this.tickScratch.pos, terrainFloor, footprint)) {
+      target[1] = terrainStance(target[0], target[2], terrainFloor, footprint);
+    }
   }
 
   forgetIndividualStimulus(actor: Actor, time: number): void {
@@ -429,6 +593,7 @@ export class AgentController {
       return;
     }
     spendActiveLight(actor.agent!, time);
+    this.getUsedToEngine(actor);
     actor.agent!.stimulusAt = undefined;
     actor.agent!.lastPerceived = undefined;
     actor.agent!.investigationTier = undefined;
@@ -447,12 +612,18 @@ export class AgentController {
     }
     const target = actor.agent!.lastPerceived ?? actor.agent!.home;
     if (
-      Math.hypot(...sub(target, pos)) * scratch.blockSize <= 1 &&
-      sameInvestigationFloor(pos, target, this.options.terrainFloor, {
-        halfWidth: actor.body.halfWidth,
-        halfDepth: actor.body.halfDepth ?? actor.body.halfWidth,
-      })
+      this.atEngine(actor) ||
+      (Math.hypot(...sub(target, pos)) * scratch.blockSize <= 1 &&
+        sameInvestigationFloor(pos, target, this.options.terrainFloor, {
+          halfWidth: actor.body.halfWidth,
+          halfDepth: actor.body.halfDepth ?? actor.body.halfWidth,
+        }))
     ) {
+      // Only a located engine was found to hold nothing; a bearing waypoint listens for it again.
+      if (actor.agent!.investigationTier === 'near') {
+        this.getUsedToEngine(actor);
+      }
+      actor.agent!.engine = undefined;
       this.beginSearch(actor);
     }
   }

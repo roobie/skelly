@@ -176,6 +176,16 @@ interface CarryState {
   readonly driven?: DrivenState;
 }
 
+/** How hard an engine works, each from none to all of it. */
+export interface EngineEffort {
+  /** The share of the way from idle to the redline. */
+  readonly revShare: number;
+  /** The throttle. */
+  readonly load: number;
+}
+
+export const IDLE_EFFORT: EngineEffort = { revShare: 0, load: 0 };
+
 /** What a build that has been driven keeps of its driving, wherever it is. */
 export interface DrivenState {
   /** The handbrake lever, which stays as the last driver left it. */
@@ -192,19 +202,43 @@ export interface DrivenState {
    * (`packages/engine/src/core/vehicleBattery.ts`, `chargeBatteries`). Absent when it owes nothing.
    */
   readonly chargeRemainder?: number;
+  /** How many times the engine has caught, which tells one run of it from the next. Absent before the first. */
+  readonly runs?: number;
+  /** How hard the last step drove the engine, which it is heard by. Absent at idle. */
+  readonly effort?: EngineEffort;
 }
 
-const copyDriven = ({ handbrake, powertrain, fuelRemainder, chargeRemainder }: DrivenState): DrivenState => ({
+const copyDriven = ({
+  handbrake,
+  powertrain,
+  fuelRemainder,
+  chargeRemainder,
+  runs,
+  effort,
+}: DrivenState): DrivenState => ({
   handbrake,
   ...(powertrain && { powertrain: { ...powertrain } }),
   ...(fuelRemainder && { fuelRemainder }),
   ...(chargeRemainder && { chargeRemainder }),
+  ...(runs && { runs }),
+  ...(effort && { effort: { ...effort } }),
 });
 
 const belowOne = (remainder: number): boolean => remainder >= 0 && remainder < 1;
+const withinOne = (share: number): boolean => share >= 0 && share <= 1;
 
-const validDriven = ({ handbrake, powertrain, fuelRemainder = 0, chargeRemainder = 0 }: DrivenState): boolean => {
+const validDriven = ({
+  handbrake,
+  powertrain,
+  fuelRemainder = 0,
+  chargeRemainder = 0,
+  runs = 0,
+  effort = IDLE_EFFORT,
+}: DrivenState): boolean => {
   if (!(belowOne(fuelRemainder) && belowOne(chargeRemainder))) {
+    return false;
+  }
+  if (!(Number.isSafeInteger(runs) && runs >= 0 && withinOne(effort.revShare) && withinOne(effort.load))) {
     return false;
   }
   if (typeof handbrake !== 'boolean' || !powertrain) {

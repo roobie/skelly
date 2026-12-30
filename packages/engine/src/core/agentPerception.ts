@@ -150,7 +150,9 @@ export const soundTier = ({
   const earOffset = actor.earHeightMetres / blockSize;
   const listener: Vec3 = [from[0], from[1] + earOffset, from[2]];
   const emitter: Vec3 = [source.pos[0], source.pos[1] + earOffset, source.pos[2]];
-  const wallScale = soundOcclusion({ listener, source: emitter, isSolid, globalWall: tuning.wall }).occluded
+  const { ownCell } = source;
+  const between: SolidAt = ownCell ? (x, y, z) => !ownCell(x, y, z) && isSolid(x, y, z) : isSolid;
+  const wallScale = soundOcclusion({ listener, source: emitter, isSolid: between, globalWall: tuning.wall }).occluded
     ? tuning.wall.hearingRangeScale
     : 1;
   const hearingRadius = source.radiusMetres * actor.agent!.hearing * wallScale;

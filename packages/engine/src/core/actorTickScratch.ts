@@ -1,4 +1,11 @@
-import type { HeardNoise, HearingInput, HearingTier, PerceptionInput, PlayerSense } from './actorSense.ts';
+import type {
+  ContinuousSound,
+  HeardNoise,
+  HearingInput,
+  HearingTier,
+  PerceptionInput,
+  PlayerSense,
+} from './actorSense.ts';
 import type { Actor } from './actorState.ts';
 import type { Vec3 } from './coords.ts';
 import type { DayPhaseState } from './dayPhase.ts';
@@ -41,6 +48,8 @@ export interface ActorTickScratch {
   lightTarget?: LightSpot | undefined;
   heard?: (HeardNoise & { radiusMetres: number; glass: GlassOrigin | undefined }) | undefined;
   tier?: HearingTier | undefined;
+  /** The running engine heard on a step that listened for one. */
+  engine?: { readonly source: ContinuousSound; readonly tier: HearingTier } | undefined;
   target: Vec3;
   direction: Vec3;
   aimDirection?: Vec3 | undefined;
@@ -87,6 +96,7 @@ export const createActorTickScratch = (): ActorTickScratch => ({
   lightTarget: undefined,
   heard: undefined,
   tier: undefined,
+  engine: undefined,
   target: [0, 0, 0],
   direction: [0, 0, 0],
   aimDirection: undefined,

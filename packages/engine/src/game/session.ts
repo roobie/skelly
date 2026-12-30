@@ -2278,9 +2278,16 @@ export const createSession = (options: SessionOptions) => {
       sunlit: isSunExposedAt(playerLightHeight, hour),
       lightSources,
       lightPlace: lightPlaceQuery(lightSources),
-      soundSources: power
-        ?.heardSounds()
-        .map(({ key, pos, radiusMetres, start, attack }) => ({ key, pos, radiusMetres, start, attack })),
+      soundSources: [
+        ...(power?.heardSounds() ?? []).map(({ key, pos, radiusMetres, start, attack }) => ({
+          key,
+          pos,
+          radiusMetres,
+          start,
+          attack,
+        })),
+        ...vehicleMotion.engineSounds(),
+      ],
     };
   };
   // A spawn batch and its active actor step read the same inputs; outside that step commands read live state.
@@ -5046,6 +5053,8 @@ export const createSession = (options: SessionOptions) => {
         const share = 1 - left / sim.scheduler.stepOf('vehicle-motion', c);
         return { ...view, share: Math.min(1, Math.max(0, share)) };
       },
+      /** What every running engine sounds to the dead. */
+      engineSounds: () => vehicleMotion.engineSounds(),
     },
     /**
      * The vehicle seat the player rides in. While seated the body follows the seat wherever its build is carried, and

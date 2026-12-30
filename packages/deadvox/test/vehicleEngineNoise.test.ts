@@ -4,12 +4,17 @@
  */
 import type { Registry } from '@skelly/engine/content';
 import { vehicleContentIssues } from '@skelly/engine/internal/core/vehicleBlueprint.ts';
-import { engineRadiusMetres, IDLE_EFFORT, runsOpen } from '@skelly/engine/internal/core/vehicleNoise.ts';
+import { IDLE_EFFORT } from '@skelly/engine/internal/core/vehicleInstances.ts';
+import { engineRadiusMetres, runsOpen } from '@skelly/engine/internal/core/vehicleNoise.ts';
 import { Inventory } from '@skelly/engine/inventory';
 import { BlockEntities } from '@skelly/engine/world';
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 import { parkVehicles } from './parkVehicles.ts';
 import { registry } from './vehicleDriveReplaySupport.ts';
+import { carGame, driveFor, loaded, sit, startEngine, stop } from './vehicleOffWheelsSupport.ts';
+import { loadSolver } from './vehicleRapierSupport.ts';
+
+beforeAll(async () => void (await loadSolver()));
 
 /** The build as parked, short of the fittings named. */
 const build = (blueprint: string, removed: string[] = []) => {
@@ -41,6 +46,37 @@ describe("a running engine's noise", () => {
       expect(radius('hatchback', removed, { revShare: 1, load: 0 })).toBeGreaterThan(idle);
       expect(radius('hatchback', removed, { revShare: 0, load: 1 })).toBeGreaterThan(idle);
     }
+  });
+
+  it('sounds from a running car, anew at each start, as its drive left it, and through a save', async () => {
+    const game = carGame('hatchback');
+    const heard = () => game.session.drive.engineSounds();
+    sit(game);
+    expect(heard()).toEqual([]);
+    startEngine(game);
+    const [first] = heard();
+    expect(first).toBeDefined();
+    driveFor(game, { metres: 8, seconds: 20 });
+    const [moving] = heard();
+    expect(moving!.start).toBe(first!.start);
+    expect(moving!.pos).not.toEqual(first!.pos);
+    stop(game);
+    const [parked] = heard();
+    const resumed = carGame('hatchback', undefined, { restore: await loaded(game.capture()) });
+    resumed.frames(1);
+    expect(resumed.session.drive.engineSounds()[0]).toMatchObject({
+      start: parked!.start,
+      pos: parked!.pos,
+      radiusMetres: parked!.radiusMetres,
+    });
+    // The key held again switches a running engine off.
+    game.press('drive.starter');
+    game.frames(120);
+    game.release('drive.starter');
+    game.frames(2);
+    expect(heard()).toEqual([]);
+    startEngine(game);
+    expect(heard()[0]!.start).not.toBe(first!.start);
   });
 
   it('refuses a build with no place for part of its silencer, which would silence it for good', () => {
