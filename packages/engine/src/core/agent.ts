@@ -403,17 +403,11 @@ export class AgentController {
   }
 
   /** Whether an actor near enough takes up another's alert, which none does for an engine it is used to. */
-  private answersCall({
-    id,
-    actor,
-    stimulus,
-    time,
-  }: {
-    id: EntityId;
-    actor: Actor;
-    stimulus: AgentController['chainStimuli'][number];
-    time: number;
-  }): boolean {
+  private answersCall(
+    [id, actor]: readonly [EntityId, Actor],
+    stimulus: AgentController['chainStimuli'][number],
+    time: number,
+  ): boolean {
     const agent = actor.agent!;
     const { chainRadiusMetres, chainChance } = stimulus.caller.type.agent!.hearingModel;
     const { glass, engine } = stimulus;
@@ -430,7 +424,7 @@ export class AgentController {
     // Drain to closure before movement so entity iteration cannot delay a later caller's listeners.
     for (const stimulus of this.chainStimuli) {
       for (const [id, actor] of this.store.entries()) {
-        if (actor.incapacitated || !actor.agent || !this.answersCall({ id, actor, stimulus, time })) {
+        if (actor.incapacitated || !actor.agent || !this.answersCall([id, actor], stimulus, time)) {
           continue;
         }
         acceptGlass(actor.agent.glass, stimulus.glass ?? undefined);
