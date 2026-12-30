@@ -80,9 +80,29 @@ const controlPlaces = (
 export const missingForControl = (registry: Registry, vehicle: VehicleInstance): MissingForControl =>
   controlPlaces(registry, vehicle, unfilledPlaces);
 
-/** The fitted parts that cost a build braking or steering by having failed. */
-export const failedForControl = (registry: Registry, vehicle: VehicleInstance): MissingForControl =>
-  controlPlaces(registry, vehicle, failedPlaces);
+/**
+ * The fitted parts that cost a build braking or steering by having failed: what a braked or a steered part needs, and
+ * that part itself, which still holds up what rests on it.
+ */
+export const failedForControl = (registry: Registry, vehicle: VehicleInstance): MissingForControl => {
+  const needed = controlPlaces(registry, vehicle, failedPlaces);
+  const failed = failedFittings(vehicle);
+  const withHolders = (places: readonly string[], does: (type: string) => boolean): string[] => {
+    const found = new Set(places);
+    for (const { id, item } of vehicle.fittings) {
+      if (failed.has(id) && does(item.type)) {
+        found.add(id);
+      }
+    }
+    return vehicle.sites.flatMap(({ id }) => (found.has(id) ? [id] : []));
+  };
+  return {
+    brakes: withHolders(needed.brakes, (type) => registry.items.get(type)?.vehicle?.brake !== undefined),
+    steering: withHolders(needed.steering, (type) =>
+      Boolean(registry.items.get(type)?.vehicle?.capabilities.includes('steered')),
+    ),
+  };
+};
 
 export type EngineJob = 'start' | 'run' | 'charge';
 

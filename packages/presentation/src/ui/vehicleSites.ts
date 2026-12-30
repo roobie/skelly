@@ -390,14 +390,18 @@ const consequenceText = (registry: Registry, consequence: PartConsequence): stri
   if (consequence.kind === 'gears') {
     return fillText(text.partTopGear, { gear: countText(consequence.top) });
   }
+  if (consequence.kind === 'lost') {
+    const lost = { drive: text.lostDrive, brakes: text.lostBrakes, steering: text.lostSteering };
+    const jobs = consequence.jobs
+      .map((job) => lost[job])
+      .reduce((list, part) => fillText(text.partList, { list, part }));
+    return fillText(text.partLost, { jobs });
+  }
   return {
     reducedPower: text.partReducedPower,
     drag: text.partDrag,
-    noDrive: text.partNoDrive,
     noStart: text.partNoStart,
     noCharge: text.partNoCharge,
-    noBrakes: text.partNoBrakes,
-    noSteering: text.partNoSteering,
     failed: text.partFailed,
   }[consequence.kind];
 };
@@ -422,14 +426,22 @@ const filledSite = (
     name,
     workable,
     start,
-  }: { placement: Placement; fitted: Fitting; name: string | undefined; workable: boolean; start: number },
+    consequences,
+  }: {
+    placement: Placement;
+    fitted: Fitting;
+    name: string | undefined;
+    workable: boolean;
+    start: number;
+    consequences: ReadonlyMap<string, PartConsequence>;
+  },
   held: boolean,
 ): WorkSite => {
   const { registry } = context.source;
   const part = shownPart(context, fitted);
   const { uid: itemUid } = fitted.item;
   const holds = holding(registry, fitted.item, start);
-  const consequence = context.source.consequences(context.vehicleId).get(fitted.id);
+  const consequence = consequences.get(fitted.id);
   const site = {
     id: placement.id,
     name: name ?? part.name,
@@ -657,6 +669,7 @@ const sitesOf = (context: Context): WorkSite[] => {
   const held = job?.kind === 'partService' && job.site.kind === 'vehicle' ? { ...job, target: job.site.target } : null;
   const fittings = new Map(vehicle.fittings.map((fitting) => [fitting.id, fitting]));
   const start = startOf(registry, vehicle);
+  const consequences = source.consequences(context.vehicleId);
   const faultAt = partFaults(context);
   const unworked = unworkedSites(context);
   const authored = vehicle.sites.flatMap((site): WorkSite[] => {
@@ -665,7 +678,8 @@ const sitesOf = (context: Context): WorkSite[] => {
     const name = service && site.site ? vehicleSiteName(registry, site.site) : undefined;
     const isHeld = held?.target.id === site.id;
     if (fitted) {
-      return [filledSite(context, { placement: site, fitted, name, workable: service !== undefined, start }, isHeld)];
+      const workable = service !== undefined;
+      return [filledSite(context, { placement: site, fitted, name, workable, start, consequences }, isHeld)];
     }
     if (!(service && name)) {
       return unworked(site);
@@ -694,6 +708,7 @@ const sitesOf = (context: Context): WorkSite[] => {
           name: undefined,
           workable: registry.items.get(fitted.item.type)?.vehicle?.service !== undefined,
           start,
+          consequences,
         },
         held?.target.id === fitted.id,
       ),

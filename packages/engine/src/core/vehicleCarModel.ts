@@ -213,18 +213,18 @@ const hubPartsOf = (
  */
 export const carModelOf = (registry: Registry, vehicle: VehicleInstance): CarModel => {
   const { fittings: placed, massKg, centreOfMass, inertiaDiagonal } = assembledBuild(registry, vehicle);
-  // A steered part short of what it needs steers nothing that rests on it.
+  const failed = failedFittings(vehicle);
+  // A steered part that has failed, or is short of what it needs, steers nothing that rests on it.
   const steered = resting(
     placed.map((part) => {
       const needs = registry.items.get(part.part)?.vehicle?.steeringNeeds;
-      return needs && unmetPlaces(vehicle, part.id, needs).length > 0
+      return failed.has(part.id) || (needs && unmetPlaces(vehicle, part.id, needs).length > 0)
         ? { ...part, capabilities: part.capabilities.filter((capability) => capability !== 'steered') }
         : part;
     }),
     'steered',
   );
   const topology = buildDrive(vehicle, placed);
-  const failed = failedFittings(vehicle);
   const working = failed.size > 0 ? workingDrive(topology, failed) : topology;
   const { plan: drive, roadWheels: onRoad, runs: onTracks } = driveReachOf(working, placed);
   /** What a wheel, or a track and what it wraps, takes of the drive and the drag its running gear adds. */
@@ -346,6 +346,9 @@ export const carModelOf = (registry: Registry, vehicle: VehicleInstance): CarMod
     beams,
     bars,
     brakes: brakesOf(placed, turning, (holder, wheel) => {
+      if (failed.has(holder)) {
+        return false;
+      }
       const needs = placed.find(({ id }) => id === holder)?.brake?.needs;
       const position = vehicle.sites.find(({ id }) => id === wheel)?.site?.position;
       return !needs || unmetPlaces(vehicle, holder, needs, position).length === 0;

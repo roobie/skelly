@@ -10,19 +10,13 @@ import { engineFitting, fuelTanksOf } from './vehicleFuel.ts';
 import type { VehicleInstance } from './vehicleInstances.ts';
 import { failedForControl, failedForEngine } from './vehicleNeeds.ts';
 
+/** A job a failed part that passes drive, brakes or steers no longer does. */
+export type LostJob = 'drive' | 'brakes' | 'steering';
+
 export type PartConsequence =
   /** An engine that gives less than it did. */
-  | {
-      readonly kind:
-        | 'reducedPower'
-        | 'drag'
-        | 'noDrive'
-        | 'noStart'
-        | 'noCharge'
-        | 'noBrakes'
-        | 'noSteering'
-        | 'failed';
-    }
+  | { readonly kind: 'reducedPower' | 'drag' | 'noStart' | 'noCharge' | 'failed' }
+  | { readonly kind: 'lost'; readonly jobs: readonly LostJob[] }
   /** A box that takes no forward gear above `top`. */
   | { readonly kind: 'gears'; readonly top: number };
 
@@ -37,9 +31,6 @@ const passesDrive = (registry: Registry, { item, ...fitting }: Fitting): boolean
 const ownConsequence = (registry: Registry, fitting: Fitting, tank: boolean): PartConsequence | undefined => {
   const { capabilities, gearbox, wornEffect } = registry.items.get(fitting.item.type)!.vehicle!;
   const failed = partFailed(fitting.item);
-  if (failed && passesDrive(registry, fitting)) {
-    return { kind: 'noDrive' };
-  }
   if (gearbox) {
     const top = topGearOf(registry, fitting.item, gearbox.ratios.length);
     if (top < gearbox.ratios.length) {
@@ -63,15 +54,25 @@ export const partConsequences = (
   const jobs = [
     ['noStart', [...failedForEngine(registry, vehicle, 'start'), ...failedForEngine(registry, vehicle, 'run')]],
     ['noCharge', failedForEngine(registry, vehicle, 'charge')],
-    ['noBrakes', control.brakes],
-    ['noSteering', control.steering],
   ] as const;
+  const lostBy = (fitting: Fitting): LostJob[] => {
+    const lost: (LostJob | false)[] = [
+      partFailed(fitting.item) && passesDrive(registry, fitting) && 'drive',
+      control.brakes.includes(fitting.id) && 'brakes',
+      control.steering.includes(fitting.id) && 'steering',
+    ];
+    return lost.filter((job) => job !== false);
+  };
   const of = (fitting: Fitting): PartConsequence | undefined => {
     if (fitting.item === engine) {
       return { kind: partFailed(fitting.item) ? 'failed' : 'reducedPower' };
     }
-    const job = jobs.find(([, ids]) => ids.includes(fitting.id));
-    return job ? { kind: job[0] } : ownConsequence(registry, fitting, tanks.has(fitting.id));
+    const engineJob = jobs.find(([, ids]) => ids.includes(fitting.id));
+    if (engineJob) {
+      return { kind: engineJob[0] };
+    }
+    const lost = lostBy(fitting);
+    return lost.length > 0 ? { kind: 'lost', jobs: lost } : ownConsequence(registry, fitting, tanks.has(fitting.id));
   };
   return new Map(
     vehicle.fittings.flatMap((fitting) => {
