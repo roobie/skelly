@@ -11,7 +11,6 @@ import { fileURLToPath } from 'node:url';
 import { TEMPLATE_BLOCK_SIZE } from '@skelly/engine/world';
 import { gameUrl, inlineStartMod } from './gameUrl.mjs';
 import { browserStageUrl } from './stage-mode.mjs';
-import { waitForWorldLoaded } from './world-loading.mjs';
 
 /**
  * @import { Browser } from 'playwright'
@@ -305,7 +304,10 @@ const openWorld = async (browser, url, viewport, { ready, log }) => {
       () => globalThis.skellyPlayTest.input.locked && !globalThis.skellyPlayTest.input.menuPointer,
     );
     log('world-ready');
-    await waitForWorldLoaded(page);
+    await page.waitForFunction(() => {
+      const mask = document.querySelector('#world-loading');
+      return mask instanceof HTMLElement && mask.dataset.state === 'ready' && mask.hidden;
+    });
   }
   return { context, page, errors };
 };

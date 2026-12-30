@@ -13,7 +13,6 @@ import { holdAction } from './input-actions.mjs';
 import { waitForSimulation } from './simulation-wait.mjs';
 import { browserStageUrl } from './stage-mode.mjs';
 import { createStageServer, listeningPort } from './stageServer.mjs';
-import { waitForWorldLoaded } from './world-loading.mjs';
 
 /**
  * @import { Vec3 } from '@skelly/engine/world'
@@ -181,7 +180,10 @@ try {
     () => globalThis.skellyPlayTest.input.locked && !globalThis.skellyPlayTest.input.menuPointer,
   );
   phase('world-ready');
-  await waitForWorldLoaded(page);
+  await page.waitForFunction(() => {
+    const mask = document.querySelector('#world-loading');
+    return mask instanceof HTMLElement && mask.dataset.state === 'ready' && mask.hidden;
+  });
   phase('crack-overlay');
   await page.waitForFunction(() => {
     /** @param {import('three').Object3D | undefined} object @returns {object is import('three').Mesh} */

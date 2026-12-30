@@ -19,6 +19,7 @@ import { auditModelLoads } from './model-load-audit.mjs';
 import { reopenDeath, saveControllerServer } from './save-controller-fixture.mjs';
 import { saveControllerGroups } from './save-controller-groups.mjs';
 import { browserStageUrl } from './stage-mode.mjs';
+import { waitForWorldLoaded } from './world-loading.mjs';
 import { installWorldMeshControl } from './world-mesh-fixture.mjs';
 
 /**
@@ -129,7 +130,8 @@ try {
       await page.goto(url);
       await page.waitForFunction(() => document.querySelector('#go')?.getAttribute('aria-disabled') === 'false');
       await page.click('#go');
-      await page.waitForFunction(() => globalThis.skellyPlayTest?.worldLoading.ready);
+      await page.waitForFunction(() => Boolean(globalThis.skellyPlayTest));
+      await waitForWorldLoaded(page);
       const first = await page.evaluate(() => ({
         startId: skellyPlayTest.engine.config.startId,
         world: skellyPlayTest.captureSnapshot().world.id,
@@ -1126,7 +1128,7 @@ try {
       assert.equal(masked.timeUnchanged, true, 'simulation does not advance behind the mask');
       assert.equal(masked.positionUnchanged, true);
       await page.evaluate(() => globalThis.releaseWorldMeshes());
-      await page.waitForFunction(() => globalThis.skellyPlayTest.worldLoading.ready);
+      await waitForWorldLoaded(page);
       await page.setViewportSize({ width: 800, height: 200 });
       await page.evaluate(async () => {
         const filler = document.createElement('div');
@@ -1433,7 +1435,8 @@ try {
       await rowless.goto(rowlessUrl.href);
       await rowless.waitForFunction(() => document.querySelector('#go')?.getAttribute('aria-disabled') === 'false');
       await rowless.click('#go');
-      await rowless.waitForFunction(() => globalThis.skellyPlayTest?.worldLoading.ready);
+      await rowless.waitForFunction(() => Boolean(globalThis.skellyPlayTest));
+      await waitForWorldLoaded(rowless);
       const unrecorded = await rowless.evaluate(async () => {
         const { realTimestamp } = await import('/@stage/@skelly/engine/sim');
         const witness = globalThis.skellyPlayTest;
