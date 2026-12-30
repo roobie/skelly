@@ -20,6 +20,7 @@ import {
   selectableCouplingsOf,
 } from '../src/core/vehicleDriveline.ts';
 import { fuelOwed } from '../src/core/vehicleFuel.ts';
+import { passCommands } from '../src/core/vehicleWheelDrive.ts';
 
 const ENGINE: VehicleEngine = {
   idleRevs: 800,
@@ -315,19 +316,18 @@ describe('the couplings', () => {
 });
 
 /**
- * A locking drive's plan with a wheel at each end of each axle, front axle first: none of the wheels `missing` lists by
- * that order.
+ * A locking drive's plan with a wheel at each end of each axle, or `perEnd` of them twinned there, front axle first:
+ * none of the wheels `missing` lists by that order.
  */
-const lockingPlan = (options: Parameters<typeof lockingDrive>[0] = {}, missing: readonly number[] = []) => {
+const lockingPlan = (options: Parameters<typeof lockingDrive>[0] = {}, missing: readonly number[] = [], perEnd = 1) => {
   const topology = admitted(lockingDrive(options));
   const plan = drivePlanOf(topology)!;
   const wheels = ['front_axle', 'rear_axle', ...(options.tandem ? ['last_axle'] : [])]
     .flatMap((axle) => {
       const leg = plan.legs.findIndex(({ fittingId }) => fittingId === axle);
-      return [
-        { leg: leg < 0 ? undefined : leg, end: 'near' as const },
-        { leg: leg < 0 ? undefined : leg, end: 'far' as const },
-      ];
+      return (['near', 'far'] as const).flatMap((end) =>
+        Array.from({ length: perEnd }, () => ({ leg: leg < 0 ? undefined : leg, end })),
+      );
     })
     .filter((_, wheel) => !missing.includes(wheel));
   const locks = driveLocksOf(topology, wheels);
@@ -373,13 +373,15 @@ describe('a driver’s choice of locks', () => {
   });
 
   it('engages only while every shaft it joins would turn the engine below idle in first of the lowest range', () => {
-    const at = (share: number, sign: number) => {
-      const { powertrain } = car({ lowRange: 2 });
-      return powertrain.changeLocks(still.map(() => sign * share * limit(2)));
-    };
+    const { plan, legOf } = lockingPlan({ lowRange: 2 });
+    const speed = 5;
+    // The engine idles at exactly what a shaft turns it at with every wheel at `speed`, multiplied in the lock's order.
+    const idleRevs = speed * FINAL_DRIVE * 2 * RATIOS.ratios[0]! * REVS_PER_RADIAN;
+    const at = (wheels: number) =>
+      new Powertrain({ ...plan, engine: { ...ENGINE, idleRevs } }, legOf, STEP).changeLocks(still.map(() => wheels));
     for (const sign of [1, -1]) {
-      expect(at(0.999, sign)).toEqual({ ok: true, stage: 'centre' });
-      expect(at(1.001, sign)).toEqual({ ok: false, refusal: 'tooFast' });
+      expect(at(sign * speed * (1 - 1e-9))).toEqual({ ok: true, stage: 'centre' });
+      expect(at(sign * speed)).toEqual({ ok: false, refusal: 'tooFast' });
     }
   });
 
@@ -394,17 +396,22 @@ describe('a driver’s choice of locks', () => {
 
   it('forgets a refused press, so nothing engages once the wheels slow', () => {
     const { powertrain } = car();
-    powertrain.changeLocks(fast);
+    expect(powertrain.changeLocks(fast)).toEqual({ ok: false, refusal: 'tooFast' });
     powertrain.step(LIFTED, unmoved(still, ahead(4)));
     expect(powertrain.selected.locks).toBe('open');
   });
 
-  it('releases every lock at any speed', () => {
+  it('releases every lock at any speed from any stage, and answers the step that asked', () => {
     const { powertrain, press } = car();
-    press();
-    press();
-    press();
-    expect(powertrain.changeLocks(fast)).toEqual({ ok: true, stage: 'open' });
+    const ask = (command: { changeLocks?: true; releaseLocks?: true }) =>
+      passCommands(powertrain, { throttle: 0, brake: 0, steer: 0, handbrake: false, starter: false, ...command }, () => fast);
+    for (const presses of [1, 2, 3]) {
+      Array.from({ length: presses }, press);
+      expect(ask({ releaseLocks: true })).toEqual({ ok: true, stage: 'open' });
+      expect(powertrain.selected.locks).toBe('open');
+    }
+    expect(ask({ changeLocks: true })).toEqual({ ok: false, refusal: 'tooFast' });
+    expect(ask({})).toBeUndefined();
   });
 
   it('keeps the locks through a save, and a release of those the build came with', () => {
@@ -421,12 +428,12 @@ describe('a driver’s choice of locks', () => {
 
 describe('what a driver’s locks couple', () => {
   /** Every wheel answers torque by an inertia of its own, so no two ends of anything answer alike. */
-  const Inertias = [1, 2, 3, 5, 4, 2];
+  const Inertias = [1, 2, 3, 5, 4, 2, 6, 1];
   const Torque = 20;
 
   /** A locking drive's wheels and their answers. */
-  const lockedCar = (options: Parameters<typeof lockingDrive>[0] = {}, missing: readonly number[] = []) => {
-    const { plan, legOf } = lockingPlan(options, missing);
+  const lockedCar = (options: Parameters<typeof lockingDrive>[0] = {}, missing: readonly number[] = [], perEnd = 1) => {
+    const { plan, legOf } = lockingPlan(options, missing, perEnd);
     const couplingWith = selectableCouplingsOf(plan, legOf);
     /** Each wheel's speed after a step from `speeds`, under an even drive with `selected` locked. */
     const speedsAfter = (selected: LockStage, speeds: readonly number[]) => {
@@ -441,12 +448,13 @@ describe('what a driver’s locks couple', () => {
 
   it('leaves a free wheel to run away from a resisting one until a lock brings them to one speed', () => {
     const { speedsAfter } = lockedCar();
-    const speeds = [0, 0, 40, 0];
+    const speeds = [8, 0, 40, 0];
     const open = speedsAfter('open', speeds);
     expect(open[2]! - open[3]!).toBeGreaterThan(30);
     const [frontNear, frontFar, rearNear, rearFar] = speedsAfter('rear', speeds);
     expect(rearNear).toBeCloseTo(rearFar!, 6);
     expect(mean(frontNear!, frontFar!)).toBeCloseTo(rearNear!, 6);
+    expect(Math.abs(frontNear! - frontFar!)).toBeGreaterThan(1);
     // Releasing answers as though nothing had ever been locked.
     expect(speedsAfter('open', speeds)).toEqual(open);
   });
@@ -458,11 +466,12 @@ describe('what a driver’s locks couple', () => {
     expect(Math.abs(rearNear! - rearFar!)).toBeGreaterThan(5);
   });
 
-  it('holds a locked rear axle’s ends at one speed while the locked centre holds the shafts', () => {
-    const [frontNear, frontFar, rearNear, rearFar] = lockedCar().speedsAfter('rear', [40, 30, 10, 2]);
-    expect(rearNear).toBeCloseTo(rearFar!, 6);
-    expect(mean(frontNear!, frontFar!)).toBeCloseTo(rearNear!, 6);
-    expect(Math.abs(frontNear! - frontFar!)).toBeGreaterThan(1);
+  it('holds twinned wheels’ ends of a locked axle at one speed between them, leaving each tyre its own', () => {
+    const after = lockedCar({}, [], 2).speedsAfter('rear', [40, 30, 10, 2, 7, 1, 30, 3]);
+    const [nearInner, nearOuter, farInner, farOuter] = after.slice(4);
+    expect(mean(nearInner!, nearOuter!)).toBeCloseTo(mean(farInner!, farOuter!), 6);
+    expect(Math.abs(nearInner! - nearOuter!)).toBeGreaterThan(1);
+    expect(Math.abs(farInner! - farOuter!)).toBeGreaterThan(1);
   });
 
   it('turns shafts geared unlike at one speed, each axle’s wheels by its own final drive', () => {
@@ -487,6 +496,16 @@ describe('what a driver’s locks couple', () => {
     // Without a rear wheel there is nothing across the rear axle to lock, and the case still has two shafts.
     expect(lockedCar({}, [3]).stages).toEqual(['centre', 'front']);
     expect(lockedCar({}, [2, 3]).stages).toEqual(['front']);
+
+    // With no rear wheel, the rear axle's share of the drive goes nowhere: each front wheel is passed what it always is.
+    const torques = (missing: readonly number[]) => {
+      const { plan, legOf } = lockingPlan({}, missing);
+      const speeds = rolling(5, legOf.length);
+      return new Powertrain(plan, legOf, STEP).step(THROTTLE, unmoved(speeds, ahead(legOf.length))).torques;
+    };
+    const whole = torques([]);
+    expect(whole[0]).toBeGreaterThan(0);
+    expect(torques([2, 3])).toEqual(whole.slice(0, 2));
   });
 });
 
