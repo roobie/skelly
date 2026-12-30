@@ -1,0 +1,76 @@
+{
+  "layouts": [
+    {
+      "actors": [],
+      "authoredMarkers": false,
+      "bounds": {
+        "x0": -32,
+        "x1": 64,
+        "z0": -32,
+        "z1": 32
+      },
+      "buildings": [],
+      "demo": true,
+      "ground": 20.5,
+      "id": "enginePartsLook",
+      "lootContext": {
+        "tier": "Tier1",
+        "usage": []
+      },
+      "player": {
+        "bearing": 90,
+        "position": [-9, 21, 0]
+      },
+      "terrain": [],
+      "tracks": [
+        {
+          "points": [[-12, 0], [12, 0]],
+          "surface": "asphalt",
+          "width": 20
+        }
+      ],
+      "vehicles": [
+        {
+          "blueprint": "cab_over_field_car",
+          "facing": "n",
+          "liquids": {
+            "fuel_tank": {
+              "liquid": "gasoline",
+              "volumeMicrolitres": 20000000
+            }
+          },
+          "placementKey": "enginePartsLook.noStarter",
+          "position": [0, 21, -5],
+          "removed": ["starter_motor"]
+        },
+        {
+          "blueprint": "cab_over_field_car",
+          "facing": "n",
+          "liquids": {
+            "fuel_tank": {
+              "liquid": "gasoline",
+              "volumeMicrolitres": 20000000
+            }
+          },
+          "placementKey": "enginePartsLook.noPump",
+          "position": [0, 21, 0],
+          "removed": ["fuel_pump"]
+        },
+        {
+          "blueprint": "cab_over_field_car",
+          "facing": "n",
+          "liquids": {
+            "fuel_tank": {
+              "liquid": "gasoline",
+              "volumeMicrolitres": 20000000
+            }
+          },
+          "placementKey": "enginePartsLook.noBelt",
+          "position": [0, 21, 5],
+          "removed": ["drive_belt"]
+        }
+      ],
+      "woodlands": []
+    }
+  ]
+}

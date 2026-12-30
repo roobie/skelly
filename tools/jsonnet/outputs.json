@@ -721,6 +721,18 @@
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.doors-moving-look/templates.json"
     },
     {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.engine-parts-look/layouts.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.engine-parts-look/layouts.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.engine-parts-look/pack/manifest.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.engine-parts-look/pack/manifest.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.engine-parts-look/starts.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.engine-parts-look/starts.json"
+    },
+    {
       "source": "packages/deadvox/mods/skelly.deadvox.scenario.engine-starts-look/layouts.content.ts",
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.engine-starts-look/layouts.json"
     },
