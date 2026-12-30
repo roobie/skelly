@@ -68,7 +68,7 @@ local heads = [
   '#......#.......#...#',
   '#......#.......#...#',
   '#......#.......#...#',
-  '########..##..######',
+  '####################',
 ];
 local roof = [
   '####################',
@@ -104,7 +104,8 @@ local flue = [
     size: [20, 9, 12],
     lootContext: utility,
     palette: {
-      '.': 'air', '#': 'brick', k: 'concrete', '=': 'window_frame',
+      // The deck is a reinforced slab, since plain concrete spans less than the rooms under it.
+      '.': 'air', '#': 'brick', k: 'slab_deck', '=': 'window_frame',
       D: { furniture: 'wood_door' },
       O: { furniture: 'wood_door', facing: 'e' },
       P: { furniture: 'substation_panel', facing: 's' },
