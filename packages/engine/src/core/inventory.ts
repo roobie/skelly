@@ -1949,15 +1949,18 @@ export class Inventory {
     if (condition === item.condition) {
       return;
     }
-    const [word, severity] = [conditionWord(this.registry, item.condition), wearSeverity(this.registry, item)];
-    const failed = partFailed(item);
+    const before = item.condition;
+    const [severity, failed] = [wearSeverity(this.registry, item), partFailed(item)];
     item.condition = condition;
     this.version += 1;
+    if (!this.registry.items.get(item.type)?.vehicle) {
+      return;
+    }
     // A fitted part's build shows and drives by its condition. A part all but failed can round to the severity of a
     // failed one, so failing is compared on its own.
     if (wearSeverity(this.registry, item) !== severity || partFailed(item) !== failed) {
       this.vehicles.worn(item);
-    } else if (conditionWord(this.registry, condition) !== word) {
+    } else if (conditionWord(this.registry, condition) !== conditionWord(this.registry, before)) {
       this.vehicles.restowed(item);
     }
   }
