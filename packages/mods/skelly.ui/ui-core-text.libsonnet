@@ -94,6 +94,8 @@
     liquidReceiverFull: "It's already full",
     noTank: "There's no tank",
     noEngine: "There's no engine",
+    missingStartParts: "It won't start. Missing: {parts}",
+    missingRunParts: 'It cut out. Missing: {parts}',
     noBattery: "There's no battery",
     flatBattery: "The battery's flat",
     noFuelTank: "There's no fuel tank",

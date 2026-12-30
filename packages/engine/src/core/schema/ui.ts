@@ -105,6 +105,10 @@ const UiScreenTextSchema = strictObject({
     noSteering: ['parts'],
     missingForBrakes: [],
     missingForSteering: [],
+    /** The line naming the empty places that cost a build charging, and the marks on the places each engine job lacks. */
+    noCharging: ['parts'],
+    missingForStarting: [],
+    missingForCharging: [],
     noPart: [],
     /** An empty place named as missing that offers no work. */
     noWork: [],

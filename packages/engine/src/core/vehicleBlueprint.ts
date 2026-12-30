@@ -253,6 +253,9 @@ const needIssues = ({ items }: Registry, id: string, part: NonNullable<ItemDef['
     [
       ['.vehicle.brake.needs', part.brake?.needs],
       ['.vehicle.steeringNeeds', part.steeringNeeds],
+      ['.vehicle.engine.needs.start', part.engine?.needs?.start],
+      ['.vehicle.engine.needs.run', part.engine?.needs?.run],
+      ['.vehicle.engine.needs.charge', part.engine?.needs?.charge],
     ] as const
   ).flatMap(([path, needs = []]) =>
     needs.flatMap(({ key, provider = id }): PathIssue[] =>

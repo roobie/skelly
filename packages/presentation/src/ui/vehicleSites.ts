@@ -16,11 +16,13 @@ import { coreLabel, coreMessage, countText, fillText, tankText, volumeText } fro
 import {
   copyVehicleWorkPlacement,
   type DrivePlace,
+  type EngineJob,
   engineOf,
   type MissingForControl,
   type MissingForDrive,
   missingForControl,
   missingForDrive,
+  missingForEngine,
   needsLiftingGear,
   projectVehicleParts,
   type ReadonlyView,
@@ -76,6 +78,8 @@ export interface VehicleSiteSource {
   readonly missing: (vehicleId: number) => MissingForDrive | undefined;
   /** The empty places that cost the build braking or steering. */
   readonly control: (vehicleId: number) => MissingForControl;
+  /** The empty places that cost the engine `job`. */
+  readonly engineParts: (vehicleId: number, job: EngineJob) => readonly string[];
   /** Changes whenever what a vehicle's sites show may have, a tank's burnt fuel included. */
   readonly version: (vehicleId: number) => unknown;
 }
@@ -248,6 +252,7 @@ export const vehicleSiteSource = (
       return diagnosed.missing;
     },
     control: (vehicleId) => missingForControl(registry, inventory.vehicles.get(vehicleId)!),
+    engineParts: (vehicleId, job) => missingForEngine(registry, inventory.vehicles.get(vehicleId)!, job),
     version: (vehicleId) => {
       const vehicle = inventory.vehicles.get(vehicleId)!;
       const start = startOf(registry, vehicle);
@@ -504,7 +509,10 @@ const unworkedSites = (context: Context): ((site: VehicleView['sites'][number]) 
 
 const vehicleText = (registry: Registry) => claimed(registry.ui, 'interface')!.screenText.vehicle;
 
-/** The mark an empty place carries when the build lacks its part to brake, steer or drive; drive speaks over both. */
+/**
+ * The mark an empty place carries when the build lacks its part to start, run or charge its engine, to brake, steer or
+ * drive; drive speaks over the rest.
+ */
 const partFaults = ({ source, vehicleId }: Context): ((siteId: string) => Pick<WorkSite, 'fault'>) => {
   const missing = source.missing(vehicleId);
   const control = source.control(vehicleId);
@@ -512,6 +520,8 @@ const partFaults = ({ source, vehicleId }: Context): ((siteId: string) => Pick<W
   const marked = (ids: readonly string[], label: string) =>
     ids.map((id) => [id, { fault: { label, detail: undefined } }] as const);
   const faults = new Map([
+    ...marked(source.engineParts(vehicleId, 'start'), text.missingForStarting),
+    ...marked(source.engineParts(vehicleId, 'charge'), text.missingForCharging),
     ...marked(control.brakes, text.missingForBrakes),
     ...marked(control.steering, text.missingForSteering),
     ...marked(missing?.shared.map(({ id }) => id) ?? [], text.missingForDrive),
@@ -545,41 +555,50 @@ const driveLine = ({ source, vehicleId, vehicle }: Context, engineNamed: boolean
   return places.length > 0 ? listLine(registry, text.noDrive, places) : undefined;
 };
 
-const listLine = (registry: Registry, line: string, places: readonly string[]): string =>
-  fillText(line, {
-    parts: places.reduce((list, part) => fillText(vehicleText(registry).partList, { list, part })),
-  });
+const joined = (registry: Registry, places: readonly string[]): string =>
+  places.reduce((list, part) => fillText(vehicleText(registry).partList, { list, part }));
 
-/** What the build lacks to brake and to steer, a line each. */
-const controlLines = ({ source, vehicleId, vehicle }: Context): string[] => {
-  const { registry } = source;
-  const text = vehicleText(registry);
-  const control = source.control(vehicleId);
+const listLine = (registry: Registry, line: string, places: readonly string[]): string =>
+  fillText(line, { parts: joined(registry, places) });
+
+const placeNames = ({ source, vehicle }: Context, ids: readonly string[]): string[] => {
   const sites = new Map(vehicle.sites.map(({ id, site }) => [id, site]));
+  return ids.map((id) => vehicleSiteName(source.registry, sites.get(id)!));
+};
+
+/** What the build lacks to charge, brake and steer, a line each. */
+const lackLines = (context: Context): string[] => {
+  const { source, vehicleId } = context;
+  const text = vehicleText(source.registry);
+  const control = source.control(vehicleId);
   return (
     [
+      [text.noCharging, source.engineParts(vehicleId, 'charge')],
       [text.noBrakes, control.brakes],
       [text.noSteering, control.steering],
     ] as const
-  ).flatMap(([line, ids]) =>
-    ids.length > 0
-      ? [
-          listLine(
-            registry,
-            line,
-            ids.map((id) => vehicleSiteName(registry, sites.get(id)!)),
-          ),
-        ]
-      : [],
-  );
+  ).flatMap(([line, ids]) => (ids.length > 0 ? [listLine(source.registry, line, placeNames(context, ids))] : []));
 };
 
-/** The starter's refusal and then what the build lacks to drive, brake and steer. */
-const statusOf = (context: Context): string[] => {
+/**
+ * Why the engine can't be started. A missing starter is named while the engine runs on too, when no press is refused
+ * for it yet.
+ */
+const starterLine = (context: Context, refusal: StarterRefusal | undefined): string | undefined => {
   const { source, vehicleId } = context;
-  const refusal = source.refusal(vehicleId);
-  const lines = [refusal && coreMessage(source.registry, refusal), driveLine(context, refusal === 'noEngine')];
-  return [...lines.filter((line) => line !== undefined), ...controlLines(context)];
+  const { registry } = source;
+  const start = source.engineParts(vehicleId, 'start');
+  if (start.length > 0) {
+    return coreMessage(registry, 'missingStartParts', { parts: joined(registry, placeNames(context, start)) });
+  }
+  return refusal && refusal !== 'missingStartParts' ? coreMessage(registry, refusal) : undefined;
+};
+
+/** The starter's refusal and then what the build lacks to drive, charge, brake and steer. */
+const statusOf = (context: Context): string[] => {
+  const refusal = context.source.refusal(context.vehicleId);
+  const lines = [starterLine(context, refusal), driveLine(context, refusal === 'noEngine')];
+  return [...lines.filter((line) => line !== undefined), ...lackLines(context)];
 };
 
 /**

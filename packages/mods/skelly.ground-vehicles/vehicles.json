@@ -6569,6 +6569,26 @@
           "idleLitresPerSimHour": 1.5,
           "idleRevs": 750,
           "litresPerKilowattHour": 0.32000000000000001,
+          "needs": {
+            "charge": [
+              {
+                "key": "alternator"
+              },
+              {
+                "key": "drive_belt"
+              }
+            ],
+            "run": [
+              {
+                "key": "fuel_pump"
+              }
+            ],
+            "start": [
+              {
+                "key": "starter_motor"
+              }
+            ]
+          },
           "redlineRevs": 6200,
           "startSimSeconds": 0.80000000000000004,
           "startWattHours": 7.2000000000000002,
@@ -9192,6 +9212,26 @@
           "idleLitresPerSimHour": 5,
           "idleRevs": 700,
           "litresPerKilowattHour": 0.23999999999999999,
+          "needs": {
+            "charge": [
+              {
+                "key": "alternator"
+              },
+              {
+                "key": "drive_belt"
+              }
+            ],
+            "run": [
+              {
+                "key": "fuel_pump"
+              }
+            ],
+            "start": [
+              {
+                "key": "starter_motor"
+              }
+            ]
+          },
           "redlineRevs": 2600,
           "startSimSeconds": 1.2,
           "startWattHours": 7.2000000000000002,
@@ -10515,6 +10555,26 @@
           "idleLitresPerSimHour": 1.5,
           "idleRevs": 700,
           "litresPerKilowattHour": 0.34000000000000002,
+          "needs": {
+            "charge": [
+              {
+                "key": "alternator"
+              },
+              {
+                "key": "drive_belt"
+              }
+            ],
+            "run": [
+              {
+                "key": "fuel_pump"
+              }
+            ],
+            "start": [
+              {
+                "key": "starter_motor"
+              }
+            ]
+          },
           "redlineRevs": 5200,
           "startSimSeconds": 0.80000000000000004,
           "startWattHours": 7.2000000000000002,
@@ -11625,6 +11685,26 @@
           "idleLitresPerSimHour": 0.69999999999999996,
           "idleRevs": 800,
           "litresPerKilowattHour": 0.28000000000000003,
+          "needs": {
+            "charge": [
+              {
+                "key": "alternator"
+              },
+              {
+                "key": "drive_belt"
+              }
+            ],
+            "run": [
+              {
+                "key": "fuel_pump"
+              }
+            ],
+            "start": [
+              {
+                "key": "starter_motor"
+              }
+            ]
+          },
           "redlineRevs": 6500,
           "startSimSeconds": 0.80000000000000004,
           "startWattHours": 7.2000000000000002,
@@ -14357,6 +14437,26 @@
           "idleLitresPerSimHour": 1.1000000000000001,
           "idleRevs": 750,
           "litresPerKilowattHour": 0.34000000000000002,
+          "needs": {
+            "charge": [
+              {
+                "key": "alternator"
+              },
+              {
+                "key": "drive_belt"
+              }
+            ],
+            "run": [
+              {
+                "key": "fuel_pump"
+              }
+            ],
+            "start": [
+              {
+                "key": "starter_motor"
+              }
+            ]
+          },
           "redlineRevs": 5000,
           "startSimSeconds": 0.80000000000000004,
           "startWattHours": 7.2000000000000002,

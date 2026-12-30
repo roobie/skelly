@@ -1,10 +1,13 @@
 /**
- * Which jobs a build's parts can't do for a place they need filled: a part's brakes and its steering name those places
- * in content (`src/core/schema/items.ts`, `VehiclePlaceNeedsSchema`), so a part taken off stops doing its job.
+ * Which jobs a build's parts can't do for a place they need filled: a part's brakes and its steering, and an engine's
+ * starting, running and charging, name those places in content (`src/core/schema/items.ts`, `VehiclePlaceNeedsSchema`),
+ * so a part taken off stops doing its job.
  */
+import { claimed } from './capabilities.ts';
 import type { Registry } from './content.ts';
 import type { VehiclePlaceNeeds } from './schema.ts';
-import type { VehicleInstance } from './vehicleInstances.ts';
+import { fillText } from './textTemplate.ts';
+import { type VehicleInstance, vehicleSiteName } from './vehicleInstances.ts';
 
 type Build = Pick<VehicleInstance, 'sites' | 'fittings'>;
 
@@ -52,4 +55,29 @@ export const missingForControl = (registry: Registry, vehicle: VehicleInstance):
     brakes: lacking((type) => registry.items.get(type)?.vehicle?.brake?.needs),
     steering: lacking((type) => registry.items.get(type)?.vehicle?.steeringNeeds),
   };
+};
+
+export type EngineJob = 'start' | 'run' | 'charge';
+
+/**
+ * The empty places that cost the engine that drives the build `job`, in the build's site order; those of `start` hold
+ * those of `run`, as an engine that can't run can't start.
+ */
+export const missingForEngine = (registry: Registry, vehicle: VehicleInstance, job: EngineJob): string[] => {
+  // The first engine in the build, as `vehicleFuel.ts`, `engineOf`, takes it.
+  const fitted = vehicle.fittings.find(({ item }) => registry.items.get(item.type)?.vehicle?.engine);
+  const needs = fitted && registry.items.get(fitted.item.type)!.vehicle!.engine!.needs;
+  if (!needs) {
+    return [];
+  }
+  const places = job === 'start' ? [...(needs.start ?? []), ...(needs.run ?? [])] : (needs[job] ?? []);
+  return unfilledPlaces(vehicle, fitted.id, places);
+};
+
+/** The places' names as one list, as content joins them. */
+export const placeList = (registry: Registry, vehicle: VehicleInstance, places: readonly string[]): string => {
+  const { partList } = claimed(registry.ui, 'interface')!.screenText.vehicle;
+  return places
+    .map((id) => vehicleSiteName(registry, vehicle.sites.find((site) => site.id === id)!.site!))
+    .reduce((list, part) => fillText(partList, { list, part }));
 };

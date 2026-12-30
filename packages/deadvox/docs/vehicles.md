@@ -343,6 +343,15 @@ needs no battery to go on running, so a battery taken out stops nothing until th
 `packages/engine/src/core/vehicleBattery.ts`, `chargeBatteries`. What a start takes and what a running engine gives are
 content, on the engine (`packages/engine/src/core/schema/items.ts`, `VehicleEngineSchema`).
 
+An engine also asks for parts of its own, to start, to run and to charge. Content names the places, as for brakes, so
+the rule holds only where a build has the place; one built without it works as before. A missing starter refuses a start
+and leaves a running engine alone, as a starter only turns it over. A missing fuel pump refuses the start and stops a
+running engine. A missing alternator or belt stops the charging and nothing else: the batteries are no more drained by
+driving than before. The air box and the radiator hoses do nothing, as engines neither wear from dust nor overheat. A
+start refusal names the missing part ahead of the battery and the fuel, which would not help without it, and "Work on"
+names what is missing even while the engine runs on. See `packages/engine/src/core/vehicleNeeds.ts`, `missingForEngine`.
+Found vehicles don't get single engine accessories stripped off.
+
 A parked vehicle's battery is full unless its placement gives it a share
 (`packages/engine/src/core/schema/parkedVehicle.ts`, `ParkedVehicleFields`) or its wreck's state draws one
 ([Wrecks](#wrecks)).
@@ -451,7 +460,7 @@ costs performance, the cost is what gets solved.
   nothing, so a carrier that neither provides the place nor names its kind goes unseen. A strut or axle comes off by
   what rests on it, never by what drives it.
 - **A part taken off stops doing its job.** A part that brakes or steers through parts of its own names, in content, the
-  places it needs filled. A wheel short of a brake part is braked by neither pedal nor handbrake, and the torque of the
+  places it needs filled, as an engine does ([A car starts on its battery](#a-car-starts-on-its-battery)). A wheel short of a brake part is braked by neither pedal nor handbrake, and the torque of the
   other wheels stays as it was, so nothing missing on one side strengthens the other. A car short of its steering gear
   holds its wheels straight. A part that draws no such parts names none. "Work on" names the empty places, as it does for
   a car that cannot drive. See `packages/engine/src/core/vehicleNeeds.ts`, `unfilledPlaces`.

@@ -123,7 +123,14 @@ local accessory(id, name, size) = part(id, name, size, ['engine_accessory']) + f
 local exhaustSection(id, name, size) = part(id, name, size, ['exhaust']) + fitsAs(id);
 local holdsEngine = holds({ engine: 'Engine' });
 local holdsExhaust = holds({ exhaust: 'Exhaust' });
-local holdsAncillaries = holds({ alternator: 'Alternator', starter_motor: 'Starter motor', air_box: 'Air box', fuel_pump: 'Fuel pump', drive_belt: 'Drive belt' });
+// An engine with these places needs them filled for its jobs; nothing depends on the air box.
+local ancillaryNeeds = {
+  start: [{ key: 'starter_motor' }],
+  run: [{ key: 'fuel_pump' }],
+  charge: [{ key: 'alternator' }, { key: 'drive_belt' }],
+};
+local holdsAncillaries = holds({ alternator: 'Alternator', starter_motor: 'Starter motor', air_box: 'Air box', fuel_pump: 'Fuel pump', drive_belt: 'Drive belt' })
+                         + { vehicle+: { engine+: { needs: ancillaryNeeds } } };
 local ancillaries = vehicles.ancillaries;
 local gearbox(id, name, size, data) = part(id, name, size, ['transmission']) + vehicles.bulky + { vehicle+: { gearbox: data } };
 // Who shifts a box. A box shifted by hand leaves the drive open for a moment at each shift, and its clutch slips only so
