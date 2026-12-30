@@ -92,6 +92,23 @@ const barePiece = (id: string) => ({
   takeApart: undefined,
   moveSounds: undefined,
 });
+/** A power device with the rows it names, all of which the schema lets a device leave out. */
+const powerSupport = (id: string) => {
+  const device = baseRegistry.powerDevices.get(id)!;
+  const hum = 'hum' in device ? device.hum : undefined;
+  const shock = 'shock' in device ? device.shock : undefined;
+  const tank = 'tank' in device ? device.tank : undefined;
+  const sounds = new Set([hum?.sound, shock?.sound].filter((sound) => sound !== undefined));
+  return {
+    source: 'power-support.json',
+    data: {
+      powerDevices: [device],
+      sounds: [...sounds].map((sound) => baseRegistry.sounds.get(sound)!),
+      damageKinds: shock ? [baseRegistry.damageKinds.get(shock.kind)!] : [],
+      liquids: tank ? [baseRegistry.liquids.get(tank.liquid)!] : [],
+    },
+  };
+};
 
 describe('content-owned item and world policies', () => {
   it.each(['stack', 'stockpileStack'] as const)('refuses %s on an explosive with per-instance pin state', (field) => {
@@ -2721,21 +2738,16 @@ describe('content references', () => {
     ['no fuel while switched on', {}, { fuelLitres: 0, enabled: true }],
     ['a tank and no filler to pour into', {}, { filler: undefined }],
   ])('refuses a generator with %s', (_label, tank, power) => {
-    const device = [...baseRegistry.powerDevices.values()].find((entry) => entry.kind === 'generator' && entry.tank)!;
+    const device = [...baseRegistry.powerDevices.values()]
+      .filter((entry) => entry.kind === 'generator')
+      .find((entry) => entry.tank)!;
     const fuelled = [...baseRegistry.furniture.values()].find((entry) => entry.power?.device === device.id)!;
     const source = 'generator-tank-fixture.json';
-    const { tank: baseTank, hum } = device as Extract<typeof device, { kind: 'generator' }>;
-    const support = {
-      source: 'generator-support.json',
-      data: {
-        liquids: [baseRegistry.liquids.get(baseTank!.liquid)!],
-        sounds: [baseRegistry.sounds.get(hum!.sound)!],
-      },
-    };
+    const support = powerSupport(device.id);
     const issuesWith = (tankChange: object, powerChange: object) => {
       const piece = barePiece(fuelled.id);
       const data = {
-        powerDevices: [{ ...device, id: 'fixture_tanked', tank: { ...baseTank, ...tankChange } }],
+        powerDevices: [{ ...device, id: 'fixture_tanked', tank: { ...device.tank, ...tankChange } }],
         furniture: [
           {
             ...piece,
@@ -2755,7 +2767,6 @@ describe('content references', () => {
     const other = [...baseRegistry.powerDevices.values()].find((entry) => entry.kind === 'battery')!;
     const source = 'stray-filler-fixture.json';
     const data = {
-      powerDevices: [other],
       furniture: [
         {
           ...barePiece(piece.id),
@@ -2764,7 +2775,7 @@ describe('content references', () => {
         },
       ],
     };
-    expect(buildRegistry([{ source, data }]).issues).toEqual([
+    expect(buildRegistry([powerSupport(other.id), { source, data }]).issues).toEqual([
       expect.objectContaining({ path: 'furniture[0].power.filler' }),
     ]);
   });
@@ -2772,7 +2783,6 @@ describe('content references', () => {
   it('refuses a recipe that builds a powered type which starts with fuel, so building never makes fuel', () => {
     const fuelled = [...baseRegistry.furniture.values()].find(({ power }) => (power?.fuelLitres ?? 0) > 0)!.id;
     const piece = barePiece(fuelled);
-    const device = baseRegistry.powerDevices.get(piece.power!.device)! as { tank?: { liquid: string }; hum?: object };
     const recipe = {
       id: 'fixture_build_fuelled',
       category: 'fixture_category',
@@ -2785,19 +2795,19 @@ describe('content references', () => {
       qualities: {},
       components: [[{ item: 'fixture_stock', count: 1 }]],
     };
-    const support = {
-      source: 'fuelled-support.json',
-      data: {
-        liquids: [baseRegistry.liquids.get(device.tank!.liquid)!],
-        sounds: [baseRegistry.sounds.get((device.hum as { sound: string }).sound)!],
-        powerDevices: [baseRegistry.powerDevices.get(piece.power!.device)!],
-        furniture: [piece],
-        items: [{ id: 'fixture_stock', name: 'Fixture stock', category: 'material', size: [1, 1], weight: 1 }],
+    const support = [
+      powerSupport(piece.power!.device),
+      {
+        source: 'fuelled-support.json',
+        data: {
+          furniture: [piece],
+          items: [{ id: 'fixture_stock', name: 'Fixture stock', category: 'material', size: [1, 1], weight: 1 }],
+        },
       },
-    };
+    ];
     const fixtureSource = 'fuelled-build-fixture.json';
-    expect(buildRegistry([support]).issues).toEqual([]);
-    const { issues } = buildRegistry([support, { source: fixtureSource, data: { recipes: [recipe] } }]);
+    expect(buildRegistry(support).issues).toEqual([]);
+    const { issues } = buildRegistry([...support, { source: fixtureSource, data: { recipes: [recipe] } }]);
     expect(issues).toEqual([
       expect.objectContaining({
         source: fixtureSource,
@@ -4416,10 +4426,7 @@ describe('a furniture kind that keeps food cold', () => {
   const { container, ...withoutStorage } = barePiece('fridge');
   const reports = (def: Record<string, unknown>) =>
     buildRegistry([
-      {
-        source: 'cold-store-support',
-        data: { powerDevices: [baseRegistry.powerDevices.get(withoutStorage.power!.device)!] },
-      },
+      powerSupport(withoutStorage.power!.device),
       { source: 'cold-store-fixture', data: { furniture: [{ ...def, id: 'fixture_cold_store' }] } },
     ]).issues.map(({ message }) => message);
 
