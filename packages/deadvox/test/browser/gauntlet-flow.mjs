@@ -8,6 +8,7 @@ import { readHash, writeHash } from '../../src/hashState.ts';
 import { holdAction, pressAction, tapAction } from './input-actions.mjs';
 import { reopenDeath } from './save-controller-fixture.mjs';
 import { installSaveStatusTrace, saveLockSnapshot } from './save-lock-diagnostics.mjs';
+import { waitForWorldLoaded } from './world-loading.mjs';
 import { installWorldMeshControl } from './world-mesh-fixture.mjs';
 
 /**
@@ -141,7 +142,7 @@ const gauntletLoading = async (browser, baseUrl) => {
     assert(masked.pending > 0, 'gauntlet has actual outstanding mesh work');
     assert.deepEqual(masked.after, masked.before, 'simulation, position and scenario elapsed time remain frozen');
     await page.evaluate(() => globalThis.releaseWorldMeshes());
-    await page.waitForFunction(() => globalThis.skellyPlayTest.worldLoading.ready);
+    await waitForWorldLoaded(page);
     assert.equal(await page.locator('#world-loading').isVisible(), false, 'gauntlet readiness reveals the scene');
     const advancing = await page.evaluate(async () => {
       const { realTimestamp } = await import('/@stage/@skelly/engine/sim');
@@ -283,9 +284,10 @@ export const gauntletFlow = async (browser, baseUrl) => {
     await page.goto(url.href);
     await page.waitForFunction(() => globalThis.skellySaveTest?.saveState().ready);
     await page.click('#go');
+    await page.waitForFunction(() => Boolean(globalThis.skellyPlayTest));
+    await waitForWorldLoaded(page);
     await page.waitForFunction(
       () =>
-        globalThis.skellyPlayTest?.worldLoading.ready &&
         globalThis.skellyPlayTest.input.locked &&
         !globalThis.skellyPlayTest.input.menuPointer &&
         !globalThis.skellyPlayTest.session.sim.paused,
@@ -608,9 +610,10 @@ export const gauntletFlow = async (browser, baseUrl) => {
     if (await page.locator('#go').isVisible()) {
       await page.click('#go');
     }
+    await page.waitForFunction(() => Boolean(globalThis.skellyPlayTest));
+    await waitForWorldLoaded(page);
     await page.waitForFunction(
       () =>
-        globalThis.skellyPlayTest?.worldLoading.ready &&
         globalThis.skellyPlayTest.input.locked &&
         !globalThis.skellyPlayTest.input.menuPointer &&
         !globalThis.skellyPlayTest.session.sim.paused,
@@ -995,11 +998,10 @@ export const gauntletFlow = async (browser, baseUrl) => {
       await deadPage.goto(url.href);
       await deadPage.waitForFunction(() => globalThis.skellySaveTest?.saveState().ready);
       await deadPage.click('#go');
+      await deadPage.waitForFunction(() => Boolean(globalThis.skellyPlayTest));
+      await waitForWorldLoaded(deadPage);
       await deadPage.waitForFunction(
-        () =>
-          globalThis.skellyPlayTest?.worldLoading.ready &&
-          globalThis.skellyPlayTest.input.locked &&
-          !globalThis.skellyPlayTest.session.sim.paused,
+        () => globalThis.skellyPlayTest.input.locked && !globalThis.skellyPlayTest.session.sim.paused,
       );
       const first = await killCharacter(deadPage, true);
       const deaths = [first];
