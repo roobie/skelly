@@ -5334,19 +5334,7 @@ try {
           primaryActionUrl(port, renderOverride, 'skelly.deadvox.scenario.with-magic.missile-low', { radius: 32 }),
           { dominantHand: 'left' },
         );
-        await castPage.locator('#go').click();
-        await castPage.waitForFunction(() => {
-          const overlay = document.querySelector('#overlay');
-          const worldLoading = document.querySelector('#world-loading');
-          return (
-            globalThis.primaryActionTest &&
-            overlay instanceof HTMLElement &&
-            overlay.hidden &&
-            document.pointerLockElement &&
-            worldLoading instanceof HTMLElement &&
-            worldLoading.hidden
-          );
-        });
+        await enterLoadedWorld(castPage);
         const fixture = await castPage.evaluate(() => {
           const r = globalThis.primaryActionTest;
           const { character } = r.session;

@@ -618,16 +618,8 @@ try {
     uiContract.element('#go').click();
     uiContract.pointerCalls.request = 0;
   });
-  await waitFor(
-    () =>
-      page.evaluate(
-        () =>
-          Boolean(document.querySelector('#debug-ui-root')) &&
-          uiContract.element('#world-loading').dataset.state === 'ready' &&
-          uiContract.element('#world-loading').hidden,
-      ),
-    'post-acceptance world readiness',
-  );
+  await waitFor(() => page.evaluate(() => Boolean(document.querySelector('#debug-ui-root'))), 'post-acceptance start');
+  await waitForWorldLoaded(page);
   // The tokens go to a document of the probe's own (an iframe with the game's style sheet), so the live game's root
   // and HUD stay untouched. Spacing and scale are measured apart, so neither passes on the other's change.
   const uiTokens = await page.evaluate(

@@ -15,6 +15,7 @@ import { lookTo } from './lookInput.mjs';
 import { dispatchMenuPointerClick, dispatchMenuPointerMove } from './menu-pointer.mjs';
 import { browserStageUrl } from './stage-mode.mjs';
 import { createStageServer, listeningPort } from './stageServer.mjs';
+import { waitForWorldLoaded } from './world-loading.mjs';
 
 /**
  * @import { Item } from '@skelly/engine/inventory'
@@ -245,19 +246,13 @@ try {
   await page.waitForFunction(() => document.querySelector('#go')?.getAttribute('aria-disabled') === 'false');
   await page.locator('#go').click();
   await page.waitForFunction(() => globalThis.skellyPlayTest && document.querySelector('#debug-ui-root'));
+  await waitForWorldLoaded(page);
   await page.waitForFunction(() => {
     const overlay = document.querySelector('#overlay');
-    const loading = document.querySelector('#world-loading');
     if (!(overlay instanceof HTMLElement)) {
       throw new Error('The game page has no #overlay');
     }
-    return (
-      document.pointerLockElement &&
-      overlay.hidden &&
-      loading instanceof HTMLElement &&
-      loading.dataset.state === 'ready' &&
-      loading.hidden
-    );
+    return document.pointerLockElement && overlay.hidden;
   });
   const reloadCode = await page.evaluate(
     `import('/src/product/input.ts').then(({ inputBindings }) => inputBindings.chords('firearm.reload')[0].code)`,
