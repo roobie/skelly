@@ -3939,6 +3939,10 @@
             "onsetSlip": 0.29999999999999999,
             "q": 14
           }
+        },
+        "wornEffect": {
+          "healthyCondition": 0.59999999999999998,
+          "rollingDrag": 0.059999999999999998
         }
       },
       "workInProgress": false
@@ -4042,6 +4046,10 @@
             "onsetSlip": 0.29999999999999999,
             "q": 14
           }
+        },
+        "wornEffect": {
+          "healthyCondition": 0.59999999999999998,
+          "rollingDrag": 0.059999999999999998
         }
       },
       "workInProgress": false
@@ -4540,7 +4548,11 @@
             "near": "Near front wheel"
           }
         },
-        "springCyclesPerSimSecond": 1.3
+        "springCyclesPerSimSecond": 1.3,
+        "wornEffect": {
+          "healthyCondition": 0.59999999999999998,
+          "rollingDrag": 0.059999999999999998
+        }
       },
       "workInProgress": false
     },
@@ -4595,7 +4607,11 @@
             "near": "Near rear wheel"
           }
         },
-        "springCyclesPerSimSecond": 1.3
+        "springCyclesPerSimSecond": 1.3,
+        "wornEffect": {
+          "healthyCondition": 0.59999999999999998,
+          "rollingDrag": 0.059999999999999998
+        }
       },
       "workInProgress": false
     },
@@ -4732,6 +4748,10 @@
         },
         "sites": {
           "exhaust": "Exhaust"
+        },
+        "wornEffect": {
+          "healthyCondition": 0.59999999999999998,
+          "torqueLoss": 0.65000000000000002
         }
       },
       "workInProgress": false
@@ -4773,6 +4793,9 @@
         "split": {
           "far": 0.5,
           "near": 0.5
+        },
+        "wornEffect": {
+          "healthyCondition": 0.59999999999999998
         }
       },
       "workInProgress": false
@@ -5278,6 +5301,10 @@
             "onsetSlip": 0.34999999999999998,
             "q": 12
           }
+        },
+        "wornEffect": {
+          "healthyCondition": 0.59999999999999998,
+          "rollingDrag": 0.059999999999999998
         }
       },
       "workInProgress": false
@@ -5311,6 +5338,10 @@
             "far": "Far front wheel",
             "near": "Near front wheel"
           }
+        },
+        "wornEffect": {
+          "healthyCondition": 0.59999999999999998,
+          "rollingDrag": 0.059999999999999998
         }
       },
       "workInProgress": false
@@ -5346,6 +5377,10 @@
             "far": "Far rear wheel",
             "near": "Near rear wheel"
           }
+        },
+        "wornEffect": {
+          "healthyCondition": 0.59999999999999998,
+          "rollingDrag": 0.059999999999999998
         }
       },
       "workInProgress": false
@@ -5495,6 +5530,10 @@
         },
         "sites": {
           "gearbox": "Gearbox"
+        },
+        "wornEffect": {
+          "healthyCondition": 0.59999999999999998,
+          "torqueLoss": 0.65000000000000002
         }
       },
       "workInProgress": false
@@ -5528,6 +5567,9 @@
         },
         "sites": {
           "prop_shaft": "Prop shaft"
+        },
+        "wornEffect": {
+          "healthyCondition": 0.59999999999999998
         }
       },
       "workInProgress": false
@@ -6500,6 +6542,10 @@
           "articulationMetres": 0.40000000000000002,
           "kind": "solid",
           "springTrackMetres": 1
+        },
+        "wornEffect": {
+          "healthyCondition": 0.59999999999999998,
+          "rollingDrag": 0.059999999999999998
         }
       },
       "workInProgress": false
@@ -6707,6 +6753,10 @@
           "fuel_pump": "Fuel pump",
           "gearbox": "Gearbox",
           "starter_motor": "Starter motor"
+        },
+        "wornEffect": {
+          "healthyCondition": 0.59999999999999998,
+          "torqueLoss": 0.65000000000000002
         }
       },
       "workInProgress": false
@@ -6781,7 +6831,11 @@
             "near": "Near front wheel"
           }
         },
-        "springCyclesPerSimSecond": 1.3
+        "springCyclesPerSimSecond": 1.3,
+        "wornEffect": {
+          "healthyCondition": 0.59999999999999998,
+          "rollingDrag": 0.059999999999999998
+        }
       },
       "workInProgress": false
     },
@@ -6902,6 +6956,9 @@
         },
         "sites": {
           "prop_shaft": "Prop shaft"
+        },
+        "wornEffect": {
+          "healthyCondition": 0.59999999999999998
         }
       },
       "workInProgress": false
@@ -6933,6 +6990,9 @@
           "light": 0.34999999999999998,
           "sight": true,
           "sound": true
+        },
+        "wornEffect": {
+          "healthyCondition": 0.59999999999999998
         }
       },
       "workInProgress": false
@@ -6963,6 +7023,9 @@
           "light": 0.34999999999999998,
           "sight": true,
           "sound": true
+        },
+        "wornEffect": {
+          "healthyCondition": 0.59999999999999998
         }
       },
       "workInProgress": false
@@ -7770,7 +7833,11 @@
             "near": "Near rear wheel"
           }
         },
-        "springCyclesPerSimSecond": 1.3
+        "springCyclesPerSimSecond": 1.3,
+        "wornEffect": {
+          "healthyCondition": 0.59999999999999998,
+          "rollingDrag": 0.059999999999999998
+        }
       },
       "workInProgress": false
     },
@@ -7873,6 +7940,10 @@
             "onsetSlip": 0.29999999999999999,
             "q": 14
           }
+        },
+        "wornEffect": {
+          "healthyCondition": 0.59999999999999998,
+          "rollingDrag": 0.059999999999999998
         }
       },
       "workInProgress": false
@@ -8215,6 +8286,10 @@
             "far": "Far rear wheel",
             "near": "Near rear wheel"
           }
+        },
+        "wornEffect": {
+          "healthyCondition": 0.59999999999999998,
+          "rollingDrag": 0.059999999999999998
         }
       },
       "workInProgress": false
@@ -8342,6 +8417,10 @@
             "onsetSlip": 0.29999999999999999,
             "q": 14
           }
+        },
+        "wornEffect": {
+          "healthyCondition": 0.59999999999999998,
+          "rollingDrag": 0.059999999999999998
         }
       },
       "workInProgress": false
@@ -8575,6 +8654,10 @@
         },
         "sites": {
           "gearbox": "Gearbox"
+        },
+        "wornEffect": {
+          "healthyCondition": 0.59999999999999998,
+          "torqueLoss": 0.65000000000000002
         }
       },
       "workInProgress": false
@@ -8605,6 +8688,9 @@
           "light": 0.34999999999999998,
           "sight": true,
           "sound": true
+        },
+        "wornEffect": {
+          "healthyCondition": 0.59999999999999998
         }
       },
       "workInProgress": false
@@ -8619,7 +8705,6 @@
       "twoHanded": true,
       "vehicle": {
         "capabilities": ["transmission"],
-        "coupled": true,
         "drops": {
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
@@ -8630,6 +8715,10 @@
           "shift": "manual",
           "shiftSimSeconds": 0.40000000000000002,
           "slipSimSeconds": 1.5
+        },
+        "lockable": {
+          "initiallyLocked": true,
+          "role": "centre"
         },
         "lowRange": 2.7200000000000002,
         "mount": "gearbox_truck_integral_transfer",
@@ -8646,6 +8735,9 @@
         "split": {
           "front": 0.5,
           "rear": 0.5
+        },
+        "wornEffect": {
+          "healthyCondition": 0.59999999999999998
         }
       },
       "workInProgress": false
@@ -9371,6 +9463,10 @@
           "drive_belt": "Drive belt",
           "fuel_pump": "Fuel pump",
           "starter_motor": "Starter motor"
+        },
+        "wornEffect": {
+          "healthyCondition": 0.59999999999999998,
+          "torqueLoss": 0.65000000000000002
         }
       },
       "workInProgress": false
@@ -9545,6 +9641,9 @@
             "far": "Far drive sprocket",
             "near": "Near drive sprocket"
           }
+        },
+        "wornEffect": {
+          "healthyCondition": 0.59999999999999998
         }
       },
       "workInProgress": false
@@ -9812,6 +9911,10 @@
             "peakSlip": 0.10000000000000001,
             "relaxationMetres": 0.45000000000000001
           }
+        },
+        "wornEffect": {
+          "healthyCondition": 0.59999999999999998,
+          "rollingDrag": 0.059999999999999998
         }
       },
       "workInProgress": false
@@ -9847,6 +9950,10 @@
             "far": "Far track",
             "near": "Near track"
           }
+        },
+        "wornEffect": {
+          "healthyCondition": 0.59999999999999998,
+          "rollingDrag": 0.059999999999999998
         }
       },
       "workInProgress": false
@@ -9904,6 +10011,10 @@
             "peakSlip": 0.10000000000000001,
             "relaxationMetres": 0.45000000000000001
           }
+        },
+        "wornEffect": {
+          "healthyCondition": 0.59999999999999998,
+          "rollingDrag": 0.059999999999999998
         }
       },
       "workInProgress": false
@@ -10694,6 +10805,10 @@
           "fuel_pump": "Fuel pump",
           "gearbox": "Gearbox",
           "starter_motor": "Starter motor"
+        },
+        "wornEffect": {
+          "healthyCondition": 0.59999999999999998,
+          "torqueLoss": 0.65000000000000002
         }
       },
       "workInProgress": false
@@ -10843,6 +10958,9 @@
         },
         "sites": {
           "transfer_case": "Transfer case"
+        },
+        "wornEffect": {
+          "healthyCondition": 0.59999999999999998
         }
       },
       "workInProgress": false
@@ -10857,10 +10975,13 @@
       "twoHanded": true,
       "vehicle": {
         "capabilities": ["transmission", "structure"],
-        "coupled": true,
         "drops": {
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
+        },
+        "lockable": {
+          "initiallyLocked": true,
+          "role": "centre"
         },
         "lowRange": 2.721311475409836,
         "mount": "transfer_classic_4x4",
@@ -10877,6 +10998,9 @@
         "split": {
           "front": 0.5,
           "rear": 0.5
+        },
+        "wornEffect": {
+          "healthyCondition": 0.59999999999999998
         }
       },
       "workInProgress": false
@@ -10989,6 +11113,10 @@
           "articulationMetres": 0.40000000000000002,
           "kind": "solid",
           "springTrackMetres": 1
+        },
+        "wornEffect": {
+          "healthyCondition": 0.59999999999999998,
+          "rollingDrag": 0.059999999999999998
         }
       },
       "workInProgress": false
@@ -11048,6 +11176,10 @@
           "articulationMetres": 0.40000000000000002,
           "kind": "solid",
           "springTrackMetres": 1
+        },
+        "wornEffect": {
+          "healthyCondition": 0.59999999999999998,
+          "rollingDrag": 0.059999999999999998
         }
       },
       "workInProgress": false
@@ -11563,6 +11695,10 @@
             "onsetSlip": 0.29999999999999999,
             "q": 14
           }
+        },
+        "wornEffect": {
+          "healthyCondition": 0.59999999999999998,
+          "rollingDrag": 0.059999999999999998
         }
       },
       "workInProgress": false
@@ -11825,6 +11961,10 @@
           "radiator_hose_lower": "Lower radiator hose",
           "radiator_hose_upper": "Upper radiator hose",
           "starter_motor": "Starter motor"
+        },
+        "wornEffect": {
+          "healthyCondition": 0.59999999999999998,
+          "torqueLoss": 0.65000000000000002
         }
       },
       "workInProgress": false
@@ -12719,6 +12859,10 @@
         "sites": {
           "exhaust": "Exhaust",
           "gearbox": "Gearbox"
+        },
+        "wornEffect": {
+          "healthyCondition": 0.59999999999999998,
+          "torqueLoss": 0.65000000000000002
         }
       },
       "workInProgress": false
@@ -12754,6 +12898,9 @@
         "sites": {
           "front_prop_shaft": "Front prop shaft",
           "rear_prop_shaft": "Rear prop shaft"
+        },
+        "wornEffect": {
+          "healthyCondition": 0.59999999999999998
         }
       },
       "workInProgress": false
@@ -12788,6 +12935,9 @@
         "sites": {
           "front_prop_shaft": "Front prop shaft",
           "rear_prop_shaft": "Rear prop shaft"
+        },
+        "wornEffect": {
+          "healthyCondition": 0.59999999999999998
         }
       },
       "workInProgress": false
@@ -12827,6 +12977,9 @@
         "split": {
           "front": 0.5,
           "rear": 0.5
+        },
+        "wornEffect": {
+          "healthyCondition": 0.59999999999999998
         }
       },
       "workInProgress": false
@@ -12886,6 +13039,10 @@
             "far": "Far second wheel",
             "near": "Near second wheel"
           }
+        },
+        "wornEffect": {
+          "healthyCondition": 0.59999999999999998,
+          "rollingDrag": 0.059999999999999998
         }
       },
       "workInProgress": false
@@ -12925,6 +13082,10 @@
             "far": "Far rear wheel",
             "near": "Near rear wheel"
           }
+        },
+        "wornEffect": {
+          "healthyCondition": 0.59999999999999998,
+          "rollingDrag": 0.059999999999999998
         }
       },
       "workInProgress": false
@@ -13028,6 +13189,10 @@
             "onsetSlip": 0.34999999999999998,
             "q": 12
           }
+        },
+        "wornEffect": {
+          "healthyCondition": 0.59999999999999998,
+          "rollingDrag": 0.059999999999999998
         }
       },
       "workInProgress": false
@@ -13150,6 +13315,10 @@
             "far": "Far front wheel",
             "near": "Near front wheel"
           }
+        },
+        "wornEffect": {
+          "healthyCondition": 0.59999999999999998,
+          "rollingDrag": 0.059999999999999998
         }
       },
       "workInProgress": false
@@ -13205,6 +13374,10 @@
             "far": "Far rear outer wheel",
             "near": "Near rear outer wheel"
           }
+        },
+        "wornEffect": {
+          "healthyCondition": 0.59999999999999998,
+          "rollingDrag": 0.059999999999999998
         }
       },
       "workInProgress": false
@@ -13354,6 +13527,10 @@
         },
         "sites": {
           "gearbox": "Gearbox"
+        },
+        "wornEffect": {
+          "healthyCondition": 0.59999999999999998,
+          "torqueLoss": 0.65000000000000002
         }
       },
       "workInProgress": false
@@ -13534,6 +13711,10 @@
             "onsetSlip": 0.34999999999999998,
             "q": 12
           }
+        },
+        "wornEffect": {
+          "healthyCondition": 0.59999999999999998,
+          "rollingDrag": 0.059999999999999998
         }
       },
       "workInProgress": false
@@ -14146,6 +14327,9 @@
           "default": "item_drop_wood"
         },
         "finalDrive": 8.3064392715838817,
+        "lockable": {
+          "role": "rear"
+        },
         "mount": "cab_over_rear_axle",
         "obstruction": {
           "combat": true,
@@ -14163,6 +14347,10 @@
           "articulationMetres": 0.34716922133973432,
           "kind": "solid",
           "springTrackMetres": 0.92000000000000004
+        },
+        "wornEffect": {
+          "healthyCondition": 0.59999999999999998,
+          "rollingDrag": 0.059999999999999998
         }
       },
       "workInProgress": false
@@ -14185,6 +14373,9 @@
           "default": "item_drop_wood"
         },
         "finalDrive": 8.3064392715838817,
+        "lockable": {
+          "role": "front"
+        },
         "mount": "cab_over_front_axle",
         "obstruction": {
           "combat": true,
@@ -14202,6 +14393,10 @@
           "articulationMetres": 0.3813167883647573,
           "kind": "solid",
           "springTrackMetres": 0.92000000000000004
+        },
+        "wornEffect": {
+          "healthyCondition": 0.59999999999999998,
+          "rollingDrag": 0.059999999999999998
         }
       },
       "workInProgress": false
@@ -14216,10 +14411,13 @@
       "twoHanded": true,
       "vehicle": {
         "capabilities": ["transmission", "structure"],
-        "coupled": true,
         "drops": {
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
+        },
+        "lockable": {
+          "initiallyLocked": true,
+          "role": "centre"
         },
         "lowRange": 2.721311475409836,
         "mount": "transfer_cab_over",
@@ -14236,6 +14434,9 @@
         "split": {
           "front": 0.5,
           "rear": 0.5
+        },
+        "wornEffect": {
+          "healthyCondition": 0.59999999999999998
         }
       },
       "workInProgress": false
@@ -14412,6 +14613,10 @@
             "onsetSlip": 0.29999999999999999,
             "q": 14
           }
+        },
+        "wornEffect": {
+          "healthyCondition": 0.59999999999999998,
+          "rollingDrag": 0.059999999999999998
         }
       },
       "workInProgress": false
@@ -14575,6 +14780,10 @@
           "fuel_pump": "Fuel pump",
           "gearbox": "Gearbox",
           "starter_motor": "Starter motor"
+        },
+        "wornEffect": {
+          "healthyCondition": 0.59999999999999998,
+          "torqueLoss": 0.65000000000000002
         }
       },
       "workInProgress": false

@@ -114,6 +114,8 @@ interface GameOptions {
   readonly spawn?: Vec3;
   /** Where a new world's build is placed. */
   readonly origin?: Vec3;
+  /** Whether the session has no physics to move a build with. */
+  readonly noPhysics?: boolean;
 }
 
 export const driveGame = ({
@@ -129,6 +131,7 @@ export const driveGame = ({
   floor = FLAT_FLOOR,
   spawn = [ORIGIN[0] + 6, 1, ORIGIN[2] + 3],
   origin = ORIGIN,
+  noPhysics = false,
 }: GameOptions = {}) => {
   const world = groundOfFloor(floor);
   const solidAt = (x: number, y: number, z: number): boolean => {
@@ -208,6 +211,8 @@ export const driveGame = ({
     replay && new InputReplayPlayer(replay.inputs, (action, sample) => router.dispatchReplayAction(action, sample));
   /** What the game told the player: completion notices, and what it refused on its own. */
   const notices: ActionRefusal[] = [];
+  /** The sounds the session played, by event. */
+  const sounds: string[] = [];
   session = createSession({
     registry: content,
     actorFigureFiles: stackActorFigureFiles(content),
@@ -223,9 +228,11 @@ export const driveGame = ({
       terrain: world.canonical,
       source: { furnitureIn: () => [], lootPointsIn: () => [], supplySourcesIn: () => [], actorsIn: () => [] },
     },
-    vehicleMotion: { port, columnPublished: (cx, cz) => world.getChunk(cx, 0, cz) !== NOT_LOADED },
+    ...(noPhysics
+      ? {}
+      : { vehicleMotion: { port, columnPublished: (cx, cz) => world.getChunk(cx, 0, cz) !== NOT_LOADED } }),
     controls: Object.assign(router.controls, { drive: () => driver?.driveKeys }),
-    audio: { play: () => undefined },
+    audio: { play: ({ event }) => void sounds.push(event) },
     notice: (notice) => {
       notices.push(notice);
     },
@@ -329,6 +336,7 @@ export const driveGame = ({
     player,
     refusals,
     notices,
+    sounds,
     driver,
     controls,
     capture,
@@ -386,8 +394,13 @@ export const exportWindow = async (
 };
 
 /** Plays `replay` to its end at `frameSeconds` a frame and returns the game it left. */
-export const playBack = async (replay: DecodedInputReplay, frameSeconds = 1 / 60, heldAhead = false) => {
-  const game = driveGame({ replay, heldAhead });
+export const playBack = async (
+  replay: DecodedInputReplay,
+  frameSeconds = 1 / 60,
+  heldAhead = false,
+  content = registry,
+) => {
+  const game = driveGame({ replay, heldAhead, content });
   let framesTaken = 0;
   while (!game.player!.finished) {
     game.frame(frameSeconds);

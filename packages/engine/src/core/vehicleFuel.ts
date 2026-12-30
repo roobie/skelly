@@ -7,6 +7,7 @@
 import type { Registry } from './content.ts';
 import { vesselAccepts } from './liquids.ts';
 import type { VehicleEngine } from './schema.ts';
+import { partFailed } from './vehicleCondition.ts';
 import type { EngineWork } from './vehicleDriveline.ts';
 import type { VehicleInstance } from './vehicleInstances.ts';
 
@@ -16,19 +17,24 @@ const WATTS_PER_KILOWATT = 1000;
 
 type Fitting = VehicleInstance['fittings'][number];
 
-/** The first engine in the build, which is the one that drives it. */
-export const engineOf = (
+/** The first engine in the build, which is the one that drives it, and the item that is it. */
+export const engineFitting = <T extends { readonly type: string }>(
   registry: Registry,
-  vehicle: { readonly fittings: readonly { readonly item: { readonly type: string } }[] },
-): VehicleEngine | undefined => {
+  vehicle: { readonly fittings: readonly { readonly item: T }[] },
+): { readonly engine: VehicleEngine; readonly item: T } | undefined => {
   for (const { item } of vehicle.fittings) {
     const engine = registry.items.get(item.type)?.vehicle?.engine;
     if (engine) {
-      return engine;
+      return { engine, item };
     }
   }
   return undefined;
 };
+
+export const engineOf = (
+  registry: Registry,
+  vehicle: { readonly fittings: readonly { readonly item: { readonly type: string } }[] },
+): VehicleEngine | undefined => engineFitting(registry, vehicle)?.engine;
 
 /** The fitted tanks, whatever they take, in build order. */
 export const fuelTanksOf = (registry: Registry, vehicle: VehicleInstance): readonly Fitting[] =>
@@ -37,9 +43,16 @@ export const fuelTanksOf = (registry: Registry, vehicle: VehicleInstance): reado
     return Boolean(def?.vessel && def.vehicle?.capabilities.includes('fuel'));
   });
 
-/** The fitted tanks that take `fuel`, in build order. */
-export const tanksFor = (registry: Registry, vehicle: VehicleInstance, fuel: string): readonly Fitting[] =>
+const taking = (registry: Registry, vehicle: VehicleInstance, fuel: string): readonly Fitting[] =>
   fuelTanksOf(registry, vehicle).filter(({ item }) => vesselAccepts(registry.items.get(item.type)!.vessel!, fuel));
+
+/** The fitted tanks that take `fuel` and still supply it, in build order: a failed one keeps what it holds. */
+export const tanksFor = (registry: Registry, vehicle: VehicleInstance, fuel: string): readonly Fitting[] =>
+  taking(registry, vehicle, fuel).filter(({ item }) => !partFailed(item));
+
+/** The failed tanks that take `fuel`. */
+export const failedTanksFor = (registry: Registry, vehicle: VehicleInstance, fuel: string): readonly Fitting[] =>
+  taking(registry, vehicle, fuel).filter(({ item }) => partFailed(item));
 
 /**
  * The share of full that `tanks` hold between them, from 0 to 1, as a float reads whatever liquid is in them; 0 with no

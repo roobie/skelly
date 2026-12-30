@@ -7,16 +7,11 @@ local shelterAt = [(bounds.x0 + bounds.x1) / 2, (bounds.z0 + bounds.z1) / 2];
 local house = import 'holdout-house.libsonnet';
 // A start resource made to fail, see `packages/deadvox/docs/holdout.md`, "Site placement and the start". It waits by the
 // plot's west side, nose to the plot's front; spot and facing are as the home stands unturned, its plot at the corner.
-local worn4x4 = {
-  blueprint: 'classic_4x4',
+// Its blueprint and wear are JSON so that the vehicle condition look parks the same car.
+local worn4x4 = (import 'tools/content/lib/holdout-worn-4x4.json') + {
   placementKey: 'holdout.worn-4x4',
   at: [-3.5, 9],
   facing: 'e',
-  wear: {
-    engine: 0.85, gearbox: 0.8, radiator: 0.8, fuel_pump: 0.75, drive_belt: 0.8, battery: 0.7,
-    front_axle: 0.7, rear_axle: 0.7,
-    front_wheel_near: 0.7, front_wheel_far: 0.65, rear_wheel_near: 0.7, rear_wheel_far: 0.8,
-  },
   liquids: { fuel_tank: { liquid: 'gasoline', volumeMicrolitres: 4000000 } },
 };
 local plant = import 'holdout-plant.libsonnet';

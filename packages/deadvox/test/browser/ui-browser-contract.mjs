@@ -659,7 +659,19 @@ try {
         const { registry, issues } = buildRegistry([
           { source: 'ui-probe-sounds.json', data: { sounds: [sound] } },
           { source: '../../../mods/skelly.ui/cursor.json', data: cursorFile },
-          { source: 'ui-probe.json', data: { ui: [{ ...core, refusalSound: sound.id, ...tuning }] } },
+          {
+            source: 'ui-probe.json',
+            data: {
+              ui: [
+                {
+                  ...core,
+                  refusalSound: sound.id,
+                  diffLockSounds: { release: sound.id, engage: [sound.id, sound.id, sound.id] },
+                  ...tuning,
+                },
+              ],
+            },
+          },
         ]);
         if (issues.length > 0) {
           throw new Error(`Invalid UI probe fixture: ${JSON.stringify(issues)}`);

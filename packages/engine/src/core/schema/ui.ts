@@ -1,4 +1,4 @@
-import { check, type InferOutput, pipe, strictObject } from 'valibot';
+import { check, type InferOutput, pipe, strictObject, strictTuple } from 'valibot';
 import {
   ACTION_MENU_ACTIONS,
   ActionMenuTuningSchema,
@@ -115,6 +115,23 @@ const UiScreenTextSchema = strictObject({
     /** An empty place named as missing that offers no work. */
     noWork: [],
     cancel: [],
+    /** A place whose part has failed, as a line names it. */
+    failedPart: ['part'],
+    /** The lines naming the failed parts that cost a build braking, steering or charging. */
+    failedBrakes: ['parts'],
+    failedSteering: ['parts'],
+    failedCharging: ['parts'],
+    /** What a fitted part's condition costs, on its site. */
+    partReducedPower: [],
+    partTopGear: ['gear'],
+    partDrag: [],
+    partLost: ['jobs'],
+    lostDrive: [],
+    lostBrakes: [],
+    lostSteering: [],
+    partNoStart: [],
+    partNoCharge: [],
+    partFailed: [],
   }),
   /**
    * Firearm slot names: one per exported mount kind, numbered in export order among slots of that kind, plus the
@@ -689,6 +706,8 @@ export const UiTuningSchema = strictObject({
   actionMenu: ActionMenuTuningSchema,
   /** The sound event played when the player tries an action that cannot be completed. */
   refusalSound: Id,
+  /** What a driver hears as a car's differential locks let go, or take one, two or three stages. */
+  diffLockSounds: strictObject({ release: Id, engage: strictTuple([Id, Id, Id]) }),
   /** The audio options' volumes before the player saves any. */
   audioVolumes: strictObject({ master: Fraction, world: Fraction, body: Fraction, ui: Fraction }),
   /** What the rest card calls each kind of rest. */

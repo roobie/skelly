@@ -1,6 +1,6 @@
 import { clamp } from './boneMath.ts';
 import type { DriveInput } from './vehicleDriveInput.ts';
-import type { DriveDemand, DriveReading, Powertrain } from './vehicleDriveline.ts';
+import type { DriveDemand, DriveReading, LockChange, Powertrain } from './vehicleDriveline.ts';
 
 /** What the drive needs to know of one wheel to say how hard it is driven. */
 interface DemandWheel {
@@ -54,15 +54,16 @@ export const driveRequest = (
 };
 
 /**
- * Gives the powertrain what is asked for on one step alone, a gear and the other range, and a starter let go. The
- * motion owner calls it on every step, whether or not a body then moves the build. `speeds` gives each wheel's speed
- * as the powertrain's step takes it, and is asked only when there is something to pass on.
+ * Gives the powertrain what is asked for on one step alone, a gear, the other range, the next locks or none, and a
+ * starter let go. The motion owner calls it on every step, whether or not a body then moves the build. `speeds` gives
+ * each wheel's speed as the powertrain's step takes it, and is asked only when there is something to pass on. It
+ * returns what a step or release of the locks did, on the step that asked for one.
  */
 export const passCommands = (
   powertrain: Powertrain | undefined,
-  { shift, changeRange, starter }: DriveInput,
+  { shift, changeRange, changeLocks, releaseLocks, starter }: DriveInput,
   speeds: () => readonly number[],
-): void => {
+): LockChange | undefined => {
   if (!starter) {
     powertrain?.releaseStarter();
   }
@@ -72,11 +73,15 @@ export const passCommands = (
   if (changeRange) {
     powertrain?.changeRange(speeds());
   }
+  if (releaseLocks) {
+    return powertrain?.releaseLocks();
+  }
+  return changeLocks ? powertrain?.changeLocks(speeds()) : undefined;
 };
 
 /**
- * A model's last reading with the gear and the range the drive is in now: a model does not step the powertrain of a
- * build it holds still, which is when a driver changes range. A stopped engine reads as stopped even
+ * A model's last reading with the gear, the range and the locks the drive is in now: a model does not step the
+ * powertrain of a build it holds still, which is when a driver changes range. A stopped engine reads as stopped even
  * before the first step, so it is not taken for one running.
  */
 export const readingNow = (

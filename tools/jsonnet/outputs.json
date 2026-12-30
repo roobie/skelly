@@ -2805,6 +2805,18 @@
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.tutorial/tutorial.json"
     },
     {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.vehicle-condition-look/layouts.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.vehicle-condition-look/layouts.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.vehicle-condition-look/pack/manifest.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.vehicle-condition-look/pack/manifest.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.vehicle-condition-look/starts.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.vehicle-condition-look/starts.json"
+    },
+    {
       "source": "packages/deadvox/mods/skelly.deadvox.scenario.vehicle-drive-look/layouts.content.ts",
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.vehicle-drive-look/layouts.json"
     },
@@ -2815,6 +2827,22 @@
     {
       "source": "packages/deadvox/mods/skelly.deadvox.scenario.vehicle-drive-look/starts.content.ts",
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.vehicle-drive-look/starts.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.vehicle-locks-look/layouts.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.vehicle-locks-look/layouts.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.vehicle-locks-look/pack/manifest.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.vehicle-locks-look/pack/manifest.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.vehicle-locks-look/starts.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.vehicle-locks-look/starts.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.vehicle-locks-look/templates.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.vehicle-locks-look/templates.json"
     },
     {
       "source": "packages/deadvox/mods/skelly.deadvox.scenario.vehicle-track/layouts.jsonnet",

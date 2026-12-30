@@ -58,6 +58,7 @@ import {
   assertItemCount,
   assertSavedLiquidContents,
   cellCount,
+  conditionWord,
   containerRoom,
   copyWorkTarget,
   couldFit,
@@ -126,6 +127,7 @@ import { humanBodyDimensions } from './spawnClearance.ts';
 import { slotRefusal } from './stowage.ts';
 import type { GameSeconds } from './time.ts';
 import { placeFitting } from './vehicleBlueprint.ts';
+import { partFailed, wearSeverity } from './vehicleCondition.ts';
 import { admitDrive } from './vehicleDriveline.ts';
 import {
   copyVehicleFitting,
@@ -1939,12 +1941,28 @@ export class Inventory {
     if (!(item && Number.isFinite(delta))) {
       return false;
     }
-    const condition = Math.max(0, Math.min(1, item.condition + delta));
-    if (condition !== item.condition) {
-      item.condition = condition;
-      this.version += 1;
-    }
+    this.setCondition(item, Math.max(0, Math.min(1, item.condition + delta)));
     return true;
+  }
+
+  private setCondition(item: Item, condition: number): void {
+    if (condition === item.condition) {
+      return;
+    }
+    const before = item.condition;
+    const [severity, failed] = [wearSeverity(this.registry, item), partFailed(item)];
+    item.condition = condition;
+    this.version += 1;
+    if (!this.registry.items.get(item.type)?.vehicle) {
+      return;
+    }
+    // A fitted part's build shows and drives by its condition. A part all but failed can round to the severity of a
+    // failed one, so failing is compared on its own.
+    if (wearSeverity(this.registry, item) !== severity || partFailed(item) !== failed) {
+      this.vehicles.worn(item);
+    } else if (conditionWord(this.registry, condition) !== conditionWord(this.registry, before)) {
+      this.vehicles.restowed(item);
+    }
   }
 
   name(item: Item): string {
@@ -3242,11 +3260,8 @@ export class Inventory {
 
   private applyWorkRepair(payload: NonNullable<Item['work']>, target: Item | undefined, finish: boolean): void {
     if (finish && target && payload.kind === 'craft' && payload.repairAmount !== undefined) {
-      target.condition = repairedCondition(
-        target.condition,
-        payload.repairAmount,
-        repairCeiling(this.registry, this.registry.recipes.get(payload.recipe)),
-      );
+      const ceiling = repairCeiling(this.registry, this.registry.recipes.get(payload.recipe));
+      this.setCondition(target, repairedCondition(target.condition, payload.repairAmount, ceiling));
     }
   }
 

@@ -45,6 +45,7 @@ const tuning = {
   actionMenu: baseUi.ui[0]!.actionMenu,
   crafting: baseUi.ui[0]!.crafting,
   refusalSound: refusalSound.id,
+  diffLockSounds: { release: refusalSound.id, engage: [refusalSound.id, refusalSound.id, refusalSound.id] },
   audioVolumes: { master: 0.5, world: 0.5, body: 0.5, ui: 0.5 },
   restLabels: { rest: 'fixture rest', sleep: 'fixture sleep' },
   doorCloseBlockedMessages: {
@@ -216,9 +217,10 @@ it('rejects UI tuning without a refusal sound, or whose refusal sound is not loa
   expect(missing.map(({ path }) => path)).toEqual(['ui[0].refusalSound']);
 
   const { issues } = buildRegistry([{ source: 'dangling-refusal-sound.json', data: { ui: [tuning] } }]);
-  expect(issues.map(({ path, message }) => [path, message])).toEqual([
-    ['ui[0].refusalSound', `no sound event "${refusalSound.id}"`],
-  ]);
+  // The lock cues name the same sound here, so their field reports it too.
+  expect([...new Set(issues.map(({ path, message }) => `${path}: ${message}`))]).toEqual(
+    ['refusalSound', 'diffLockSounds'].map((field) => `ui[0].${field}: no sound event "${refusalSound.id}"`),
+  );
 });
 
 it('rejects UI tuning missing any player-facing text field, with no code default', () => {

@@ -414,6 +414,16 @@ describe('vehicle export contract', () => {
     ],
     ['a lifting part without a rated load', modPart('fixture_cell', ['lift']), 'items[0].vehicle'],
     [
+      'torque lost to wear by a part that is no power part',
+      modPart('fixture_cell', ['structure'], undefined, { wornEffect: { healthyCondition: 0.5, torqueLoss: 0.5 } }),
+      'items[0].vehicle.wornEffect.torqueLoss',
+    ],
+    [
+      'drag from wear on a part that is no running gear',
+      modPart('fixture_cell', ['structure'], undefined, { wornEffect: { healthyCondition: 0.5, rollingDrag: 0.1 } }),
+      'items[0].vehicle.wornEffect.rollingDrag',
+    ],
+    [
       'an engine voice on a part that is no power part',
       modPart('fixture_cell', ['structure'], undefined, { engineVoice }),
       'items[0].vehicle.engineVoice',

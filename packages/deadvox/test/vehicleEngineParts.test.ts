@@ -95,6 +95,7 @@ const stepWithout = (part: string) => {
     chargeRemainder: 0,
     work: undefined,
     caught: false,
+    conditionRevision: 0,
   });
   const fuel = fuelHeld(tanksFor(registry, vehicle, engine.fuel), engine.fuel);
   return { vehicle, step, burnt: filled - fuel };

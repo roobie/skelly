@@ -20,7 +20,6 @@ import {
   barDamping,
   beltHeld,
   brakeTorque,
-  couplingsOf,
   creepPush,
   creepRecovery,
   type DriveInput,
@@ -32,6 +31,7 @@ import {
   readingNow,
   resistanceOf,
   restingLoadShares,
+  selectableCouplingsOf,
   steeringOf,
   type TyreCreep,
   type TyreMotion,
@@ -191,9 +191,9 @@ export const createRaycastModel = (context: ContactContext): ContactModel => {
   const { api, world, body, car, gravity } = context;
   const shares = restingLoadShares(car.wheels, car.centreOfMass);
   const resistance = resistanceOf(car, gravity);
-  const coupled =
+  const couplingWith =
     car.drive &&
-    couplingsOf(
+    selectableCouplingsOf(
       car.drive,
       car.wheels.map(({ leg }) => leg),
     );
@@ -265,11 +265,13 @@ export const createRaycastModel = (context: ContactContext): ContactModel => {
   /** How fast each wheel turns, in radians a second, positive along the nose. */
   const spinRates = car.wheels.map(() => 0);
   /** How far each wheel has turned, as it is drawn. */
-  const spins = car.wheels.map(() => 0);
+  const spins = car.wheels.map((_, index) => context.drawnSpins?.[index] ?? 0);
   /** Whether the last step's wheels held the car up. */
   let bearing = false;
   const touching = car.wheels.map(() => false);
   const loads = car.wheels.map(() => 0);
+  /** What the ground presses each wheel with on the step under way, in newtons; `loads` holds it once it has pushed. */
+  const pressedOn = car.wheels.map(() => 0);
   /** How far each tyre slipped on the last step, as `WheelPose.slip` states it; a wheel off the ground slips on nothing. */
   const slips = car.wheels.map(() => 0);
   const inverseInertia = car.inertiaDiagonal.map((inertia) => 1 / inertia);
@@ -550,7 +552,12 @@ export const createRaycastModel = (context: ContactContext): ContactModel => {
    */
   const wheelTorques = (input: DriveInput, index: number, drive = torques[index] ?? 0): WheelTorques => {
     // Rolling resistance is a deceleration: a force on the car's whole weight at this wheel's share, held at the rim.
-    const rolling = resistance.rollingDecel * shares[index]! * car.massKg * radii[index]!;
+    let rolling = resistance.rollingDecel * shares[index]! * car.massKg * radii[index]!;
+    // Worn running gear holds its own wheel back as hard as the ground loads it, so the car pulls towards a bad corner.
+    const { drag } = car.wheels[index]!;
+    if (drag !== undefined) {
+      rolling += drag * pressedOn[index]! * radii[index]!;
+    }
     return { drive, held: rolling + brakeTorque(car.brakes[index]!, input.brake, input.handbrake) };
   };
 
@@ -734,6 +741,10 @@ export const createRaycastModel = (context: ContactContext): ContactModel => {
           pressings[at]! += gain;
         }
       });
+      pressedOn.fill(0);
+      contacts.forEach(({ index }, at) => {
+        pressedOn[index] = Math.max(0, pressings[at]!);
+      });
       // Every wheel's lateral impulse is worked out against the velocities of the start of the step, then all are applied.
       const motions = contacts.map((contact) => motionAt(frame, contact));
       creepOver(frame, contacts);
@@ -752,6 +763,7 @@ export const createRaycastModel = (context: ContactContext): ContactModel => {
         grounds[contact.index] = groundUnder(frame, contact, grabs[at]!);
       });
       const turned = answerUnder(input, grounds);
+      const coupled = couplingWith?.(context.powertrain?.selected.locks);
       const dealt = (driven: readonly number[]) => (coupled ? coupled(driven, turned) : driven);
       reading = context.powertrain?.step(demand, {
         speeds: spinRates,

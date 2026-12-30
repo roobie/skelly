@@ -11216,6 +11216,12 @@ const checkSkillAndUiReferences = (registry: Registry, report: Report): void => 
     if (!registry.sounds.has(tuning.refusalSound)) {
       report('ui', tuning.id, '.refusalSound', `no sound event "${tuning.refusalSound}"`);
     }
+    const { release, engage } = tuning.diffLockSounds;
+    for (const sound of [release, ...engage]) {
+      if (!registry.sounds.has(sound)) {
+        report('ui', tuning.id, '.diffLockSounds', `no sound event "${sound}"`);
+      }
+    }
   }
 };
 

@@ -662,6 +662,14 @@ export const createRapierPort = (options: RapierPortOptions): RapierPort => {
     activate,
     step,
     reshape,
+    refit: (car) => {
+      const current = required();
+      const { contact } = current;
+      current.build = { ...current.build, car };
+      Object.assign(current.context, { car, drawnSpins: contact.wheelPoses().map(({ spinRadians }) => spinRadians) });
+      current.contact = contactOf(current.context);
+      current.contact.restore(contact.state());
+    },
     wheelSpeeds: () => required().contact.wheelSpeeds(),
     snapshot,
     restore,

@@ -11,10 +11,10 @@ export {
 } from './core/vehicleBlueprint.ts';
 export { brakesOf, brakeTorque, type WheelBrake } from './core/vehicleBrakes.ts';
 export { type CarModel, carModelOf, parkedPlacementOf, type WheelFitting } from './core/vehicleCarModel.ts';
+export { type LostJob, type PartConsequence, partConsequences } from './core/vehicleConsequences.ts';
 export { type DrivePlace, type MissingForDrive, missingForDrive } from './core/vehicleDriveGaps.ts';
 export { type DriveInput, IDLE_INPUT, STRAIGHT_AHEAD, type WheelPose } from './core/vehicleDriveInput.ts';
 export {
-  couplingsOf,
   type DriveDemand,
   type DriveLeg,
   type DrivePlan,
@@ -24,11 +24,14 @@ export {
   drivePlanOf,
   drivesAWheel,
   type EngineWork,
+  type LockChange,
+  type LockStage,
   NEUTRAL_GEAR,
   Powertrain,
   type PowertrainState,
   peakRevsOf,
   REVERSE_GEAR,
+  selectableCouplingsOf,
 } from './core/vehicleDriveline.ts';
 export { envelopesOf, type VehicleEnvelope } from './core/vehicleEnvelopes.ts';
 export { fillerBounds, vehicleFillers } from './core/vehicleFillers.ts';
@@ -61,6 +64,8 @@ export type {
 } from './core/vehicleMotionPort.ts';
 export {
   type EngineJob,
+  failedForControl,
+  failedForEngine,
   type MissingForControl,
   missingForControl,
   missingForEngine,

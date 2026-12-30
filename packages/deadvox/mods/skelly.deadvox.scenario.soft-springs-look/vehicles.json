@@ -46,6 +46,10 @@
             "far": "Far front wheel",
             "near": "Near front wheel"
           }
+        },
+        "wornEffect": {
+          "healthyCondition": 0.6,
+          "rollingDrag": 0.06
         }
       },
       "workInProgress": false
@@ -100,6 +104,10 @@
             "far": "Far rear wheel",
             "near": "Near rear wheel"
           }
+        },
+        "wornEffect": {
+          "healthyCondition": 0.6,
+          "rollingDrag": 0.06
         }
       },
       "workInProgress": false

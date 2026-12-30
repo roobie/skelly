@@ -16,7 +16,7 @@ import { QUICKBAR_SLOTS } from './quickbar.ts';
 import { isReplayActionPayload, REPLAY_PAYLOAD_KINDS, type ReplayActionPayload } from './replayCommands.ts';
 
 // Recordings from older schemas don't resolve identically.
-export const INPUT_REPLAY_SCHEMA_VERSION = 31;
+export const INPUT_REPLAY_SCHEMA_VERSION = 32;
 
 export const withReplayExportGuard = <T>(hasOverrides: boolean, exportReplay: () => T): T => {
   if (hasOverrides) {
@@ -95,6 +95,7 @@ const FRAME_FLAGS = {
   jumpPressed: 1 << 19,
   jumpReleased: 1 << 20,
   jumpCancelled: 1 << 21,
+  driveLocks: 1 << 22,
 } as const;
 
 const DRIVE_FLAGS = [
@@ -103,6 +104,7 @@ const DRIVE_FLAGS = [
   ['left', FRAME_FLAGS.driveLeft],
   ['right', FRAME_FLAGS.driveRight],
   ['starter', FRAME_FLAGS.driveStarter],
+  ['locks', FRAME_FLAGS.driveLocks],
 ] as const satisfies readonly (readonly [keyof DriveKeys, number])[];
 
 export interface ReplayControlSample {
@@ -381,6 +383,7 @@ const flagOf = (sample: Omit<ReplayControlSample, 'compression'>): number => {
     driveLeft: sample.drive?.left,
     driveRight: sample.drive?.right,
     driveStarter: sample.drive?.starter,
+    driveLocks: sample.drive?.locks,
   };
   return (Object.keys(set) as (keyof typeof FRAME_FLAGS)[]).reduce(
     (flags, name) => (set[name] ? flags | FRAME_FLAGS[name] : flags),

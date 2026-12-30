@@ -13,6 +13,174 @@
       },
       "pitchJitter": [1, 1],
       "variants": ["assets/audio/player-nope-01.ogg"]
+    },
+    {
+      "category": "world",
+      "description": "Hold the differential locks key at a car's wheel.",
+      "gain": 0.5,
+      "gainJitter": [1, 1],
+      "id": "diff_lock_release",
+      "minIntervalSimSeconds": 0,
+      "noise": {
+        "enabled": false,
+        "radiusMetres": 1
+      },
+      "pitchJitter": [1, 1],
+      "variants": [
+        {
+          "jfxr": {
+            "_locked": [],
+            "_name": "Lock release",
+            "_version": 1,
+            "amplification": 100,
+            "attack": 0,
+            "compression": 0.80000000000000004,
+            "decay": 0.16,
+            "frequency": 260,
+            "frequencyDeltaSweep": 0,
+            "frequencySweep": 0,
+            "harmonics": 0,
+            "highPassCutoff": 60,
+            "interpolateNoise": true,
+            "lowPassCutoff": 2200,
+            "normalization": true,
+            "repeatFrequency": 0,
+            "sampleRate": 44100,
+            "sustain": 0.02,
+            "sustainPunch": 80,
+            "tremoloDepth": 0,
+            "tremoloFrequency": 10,
+            "waveform": "brownnoise"
+          },
+          "recipe": "clack"
+        }
+      ]
+    },
+    {
+      "category": "world",
+      "description": "Tap the locks key for a car's first stage.",
+      "gain": 0.5,
+      "gainJitter": [1, 1],
+      "id": "diff_lock_engage_1",
+      "minIntervalSimSeconds": 0,
+      "noise": {
+        "enabled": false,
+        "radiusMetres": 1
+      },
+      "pitchJitter": [1, 1],
+      "variants": [
+        {
+          "jfxr": {
+            "_locked": [],
+            "_name": "Lock detents 1",
+            "_version": 1,
+            "amplification": 100,
+            "attack": 0,
+            "compression": 0.80000000000000004,
+            "decay": 0,
+            "frequency": 900,
+            "frequencyDeltaSweep": 0,
+            "frequencySweep": 0,
+            "harmonics": 0,
+            "highPassCutoff": 300,
+            "interpolateNoise": true,
+            "lowPassCutoff": 3200,
+            "normalization": true,
+            "repeatFrequency": 0,
+            "sampleRate": 44100,
+            "sustain": 0.10000000000000001,
+            "sustainPunch": 0,
+            "tremoloDepth": 100,
+            "tremoloFrequency": 10,
+            "waveform": "pinknoise"
+          },
+          "recipe": "detent"
+        }
+      ]
+    },
+    {
+      "category": "world",
+      "description": "Tap the locks key for a car's second stage.",
+      "gain": 0.5,
+      "gainJitter": [1, 1],
+      "id": "diff_lock_engage_2",
+      "minIntervalSimSeconds": 0,
+      "noise": {
+        "enabled": false,
+        "radiusMetres": 1
+      },
+      "pitchJitter": [1, 1],
+      "variants": [
+        {
+          "jfxr": {
+            "_locked": [],
+            "_name": "Lock detents 2",
+            "_version": 1,
+            "amplification": 100,
+            "attack": 0,
+            "compression": 0.80000000000000004,
+            "decay": 0,
+            "frequency": 900,
+            "frequencyDeltaSweep": 0,
+            "frequencySweep": 0,
+            "harmonics": 0,
+            "highPassCutoff": 300,
+            "interpolateNoise": true,
+            "lowPassCutoff": 3200,
+            "normalization": true,
+            "repeatFrequency": 0,
+            "sampleRate": 44100,
+            "sustain": 0.20000000000000001,
+            "sustainPunch": 0,
+            "tremoloDepth": 100,
+            "tremoloFrequency": 10,
+            "waveform": "pinknoise"
+          },
+          "recipe": "detent"
+        }
+      ]
+    },
+    {
+      "category": "world",
+      "description": "Tap the locks key for a car's third stage.",
+      "gain": 0.5,
+      "gainJitter": [1, 1],
+      "id": "diff_lock_engage_3",
+      "minIntervalSimSeconds": 0,
+      "noise": {
+        "enabled": false,
+        "radiusMetres": 1
+      },
+      "pitchJitter": [1, 1],
+      "variants": [
+        {
+          "jfxr": {
+            "_locked": [],
+            "_name": "Lock detents 3",
+            "_version": 1,
+            "amplification": 100,
+            "attack": 0,
+            "compression": 0.80000000000000004,
+            "decay": 0,
+            "frequency": 900,
+            "frequencyDeltaSweep": 0,
+            "frequencySweep": 0,
+            "harmonics": 0,
+            "highPassCutoff": 300,
+            "interpolateNoise": true,
+            "lowPassCutoff": 3200,
+            "normalization": true,
+            "repeatFrequency": 0,
+            "sampleRate": 44100,
+            "sustain": 0.29999999999999999,
+            "sustainPunch": 0,
+            "tremoloDepth": 100,
+            "tremoloFrequency": 10,
+            "waveform": "pinknoise"
+          },
+          "recipe": "detent"
+        }
+      ]
     }
   ]
 }

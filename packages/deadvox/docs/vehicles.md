@@ -21,6 +21,7 @@ read_if:
   - you change the physics of a moving vehicle, or the terrain colliders under it
   - you change what taking a car's wheels off or putting them on does to where it stands
   - you change what a wreck is missing or how worn it is, add a vehicle state or a part group
+  - you change what a worn or failed vehicle part can still do
 ---
 
 # Content vehicles
@@ -355,6 +356,33 @@ Found vehicles don't get single engine accessories stripped off.
 A parked vehicle's battery is full unless its placement gives it a share
 (`packages/engine/src/core/schema/parkedVehicle.ts`, `ParkedVehicleFields`) or its wreck's state draws one
 ([Wrecks](#wrecks)).
+
+### A worn part does less
+
+A fitted part's condition decides what it can still do, so a find is judged by more than what is on it and a worn part
+is worth replacing. Wear takes nothing until it is well advanced, so a car in good condition is the car it always was.
+Past that an engine loses torque, a gearbox loses its top gears but never first or reverse, and running gear drags at
+the wheels it carries as hard as the ground loads them, which pulls a car towards a bad corner without any rule for
+pulling. A part with nothing left does no job at all, its own or one it needs another part for: it carries no drive, and
+supplies, starts, brakes or steers nothing. It still holds up what rests on it, so a dead axle keeps its wheel on. Parts
+with no job in the simulation are cosmetic at any condition. See `packages/engine/src/core/vehicleCondition.ts`.
+
+- **A running engine stops before it gives a step it can no longer give.** A part it runs on that fails or is taken off
+  cuts it out ahead of the next drive step, so a dead engine never pulls or brakes once more. See
+  `packages/engine/src/game/vehicleMotion.ts`, `checkSupply`.
+- **A box that shifts itself never over-revs to get going.** With gears lost to wear it takes drive up again in one the
+  engine can bear, or not at all. See `packages/engine/src/core/vehicleDriveline.ts`, `driveGear`.
+
+- **A failure takes only its own branch.** What still reaches the engine through working parts is driven, and each
+  differential lock joins what it still can, so losing one shaft is not losing the car. A driver's chosen lock stays
+  chosen. A failed differential locks nothing, so the locks key passes it by and nothing says it is in, while the
+  other differentials lock as before. See `packages/engine/src/core/vehicleDriveline.ts`, `workingDrive`,
+  `driveLocksOf` and `changeLocks`.
+- **Failed is not missing.** A refusal or "Work on" names a failed part as failed, to be replaced, and an empty place
+  as empty, to be filled. A failed tank or battery keeps what it holds, out of reach.
+- **Content says how much.** Each part's own entry gives the condition it works as new down to and what it loses below
+  that, and failure is the same for every part. See `packages/engine/src/core/schema/items.ts`, `wornEffect`.
+- **Driving wears nothing.** Condition changes by what is done to a part, not by the distance it travels.
 
 ### A battery from another car
 

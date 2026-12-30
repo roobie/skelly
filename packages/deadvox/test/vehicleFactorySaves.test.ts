@@ -402,7 +402,15 @@ describe('what a save holds of a vehicle', () => {
   /** The one parked car's factory inputs as a save holds them, for a case to spoil. */
   const inputsOf = (snapshot: ReturnType<typeof capture>) => snapshot.world.vehicles.instances[0]!.vehicle.factory!;
 
-  it.each([-0.1, 1, 2])('refuses in the codec factory wear of %s', async (worn) => {
+  it('keeps a part its factory left failed, without storing the car', async () => {
+    const runtime = build();
+    const car = park(runtime, 'hatchback', 1, { inputs: { wear: { [NEAR]: 1 } } });
+    expect(savedOf(runtime, car)).not.toHaveProperty('fittings');
+    const resumed = createRuntime(await load(capture(runtime)));
+    expect(fitted(resumed, car, NEAR).item.condition).toBe(0);
+  });
+
+  it.each([-0.1, 1.1, 2])('refuses in the codec factory wear of %s', async (worn) => {
     const { runtime } = parked();
     const snapshot = structuredClone(capture(runtime));
     Object.assign(inputsOf(snapshot), { wear: { [STARTER]: worn } });

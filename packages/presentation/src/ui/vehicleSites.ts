@@ -18,12 +18,16 @@ import {
   type DrivePlace,
   type EngineJob,
   engineOf,
+  failedForControl,
+  failedForEngine,
   type MissingForControl,
   type MissingForDrive,
   missingForControl,
   missingForDrive,
   missingForEngine,
   needsLiftingGear,
+  type PartConsequence,
+  partConsequences,
   projectVehicleParts,
   type ReadonlyView,
   type StarterRefusal,
@@ -80,6 +84,12 @@ export interface VehicleSiteSource {
   readonly control: (vehicleId: number) => MissingForControl;
   /** The empty places that cost the engine `job`. */
   readonly engineParts: (vehicleId: number, job: EngineJob) => readonly string[];
+  /** The places whose failed parts cost the build braking or steering. */
+  readonly failedControl: (vehicleId: number) => MissingForControl;
+  /** The places whose failed parts cost the engine `job`. */
+  readonly failedEngineParts: (vehicleId: number, job: EngineJob) => readonly string[];
+  /** What each fitted part's condition costs the build. */
+  readonly consequences: (vehicleId: number) => ReadonlyMap<string, PartConsequence>;
   /** Changes whenever what a vehicle's sites show may have, a tank's burnt fuel included. */
   readonly version: (vehicleId: number) => unknown;
 }
@@ -253,6 +263,9 @@ export const vehicleSiteSource = (
     },
     control: (vehicleId) => missingForControl(registry, inventory.vehicles.get(vehicleId)!),
     engineParts: (vehicleId, job) => missingForEngine(registry, inventory.vehicles.get(vehicleId)!, job),
+    failedControl: (vehicleId) => failedForControl(registry, inventory.vehicles.get(vehicleId)!),
+    failedEngineParts: (vehicleId, job) => failedForEngine(registry, inventory.vehicles.get(vehicleId)!, job),
+    consequences: (vehicleId) => partConsequences(registry, inventory.vehicles.get(vehicleId)!),
     version: (vehicleId) => {
       const vehicle = inventory.vehicles.get(vehicleId)!;
       const start = startOf(registry, vehicle);
@@ -371,6 +384,28 @@ const heldServices = ({ source, vehicleId }: Context): SiteService[] => {
   ];
 };
 
+/** What a fitted part's condition costs, as its site says it. */
+const consequenceText = (registry: Registry, consequence: PartConsequence): string => {
+  const text = vehicleText(registry);
+  if (consequence.kind === 'gears') {
+    return fillText(text.partTopGear, { gear: countText(consequence.top) });
+  }
+  if (consequence.kind === 'lost') {
+    const lost = { drive: text.lostDrive, brakes: text.lostBrakes, steering: text.lostSteering };
+    const jobs = consequence.jobs
+      .map((job) => lost[job])
+      .reduce((list, part) => fillText(text.partList, { list, part }));
+    return fillText(text.partLost, { jobs });
+  }
+  return {
+    reducedPower: text.partReducedPower,
+    drag: text.partDrag,
+    noStart: text.partNoStart,
+    noCharge: text.partNoCharge,
+    failed: text.partFailed,
+  }[consequence.kind];
+};
+
 type Fitting = VehicleView['fittings'][number];
 /** The part a site holds, as the site shows it. */
 const shownPart = ({ source }: Context, { item }: Fitting): NonNullable<WorkSite['part']> => ({
@@ -391,17 +426,27 @@ const filledSite = (
     name,
     workable,
     start,
-  }: { placement: Placement; fitted: Fitting; name: string | undefined; workable: boolean; start: number },
+    consequences,
+  }: {
+    placement: Placement;
+    fitted: Fitting;
+    name: string | undefined;
+    workable: boolean;
+    start: number;
+    consequences: ReadonlyMap<string, PartConsequence>;
+  },
   held: boolean,
 ): WorkSite => {
   const { registry } = context.source;
   const part = shownPart(context, fitted);
   const { uid: itemUid } = fitted.item;
   const holds = holding(registry, fitted.item, start);
+  const consequence = consequences.get(fitted.id);
   const site = {
     id: placement.id,
     name: name ?? part.name,
     part,
+    ...(consequence && { fault: { label: consequenceText(registry, consequence), detail: undefined } }),
     ...(holds === undefined ? {} : { holds }),
     ...(holds !== undefined || workable || held ? { kept: true } : {}),
   };
@@ -542,9 +587,10 @@ const driveLine = ({ source, vehicleId, vehicle }: Context, engineNamed: boolean
   const { registry } = source;
   const text = vehicleText(registry);
   const sites = new Map(vehicle.sites.map(({ id, site }) => [id, site]));
-  const named = ({ id, part }: DrivePlace): string => {
+  const named = ({ id, part, failed }: DrivePlace): string => {
     const site = sites.get(id);
-    return site ? vehicleSiteName(registry, site) : registry.items.get(part)!.name;
+    const name = site ? vehicleSiteName(registry, site) : registry.items.get(part)!.name;
+    return failed ? fillText(text.failedPart, { part: name }) : name;
   };
   const shared = missing.shared
     .filter(({ part }) => !(engineNamed && registry.items.get(part)!.vehicle!.engine))
@@ -566,16 +612,20 @@ const placeNames = ({ source, vehicle }: Context, ids: readonly string[]): strin
   return ids.map((id) => vehicleSiteName(source.registry, sites.get(id)!));
 };
 
-/** What the build lacks to charge, brake and steer, a line each. */
+/** What the build lacks, or has failed, to charge, brake and steer, a line each. */
 const lackLines = (context: Context): string[] => {
   const { source, vehicleId } = context;
   const text = vehicleText(source.registry);
   const control = source.control(vehicleId);
+  const failed = source.failedControl(vehicleId);
   return (
     [
       [text.noCharging, source.engineParts(vehicleId, 'charge')],
+      [text.failedCharging, source.failedEngineParts(vehicleId, 'charge')],
       [text.noBrakes, control.brakes],
+      [text.failedBrakes, failed.brakes],
       [text.noSteering, control.steering],
+      [text.failedSteering, failed.steering],
     ] as const
   ).flatMap(([line, ids]) => (ids.length > 0 ? [listLine(source.registry, line, placeNames(context, ids))] : []));
 };
@@ -587,11 +637,17 @@ const lackLines = (context: Context): string[] => {
 const starterLine = (context: Context, refusal: StarterRefusal | undefined): string | undefined => {
   const { source, vehicleId } = context;
   const { registry } = source;
-  const start = source.engineParts(vehicleId, 'start');
-  if (start.length > 0) {
-    return coreMessage(registry, 'missingStartParts', { parts: joined(registry, placeNames(context, start)) });
+  for (const [key, ids] of [
+    ['missingStartParts', source.engineParts(vehicleId, 'start')],
+    ['failedStartParts', source.failedEngineParts(vehicleId, 'start')],
+  ] as const) {
+    if (ids.length > 0 && refusal !== 'failedEngine') {
+      return coreMessage(registry, key, { parts: joined(registry, placeNames(context, ids)) });
+    }
   }
-  return refusal && refusal !== 'missingStartParts' ? coreMessage(registry, refusal) : undefined;
+  return refusal && refusal !== 'missingStartParts' && refusal !== 'failedStartParts'
+    ? coreMessage(registry, refusal)
+    : undefined;
 };
 
 /** The starter's refusal and then what the build lacks to drive, charge, brake and steer. */
@@ -613,6 +669,7 @@ const sitesOf = (context: Context): WorkSite[] => {
   const held = job?.kind === 'partService' && job.site.kind === 'vehicle' ? { ...job, target: job.site.target } : null;
   const fittings = new Map(vehicle.fittings.map((fitting) => [fitting.id, fitting]));
   const start = startOf(registry, vehicle);
+  const consequences = source.consequences(context.vehicleId);
   const faultAt = partFaults(context);
   const unworked = unworkedSites(context);
   const authored = vehicle.sites.flatMap((site): WorkSite[] => {
@@ -621,7 +678,8 @@ const sitesOf = (context: Context): WorkSite[] => {
     const name = service && site.site ? vehicleSiteName(registry, site.site) : undefined;
     const isHeld = held?.target.id === site.id;
     if (fitted) {
-      return [filledSite(context, { placement: site, fitted, name, workable: service !== undefined, start }, isHeld)];
+      const workable = service !== undefined;
+      return [filledSite(context, { placement: site, fitted, name, workable, start, consequences }, isHeld)];
     }
     if (!(service && name)) {
       return unworked(site);
@@ -650,6 +708,7 @@ const sitesOf = (context: Context): WorkSite[] => {
           name: undefined,
           workable: registry.items.get(fitted.item.type)?.vehicle?.service !== undefined,
           start,
+          consequences,
         },
         held?.target.id === fitted.id,
       ),

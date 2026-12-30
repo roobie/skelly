@@ -6,7 +6,11 @@ import { fixtureBodySounds } from './fixtures/bodySounds.ts';
 import { BODY_TUNING_FIXTURE, EXERTION_POOL_FIXTURE } from './simulationFixture.ts';
 
 const event = 'fixture_selection';
-const ui = { ...structuredClone(uiContent.ui[0]!), refusalSound: event };
+const ui = {
+  ...structuredClone(uiContent.ui[0]!),
+  refusalSound: event,
+  diffLockSounds: { release: event, engage: [event, event, event] },
+};
 const sound = {
   id: event,
   description: 'fixture selection',

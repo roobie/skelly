@@ -1437,6 +1437,7 @@ export const createSession = (options: SessionOptions) => {
       },
       notice: (message) => options.notice(message),
       refuse: (message) => (options.refusal ?? options.notice)(message),
+      play: (sound) => void playPlayerSound(sound),
     },
     { motion: restored?.world.vehicleMotion, driver: restoredPlayer?.driver },
   );

@@ -3,10 +3,10 @@ import { LiquidAmountSchema } from './items.ts';
 import { Fraction, Id } from './primitives.ts';
 
 /**
- * A fixture's worn share of a piece's durability, so a look that checks condition starts from a known band. Below 1,
- * so the piece is never ruined.
+ * A fixture's worn share of a part's condition, so a look that checks condition starts from a known band. At 1 the part
+ * stands failed, still fitted.
  */
-const FixtureWear = pipe(number(), minValue(0, 'must be 0 or more'), maxValue(1 - Number.EPSILON, 'must be below 1'));
+const FixtureWear = pipe(number(), minValue(0, 'must be 0 or more'), maxValue(1, 'must be 1 or less'));
 
 /**
  * How the key of a vehicle a building plan parks begins. A vehicle is known by its key, so a key written by hand may

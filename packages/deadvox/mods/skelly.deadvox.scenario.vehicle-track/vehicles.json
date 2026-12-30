@@ -19,6 +19,9 @@
           "light": 0.34999999999999998,
           "sight": true,
           "sound": true
+        },
+        "wornEffect": {
+          "healthyCondition": 0.59999999999999998
         }
       },
       "workInProgress": false
@@ -67,6 +70,10 @@
             "far": "Far front wheel",
             "near": "Near front wheel"
           }
+        },
+        "wornEffect": {
+          "healthyCondition": 0.59999999999999998,
+          "rollingDrag": 0.059999999999999998
         }
       },
       "workInProgress": false
@@ -114,6 +121,10 @@
             "far": "Far rear wheel",
             "near": "Near rear wheel"
           }
+        },
+        "wornEffect": {
+          "healthyCondition": 0.59999999999999998,
+          "rollingDrag": 0.059999999999999998
         }
       },
       "workInProgress": false
@@ -168,7 +179,11 @@
             "key": "steering",
             "provider": "classic_4x4_front_axle_crossmember"
           }
-        ]
+        ],
+        "wornEffect": {
+          "healthyCondition": 0.59999999999999998,
+          "rollingDrag": 0.059999999999999998
+        }
       },
       "workInProgress": false
     },
@@ -209,6 +224,10 @@
             "far": "Far rear wheel",
             "near": "Near rear wheel"
           }
+        },
+        "wornEffect": {
+          "healthyCondition": 0.59999999999999998,
+          "rollingDrag": 0.059999999999999998
         }
       },
       "workInProgress": false

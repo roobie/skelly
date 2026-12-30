@@ -191,10 +191,10 @@ local bogieTruck = cargoTruck + {
     part('military_truck_front_bumper', 'Military truck front bumper', pileSize, ['protection']),
     part('military_truck_rear_bumper', 'Military truck rear bumper', pileSize, ['structure', 'protection']),
     // A beam axle carries its wheels' steering and drive together, so both roles are the axle's. The rear axle is the
-    // through-drive kind: it keeps half the drive for its own wheels and passes the rest on to the axle behind. Neither it
-    // nor the transfer case has a differential between its outputs, so all three axles turn together. The case has two
-    // speeds, after the classic Ural-4320 it is drawn from; the later generation's high gear is not this truck's. The low
-    // range is the real low gear over the real high one, since the high range is direct here and the final drives carry
+    // through-drive kind: it keeps half the drive for its own wheels and passes the rest on to the axle behind, with no
+    // differential between them. The transfer case has one, which comes locked, so all three axles turn together until
+    // the driver releases it. The case has two speeds, after the classic
+    // Ural-4320 it is drawn from; the later generation's high gear is not this truck's. The low range is the real low gear over the real high one, since the high range is direct here and the final drives carry
     // the rest.
     part('military_truck_front_axle', 'Military truck front axle', [12, 4], ['steered', 'structure', 'axle']) + { vehicle+: { mount: 'military_front_axle', finalDrive: 5.8 } } + vehicles.bulky + vehicles.braked(9000) + wheelSite('front_wheel', 'front'),
     part('military_truck_axle', 'Military truck rear axle', [12, 4], ['structure', 'axle']) + vehicles.bulky + { vehicle+: { mount: 'military_drive_axle', finalDrive: 5.8, split: { wheels: 0.5, through: 0.5 }, coupled: true } } + vehicles.braked(8500, 6000) + wheelSite('middle_wheel', 'middle') + wheelSite('rear_wheel', 'rear')
@@ -203,7 +203,7 @@ local bogieTruck = cargoTruck + {
       vehicle+: {
         mount: 'transfer_military',
         split: { front: 0.4, rear: 0.6 },
-        coupled: true,
+        lockable: { role: 'centre', initiallyLocked: true },
         lowRange: 2.15 / 1.3,
         sites: { front_shaft: 'Front prop shaft', prop_shaft: 'Rear prop shaft' },
       },

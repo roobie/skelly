@@ -3,8 +3,10 @@
  * that blocks no cells, and the owner carries the build by it each physics step.
  */
 
+import { claimed } from '../core/capabilities.ts';
 import type { Registry } from '../core/content.ts';
 import type { Vec3 } from '../core/coords.ts';
+import { type CoreMessageKey, coreMessage } from '../core/coreText.ts';
 import type { Body } from '../core/physics.ts';
 import { playerTuning } from '../core/playerTuning.ts';
 import { payStart } from '../core/vehicleBattery.ts';
@@ -14,10 +16,12 @@ import {
   type DriveReading,
   drivesAWheel,
   type EngineWork,
+  type LockChange,
+  type LockStage,
   Powertrain,
   type PowertrainState,
 } from '../core/vehicleDriveline.ts';
-import { engineStep } from '../core/vehicleEngineStep.ts';
+import { engineStep, supplyLost } from '../core/vehicleEngineStep.ts';
 import { engineOf } from '../core/vehicleFuel.ts';
 import { starterRefusal, starterRefusalMessage } from '../core/vehicleIgnition.ts';
 import type { DrivenState, VehicleInstance, VehicleInstances } from '../core/vehicleInstances.ts';
@@ -41,6 +45,31 @@ const DEAD_DRIVER_SIM_SECONDS = 10;
 const AT_REST: Velocity = { x: 0, y: 0, z: 0 };
 const NO_KEYS: DriveKeys = { throttle: false, brake: false, left: false, right: false, starter: false };
 
+/** What says which differentials are locked, by their roles in the order they are engaged in. */
+const LOCKED_WORDS: Readonly<Record<string, CoreMessageKey>> = {
+  '': 'diffLocksOpen',
+  centre: 'diffLocksCentre',
+  rear: 'diffLocksRear',
+  front: 'diffLocksFront',
+  'centre rear': 'diffLocksCentreRear',
+  'centre front': 'diffLocksCentreFront',
+  'rear front': 'diffLocksFrontRear',
+  'centre rear front': 'diffLocksAll',
+};
+
+const LOCK_REFUSALS = {
+  unfitted: 'diffLocksUnfitted',
+  incomplete: 'diffLocksIncomplete',
+  tooFast: 'diffLocksTooFast',
+} as const satisfies Record<string, CoreMessageKey>;
+
+/** The differentials `stage` has locked on `car`. */
+const lockedRoles = ({ drive }: CarModel, stage: LockStage): readonly string[] => {
+  const steps = drive?.locks?.steps ?? [];
+  const reached = steps.findIndex(({ role }) => role === stage) + 1;
+  return steps.slice(0, reached).flatMap(({ role, lost }) => (lost ? [] : [role]));
+};
+
 export interface VehicleMotionOptions {
   readonly registry: Registry;
   readonly vehicles: VehicleInstances;
@@ -62,8 +91,10 @@ export interface VehicleMotionOptions {
   readonly vacated: (cells: readonly Readonly<Vec3>[]) => void;
   /** Tells the player what happened to the car they sit in. */
   readonly notice: (text: string) => void;
-  /** Answers a starter press the car refused. */
+  /** Answers a press the car refused. */
   readonly refuse: (text: string) => void;
+  /** Sounds what a driver's own hand did to the car, heard by them alone. */
+  readonly play: (sound: string) => void;
 }
 
 /** What a drawing and a sound read of a build a driver may work. Reading it changes nothing. */
@@ -106,9 +137,24 @@ const stoppedUnderKey = ({ starterHeld: _, ...state }: PowertrainState): Powertr
 /** Whether the build's drive turns a wheel. */
 const drives = ({ wheels }: CarModel): boolean => drivesAWheel(wheels.map(({ leg }) => leg));
 
+/** `car` with what `fresh`, the same build read anew, says its parts can do; its weight stays the body's. */
+const refitted = (car: CarModel, fresh: CarModel): CarModel => ({
+  ...car,
+  drive: fresh.drive,
+  brakes: fresh.brakes,
+  wheels: car.wheels.map((wheel, index) => {
+    const { leg, steered, drag } = fresh.wheels[index]!;
+    const { drag: _, ...rest } = wheel;
+    return { ...rest, leg, steered, ...(drag !== undefined && { drag }) };
+  }),
+});
+
 interface Moving extends MovingBuild {
   /** None where the engine turns no wheel, so the port's steps leave it to `freeStep`. */
-  readonly powertrain: Powertrain | undefined;
+  powertrain: Powertrain | undefined;
+  car: CarModel;
+  /** The build's `conditionRevision` `car` was read at. */
+  wornAs: number;
   pose: BodyPose;
   velocity: Velocity;
   rest: RestState | undefined;
@@ -126,7 +172,9 @@ export class VehicleMotion {
   private starterRefused = false;
   private moving: Moving | undefined;
   /** See `shapeOf`. */
-  private readonly shapes = new WeakMap<VehicleInstance, CarModel>();
+  private readonly shapes = new WeakMap<VehicleInstance, { readonly car: CarModel; readonly wornAs: number }>();
+  /** The `conditionRevision` each build was at when `checkSupply` last looked at it. */
+  private readonly supplied = new WeakMap<VehicleInstance, number>();
   /** What the last step of an engine that turns no wheel read, for `driveView`; a save drops it. */
   private free: { readonly vehicleId: number; readonly reading: DriveReading } | undefined;
 
@@ -174,6 +222,10 @@ export class VehicleMotion {
     const sampled = dead() || unconscious() || compressed() ? undefined : this.pending;
     this.free = undefined;
     let drove: Drove | undefined;
+    if (this.moving) {
+      this.takeWear(this.moving);
+    }
+    this.checkSupply();
     if (this.moving) {
       const { vehicleId } = this.moving;
       drove = this.advance(this.moving, at === vehicleId ? this.admitStarter(vehicleId, sampled) : undefined);
@@ -315,10 +367,42 @@ export class VehicleMotion {
       this.starterRefused = false;
       if (at !== undefined) {
         this.controls.setHandbrake(this.lever(at));
+        this.sayLocksLeftIn(at);
       }
       this.atWheel = at;
     }
     return at;
+  }
+
+  /** Someone taking a wheel is told once of the locks left in, which they may not have set. */
+  private sayLocksLeftIn(vehicleId: number): void {
+    const car = this.shapeOf(vehicleId);
+    if (!car.drive?.locks) {
+      return;
+    }
+    const moving = this.moving?.vehicleId === vehicleId ? this.moving.powertrain : undefined;
+    const stage = (moving ?? this.powertrainOf(vehicleId, car))?.selected.locks ?? 'open';
+    const roles = lockedRoles(car, stage);
+    if (roles.length > 0) {
+      const { registry, notice } = this.options;
+      notice(coreMessage(registry, LOCKED_WORDS[roles.join(' ')]!));
+    }
+  }
+
+  /** Says and sounds what a step or release of the locks did, on the one step that asked; one that changed nothing is silent. */
+  private answerLocks(car: CarModel, change: LockChange | undefined): void {
+    if (!change || (change.ok && change.unchanged)) {
+      return;
+    }
+    const { registry, notice, refuse, play } = this.options;
+    if (!change.ok) {
+      refuse(coreMessage(registry, LOCK_REFUSALS[change.refusal]));
+      return;
+    }
+    const roles = lockedRoles(car, change.stage);
+    notice(coreMessage(registry, LOCKED_WORDS[roles.join(' ')]!));
+    const { release, engage } = claimed(registry.ui, 'interface')!.diffLockSounds;
+    play(engage[roles.length - 1] ?? release);
   }
 
   /** A driver who leaves a wheel lets go of its key, so a half-cranked start is dropped. */
@@ -346,9 +430,9 @@ export class VehicleMotion {
   }
 
   /**
-   * The build's drive and wheels, which only another instance changes, so each build's are read once. The mass in it
-   * goes stale as kit is stowed: `start` reads the body it wakes afresh. A car under way keeps the one that drives it,
-   * though a door worked on the move makes the build anew.
+   * The build's drive and wheels, which only another instance or its parts' wear changes, so each is read once. The mass
+   * in it goes stale as kit is stowed: `start` reads the body it wakes afresh. A car under way keeps the one that drives
+   * it, though a door worked on the move makes the build anew.
    */
   private shapeOf(vehicleId: number): CarModel {
     if (this.moving?.vehicleId === vehicleId) {
@@ -356,27 +440,53 @@ export class VehicleMotion {
     }
     const { registry, vehicles } = this.options;
     const vehicle = vehicles.get(vehicleId)!;
+    const wornAs = vehicles.conditionRevision(vehicleId);
     let shape = this.shapes.get(vehicle);
-    if (!shape) {
-      shape = carModelOf(registry, vehicle);
+    if (shape?.wornAs !== wornAs) {
+      shape = { car: carModelOf(registry, vehicle), wornAs };
       this.shapes.set(vehicle, shape);
     }
-    return shape;
+    return shape.car;
   }
 
-  private powertrainOf(vehicleId: number, car: CarModel): Powertrain | undefined {
-    const { vehicles, stepSimSeconds } = this.options;
+  /** Gives a car under way what its parts can do, where their wear has changed since the last step. */
+  private takeWear(moving: Moving): void {
+    const { registry, vehicles } = this.options;
+    const wornAs = vehicles.conditionRevision(moving.vehicleId);
+    if (wornAs === moving.wornAs) {
+      return;
+    }
+    moving.wornAs = wornAs;
+    moving.car = refitted(moving.car, carModelOf(registry, vehicles.get(moving.vehicleId)!));
+    this.options.port!.refit(moving.car);
+    const state = moving.powertrain?.state() ?? vehicles.driven(moving.vehicleId)?.powertrain;
+    moving.powertrain = drives(moving.car) ? this.powertrainOf(moving.vehicleId, moving.car, state) : undefined;
+  }
+
+  private powertrainOf(
+    vehicleId: number,
+    car: CarModel,
+    saved: PowertrainState | undefined = this.options.vehicles.driven(vehicleId)?.powertrain,
+  ): Powertrain | undefined {
+    const { stepSimSeconds } = this.options;
     const { drive, wheels } = car;
     if (!drive) {
       return undefined;
     }
-    const saved = vehicles.driven(vehicleId)?.powertrain;
     return new Powertrain(
       drive,
       wheels.map(({ leg }) => leg),
       stepSimSeconds,
       saved ?? { running: false },
     );
+  }
+
+  /** Says why a gear the box no longer takes stays out, once, on the step its key asks. */
+  private refuseLostGear(powertrain: Powertrain | undefined, { shift }: DriveInput): void {
+    const { registry, refuse } = this.options;
+    if (shift !== undefined && powertrain?.refusesForWear(shift)) {
+      refuse(coreMessage(registry, 'gearUnavailable'));
+    }
   }
 
   private asks(vehicleId: number, car: CarModel, input: DriveInput | undefined): boolean {
@@ -431,10 +541,14 @@ export class VehicleMotion {
       return this.freeStep(vehicleId, car, input);
     }
     // Commands reach the powertrain whether or not there is a body for it to move. A car nobody has asked anything of
-    // gets no engine state.
+    // gets no engine state, and a change of locks is kept in that state.
     const saved = vehicles.driven(vehicleId)?.powertrain;
-    const powertrain = saved && this.powertrainOf(vehicleId, car);
-    passCommands(powertrain, input, () => car.wheels.map(() => 0));
+    const powertrain = (saved || input.changeLocks || input.releaseLocks) && this.powertrainOf(vehicleId, car);
+    this.refuseLostGear(powertrain || undefined, input);
+    this.answerLocks(
+      car,
+      passCommands(powertrain, input, () => car.wheels.map(() => 0)),
+    );
     this.keep(vehicleId, { handbrake: input.handbrake, powertrain: powertrain?.state() });
     return undefined;
   }
@@ -447,11 +561,19 @@ export class VehicleMotion {
     const { registry, vehicles } = this.options;
     const powertrain = this.powertrainOf(vehicleId, car);
     if (!powertrain) {
+      // A build with no drive has nothing for a lock to join.
+      if (input.changeLocks || input.releaseLocks) {
+        this.answerLocks(car, { ok: false, refusal: 'incomplete' });
+      }
       this.keep(vehicleId, { handbrake: input.handbrake, powertrain: vehicles.driven(vehicleId)?.powertrain });
       return undefined;
     }
     const still = car.wheels.map(() => 0);
-    passCommands(powertrain, input, () => still);
+    this.refuseLostGear(powertrain, input);
+    this.answerLocks(
+      car,
+      passCommands(powertrain, input, () => still),
+    );
     const { stopped } = powertrain;
     const reading = powertrain.step(
       { throttle: input.throttle, starter: input.starter },
@@ -481,7 +603,7 @@ export class VehicleMotion {
 
   /** One running engine's step, `drove` being what its drive step gave, if it took one. */
   private runEngine(vehicleId: number, driven: DrivenState, drove: Drove | undefined): void {
-    const { registry, vehicles, seat, stepSimSeconds, notice } = this.options;
+    const { registry, vehicles, stepSimSeconds } = this.options;
     const vehicle = vehicles.get(vehicleId)!;
     const engine = engineOf(registry, vehicle);
     const { handbrake, powertrain, fuelRemainder = 0, chargeRemainder = 0 } = driven;
@@ -495,23 +617,55 @@ export class VehicleMotion {
       chargeRemainder,
       work: drove?.work,
       caught: drove?.caught === true,
+      conditionRevision: vehicles.conditionRevision(vehicleId),
     });
-    const stops = why !== undefined;
-    const moving = this.moving?.vehicleId === vehicleId ? this.moving.powertrain : undefined;
-    if (stops) {
-      moving?.cutOut();
-      // Its last reading has it running still.
-      if (this.free?.vehicleId === vehicleId) {
-        this.free = undefined;
-      }
+    if (why === undefined) {
+      this.keep(vehicleId, { handbrake, powertrain, ...owed });
+    } else {
+      this.stopEngine(vehicleId, { handbrake, powertrain, ...owed }, why);
     }
-    this.keep(vehicleId, {
-      handbrake,
-      powertrain: stops ? (moving?.state() ?? stoppedUnderKey(powertrain)) : powertrain,
-      ...owed,
-    });
-    if (stops && seat.occupied?.vehicleId === vehicleId) {
+  }
+
+  private stopEngine(
+    vehicleId: number,
+    { powertrain, ...driven }: DrivenState & { powertrain: PowertrainState },
+    why: string,
+  ): void {
+    const { seat, notice } = this.options;
+    const moving = this.moving?.vehicleId === vehicleId ? this.moving.powertrain : undefined;
+    moving?.cutOut();
+    // Its last reading has it running still.
+    if (this.free?.vehicleId === vehicleId) {
+      this.free = undefined;
+    }
+    this.keep(vehicleId, { ...driven, powertrain: moving?.state() ?? stoppedUnderKey(powertrain) });
+    if (seat.occupied?.vehicleId === vehicleId) {
       notice(why);
+    }
+  }
+
+  /**
+   * Stops, before a step drives by it, a running engine that its build or a part's condition has since left short of
+   * what it runs on. Running dry is left to the step that drank the last of it.
+   */
+  private checkSupply(): void {
+    const { registry, vehicles } = this.options;
+    for (const [vehicleId, driven] of vehicles.drivenRecords) {
+      const { powertrain } = driven;
+      if (!powertrain?.running) {
+        continue;
+      }
+      const vehicle = vehicles.get(vehicleId)!;
+      const at = vehicles.conditionRevision(vehicleId);
+      if (this.supplied.get(vehicle) === at) {
+        continue;
+      }
+      this.supplied.set(vehicle, at);
+      const engine = engineOf(registry, vehicle);
+      const why = engine && supplyLost(registry, vehicle, engine);
+      if (why !== undefined) {
+        this.stopEngine(vehicleId, { ...driven, powertrain }, why);
+      }
     }
   }
 
@@ -558,6 +712,7 @@ export class VehicleMotion {
     vacated(cells);
     this.moving = {
       ...build,
+      wornAs: vehicles.conditionRevision(vehicleId),
       powertrain: drives(car) ? this.powertrainOf(vehicleId, car) : undefined,
       pose,
       velocity: AT_REST,
@@ -575,8 +730,18 @@ export class VehicleMotion {
     const { vehicleId, powertrain, car, parked } = moving;
     const input = sampled ?? this.idle(vehicleId);
     const asked = this.asks(vehicleId, car, sampled);
-    passCommands(powertrain, input, () => port.wheelSpeeds());
-    const { shift: _shift, changeRange: _changeRange, ...held } = input;
+    this.refuseLostGear(powertrain, input);
+    this.answerLocks(
+      car,
+      passCommands(powertrain, input, () => port.wheelSpeeds()),
+    );
+    const {
+      shift: _shift,
+      changeRange: _changeRange,
+      changeLocks: _changeLocks,
+      releaseLocks: _releaseLocks,
+      ...held
+    } = input;
     const stopped = powertrain?.stopped === true;
     const step = port.step({ input: held, powertrain, stepSimSeconds });
     // The step that catches pays, here where every catch happens, so none goes unpaid.
@@ -635,6 +800,7 @@ export class VehicleMotion {
     port.restore(motion.port);
     this.moving = {
       ...build,
+      wornAs: vehicles.conditionRevision(vehicleId),
       powertrain: drives(car) ? this.powertrainOf(vehicleId, car) : undefined,
       pose: motion.pose,
       velocity: motion.velocity,
