@@ -239,7 +239,8 @@ describe('vehicle export contract', () => {
       for (const placed of vehicle.fittings) {
         const model = base.registry.models.get(base.registry.items.get(placed.part)!.model!)!;
         expect(placed.massKg).toBe(modelMassKg({ parts: model.parts! }));
-        expect(placed.collision.length).toBeGreaterThan(0);
+        // A reservation is room with nothing to meet; see `packages/engine/src/core/cargoSpace.ts`, `roomBoxes`.
+        expect(placed.collision.length > 0 || placed.reserved !== undefined).toBe(true);
       }
       return new Set(vehicle.fittings.map(({ part }) => part));
     });

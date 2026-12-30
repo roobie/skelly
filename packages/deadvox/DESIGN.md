@@ -4424,6 +4424,11 @@ load. Its shape owns its capacity rather than a second authored size; floor area
 counts so open beds and enclosed boxes hold cargo alike. See `packages/engine/src/core/cargoSpace.ts`,
 `cargoGrid` and `cargoSpaceItem`.
 
+A fitted space is reserved room, not matter (#1124): what bodies, shots and aim meet is the
+floor and parts around it, so an open bed stays open. Fit checks and the vehicle's inertia
+still read its room, so nothing is built into it and its mass keeps its spread. See
+`packages/engine/src/core/cargoSpace.ts`, `roomBoxes`.
+
 Creation and drag sizing follow #1124: a rectangle bounded by the free region is the
 complete form of choosing a size, leaving a suggested size additive. Rectangles match
 inventory pockets and remain valid if shaped spaces arrive; an odd floor can take

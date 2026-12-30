@@ -16,6 +16,7 @@ import {
 } from '@skelly/engine/internal/core/cargoSpace.ts';
 import { coreMessage } from '@skelly/engine/internal/core/coreText.ts';
 import { restoreItem, snapshotItem } from '@skelly/engine/internal/core/items.ts';
+import { simSeconds, simToGameSeconds } from '@skelly/engine/internal/core/time.ts';
 import { legalAddonPlacements, placeFitting } from '@skelly/engine/internal/core/vehicleBlueprint.ts';
 import type { VehicleInstance } from '@skelly/engine/internal/core/vehicleInstances.ts';
 import { VehicleOccupancy } from '@skelly/engine/internal/core/vehicleOccupancy.ts';
@@ -27,6 +28,7 @@ import type { ModelBox } from '@skelly/thing-core/schema';
 import { describe, expect, it } from 'vitest';
 import { baseSources } from '../src/product/content.ts';
 import { baseRegistry } from './baseRegistry.ts';
+import { BASE_CLOCK } from './dayPhaseFixture.ts';
 import { fixtureIds } from './fixtures/capabilityIds.ts';
 import { vehicleContent } from './fixtures/vehicleContent.ts';
 import { scale } from './snapshotTestSupport.ts';
@@ -266,7 +268,8 @@ describe('cargo space', () => {
         const type = fittings.find((fitting) => fitting.id === floor)!.part;
         const item = whole.items.get(type)!;
         const mount = item.vehicle!.mount ?? 'fixture_floor';
-        const service = { mount, timeGameMinutes: 1, qualities: {} };
+        const timeGameMinutes = simToGameSeconds(BASE_CLOCK, simSeconds(1));
+        const service = { mount, timeGameMinutes, qualities: {} };
         const content = {
           ...whole,
           items: new Map(whole.items).set(type, { ...item, vehicle: { ...item.vehicle!, mount } }),
