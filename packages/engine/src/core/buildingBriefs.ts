@@ -429,8 +429,8 @@ const everyVehicle = (variant: Variant): TemplateVehicle[] => [
 ];
 
 /**
- * A leaf alternative with the pieces and vehicles of every other slot's alternatives, any of which a draw may place
- * beside it.
+ * A leaf alternative with the pieces and vehicles a draw may place beside it: those of the other slots at every level
+ * it sits in. The other alternatives of those levels' own slots are never drawn with it.
  */
 interface Leaf {
   readonly variant: Variant;
@@ -439,22 +439,19 @@ interface Leaf {
 }
 
 const leafVariants = (root: Variant): Leaf[] => {
-  const all = everyPiece(root);
-  const allVehicles = everyVehicle(root);
-  const walk = (variant: Variant): Leaf[] =>
-    variant.slots.flatMap((choices) => {
-      const own = new Set(choices.flatMap(everyPiece));
-      const foreign = all.filter((piece) => !own.has(piece));
-      const ownVehicles = new Set(choices.flatMap(everyVehicle));
-      const foreignVehicles = allVehicles.filter((vehicle) => !ownVehicles.has(vehicle));
-      return [
-        ...choices
-          .filter((choice) => choice.slots.length === 0)
-          .map((choice) => ({ variant: choice, foreign, foreignVehicles })),
-        ...choices.flatMap(walk),
-      ];
+  const walk = (at: Leaf): Leaf[] => {
+    const { slots } = at.variant;
+    if (slots.length === 0) {
+      return [at];
+    }
+    return slots.flatMap((choices, slot) => {
+      const beside = slots.filter((_, other) => other !== slot).flat();
+      const foreign = [...at.foreign, ...beside.flatMap(everyPiece)];
+      const foreignVehicles = [...at.foreignVehicles, ...beside.flatMap(everyVehicle)];
+      return choices.flatMap((variant) => walk({ variant, foreign, foreignVehicles }));
     });
-  return walk(root);
+  };
+  return walk({ variant: root, foreign: [], foreignVehicles: [] });
 };
 
 /** The walks of every leaf alternative under one root compile; see `templateSpatial.ts`, `templateDrawReaches`. */

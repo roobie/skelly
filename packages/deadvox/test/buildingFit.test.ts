@@ -150,6 +150,13 @@ const fixtureFurniture = (id: string, serves?: string[]): NonNullable<ContentFil
   ...(serves ? { serves } : {}),
 });
 
+const servingLamp = (): NonNullable<ContentFile['furniture']>[number] => ({
+  ...fixtureFurniture('fixture_lamp', [SERVICE]),
+  mount: 'ceiling',
+  solid: false,
+  shape: [{ position: [0.4, 0.5, 0.4], size: [0.2, 0.5, 0.2] }],
+});
+
 const serviceContent = (): Partial<ContentFile> => ({
   furnitureMaterials: fixtureMaterials(),
   sounds: fixtureSounds(),
@@ -210,7 +217,7 @@ const fitContent = (
   return {
     ...kits,
     ...data,
-    mapAssemblies: [...kits.mapAssemblies!, assembly],
+    mapAssemblies: [...kits.mapAssemblies!, assembly, ...(data.mapAssemblies ?? [])],
     worldSettings: [
       {
         id: 'fixture_setting',
@@ -820,12 +827,7 @@ describe('building services check', () => {
     };
     const lampContent = (): Partial<ContentFile> => {
       const content = serviceContent();
-      content.furniture!.push({
-        ...fixtureFurniture('fixture_lamp', [SERVICE]),
-        mount: 'ceiling',
-        solid: false,
-        shape: [{ position: [0.4, 0.5, 0.4], size: [0.2, 0.5, 0.2] }],
-      });
+      content.furniture!.push(servingLamp());
       content.mapPieces!.push(lampRoom('lamp_room', false), lampRoom('slab_lamp_room', true));
       return content;
     };
@@ -847,6 +849,201 @@ describe('building services check', () => {
       const issues = fitIssues(lampAnswer('slab_lamp_room'), brief({ program: SERVICED_PROGRAM }), lampContent());
       expect(rulesOf(issues)).toEqual([{ path: `${ANSWER}.slots`, rule: 'services' }]);
       expect(issues[0]!.message).toContain(`no piece serving "${SERVICE}" stands beside a walk from the entrance`);
+    });
+  });
+
+  describe('alternative assemblies', () => {
+    /** The nook slot's choices: each piece two assemblies down, so the alternatives part above the piece's own slot. */
+    const nestedNook = (pieces: readonly string[], size: Assembly['size']) => {
+      const holding = (id: string, kind: 'piece' | 'assembly', held: string): Assembly => ({
+        id,
+        lootContext: route.lootContext,
+        size,
+        slots: [{ id: 'held', at: [0, 0, 0], size, turn: 0, choices: [{ ref: { kind, id: held }, weight: 1 }] }],
+        joins: [],
+        anchors: {},
+        ports: [],
+      });
+      return {
+        slot: {
+          id: 'nook',
+          at: [0, 0, NOOK_AT] as Assembly['size'],
+          size,
+          turn: 0 as const,
+          choices: pieces.map((piece) => ({ ref: { kind: 'assembly' as const, id: `outer_${piece}` }, weight: 1 })),
+        },
+        mapAssemblies: pieces.flatMap((piece) => [
+          holding(`outer_${piece}`, 'assembly', `inner_${piece}`),
+          holding(`inner_${piece}`, 'piece', piece),
+        ]),
+      };
+    };
+
+    const nestedIssues = (
+      pieces: readonly string[],
+      size: Assembly['size'],
+      content: Partial<ContentFile>,
+      { beside = [], sources = [] }: { beside?: Assembly['slots']; sources?: ContentSource[] } = {},
+    ): string[] => {
+      const { slot, mapAssemblies } = nestedNook(pieces, size);
+      const [wide, tall, deep] = size;
+      const along = Math.max(wide, route.size[0]);
+      const assembly = answer({
+        size: [along, Math.max(tall, route.size[1]), NOOK_AT + deep],
+        slots: [...structuredClone(route.slots), slot, ...beside],
+      });
+      const answered = brief({ plot: { along, depth: NOOK_AT + deep }, program: SERVICED_PROGRAM });
+      const { registry, issues } = buildRegistry([
+        ...sources,
+        { source: 'fit-fixture.json', data: fitContent(assembly, answered, { ...content, mapAssemblies }) },
+      ]);
+      return [...issues, ...authoringIssues(registry)].map(({ message }) => message);
+    };
+
+    const [, Under] = roomA.size;
+    const NookSize: Assembly['size'] = [4, Under + 3, 2];
+
+    /**
+     * A portless nook with a serving lamp hung over its far row at `lampX`. `under` is what holds the cell over a
+     * standing body's head in the north-east lamp's column: open air, a crate, or nothing claimed at all.
+     */
+    const lampNook = (id: string, lampX: number, under: 'A' | 'S' | '.'): Piece => {
+      const far = (mark: string, rest: string, x: number) => [
+        rest.repeat(4),
+        `${rest.repeat(x)}${mark}${rest.repeat(3 - x)}`,
+      ];
+      const open = ['....', '....'];
+      const air = ['AAAA', 'AAAA'];
+      const body = Array.from({ length: Under - 1 }, () => open);
+      return {
+        id,
+        style: roomA.style,
+        size: [...NookSize],
+        lootContext: roomA.lootContext,
+        palette: { ...roomA.palette, L: { furniture: 'fixture_lamp' }, C: { furniture: 'fixture_crate' } },
+        layers: [
+          ['====', '===='],
+          ...body,
+          under === 'S' ? far('C', '.', 3) : open,
+          far('L', '.', lampX),
+          ['====', '===='],
+        ],
+        ownership: {
+          layers: [
+            ['SSSS', 'SSSS'],
+            ...body.map(() => air),
+            far(under, 'A', 3),
+            far('S', 'A', lampX),
+            ['SSSS', 'SSSS'],
+          ],
+        },
+        anchors: {},
+        ports: [],
+      };
+    };
+
+    /** A piece that claims only the cell under the north-east lamp, as a crate or as open air. */
+    const underLamp = (id: string, crate: boolean): Piece => {
+      const only = (mark: string) =>
+        Array.from({ length: NookSize[1] }, (_, y) => ['....', y === Under ? `...${mark}` : '....']);
+      return {
+        ...lampNook(id, 3, 'A'),
+        layers: only(crate ? 'C' : '.'),
+        ownership: { layers: only(crate ? 'S' : 'A') },
+      };
+    };
+
+    const lampContent = (...pieces: Piece[]): Partial<ContentFile> => {
+      const content = serviceContent();
+      content.furniture!.push(servingLamp());
+      content.mapPieces!.push(...pieces);
+      return content;
+    };
+
+    it('lets no piece of one alternative assembly block the way in another', () => {
+      const content = lampContent(lampNook('clear_nook', 3, 'A'), lampNook('crated_nook', 0, 'S'));
+      expect(nestedIssues(['clear_nook', 'crated_nook'], NookSize, content)).toEqual([]);
+    });
+
+    it('lets a piece in a slot drawn beside an assembly block the way inside it', () => {
+      // The nook leaves the cell under its lamp to the slot beside it, which is outside both its assemblies.
+      const content = lampContent(
+        lampNook('gapped_nook', 3, '.'),
+        underLamp('open_under', false),
+        underLamp('crate_under', true),
+      );
+      const issuesWith = (id: string) =>
+        nestedIssues(['gapped_nook'], NookSize, content, {
+          beside: [
+            {
+              id: 'under',
+              at: [0, 0, NOOK_AT],
+              size: NookSize,
+              turn: 0,
+              choices: [{ ref: { kind: 'piece', id }, weight: 1 }],
+            },
+          ],
+        });
+      expect(issuesWith('open_under')).toEqual([]);
+      expect(issuesWith('crate_under')).toEqual([
+        expect.stringContaining(`no piece serving "${SERVICE}" stands beside a walk from the entrance`),
+      ]);
+    });
+
+    it('lets no vehicle of one alternative assembly block the way in another', () => {
+      const cars = parkedVehicleSources();
+      const [wide, high, deep] = parkedRoom(
+        buildRegistry(cars).registry,
+        { blueprint: 'hatchback', facing: 'e' },
+        0.5,
+      ).size;
+      const size: Assembly['size'] = [wide, high + 2, deep + 3];
+      // The car is as wide as the room, so it parts the front row from the far one. `parked` puts it there, with a
+      // fixture of that nook's own in the front row, short of the car.
+      const carNook = (id: string, parked: boolean): Piece => {
+        const row = (cell: string) => cell.repeat(wide);
+        const fixtureAt = (x: number, cell: string, rest: string) =>
+          `${rest.repeat(x)}${cell}${rest.repeat(wide - 1 - x)}`;
+        const layer = (front: string, beside: string, beyond: string, far: string) => [
+          front,
+          ...Array.from({ length: deep }, () => row(beside)),
+          row(beyond),
+          far,
+        ];
+        const [car, claimed, first, firstClaim] = parked
+          ? (['V', 'S', fixtureAt(0, 'F', '.'), fixtureAt(0, 'S', 'A')] as const)
+          : (['.', 'A', row('.'), row('A')] as const);
+        const level = layer(row('.'), car, '.', row('.'));
+        const fitted = layer(first, car, '.', fixtureAt(wide - 1, 'F', '.'));
+        const air = layer(row('.'), '.', '.', row('.'));
+        const held = layer(row('A'), claimed, 'A', row('A'));
+        const free = layer(row('A'), 'A', 'A', row('A'));
+        return {
+          id,
+          style: roomA.style,
+          size: [...size],
+          lootContext: roomA.lootContext,
+          palette: {
+            ...roomA.palette,
+            F: { furniture: 'fixture_fixture' },
+            V: { vehicle: { blueprint: 'hatchback', facing: 'e' } },
+          },
+          layers: [layer(row('='), '=', '=', row('=')), fitted, ...Array.from({ length: high - 1 }, () => level), air],
+          ownership: {
+            layers: [
+              layer(row('S'), 'S', 'S', row('S')),
+              layer(firstClaim, claimed, 'A', fixtureAt(wide - 1, 'S', 'A')),
+              ...Array.from({ length: high - 1 }, () => held),
+              free,
+            ],
+          },
+          anchors: {},
+          ports: [],
+        };
+      };
+      const content = serviceContent();
+      content.mapPieces!.push(carNook('clear_car_nook', false), carNook('parked_nook', true));
+      expect(nestedIssues(['clear_car_nook', 'parked_nook'], size, content, { sources: cars })).toEqual([]);
     });
   });
 

@@ -239,7 +239,9 @@ the author can find the variant without replaying draws. The rules, cheap ones f
   some draw boxes in. The walk keeps to the fixture's own slot because another slot's
   variant could stand in the way; any cell another slot's furniture covers or stands on in
   any of its variants is never free, and a door outside a doorway slot is never free, since
-  nothing proves a draw leaves it open. Doorway cells are always free. The fit check runs
+  nothing proves a draw leaves it open. Another slot is one a draw can place beside the
+  fixture's own, at any depth of nesting; the other alternatives of a slot the fixture sits in
+  are never drawn with it, so their furniture and vehicles cannot block its walk. Doorway cells are always free. The fit check runs
   for every pack selection validate checks, so its cost must follow the distinct geometry, not the number of
   variants: each variant's walk extends one shared walk only where its own cells or
   furniture could change it (`packages/engine/src/core/templateSpatial.ts`,
