@@ -14,15 +14,23 @@ import {
   placementRegion,
   snapBox,
 } from '@skelly/engine/internal/core/cargoSpace.ts';
+import { coreMessage } from '@skelly/engine/internal/core/coreText.ts';
 import { restoreItem, snapshotItem } from '@skelly/engine/internal/core/items.ts';
 import { legalAddonPlacements, placeFitting } from '@skelly/engine/internal/core/vehicleBlueprint.ts';
 import type { VehicleInstance } from '@skelly/engine/internal/core/vehicleInstances.ts';
-import { ItemFactory, type ItemState } from '@skelly/engine/inventory';
+import { VehicleOccupancy } from '@skelly/engine/internal/core/vehicleOccupancy.ts';
+import { vehiclePartAlong } from '@skelly/engine/internal/core/vehiclePartRay.ts';
+import { Inventory, ItemFactory, type ItemState } from '@skelly/engine/inventory';
+import { copyVehicleWorkPlacement, projectVehicleParts } from '@skelly/engine/vehicles';
+import { BlockEntities } from '@skelly/engine/world';
 import type { ModelBox } from '@skelly/thing-core/schema';
 import { describe, expect, it } from 'vitest';
 import { baseSources } from '../src/product/content.ts';
+import { baseRegistry } from './baseRegistry.ts';
 import { fixtureIds } from './fixtures/capabilityIds.ts';
 import { vehicleContent } from './fixtures/vehicleContent.ts';
+import { scale } from './snapshotTestSupport.ts';
+import { listedVehicle } from './vehicleSitesSupport.ts';
 
 const fixtureSources = vehicleContent(baseSources);
 const MOD = 'mods/cargo-fixture.json';
@@ -45,12 +53,27 @@ const without = (fittings: readonly PlacedFitting[], ...ids: string[]) =>
 const loadFloorOf = (fittings: readonly PlacedFitting[]): PlacedFitting =>
   fittings.find(({ capabilities }) => capabilities.includes('load_floor'))!;
 
+/** `host` parked at the origin, without the parts `absent` names. */
+const parked = (host: string, absent: readonly string[] = [], content = registry) => {
+  const inventory = new Inventory(content, undefined, new BlockEntities(content, 1));
+  const id = inventory.registerVehicle(
+    { blueprint: host, placementKey: 'cargo-fixture', origin: [0, 0, 0], facing: 'n' },
+    [...absent],
+  );
+  return { inventory, id };
+};
+type Parked = ReturnType<typeof parked>;
+const partsOf = ({ inventory, id }: Parked) =>
+  projectVehicleParts(inventory.registry, id, inventory.vehicles.get(id)!, blockSize);
+const partOf = (build: Parked, fittingId: string) => partsOf(build).find((part) => part.fittingId === fittingId)!;
+
 /** A cell's plan in vehicle metres, from its `cellKey`, snapped as cargo standing on `floor` is. */
 const cellPlan = (key: string, floor?: PlacedFitting): ModelBox => {
   const [i, k] = key.split(',').map(Number) as [number, number];
   return snapBox(floor?.lattice, { min: [i * cell, 0, k * cell], max: [(i + 1) * cell, 0, (k + 1) * cell] });
 };
 const tolerance = 1e-6;
+const { blockSize } = scale;
 const planInside = (inner: ModelBox, outer: ModelBox): boolean =>
   [0, 2].every(
     (axis) => inner.min[axis]! >= outer.min[axis]! - tolerance && inner.max[axis]! <= outer.max[axis]! + tolerance,
@@ -193,16 +216,89 @@ describe('cargo space', () => {
     expect(high.cargo!.grid).toEqual(low.cargo!.grid);
   });
 
-  it('obstructs by its whole volume as one convex piece, so a cargo fitting still blocks movement and shots', () => {
-    const fitted = placeFitting(registry, defOf('box_van', 'box_cargo'));
-    expect(fitted.collision).toHaveLength(1);
-    const { min, max } = fitted.collision![0]!;
-    expect(fitted.pieces).toHaveLength(1);
-    const { vertices } = fitted.pieces![0]!;
-    for (const axis of [0, 1, 2]) {
-      expect(Math.min(...vertices.map((vertex) => vertex[axis]!))).toBeCloseTo(min[axis]!, 9);
-      expect(Math.max(...vertices.map((vertex) => vertex[axis]!))).toBeCloseTo(max[axis]!, 9);
-    }
+  describe('once fitted is reserved room', () => {
+    const holds = ['pickup', 'box_van'].map((host) => {
+      const hold = fittingsOf(host).find(({ cargo }) => cargo)!;
+      return { host, hold: hold.id, floor: hold.supportedBy[0]! };
+    });
+
+    it('adds nothing to what bodies, sight, light, sound or combat meet, and is not drawn', () => {
+      for (const { host, hold } of holds) {
+        const [fitted, bare] = [parked(host), parked(host, [hold])];
+        for (const channel of [undefined, 'sight', 'light', 'sound', 'combat'] as const) {
+          const met = ({ inventory, id }: typeof fitted) =>
+            VehicleOccupancy.of(registry, inventory.vehicles, cell, channel).cellsOf(id).map(String).sort();
+          expect(met(fitted).length).toBeGreaterThan(0);
+          expect(met(fitted), `${host} ${channel}`).toEqual(met(bare));
+        }
+        expect(partOf(fitted, hold).model).toBeUndefined();
+      }
+    });
+
+    it('lets a body fall through it onto the load floor, and aim reach what is behind', () => {
+      for (const { host, hold, floor } of holds) {
+        const build = parked(host);
+        const { min, max } = partOf(build, hold).reserved!;
+        const [x, z] = [(min[0] + max[0]) / 2, (min[2] + max[2]) / 2];
+        const half = cell / 2;
+        const top = max[1] - half - tolerance;
+        const swept = VehicleOccupancy.of(registry, build.inventory.vehicles, cell).sweepHulls(
+          { centre: [x, top, z], half: [half, half, half], yaw: 0 },
+          [0, min[1] - max[1], 0],
+        );
+        expect(swept.penetrating).toEqual([]);
+        expect(swept.hit?.id.fittingId).toBe(floor);
+        const aimed = vehiclePartAlong(partsOf(build), {
+          origin: [x, max[1] - tolerance, z],
+          direction: [0, -1, 0],
+          maxDistanceMetres: max[1] - min[1] + cell,
+        });
+        expect(aimed?.fittingId).toBe(floor);
+      }
+    });
+
+    it('keeps its place in Work on, and keeps the floor under it from coming off', () => {
+      for (const { host, hold, floor } of holds) {
+        // No factory floor can be worked off, so this one is given that work; the base content also has the
+        // interface text the Work on screen needs.
+        const whole = baseRegistry();
+        const { fittings, ...blueprint } = whole.vehicleBlueprints.get(host)!;
+        const type = fittings.find((fitting) => fitting.id === floor)!.part;
+        const item = whole.items.get(type)!;
+        const mount = item.vehicle!.mount ?? 'fixture_floor';
+        const service = { mount, timeGameMinutes: 1, qualities: {} };
+        const content = {
+          ...whole,
+          items: new Map(whole.items).set(type, { ...item, vehicle: { ...item.vehicle!, mount } }),
+          vehicleBlueprints: new Map(whole.vehicleBlueprints).set(host, {
+            ...blueprint,
+            fittings: fittings.map((fitting) => (fitting.id === floor ? { ...fitting, service } : fitting)),
+          }),
+        };
+        // Everything else on the floor is left off, so only the cargo space rests on it.
+        const beside = fittings.filter((fitting) => fitting.id !== hold && fitting.supportedBy.includes(floor));
+        const gone = new Set(beside.map((fitting) => fitting.id));
+        for (const { id, supportedBy } of fittings) {
+          if (supportedBy.some((support) => gone.has(support))) {
+            gone.add(id);
+          }
+        }
+        const build = parked(host, [...gone], content);
+        const vehicle = build.inventory.vehicles.get(build.id)!;
+        expect(listedVehicle(build.inventory, build.id).sites.find((site) => site.id === hold)!.anchor).toBeDefined();
+        const under = vehicle.fittings.find((fitting) => fitting.id === floor)!;
+        expect(
+          build.inventory.vehicleTransfer({
+            kind: 'remove',
+            vehicleId: build.id,
+            fittingId: floor,
+            itemUid: under.item.uid,
+            placement: copyVehicleWorkPlacement(under),
+            output: { kind: 'pile', pos: [0, 0, 0] },
+          }),
+        ).toBe(coreMessage(content, 'partSupportsOthers'));
+      }
+    });
   });
 
   it('refuses a cargo space outside the free floor or above its clearance', () => {
@@ -291,7 +387,8 @@ describe('cargo space', () => {
       const { lattice: _, ...hold } = fixture('hold', { min: [0, 0, 0], max: [0, 0, 0] });
       return {
         ...hold,
-        collision: [{ min: [x, 0.2, -0.1], max: [x + cells[0] * 0.1, 0.2 + cells[1] * 0.1, 0.1] }],
+        collision: [],
+        reserved: { min: [x, 0.2, -0.1], max: [x + cells[0] * 0.1, 0.2 + cells[1] * 0.1, 0.1] },
         supportedBy: ['floor'],
         addon: { requires: 'load_floor', openClearanceCells: 20 },
         cargo: { cells, grid: cargoGrid(cells, { handlingSimSeconds: 1 } as CargoSpaceDef) },

@@ -1459,6 +1459,8 @@ local cabOverBeam(wheel, arch) = {
         mount: 'cargo_space',
         service: { mount: 'cargo_space', timeGameMinutes: 80 / 60, qualities: {} },
         addon: { requires: 'load_floor', openClearanceCells: 20 },
+        // A fitted space is a reservation with nothing to meet, so it blocks no channel.
+        obstruction: { sight: false, light: 0, sound: false, combat: false },
         cargoSpace: {
           handlingSimSeconds: 1.2,
           wideReason: 'A cargo space is as wide as the floor it covers, not a carried bag.',

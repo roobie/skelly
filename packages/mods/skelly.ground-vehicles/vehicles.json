@@ -6239,10 +6239,10 @@
         },
         "mount": "cargo_space",
         "obstruction": {
-          "combat": true,
-          "light": 0.34999999999999998,
-          "sight": true,
-          "sound": true
+          "combat": false,
+          "light": 0,
+          "sight": false,
+          "sound": false
         },
         "service": {
           "mount": "cargo_space",

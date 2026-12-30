@@ -1,7 +1,7 @@
 /**
- * Cargo spaces (`packages/deadvox/DESIGN.md`, "Vehicles", **Cargo space.**): a block resting on a load floor, whose footprint on
- * the inventory cell lattice is its one pocket. The free floor bounds where a player can drag one out; fitting
- * refuses a block outside it, above its clearance, or a part placed into a fitted cargo space.
+ * Cargo spaces (`packages/deadvox/DESIGN.md`, "Vehicles", **Cargo space.**): room marked out on a load floor, whose
+ * footprint on the inventory cell lattice is its one pocket. The free floor bounds where a player can drag one out;
+ * fitting refuses room outside it or above its clearance, and a part placed into a fitted cargo space.
  */
 import type { ModelBox } from '@skelly/thing-core/schema';
 import type { Registry } from './content.ts';
@@ -109,7 +109,7 @@ export const placementRegion = (
     }
   }
   for (const fitting of fittings) {
-    for (const box of fitting === floor ? [] : drawnCollision(fittings, fitting)) {
+    for (const box of fitting === floor ? [] : drawnRoom(fittings, fitting)) {
       narrow(clearance, box, plane, cells);
     }
   }
@@ -146,15 +146,24 @@ const bounds = (boxes: readonly ModelBox[]): ModelBox => ({
 const overlaps = (a: ModelBox, b: ModelBox): boolean =>
   [0, 1, 2].every((axis) => a.min[axis]! < b.max[axis]! - EPSILON && b.min[axis]! < a.max[axis]! - EPSILON);
 
-/** A fitting's collision as drawn: a cargo space's cell block snapped onto the load floor it rests on. */
-const drawnCollision = (fittings: readonly PlacedFitting[], fitting: PlacedFitting): readonly ModelBox[] => {
+/**
+ * The room a fitting takes up in the build: what fit checks and inertia read. It is the part's collision, except for a
+ * reservation, which takes room and has nothing to meet.
+ */
+export const roomBoxes = ({
+  collision,
+  reserved,
+}: Pick<PlacedFitting, 'collision' | 'reserved'>): readonly ModelBox[] => (reserved ? [reserved] : collision);
+
+/** A fitting's room as drawn: a cargo space's cell block snapped onto the load floor it rests on. */
+const drawnRoom = (fittings: readonly PlacedFitting[], fitting: PlacedFitting): readonly ModelBox[] => {
   if (!fitting.cargo) {
-    return fitting.collision;
+    return roomBoxes(fitting);
   }
   const floor = fittings.find(
     ({ id, capabilities }) => fitting.supportedBy.includes(id) && capabilities.includes('load_floor'),
   );
-  return fitting.collision.map((box) => snapBox(floor?.lattice, box));
+  return roomBoxes(fitting).map((box) => snapBox(floor?.lattice, box));
 };
 
 const addonIssue = (
@@ -162,7 +171,7 @@ const addonIssue = (
   candidate: PlacedFitting,
   cellMetres: number,
 ): string | undefined => {
-  const block = bounds(candidate.collision);
+  const block = bounds(roomBoxes(candidate));
   const addon = candidate.addon!;
   const subject = candidate.cargo ? 'a cargo space' : 'an add-on';
   const floors = candidate.supportedBy.flatMap((id) => placementRegion(present, id, cellMetres, addon) ?? []);
@@ -220,7 +229,7 @@ export const fitIssue = (
   const hold = present.find(
     (fitting) =>
       fitting.cargo &&
-      drawnCollision(all, fitting).some((box) => candidate.collision.some((other) => overlaps(box, other))),
+      drawnRoom(all, fitting).some((box) => roomBoxes(candidate).some((other) => overlaps(box, other))),
   );
   return hold && `${candidate.id} would stand inside cargo space ${hold.id}`;
 };

@@ -8,10 +8,10 @@ import { IDENTITY_RIGID, type Motion, reflection, transformMotion } from '@skell
 import { modelMassKg } from '@skelly/thing-core/mass';
 import type { ModelBox, ModelParts } from '@skelly/thing-core/schema';
 import { claimed } from './capabilities.ts';
-import { type CargoCells, cargoGrid, fitIssue, placementRegion } from './cargoSpace.ts';
+import { type CargoCells, cargoGrid, fitIssue, placementRegion, roomBoxes } from './cargoSpace.ts';
 import { batteryCapacityMicrojoules } from './consumable.ts';
 import type { Registry } from './content.ts';
-import { boxSource, type ConvexSource, piecesOf, transformSource } from './convexQuery.ts';
+import { type ConvexSource, piecesOf, transformSource } from './convexQuery.ts';
 import { holdsFactoryLiquid } from './fill.ts';
 import { admitsType } from './holders.ts';
 import type { Item } from './items.ts';
@@ -1028,6 +1028,11 @@ export interface PlacedFitting {
   readonly massKg: number;
   readonly centreOfMass: Vec3;
   readonly collision: readonly ModelBox[];
+  /**
+   * The room a reservation marks out (`cargoSpace.ts`, `roomBoxes`). Such a fitting has no model to draw and no
+   * collision or pieces, so nothing meets it.
+   */
+  readonly reserved?: ModelBox;
   /** The convex pieces its export bakes inside `collision`, none for a part exported without them. */
   readonly pieces: readonly ConvexSource[];
   /** Which of `collision` and `pieces`, both listed in model part order, each model part gave. */
@@ -1078,8 +1083,8 @@ export interface LoadedVehicle {
   readonly fittings: readonly PlacedFitting[];
 }
 
-/** A mass in the vehicle frame: spread over its boxes, or all at its centre when it has none. */
-export type MassBody = Pick<PlacedFitting, 'massKg' | 'centreOfMass' | 'collision'>;
+/** A mass in the vehicle frame: spread over the room it takes, or all at its centre when it takes none. */
+export type MassBody = Pick<PlacedFitting, 'massKg' | 'centreOfMass' | 'collision' | 'reserved'>;
 
 /** A build as one rigid body at rest: its fittings and the kit stowed in them, in the vehicle frame and metres. */
 export interface AssembledVehicle {
@@ -1113,7 +1118,7 @@ const sharedGrain = (parts: readonly { readonly voxelGrain?: number | undefined 
   return rest.every((grain) => grain === first) ? first : undefined;
 };
 
-type Body = Pick<PlacedFitting, 'centreOfMass' | 'collision' | 'pieces' | 'modelParts' | 'lattice'>;
+type Body = Pick<PlacedFitting, 'centreOfMass' | 'collision' | 'reserved' | 'pieces' | 'modelParts' | 'lattice'>;
 
 /** A piece placed on a fitting: moved to where it is built, and wound the other way where mirroring reflects it. */
 const placePiece = (fitting: VehicleFittingDef, source: ConvexSource): ConvexSource =>
@@ -1136,23 +1141,23 @@ const partBody = (fitting: VehicleFittingDef, named: Readonly<ModelParts>): Body
 };
 
 /**
- * A cargo space's body is its cells, standing on `at` and centred over it, so the voxels its one-cell model is
- * drawn in leave its size whole; `cargoSpace.ts` snaps that block onto its load floor's lattice.
+ * A fitted cargo space is a reservation: its cells, standing on `at` and centred over it, and nothing of its one-cell
+ * model, which only a loose one shows. `cargoSpace.ts` snaps that block onto its load floor's lattice.
  */
 const cargoBody = (registry: Registry, fitting: VehicleFittingDef, [x, y, z]: CargoCells): Body => {
   const cell = claimed(registry.inventory, 'player')?.cellMetres;
   if (cell === undefined) {
     throw new Error(`Fitting ${fitting.id} is a cargo space, which needs the inventory cell size`);
   }
-  const volume = placeBox(fitting, {
-    min: [(-x * cell) / 2, 0, (-z * cell) / 2],
-    max: [(x * cell) / 2, y * cell, (z * cell) / 2],
-  });
   return {
     centreOfMass: place(fitting, [0, (y * cell) / 2, 0]),
-    collision: [volume],
-    pieces: [boxSource(volume)],
-    modelParts: [{ part: 'cargo', boxes: 1, pieces: 1 }],
+    collision: [],
+    reserved: placeBox(fitting, {
+      min: [(-x * cell) / 2, 0, (-z * cell) / 2],
+      max: [(x * cell) / 2, y * cell, (z * cell) / 2],
+    }),
+    pieces: [],
+    modelParts: [],
   };
 };
 
@@ -1247,7 +1252,7 @@ export const legalAddonPlacements = (
     supportedBy: [],
     ...(item.cargo ? { cargo: [...item.cargo] } : {}),
   });
-  const min = [0, 1, 2].map((axis) => Math.min(...prototype.collision.map((box) => box.min[axis]!)));
+  const min = [0, 1, 2].map((axis) => Math.min(...roomBoxes(prototype).map((box) => box.min[axis]!)));
   const present = vehicle.fittings
     .filter((fitting) => fitting.item.uid !== item.uid)
     .map((fitting) =>
@@ -1313,16 +1318,17 @@ const offsetFrom = (point: Vec3, centre: Vec3): Vec3 => [
   point[2] - centre[2],
 ];
 
-/** Each body's mass is spread over its own boxes by volume, or sits at its own centre when it has none. */
+/** Each body's mass is spread over its own room by volume, or sits at its own centre when it takes none. */
 const inertiaOf = (bodies: readonly MassBody[], centre: Vec3): Vec3 => {
   const inertia: [number, number, number] = [0, 0, 0];
   for (const body of bodies) {
-    const total = body.collision.reduce((sum, box) => sum + volume(box), 0);
+    const room = roomBoxes(body);
+    const total = room.reduce((sum, box) => sum + volume(box), 0);
     if (total === 0) {
       addInertia(inertia, body.massKg, [0, 0, 0], offsetFrom(body.centreOfMass, centre));
       continue;
     }
-    for (const box of body.collision) {
+    for (const box of room) {
       addInertia(inertia, (body.massKg * volume(box)) / total, boxSize(box), offsetFrom(boxCentre(box), centre));
     }
   }
