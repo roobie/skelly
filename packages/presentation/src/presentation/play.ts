@@ -1151,17 +1151,19 @@ const startPlayWith = (
     );
   /**
    * A vehicle part's held actions: a filler cap draws from its tank with a vessel in hand, a seat with a way in, or its
-   * backrest, offers getting in (a refused seat too, so that the hold says why), and stowed kit the choices of
-   * `vehicleHeldEntries`.
+   * backrest, offers getting in, and stowed kit the choices of `vehicleHeldEntries`, which says how a refused seat
+   * is offered.
    */
   const vehicleMenuEntries = (
     target: Extract<InteractionTarget, { kind: 'vehicle' }>,
     draws: TankDrawMenu = aimedTankDraws(target),
+    offers?: ReturnType<typeof vehicleOffers>,
   ): RadialAction[] => {
     if (target.filler) {
       return draws.entries;
     }
-    const { admission, kit, verbs, open } = vehicleOffers(inventory, session.seat, target);
+    // The hint hands over its own offer: an admission traces the way in, and the hint is drawn every frame.
+    const { admission, kit, verbs, open } = offers ?? vehicleOffers(inventory, session.seat, target);
     return vehicleHeldEntries(
       { admission, kit: kit !== undefined, operate: verbs?.[open ? 'close' : 'open'] },
       {
@@ -1169,6 +1171,7 @@ const startPlayWith = (
         getIn: screenText.vehicle.getIn,
         work: screenText.vehicle.workOn,
         inventory: screenText.vehicle.openInventory,
+        blocked: screenText.interaction.blocked,
       },
       actionMenuTuning.directions.vehicle,
     );
@@ -2950,11 +2953,11 @@ const startPlayWith = (
     );
   };
 
-  /** What a tap and a hold on the aimed part or stowed kit do; see `vehiclePartHintLine`. */
+  /** What a tap and a hold on the aimed part or stowed kit do, and why its seat refuses; see `vehiclePartHintLine`. */
   const vehiclePartHint = (
-    key: HintText,
     target: Extract<InteractionTarget, { kind: 'vehicle' }>,
-  ): HintText | undefined => {
+  ): { readonly hint: HintText | undefined; readonly refusal?: string | undefined } | undefined => {
+    const key = keyCap(inputBindings, 'world.interact');
     const { vehicleId, fittingId } = target;
     const vehicle = session.vehicles.get(vehicleId);
     const name = vehicle && vehicleName(registry, vehicle);
@@ -2962,14 +2965,27 @@ const startPlayWith = (
     if (!(name && part)) {
       return undefined;
     }
-    const { kit, verbs, open } = vehicleOffers(inventory, session.seat, target);
-    const presses = vehiclePartHintLine({ kit: kit !== undefined, verbs, open, held: vehicleMenuEntries(target) });
+    const offers = vehicleOffers(inventory, session.seat, target);
+    const { admission, kit, verbs, open } = offers;
+    const presses = vehiclePartHintLine({
+      kit: kit !== undefined,
+      verbs,
+      open,
+      held: vehicleMenuEntries(target, undefined, offers),
+      // A filler cap's presses are the tank's, so no seat's refusal is said over it.
+      admission: target.filler ? undefined : admission,
+    });
     if (presses.line === 'stowed') {
-      return kit && fillHint(screenText.vehicle.stowed, { key, item: inventory.name(kit.item), vehicle: name });
+      return {
+        hint: kit && fillHint(screenText.vehicle.stowed, { key, item: inventory.name(kit.item), vehicle: name }),
+        refusal: presses.refusal,
+      };
     }
-    return 'action' in presses
-      ? fillHint(screenText.vehicle[presses.line], { key, action: presses.action, part, vehicle: name })
-      : fillHint(screenText.vehicle[presses.line], { key, part, vehicle: name });
+    const hint =
+      'action' in presses
+        ? fillHint(screenText.vehicle[presses.line], { key, action: presses.action, part, vehicle: name })
+        : fillHint(screenText.vehicle[presses.line], { key, part, vehicle: name });
+    return { hint, refusal: presses.refusal };
   };
 
   type FurniturePart = Extract<InteractionTarget, { kind: 'furniture' }>['part'];
@@ -3855,6 +3871,7 @@ const startPlayWith = (
     target: InteractionTarget | undefined,
     carry: ReturnType<typeof carryPreview>,
     pick: ReturnType<typeof placementPick> | ReturnType<typeof heldPlacementPick>,
+    aimedPart?: ReturnType<typeof vehiclePartHint>,
   ): HintText | undefined => {
     const key = keyCap(inputBindings, 'world.interact');
     if (pick) {
@@ -3880,9 +3897,11 @@ const startPlayWith = (
         return downedBodyHint(target.id);
       case 'vehicle':
         return (
-          pourHint({ inventory, text: screenText.interaction, keys: inputBindings, pours: session.pours }, target, () =>
-            vehiclePartHint(key, target),
-          ) ?? vehiclePartHint(key, target)
+          pourHint(
+            { inventory, text: screenText.interaction, keys: inputBindings, pours: session.pours },
+            target,
+            () => aimedPart?.hint,
+          ) ?? aimedPart?.hint
         );
       case 'cell': {
         const [action] = cellActionsFor(inventory, engine.simulationWorld, target.cell, {
@@ -3996,7 +4015,10 @@ const startPlayWith = (
     const { target, carry, pick } = seen;
     syncTargetMenus(target, pick === undefined, carry !== undefined);
     syncHeldActionMenu(sim.paused);
-    const interactionHint = shownHint(target, carry, pick);
+    // From a seat, and while carrying or picking, the prompt is not the aimed part's.
+    const aimedPart =
+      target?.kind === 'vehicle' && !(session.seat.occupied || carry || pick) ? vehiclePartHint(target) : undefined;
+    const interactionHint = shownHint(target, carry, pick, aimedPart);
     drawActionMenu(visible.interaction && input.locked && !debugTools?.buildOn);
     const climb = visible.interaction ? session.climbHint() : undefined;
     return playPromptText(
@@ -4005,6 +4027,7 @@ const startPlayWith = (
         notice,
         noticeUntil,
         interactionHint,
+        refusalReason: aimedPart?.refusal,
         // A refusal names no key and stays plain text, so the prompt knows a denied hold's answer as the same line.
         itemActionHint: climb?.includes('{')
           ? fillHint(climb, { jump: keyCap(inputBindings, 'movement.jump') })

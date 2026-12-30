@@ -1234,6 +1234,7 @@
           "openInventory": "Open inventory",
           "operate": "{key}: {action} the {part} ({vehicle}) · {key} (hold): work on it",
           "operateSeat": "{key}: {action} the {part} ({vehicle}) · {key} (hold): get in",
+          "operateTap": "{key}: {action} the {part} ({vehicle})",
           "partChoice": "{list} or {part}",
           "partList": "{list}, {part}",
           "seat": "{key}: work on the {part} ({vehicle}) · {key} (hold): get in",
