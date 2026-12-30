@@ -33,6 +33,7 @@ import type {
   VehicleTyre,
 } from './schema.ts';
 import { slotRefusal } from './stowage.ts';
+import { isRunningGear } from './vehicleCondition.ts';
 import { admitDrive } from './vehicleDriveline.ts';
 import type { VehicleInstance, VehicleWorkPlacement } from './vehicleInstances.ts';
 import { carriedIssues } from './vehiclePose.ts';
@@ -179,6 +180,18 @@ const lockableIssues = ({
   return issues;
 };
 
+/** A loss to wear is stated only by a part that has what it takes from, as otherwise it would take nothing. */
+const wornEffectIssues = ({ capabilities, wornEffect }: NonNullable<ItemDef['vehicle']>): PathIssue[] => {
+  const issues: PathIssue[] = [];
+  if (wornEffect?.torqueLoss !== undefined && !capabilities.includes('power')) {
+    issues.push(['.vehicle.wornEffect.torqueLoss', 'only a power part has torque to lose']);
+  }
+  if (wornEffect?.rollingDrag !== undefined && !isRunningGear(capabilities)) {
+    issues.push(['.vehicle.wornEffect.rollingDrag', 'only running gear drags']);
+  }
+  return issues;
+};
+
 /** An engine is the part that makes the drive, and a gearbox or a split belongs to a part that passes it on. */
 const driveDataIssues = ({
   capabilities,
@@ -266,6 +279,7 @@ const partMetadataIssues = (
     issues.push(['.vehicle.springCyclesPerSimSecond', spring]);
   }
   issues.push(...driveDataIssues(part), ...voiceIssues(part, registry), ...engineFuelIssues(part, registry));
+  issues.push(...wornEffectIssues(part));
   if (part.tyre !== undefined && !part.capabilities.includes('wheel') && !part.capabilities.includes('track')) {
     issues.push(['.vehicle.tyre', 'only a wheel or track part has a tyre']);
   }
