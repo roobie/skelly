@@ -29,11 +29,13 @@ local walls = [
   '#......#......#.....#', '#......#......#.....#', '#......###..#########', '#......O.......O....#',
   '#......O.......O....#', '##...####DD#####...##',
 ];
+// The roofing is masonry, which spans little, so timber beams run front to back to carry it. Each ends on solid wall,
+// clear of the windows.
 local lintel = [
-  '#####################', '#......#......#.....#', '#......#......#.....#', '#......#......#.....#',
-  '#......#......#.....#', '#......#......#.....#', '#......#......#.....#', '#......#......#.....#',
-  '#......#......#.....#', '#......#......#.....#', '#......###..#########', '#......#.......#....#',
-  '#......#.......#....#', '#####################',
+  '#####################', '#....I.#....I.#I....#', '#....I.#....I.#I....#', '#....I.#....I.#I....#',
+  '#....I.#....I.#I....#', '#....I.#....I.#I....#', '#....I.#....I.#I....#', '#....I.#....I.#I....#',
+  '#....I.#....I.#I....#', '#....I.#....I.#I....#', '#....I.###..#########', '#....I.#.......#....#',
+  '#....I.#.......#....#', '#####################',
 ];
 local roof = [
   '^^^^^^^^^^^^^^^^^^^^^', '^^^^^^^^^^^^^^^^^^^^^', '^^^^^^^^^^^^^^^^^^^^^', '^^^^^^^^^^^^^^^^^^^^^',
@@ -84,7 +86,7 @@ local yardTop = [
     {
       id: 'rural_medical_post', size: [21, 8, 14], lootContext: medical,
       palette: {
-        '.': 'air', '#': 'brick', '=': 'window_frame', k: 'concrete', '^': 'roof',
+        '.': 'air', '#': 'brick', '=': 'window_frame', k: 'concrete', '^': 'roof', I: 'timber_beam_z',
         D: { furniture: 'wood_door' }, O: { furniture: 'wood_door', facing: 'e' }, E: { furniture: 'station_emergency_door', facing: 'e' },
         W: { furniture: 'desk', loot: 'medical_filler' }, c: { furniture: 'chair', facing: 'e' }, B: { furniture: 'medical_examination_couch' }, b: { furniture: 'bed' },
         F: { furniture: 'medical_folding_screen' }, M: { furniture: 'medical_cabinet', facing: 's', loot: 'medical_filler' }, L: { furniture: 'shelf', loot: 'medical_filler' },

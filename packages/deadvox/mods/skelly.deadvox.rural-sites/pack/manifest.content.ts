@@ -10,6 +10,7 @@ export default packManifest({
     'rural-medical',
     'rural-police-fixtures',
     'rural-police',
+    'rural-site-plots',
     'rural-substation-fixtures',
     'rural-substation',
     'templates-medical',

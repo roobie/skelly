@@ -40872,6 +40872,10 @@
         "H": {
           "furniture": "coal_hatch"
         },
+        "I": {
+          "material": "steel_joist",
+          "role": "shell"
+        },
         "J": {
           "facing": "s",
           "furniture": "solid_fuel_boiler"
@@ -40965,7 +40969,7 @@
           "furniture": "ladder"
         },
         "k": {
-          "material": "concrete",
+          "material": "slab_deck",
           "role": "shell"
         },
         "n": {
@@ -41082,18 +41086,18 @@
         ],
         [
           "#####################",
-          "#......#......#.....#",
-          "#......#......#.....#",
-          "#......#......#.....#",
-          "#......#......#.....#",
-          "#......#......#.....#",
-          "#......#......#.....#",
-          "#......#......#.....#",
-          "#......#......#.....#",
-          "#......#......#.....#",
-          "#......###..#########",
-          "#......#.......#....#",
-          "#......#.......#....#",
+          "#....I.#....I.#I....#",
+          "#....I.#....I.#I....#",
+          "#....I.#....I.#I....#",
+          "#....I.#....I.#I....#",
+          "#....I.#....I.#I....#",
+          "#....I.#....I.#I....#",
+          "#....I.#....I.#I....#",
+          "#....I.#....I.#I....#",
+          "#....I.#....I.#I....#",
+          "#....I.###..#########",
+          "#....I.#.......#....#",
+          "#....I.#.......#....#",
           "#####################"
         ],
         [
@@ -41217,18 +41221,18 @@
           ],
           [
             "SSSSSSSSSSSSSSSSSSSSS",
-            "SRRRRRRSRRRRRRSRRRRRS",
-            "SRRRRRRSRRRRRRSRRRRRS",
-            "SRRRRRRSRRRRRRSRRRRRS",
-            "SRRRRRRSRRRRRRSRRRRRS",
-            "SRRRRRRSRRRRRRSRRRRRS",
-            "SRRRRRRSRRRRRRSRRRRRS",
-            "SRRRRRRSRRRRRRSRRRRRS",
-            "SRRRRRRSRRRRRRSRRRRRS",
-            "SRRRRRRSRRRRRRSRRRRRS",
-            "SRRRRRRSSSRRSSSSSSSSS",
-            "SRRRRRRSRRRRRRRSRRRRS",
-            "SRRRRRRSRRRRRRRSRRRRS",
+            "SRRRRSRSRRRRSRSSRRRRS",
+            "SRRRRSRSRRRRSRSSRRRRS",
+            "SRRRRSRSRRRRSRSSRRRRS",
+            "SRRRRSRSRRRRSRSSRRRRS",
+            "SRRRRSRSRRRRSRSSRRRRS",
+            "SRRRRSRSRRRRSRSSRRRRS",
+            "SRRRRSRSRRRRSRSSRRRRS",
+            "SRRRRSRSRRRRSRSSRRRRS",
+            "SRRRRSRSRRRRSRSSRRRRS",
+            "SRRRRSRSSSRRSSSSSSSSS",
+            "SRRRRSRSRRRRRRRSRRRRS",
+            "SRRRRSRSRRRRRRRSRRRRS",
             "SSSSSSSSSSSSSSSSSSSSS"
           ],
           [
@@ -41298,6 +41302,10 @@
         },
         "F": {
           "furniture": "medical_folding_screen"
+        },
+        "I": {
+          "material": "timber_beam_z",
+          "role": "shell"
         },
         "L": {
           "furniture": "shelf",
@@ -41425,7 +41433,7 @@
           "#......#.......#...#",
           "#......#.......#...#",
           "#......#.......#...#",
-          "########..##..######"
+          "####################"
         ],
         [
           "####################",
@@ -41558,7 +41566,7 @@
             "SRRRRRRSRRRRRRRSRRRS",
             "SRRRRRRSRRRRRRRSRRRS",
             "SRRRRRRSRRRRRRRSRRRS",
-            "SSSSSSSSRRSSRRSSSSSS"
+            "SSSSSSSSSSSSSSSSSSSS"
           ],
           [
             "SSSSSSSSSSSSSSSSSSSS",
@@ -41666,7 +41674,7 @@
           "loot": "building_tools"
         },
         "k": {
-          "material": "concrete",
+          "material": "slab_deck",
           "role": "shell"
         },
         "l": {
@@ -49085,6 +49093,18 @@
         },
         "shop_blue": {
           "block": "shop_blue",
+          "role": "shell"
+        },
+        "slab_deck": {
+          "block": "slab_deck",
+          "role": "shell"
+        },
+        "steel_joist": {
+          "block": "steel_joist",
+          "role": "shell"
+        },
+        "timber_beam_z": {
+          "block": "timber_beam_z",
           "role": "shell"
         },
         "window_frame": {
