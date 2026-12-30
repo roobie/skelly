@@ -270,6 +270,8 @@ export const createRaycastModel = (context: ContactContext): ContactModel => {
   let bearing = false;
   const touching = car.wheels.map(() => false);
   const loads = car.wheels.map(() => 0);
+  /** What the ground presses each wheel with on the step under way, in newtons; `loads` holds it once it has pushed. */
+  const pressedOn = car.wheels.map(() => 0);
   /** How far each tyre slipped on the last step, as `WheelPose.slip` states it; a wheel off the ground slips on nothing. */
   const slips = car.wheels.map(() => 0);
   const inverseInertia = car.inertiaDiagonal.map((inertia) => 1 / inertia);
@@ -551,10 +553,10 @@ export const createRaycastModel = (context: ContactContext): ContactModel => {
   const wheelTorques = (input: DriveInput, index: number, drive = torques[index] ?? 0): WheelTorques => {
     // Rolling resistance is a deceleration: a force on the car's whole weight at this wheel's share, held at the rim.
     let rolling = resistance.rollingDecel * shares[index]! * car.massKg * radii[index]!;
-    // Worn running gear holds its own wheel back, so the car pulls towards a bad corner.
+    // Worn running gear holds its own wheel back as hard as the ground loads it, so the car pulls towards a bad corner.
     const { drag } = car.wheels[index]!;
     if (drag !== undefined) {
-      rolling += drag * gravity * shares[index]! * car.massKg * radii[index]!;
+      rolling += drag * pressedOn[index]! * radii[index]!;
     }
     return { drive, held: rolling + brakeTorque(car.brakes[index]!, input.brake, input.handbrake) };
   };
@@ -738,6 +740,10 @@ export const createRaycastModel = (context: ContactContext): ContactModel => {
           pushOff(contact, gain);
           pressings[at]! += gain;
         }
+      });
+      pressedOn.fill(0);
+      contacts.forEach(({ index }, at) => {
+        pressedOn[index] = Math.max(0, pressings[at]!);
       });
       // Every wheel's lateral impulse is worked out against the velocities of the start of the step, then all are applied.
       const motions = contacts.map((contact) => motionAt(frame, contact));
