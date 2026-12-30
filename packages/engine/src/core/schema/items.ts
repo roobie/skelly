@@ -1125,6 +1125,19 @@ const VehicleSplitSchema = pipe(
 
 export type VehicleSplit = InferOutput<typeof VehicleSplitSchema>;
 
+/**
+ * A differential the driver can lock (`src/core/vehicleDriveline.ts`, `LockStage`). The role is stated because a
+ * steered part can go missing, which must not turn a front lock into a rear one.
+ */
+const VehicleLockableSchema = strictObject({
+  /** `centre` joins the outputs of the part's split; `rear` and `front` join the two wheel ends of its final drive. */
+  role: picklist(['centre', 'rear', 'front']),
+  /** Whether a build comes with this differential locked. */
+  initiallyLocked: optional(vBoolean()),
+});
+
+export type VehicleLockable = InferOutput<typeof VehicleLockableSchema>;
+
 /** Where a fitting takes its drive from: the fitting that feeds it, and which output of that fitting when it splits. */
 const VehicleDriveLinkSchema = strictObject({ from: Id, output: optional(Id) });
 
@@ -1425,6 +1438,8 @@ export const ItemSchema = strictObject({
        * instead of letting each turn at its own speed (`src/core/vehicleDriveline.ts`, `DriveCoupling`).
        */
       coupled: optional(vBoolean()),
+      /** A differential in this part that its driver locks and releases. */
+      lockable: optional(VehicleLockableSchema),
       /**
        * The ratio a `transmission` part gears the drive behind it down by in its low range, which its driver puts in
        * and out; a part without one has the one range (`src/core/vehicleDriveline.ts`, `Powertrain`).

@@ -207,6 +207,64 @@ const fourWheelDrive = ({
     : []),
 ];
 
+/** Which of a fixture's differentials come locked. */
+type Locks = Partial<Record<'centre' | 'rear' | 'front', boolean>>;
+
+/**
+ * A four-wheel drive with a differential the driver locks at the case and at each axle. `fixedCentre` makes the case
+ * turn its outputs together instead, and `tandem` hangs a second rear axle behind the first, through an open
+ * differential.
+ */
+const lockingDrive = ({
+  locks = {},
+  fixedCentre = false,
+  tandem = false,
+  gearbox = GEARBOX,
+  lowRange,
+  finalDrives = { front: FINAL_DRIVE, rear: FINAL_DRIVE },
+}: {
+  locks?: Locks;
+  fixedCentre?: boolean;
+  tandem?: boolean;
+  gearbox?: VehicleGearbox;
+  lowRange?: number;
+  finalDrives?: { front: number; rear: number };
+} = {}) => {
+  const lockable = (role: keyof Locks) => ({ lockable: { role, initiallyLocked: locks[role] === true } });
+  return [
+    { id: 'engine', supportedBy: [], engine: ENGINE },
+    { id: 'gearbox', supportedBy: [], gearbox, drive: { from: 'engine' } },
+    {
+      id: 'case',
+      supportedBy: [],
+      drive: { from: 'gearbox' },
+      split: { front: 0.4, rear: 0.6 },
+      ...(fixedCentre ? { coupled: true } : lockable('centre')),
+      ...(lowRange === undefined ? {} : { lowRange }),
+    },
+    { id: 'front_shaft', supportedBy: [], drive: { from: 'case', output: 'front' } },
+    { id: 'prop_shaft', supportedBy: [], drive: { from: 'case', output: 'rear' } },
+    {
+      id: 'front_axle',
+      supportedBy: [],
+      finalDrive: finalDrives.front,
+      drive: { from: 'front_shaft' },
+      ...lockable('front'),
+    },
+    {
+      id: 'rear_axle',
+      supportedBy: [],
+      finalDrive: finalDrives.rear,
+      drive: { from: 'prop_shaft' },
+      ...lockable('rear'),
+      ...(tandem ? { split: { wheels: 0.5, through: 0.5 } } : {}),
+    },
+    ...(tandem
+      ? [{ id: 'last_axle', supportedBy: [], finalDrive: finalDrives.rear, drive: { from: 'rear_axle', output: 'through' } }]
+      : []),
+  ];
+};
+
 describe('the couplings', () => {
   const legsOf = (placed: readonly Fitting[], sites: readonly DriveSite[] = placed) => {
     const plan = drivePlanOf(admitted(placed, sites))!;
@@ -267,6 +325,15 @@ describe('the drive admission', () => {
       { id: 'far', supportedBy: [], finalDrive: 4, drive: { from: 'gearbox' } },
     ];
     expect(issuesOf(ends)).toEqual([]);
+  });
+
+  it('refuses a build that comes with a differential locked behind one of its roles that comes open', () => {
+    const comes = (locks: Locks) => idsOf(issuesOf(lockingDrive({ locks })));
+    expect(comes({ centre: true, rear: true })).toEqual([]);
+    // A role the build has no part of is no open one.
+    expect(comes({ rear: true })).toEqual(['rear_axle']);
+    expect(idsOf(issuesOf(lockingDrive({ locks: { rear: true }, fixedCentre: true })))).toEqual([]);
+    expect(comes({ centre: true, front: true })).toEqual(['front_axle']);
   });
 
   it('refuses a low range that the drive to an axle goes round, and takes one every axle is fed through', () => {

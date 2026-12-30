@@ -7,7 +7,7 @@
  * says what torque each wheel is driven with. It is free of Rapier and uses only exactly rounded arithmetic
  * (`packages/deadvox/docs/decisions/0008-deterministic-world.md`, "Decision").
  */
-import type { VehicleDriveLink, VehicleEngine, VehicleGearbox, VehicleSplit } from './schema.ts';
+import type { VehicleDriveLink, VehicleEngine, VehicleGearbox, VehicleLockable, VehicleSplit } from './schema.ts';
 import { freezeSnapshot } from './snapshotData.ts';
 import type { PlacedFitting } from './vehicleBlueprint.ts';
 import { restingOn } from './vehicleSuspension.ts';
@@ -17,8 +17,11 @@ const OWN_WHEELS = 'wheels';
 
 type DriveFitting = Pick<
   PlacedFitting,
-  'id' | 'supportedBy' | 'engine' | 'gearbox' | 'finalDrive' | 'split' | 'coupled' | 'lowRange' | 'drive'
+  'id' | 'supportedBy' | 'engine' | 'gearbox' | 'finalDrive' | 'split' | 'coupled' | 'lockable' | 'lowRange' | 'drive'
 >;
+
+/** The roles of the differentials a driver locks, in the order they are engaged. */
+const LOCK_ROLES: readonly VehicleLockable['role'][] = ['centre', 'rear', 'front'];
 
 /** One part with a final drive that the engine's drive reaches, and what it passes to the wheels it carries. */
 export interface DriveLeg {
@@ -311,14 +314,45 @@ const partIssues = (sites: readonly DriveSite[], fitted: readonly DriveFitting[]
       ? [[id, 'has a low range, so every driven axle must take its drive through it']]
       : [],
   );
-  return [...outputs, ...unsplit, ...undivided, ...passedBy];
+  return [...outputs, ...unsplit, ...undivided, ...passedBy, ...factoryLockIssues(fitted)];
+};
+
+/**
+ * One press engages the next role after the ones already locked, so what a build comes with locked must be the first of
+ * its roles: a part of each role before a locked one is locked too.
+ */
+const factoryLockIssues = (fitted: readonly DriveFitting[]): DriveIssue[] => {
+  let open: VehicleLockable['role'] | undefined;
+  return LOCK_ROLES.flatMap((role): DriveIssue[] => {
+    const ofRole = fitted.filter(({ lockable }) => lockable?.role === role);
+    if (ofRole.some(({ lockable }) => !lockable!.initiallyLocked)) {
+      open ??= role;
+    }
+    const unlocked = open;
+    return unlocked === undefined
+      ? []
+      : ofRole.flatMap(({ id, lockable }): DriveIssue[] =>
+          lockable!.initiallyLocked ? [[id, `comes locked while a ${unlocked} differential comes open`]] : [],
+        );
+  });
 };
 
 /**
  * A fitting's drive data as a copy nothing else holds, frozen through, so a drive stays as it was admitted whatever
  * becomes of the fittings it was read from.
  */
-const ownedDrive = ({ id, supportedBy, engine, gearbox, finalDrive, split, coupled, lowRange, drive }: DriveFitting) =>
+const ownedDrive = ({
+  id,
+  supportedBy,
+  engine,
+  gearbox,
+  finalDrive,
+  split,
+  coupled,
+  lockable,
+  lowRange,
+  drive,
+}: DriveFitting) =>
   freezeSnapshot(
     structuredClone({
       id,
@@ -328,6 +362,7 @@ const ownedDrive = ({ id, supportedBy, engine, gearbox, finalDrive, split, coupl
       ...(finalDrive === undefined ? {} : { finalDrive }),
       ...(split ? { split } : {}),
       ...(coupled === undefined ? {} : { coupled }),
+      ...(lockable ? { lockable } : {}),
       ...(lowRange === undefined ? {} : { lowRange }),
       ...(drive ? { drive } : {}),
     }),

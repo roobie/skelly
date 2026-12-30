@@ -71,6 +71,28 @@ describe('a brake on a part', () => {
   });
 });
 
+describe('a differential a driver locks', () => {
+  const split = { front: 0.5, rear: 0.5 };
+  const lock = (role: string) => ({ lockable: { role } });
+
+  it('is taken only on a part that has that differential', () => {
+    const issues = issuesAt(
+      {
+        items: [
+          part('fixture_case', ['transmission'], { split, ...lock('centre') }),
+          part('fixture_axle', ['axle'], { finalDrive: 4, ...lock('rear') }),
+          part('fixture_fixed_case', ['transmission'], { split, coupled: true, ...lock('centre') }),
+          part('fixture_splitless_case', ['transmission'], lock('centre')),
+          part('fixture_case_without_axle', ['transmission'], { split, ...lock('front') }),
+          part('fixture_axle_without_drive', ['axle'], lock('rear')),
+        ],
+      },
+      /\.vehicle\.lockable$/,
+    );
+    expect(issues.map(({ path }) => path)).toEqual([2, 3, 4, 5].map((at) => `items[${at}].vehicle.lockable`));
+  });
+});
+
 describe('the brakes of a build', () => {
   /** A motor driving an axle with `axleBrake`, and a wheel on each end of the axle; or, not driven, a trailer's. */
   const build = (axleBrake: object | undefined, driven = true) => ({
