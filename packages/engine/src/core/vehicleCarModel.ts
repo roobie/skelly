@@ -4,7 +4,14 @@ import type { Registry } from './content.ts';
 import type { VehicleTyre } from './schema.ts';
 import { type PlacedFitting, rollingRadius } from './vehicleBlueprint.ts';
 import { brakesOf, type WheelBrake } from './vehicleBrakes.ts';
-import { type DrivePlan, type DriveTopology, driveLocksOf, drivePlanOf, type WheelEnd } from './vehicleDriveline.ts';
+import {
+  type DrivePlan,
+  type DriveTopology,
+  driveLocksOf,
+  drivePlanOf,
+  legCarrying,
+  wheelEndOf,
+} from './vehicleDriveline.ts';
 import { buildDrive, type VehicleInstance } from './vehicleInstances.ts';
 import { unfilledPlaces } from './vehicleNeeds.ts';
 import type { ParkedPlacement } from './vehiclePose.ts';
@@ -204,10 +211,7 @@ type RunningPart = Pick<PlacedFitting, 'id' | 'supportedBy' | 'capabilities'>;
  */
 export const driveReachOf = <Part extends RunningPart>(drive: DriveTopology, parts: readonly Part[]) => {
   const plan = drivePlanOf(drive);
-  const legOf = (id: string): number | undefined => {
-    const leg = plan?.legs.findIndex(({ carries }) => carries.has(id));
-    return leg === undefined || leg < 0 ? undefined : leg;
-  };
+  const legOf = (id: string): number | undefined => legCarrying(plan, id);
   const tracks = parts.filter(({ capabilities }) => capabilities.includes('track'));
   // A track wraps what it rests on: its sprocket, its idler and its road wheels.
   const trackOf = new Map(tracks.flatMap((track) => track.supportedBy.map((id) => [id, track] as const)));
@@ -308,10 +312,8 @@ export const carModelOf = (registry: Registry, vehicle: VehicleInstance): CarMod
     ...bands.flatMap(({ track, stations }) => stations.map(() => track.id)),
   ];
   const { beams, bars } = suspensionOf(placed, wheels);
-  const endOf = (fittingId: string | undefined): WheelEnd | undefined => {
-    const position = vehicle.sites.find(({ id }) => id === fittingId)?.site?.position;
-    return position === 'near' || position === 'far' ? position : undefined;
-  };
+  const endOf = (fittingId: string | undefined) =>
+    wheelEndOf(vehicle.sites.find(({ id }) => id === fittingId)?.site?.position);
   const locks =
     drive &&
     driveLocksOf(

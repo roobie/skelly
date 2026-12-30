@@ -114,8 +114,8 @@ export const driveCar = (
     step,
     run: (steps, input = {}) => {
       let last = step(input);
-      // A shift or a range change is one press; what else is asked stays held.
-      const { shift: _shift, changeRange: _changeRange, ...held } = input;
+      // A shift, a range change or a lock change is one press; what else is asked stays held.
+      const { shift: _shift, changeRange: _changeRange, changeLocks: _changeLocks, ...held } = input;
       for (let done = 1; done < steps; done++) {
         last = step(held);
       }

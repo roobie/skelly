@@ -752,7 +752,7 @@ export const createRaycastModel = (context: ContactContext): ContactModel => {
         grounds[contact.index] = groundUnder(frame, contact, grabs[at]!);
       });
       const turned = answerUnder(input, grounds);
-      const coupled = couplingWith?.(car.drive!.locks?.factory);
+      const coupled = couplingWith?.(context.powertrain?.selected.locks);
       const dealt = (driven: readonly number[]) => (coupled ? coupled(driven, turned) : driven);
       reading = context.powertrain?.step(demand, {
         speeds: spinRates,

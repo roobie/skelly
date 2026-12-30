@@ -314,36 +314,127 @@ describe('the couplings', () => {
   });
 });
 
+/**
+ * A locking drive's plan with a wheel at each end of each axle, front axle first: none of the wheels `missing` lists by
+ * that order.
+ */
+const lockingPlan = (options: Parameters<typeof lockingDrive>[0] = {}, missing: readonly number[] = []) => {
+  const topology = admitted(lockingDrive(options));
+  const plan = drivePlanOf(topology)!;
+  const wheels = ['front_axle', 'rear_axle', ...(options.tandem ? ['last_axle'] : [])]
+    .flatMap((axle) => {
+      const leg = plan.legs.findIndex(({ fittingId }) => fittingId === axle);
+      return [
+        { leg: leg < 0 ? undefined : leg, end: 'near' as const },
+        { leg: leg < 0 ? undefined : leg, end: 'far' as const },
+      ];
+    })
+    .filter((_, wheel) => !missing.includes(wheel));
+  const locks = driveLocksOf(topology, wheels);
+  return { plan: locks ? { ...plan, locks } : plan, legOf: wheels.map(({ leg }) => leg) };
+};
+
+describe('a driver’s choice of locks', () => {
+  /** How fast a wheel turns when the shaft ahead of its axle is just at the speed no lock engages at. */
+  const limit = (lowRange = 1) => ENGINE.idleRevs / (RATIOS.ratios[0]! * lowRange * REVS_PER_RADIAN * FINAL_DRIVE);
+  const still = [0, 0, 0, 0];
+  const fast = [200, 200, 200, 200];
+
+  const car = (options: Parameters<typeof lockingDrive>[0] = {}, missing: readonly number[] = []) => {
+    const { plan, legOf } = lockingPlan(options, missing);
+    const powertrain = new Powertrain(plan, legOf, STEP, { running: false });
+    /** Presses with the wheels standing, and returns what is in after it. */
+    const press = () => {
+      powertrain.changeLocks(still);
+      return powertrain.selected.locks;
+    };
+    return { plan, legOf, powertrain, press };
+  };
+
+  it('adds each role the build can lock in turn, then releases them all', () => {
+    const presses = (built: ReturnType<typeof car>, times: number) => Array.from({ length: times }, built.press);
+    expect(presses(car(), 4)).toEqual(['centre', 'rear', 'front', 'open']);
+    expect(presses(car({ fixedCentre: true }), 3)).toEqual(['rear', 'front', 'open']);
+    // Without a rear wheel there is no rear stage, and the next press after the centre's is the front's.
+    expect(presses(car({}, [3]), 3)).toEqual(['centre', 'front', 'open']);
+  });
+
+  it('says why a build has nothing to lock', () => {
+    const none = new Powertrain(drivePlanOf(admitted(fourWheelDrive()))!, [0, 0, 1, 1], STEP);
+    expect(none.changeLocks(still)).toEqual({ ok: false, refusal: 'unfitted' });
+    expect(none.selected.locks).toBeUndefined();
+
+    const boxless = admitted(
+      lockingDrive().filter(({ id }) => id !== 'gearbox'),
+      lockingDrive(),
+    );
+    const plan = { ...drivePlanOf(boxless)!, locks: driveLocksOf(boxless, [])! };
+    expect(new Powertrain(plan, [], STEP).changeLocks(still)).toEqual({ ok: false, refusal: 'incomplete' });
+  });
+
+  it('engages only while every shaft it joins would turn the engine below idle in first of the lowest range', () => {
+    const at = (share: number, sign: number) => {
+      const { powertrain } = car({ lowRange: 2 });
+      return powertrain.changeLocks(still.map(() => sign * share * limit(2)));
+    };
+    for (const sign of [1, -1]) {
+      expect(at(0.999, sign)).toEqual({ ok: true, stage: 'centre' });
+      expect(at(1.001, sign)).toEqual({ ok: false, refusal: 'tooFast' });
+    }
+  });
+
+  it('judges each end of an axle by itself, though two racing opposite ways average to a standstill', () => {
+    const { powertrain, press } = car();
+    press();
+    const racing = 2 * limit();
+    // The case's two shafts stand, so only the axle's own ends are fast.
+    expect(powertrain.changeLocks([0, 0, racing, -racing])).toEqual({ ok: false, refusal: 'tooFast' });
+    expect(powertrain.selected.locks).toBe('centre');
+  });
+
+  it('forgets a refused press, so nothing engages once the wheels slow', () => {
+    const { powertrain } = car();
+    powertrain.changeLocks(fast);
+    powertrain.step(LIFTED, unmoved(still, ahead(4)));
+    expect(powertrain.selected.locks).toBe('open');
+  });
+
+  it('releases every lock at any speed', () => {
+    const { powertrain, press } = car();
+    press();
+    press();
+    press();
+    expect(powertrain.changeLocks(fast)).toEqual({ ok: true, stage: 'open' });
+  });
+
+  it('keeps the locks through a save, and a release of those the build came with', () => {
+    const { plan, legOf, powertrain, press } = car({ locks: { centre: true } });
+    expect(powertrain.selected.locks).toBe('centre');
+    expect(powertrain.state().locks).toBeUndefined();
+    press();
+    press();
+    press();
+    const restored = new Powertrain(plan, legOf, STEP, powertrain.state());
+    expect(restored.selected.locks).toBe('open');
+  });
+});
+
 describe('what a driver’s locks couple', () => {
   /** Every wheel answers torque by an inertia of its own, so no two ends of anything answer alike. */
   const Inertias = [1, 2, 3, 5, 4, 2];
   const Torque = 20;
 
-  /** A locking drive with a wheel at each end of each axle, front axle first, and its wheels' answers. */
+  /** A locking drive's wheels and their answers. */
   const lockedCar = (options: Parameters<typeof lockingDrive>[0] = {}, missing: readonly number[] = []) => {
-    const topology = admitted(lockingDrive(options));
-    const plan = drivePlanOf(topology)!;
-    const wheels = ['front_axle', 'rear_axle', ...(options.tandem ? ['last_axle'] : [])]
-      .flatMap((axle) => {
-        const leg = plan.legs.findIndex(({ fittingId }) => fittingId === axle);
-        return [
-          { leg, end: 'near' as const },
-          { leg, end: 'far' as const },
-        ];
-      })
-      .filter((_, wheel) => !missing.includes(wheel));
-    const locks = driveLocksOf(topology, wheels)!;
-    const couplingWith = selectableCouplingsOf(
-      { ...plan, locks },
-      wheels.map(({ leg }) => leg),
-    );
+    const { plan, legOf } = lockingPlan(options, missing);
+    const couplingWith = selectableCouplingsOf(plan, legOf);
     /** Each wheel's speed after a step from `speeds`, under an even drive with `selected` locked. */
     const speedsAfter = (selected: LockStage, speeds: readonly number[]) => {
       const driven = speeds.map(() => Torque);
       const turned = (wheel: number, torque: number) => speeds[wheel]! + (torque * STEP) / Inertias[wheel]!;
       return (couplingWith(selected)?.(driven, turned) ?? driven).map((torque, wheel) => turned(wheel, torque));
     };
-    return { stages: locks.steps.map(({ role }) => role), speedsAfter };
+    return { stages: plan.locks!.steps.map(({ role }) => role), speedsAfter };
   };
 
   const mean = (...of: readonly number[]) => of.reduce((sum, value) => sum + value, 0) / of.length;

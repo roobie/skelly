@@ -54,13 +54,13 @@ export const driveRequest = (
 };
 
 /**
- * Gives the powertrain what is asked for on one step alone, a gear and the other range, and a starter let go. The
+ * Gives the powertrain what is asked for on one step alone, a gear, the other range and the next locks, and a starter let go. The
  * motion owner calls it on every step, whether or not a body then moves the build. `speeds` gives each wheel's speed
  * as the powertrain's step takes it, and is asked only when there is something to pass on.
  */
 export const passCommands = (
   powertrain: Powertrain | undefined,
-  { shift, changeRange, starter }: DriveInput,
+  { shift, changeRange, changeLocks, starter }: DriveInput,
   speeds: () => readonly number[],
 ): void => {
   if (!starter) {
@@ -72,11 +72,14 @@ export const passCommands = (
   if (changeRange) {
     powertrain?.changeRange(speeds());
   }
+  if (changeLocks) {
+    powertrain?.changeLocks(speeds());
+  }
 };
 
 /**
- * A model's last reading with the gear and the range the drive is in now: a model does not step the powertrain of a
- * build it holds still, which is when a driver changes range. A stopped engine reads as stopped even
+ * A model's last reading with the gear, the range and the locks the drive is in now: a model does not step the
+ * powertrain of a build it holds still, which is when a driver changes range. A stopped engine reads as stopped even
  * before the first step, so it is not taken for one running.
  */
 export const readingNow = (

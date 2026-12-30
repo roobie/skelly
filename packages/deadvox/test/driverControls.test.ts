@@ -73,6 +73,17 @@ describe('drive controls', () => {
     expect(controls.step(NO_KEYS).changeRange).toBeUndefined();
   });
 
+  it('sends a change of locks with the next step alone, and forgets one asked before a reset', () => {
+    const controls = new DriveControls(STEERING);
+    controls.changeLocks();
+
+    expect(controls.step(NO_KEYS).changeLocks).toBe(true);
+    expect(controls.step(NO_KEYS).changeLocks).toBeUndefined();
+    controls.changeLocks();
+    controls.reset();
+    expect(controls.step(NO_KEYS).changeLocks).toBeUndefined();
+  });
+
   it('centres the wheel, closes the pedal, forgets an unsent shift and a throttle press, and keeps the setting on reset', () => {
     const controls = new DriveControls(STEERING);
     controls.press('drive.throttle-down');

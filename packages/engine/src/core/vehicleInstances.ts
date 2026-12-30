@@ -17,7 +17,18 @@ import {
   supportProblems,
   vehicleSitesIssues,
 } from './vehicleBlueprint.ts';
-import { admitDrive, type DriveTopology, NEUTRAL_GEAR, type PowertrainState } from './vehicleDriveline.ts';
+import {
+  admitDrive,
+  type CoupledOutput,
+  type DriveTopology,
+  driveLocksOf,
+  drivePlanOf,
+  LOCK_STAGES,
+  legCarrying,
+  NEUTRAL_GEAR,
+  type PowertrainState,
+  wheelEndOf,
+} from './vehicleDriveline.ts';
 import { carriedIssues, copyPose, isRigidPose, type RigidPose } from './vehiclePose.ts';
 
 /** A site's saved service rules: the work an authored site asks for in place of its part's own. */
@@ -214,7 +225,8 @@ const validDriven = ({ handbrake, powertrain, fuelRemainder = 0, chargeRemainder
   return (
     [running, low, pullingAway].every((flag) => typeof flag === 'boolean') &&
     [starterHeld, shifting, slipped, engagement].every(Number.isFinite) &&
-    Number.isInteger(gear)
+    Number.isInteger(gear) &&
+    LOCK_STAGES.includes(powertrain.locks ?? 'open')
   );
 };
 
@@ -596,6 +608,64 @@ export const buildDrive = (
   return admission.topology;
 };
 
+const lockEquipped = (registry: Registry, { fittings }: Pick<VehicleInstance, 'fittings'>): boolean =>
+  fittings.some(({ item }) => registry.items.get(item.type)?.vehicle?.lockable);
+
+/**
+ * The stages a build's locks engage in, each with what it is made of (the parts whose differentials it locks, and the
+ * shafts they join), and the stage the build comes with.
+ */
+const lockStagesOf = (registry: Registry, { sites, fittings }: Pick<VehicleInstance, 'sites' | 'fittings'>) => {
+  const placed = fittings.map((fitting) => projectVehicleFitting(registry, fitting));
+  const topology = buildDrive({ sites }, placed);
+  const plan = drivePlanOf(topology);
+  const wheels = placed
+    .filter(({ capabilities }) => capabilities.includes('wheel') || capabilities.includes('track'))
+    .map(({ id }) => ({
+      leg: legCarrying(plan, id),
+      end: wheelEndOf(sites.find((site) => site.id === id)?.site?.position),
+    }));
+  const locks = driveLocksOf(topology, wheels);
+  const uids = new Map(fittings.map(({ id, item }) => [id, item.uid]));
+  const shaft = (output: CoupledOutput): string =>
+    'leg' in output
+      ? `${plan!.legs[output.leg]!.fittingId} ${output.end}`
+      : output.map((leg) => plan!.legs[leg]!.fittingId).join('+');
+  const stages = (locks?.steps ?? []).map(({ role, dividers }) => ({
+    role,
+    madeOf: dividers
+      .map(({ fittingId, outputs }) => `${fittingId}:${uids.get(fittingId)}:${outputs.map(shaft).join()}`)
+      .join(';'),
+  }));
+  return { stages, factory: locks?.factory ?? 'open' };
+};
+
+/** A saved choice of locks is one its build offers: no other is quietly turned into one that is. */
+const assertLocks = (registry: Registry, build: VehicleInstance, driven: DrivenState | undefined): void => {
+  const locked = driven?.powertrain?.locks;
+  if (locked === undefined) {
+    return;
+  }
+  const offered =
+    lockEquipped(registry, build) &&
+    (locked === 'open' || lockStagesOf(registry, build).stages.some(({ role }) => role === locked));
+  if (!offered) {
+    throw new Error(`Invalid vehicle locks: its build offers no ${locked}`);
+  }
+};
+
+/** The powertrain of a build nobody has tried to start, for what a change to its parts has to write down. */
+const UNTOUCHED: PowertrainState = {
+  running: false,
+  starterHeld: 0,
+  gear: 1,
+  low: false,
+  shifting: 0,
+  slipped: 0,
+  pullingAway: false,
+  engagement: 0,
+};
+
 const validateBuild = (
   registry: Registry,
   vehicle: Pick<VehicleInstance, 'blueprint' | 'sites' | 'fittings'>,
@@ -868,6 +938,33 @@ export class VehicleInstances {
   }
 
   /**
+   * A lock does not outlive what it is made of. The stages in from the first one stay in as far as their parts and the
+   * shafts they join are the same; from the first that changed they are released, as new equipment starts.
+   */
+  private forgetLockState(registry: Registry, id: number, before: VehicleInstance, after: VehicleInstance): void {
+    if (!(lockEquipped(registry, before) || lockEquipped(registry, after))) {
+      return;
+    }
+    const [was, now] = [lockStagesOf(registry, before), lockStagesOf(registry, after)];
+    const state = this.drives.get(id);
+    const selected = state?.powertrain?.locks ?? was.factory;
+    const engaged = was.stages.slice(0, was.stages.findIndex(({ role }) => role === selected) + 1);
+    const changed = engaged.findIndex(
+      ({ role, madeOf }, at) => now.stages[at]?.role !== role || now.stages[at].madeOf !== madeOf,
+    );
+    const kept = changed < 0 ? engaged.length : changed;
+    const locked = kept > 0 ? now.stages[kept - 1]!.role : 'open';
+    if (!state?.powertrain && locked === now.factory) {
+      return;
+    }
+    const { locks: _, ...powertrain } = state?.powertrain ?? UNTOUCHED;
+    this.drives.set(id, {
+      ...(state ?? { handbrake: false }),
+      powertrain: { ...powertrain, ...(locked === now.factory ? {} : { locks: locked }) },
+    });
+  }
+
+  /**
    * Records that kit came into, left or changed in a stowage slot of the fitted part `part`, if a build holds it. Kit
    * blocks and is picked with its build, but a part's pockets are the inventory's to change in place, so the inventory
    * reports it, as it does furniture contents.
@@ -972,6 +1069,7 @@ export class VehicleInstances {
       this.store.replace(id, vehicle);
       this.forgetEngineState(registry, id, before, vehicle);
       this.forgetGearState(registry, id, before, vehicle);
+      this.forgetLockState(registry, id, before, vehicle);
       // A part that is no longer fitted has nothing left to swing, and a save of its swing would name a part not there.
       const swings = this.swings.get(id);
       for (const fittingId of swings?.keys() ?? []) {
@@ -1230,6 +1328,7 @@ export class VehicleInstances {
         fittings: vehicle.fittings.map((fitting) => copyVehicleFitting(fitting, restoreItem(registry, fitting.item))),
       };
       validateBuild(registry, build);
+      assertLocks(registry, build, driven);
       return [id, build];
     });
     this.store.restore(entries, state.nextId);

@@ -33,6 +33,7 @@ import type { SaveSnapshot } from './saveState.ts';
 import { assertScenarioRun } from './scenarioRun.ts';
 import { SKILL_LEVEL_LEGENDARY, SKILL_LEVEL_MIN } from './skillLevels.ts';
 import { freezeSnapshot } from './snapshotData.ts';
+import { LOCK_STAGES } from './vehicleDriveline.ts';
 import { assertSavedVehicleState, type SavedVehiclesState } from './vehicleInstances.ts';
 import { applyPose } from './vehiclePose.ts';
 import type { SavedChunk, SavedColumn } from './world.ts';
@@ -820,6 +821,7 @@ const powertrainSchema = obj({
   slipped: nonNegative,
   pullingAway: bool,
   engagement: finite,
+  locks: opt(enumeration(LOCK_STAGES)),
 });
 const signedUnit = num({ min: -1, max: 1 });
 const unit = num({ min: 0, max: 1 });
@@ -830,6 +832,7 @@ const driveInputSchema = obj({
   handbrake: bool,
   shift: opt(safeInt),
   changeRange: opt(enumeration([true])),
+  changeLocks: opt(enumeration([true])),
   starter: bool,
 });
 const driverSchema = obj({
@@ -837,6 +840,7 @@ const driverSchema = obj({
     steer: signedUnit,
     asked: opt(safeInt),
     rangeAsked: bool,
+    locksAsked: opt(enumeration([true])),
     handbrake: bool,
     raiseArmed: bool,
     pedal: obj({

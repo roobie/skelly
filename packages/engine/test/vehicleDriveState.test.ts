@@ -38,6 +38,26 @@ const PLAN: DrivePlan = {
   lowRange: 2,
   legs: [{ fittingId: 'axle', share: 1, finalDrive: 4, carries: new Set() }],
   couplings: [],
+  // A lock it comes with, so releasing it differs from the factory setting.
+  locks: {
+    factory: 'rear',
+    ends: ['near', 'far'],
+    steps: [
+      {
+        role: 'rear',
+        dividers: [
+          {
+            fittingId: 'axle',
+            outputs: [
+              { leg: 0, end: 'near' },
+              { leg: 0, end: 'far' },
+            ],
+          },
+        ],
+        couplings: [],
+      },
+    ],
+  },
 };
 const LEGS = [0, 0];
 const WHEEL_RADIUS = 0.3;
@@ -50,6 +70,8 @@ type Held = Partial<DriveKeys>;
 interface Turn {
   readonly press?: readonly string[];
   readonly release?: readonly string[];
+  /** Asks for the next stage of the locks. */
+  readonly locks?: true;
   readonly held: Held;
 }
 
@@ -65,7 +87,10 @@ interface Car {
 
 const NONE: DriveKeys = { throttle: false, brake: false, left: false, right: false, starter: false };
 
-const act = (car: Car, { press = [], release = [] }: Turn): void => {
+const act = (car: Car, { press = [], release = [], locks }: Turn): void => {
+  if (locks) {
+    car.controls.changeLocks();
+  }
   for (const action of press) {
     car.controls.press(action);
   }
@@ -176,6 +201,13 @@ const DRIVES: readonly Drive[] = [
       ...turns(60, { throttle: true }, { press: ['drive.throttle'] }),
     ],
     reaches: ({ controls: { rangeAsked } }) => rangeAsked,
+  },
+  {
+    name: 'a lock it came with released and engaged again',
+    running: true,
+    script: [...turns(10), ...turns(10, {}, { locks: true }), ...turns(10, {}, { locks: true })],
+    // Asked for while the release is kept as differing from what the car came with.
+    reaches: ({ controls: { locksAsked }, powertrain: { locks } }) => locksAsked === true && locks === 'open',
   },
   {
     name: 'a double press on the throttle',

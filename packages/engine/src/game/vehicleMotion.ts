@@ -576,7 +576,7 @@ export class VehicleMotion {
     const input = sampled ?? this.idle(vehicleId);
     const asked = this.asks(vehicleId, car, sampled);
     passCommands(powertrain, input, () => port.wheelSpeeds());
-    const { shift: _shift, changeRange: _changeRange, ...held } = input;
+    const { shift: _shift, changeRange: _changeRange, changeLocks: _changeLocks, ...held } = input;
     const stopped = powertrain?.stopped === true;
     const step = port.step({ input: held, powertrain, stepSimSeconds });
     // The step that catches pays, here where every catch happens, so none goes unpaid.

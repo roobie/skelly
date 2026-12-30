@@ -23,6 +23,8 @@ export {
   drivePlanOf,
   drivesAWheel,
   type EngineWork,
+  type LockChange,
+  type LockStage,
   NEUTRAL_GEAR,
   Powertrain,
   type PowertrainState,

@@ -23,6 +23,8 @@ type DriveFitting = Pick<
 /** The roles of the differentials a driver locks, in the order they are engaged. */
 const LOCK_ROLES: readonly VehicleLockable['role'][] = ['centre', 'rear', 'front'];
 
+export const LOCK_STAGES: readonly LockStage[] = ['open', ...LOCK_ROLES];
+
 /** One part with a final drive that the engine's drive reaches, and what it passes to the wheels it carries. */
 export interface DriveLeg {
   readonly fittingId: string;
@@ -66,8 +68,8 @@ export interface SelectedCoupling {
 /** One stage of a driver's locks: what engaging it joins, and every coupling once it and the stages before it are in. */
 export interface LockStep {
   readonly role: VehicleLockable['role'];
-  /** For each differential of this role, the shafts it joins. */
-  readonly joins: readonly (readonly CoupledOutput[])[];
+  /** Each differential of this role, and the shafts it joins. */
+  readonly dividers: readonly { readonly fittingId: string; readonly outputs: readonly CoupledOutput[] }[];
   readonly couplings: readonly SelectedCoupling[];
 }
 
@@ -343,6 +345,16 @@ export const drivePlanOf = (placed: DriveTopology): DrivePlan | undefined => {
   };
 };
 
+/** The leg of `plan` that drives the fitting `id`, if any. */
+export const legCarrying = (plan: DrivePlan | undefined, id: string): number | undefined => {
+  const leg = plan?.legs.findIndex(({ carries }) => carries.has(id));
+  return leg === undefined || leg < 0 ? undefined : leg;
+};
+
+/** The end of its axle a site's authored position puts a wheel at, if either. */
+export const wheelEndOf = (position: string | undefined): WheelEnd | undefined =>
+  position === 'near' || position === 'far' ? position : undefined;
+
 /** A wheel as the locks read it: the leg that drives it, and the end of its axle it is at. */
 export interface LockWheel {
   readonly leg: number | undefined;
@@ -378,7 +390,7 @@ export const driveLocksOf = (placed: DriveTopology, wheels: readonly LockWheel[]
     const upTo = dividers.filter((divider) => roles.indexOf(divider.role) <= at);
     return {
       role,
-      joins: upTo.filter((divider) => divider.role === role).map(({ outputs }) => outputs),
+      dividers: upTo.filter((divider) => divider.role === role),
       couplings: walkDrive(placed, engine, new Set(upTo.map(({ fittingId }) => fittingId))).couplings,
     };
   });
@@ -566,6 +578,8 @@ export interface DriveReading {
   readonly stopped: boolean;
   /** The range the drive is in; none on a build with no part that offers a low one. */
   readonly range?: DriveRange;
+  /** The driver's locks that are in; none on a build with no differential to lock. */
+  readonly locks?: LockStage;
   /**
    * How far the clutch is in, from none while it is out to one while it is closed, so a clutch pedal shows what the
    * clutch that works itself does. A box that shifts itself has no clutch pedal, and reads closed.
@@ -687,7 +701,14 @@ export interface PowertrainState {
   readonly slipped: number;
   readonly pullingAway: boolean;
   readonly engagement: number;
+  /** The driver's locks, where they differ from what the build comes with. */
+  readonly locks?: LockStage;
 }
+
+/** What asking for the next stage of the locks did: the stage now in, or why nothing changed. */
+export type LockChange =
+  | { readonly ok: true; readonly stage: LockStage }
+  | { readonly ok: false; readonly refusal: 'unfitted' | 'incomplete' | 'tooFast' };
 
 /**
  * An engine through a gearbox, driven by what the wheels do. The driver's shifts come in through `shift` and the pedal
@@ -759,6 +780,8 @@ export class Powertrain {
   private gear = 1;
   /** Whether the low range is in. */
   private low = false;
+  /** The driver's locks that are in. */
+  private locked: LockStage;
   /** How much longer a manual box's shift leaves the drive open. */
   private shifting = 0;
   /** See `PowertrainState.slipped`. */
@@ -804,11 +827,14 @@ export class Powertrain {
       this.pullingAway = from.pullingAway;
       this.engagement = from.engagement;
     }
+    this.locked = ('gear' in from ? from.locks : undefined) ?? plan.locks?.factory ?? 'open';
   }
 
   state(): PowertrainState {
-    const { running, starterHeld, gear, low, shifting, slipped, pullingAway, engagement } = this;
+    const { running, starterHeld, gear, low, shifting, slipped, pullingAway, engagement, locked } = this;
+    const { locks } = this.plan;
     return {
+      ...(locks && locked !== locks.factory ? { locks: locked } : {}),
       running,
       ...(starterHeld === undefined ? {} : { starterHeld }),
       gear,
@@ -855,10 +881,11 @@ export class Powertrain {
    * change of range changes them, so a model that does not step a build it holds still shows its driver the change
    * from here.
    */
-  get selected(): Pick<DriveReading, 'gear' | 'range' | 'clutchEngagement'> {
+  get selected(): Pick<DriveReading, 'gear' | 'range' | 'locks' | 'clutchEngagement'> {
     return {
       gear: this.gear,
       ...(this.plan.lowRange === undefined ? {} : { range: this.low ? 'low' : 'high' }),
+      ...(this.plan.locks ? { locks: this.locked } : {}),
       clutchEngagement: this.clutchNow(),
     };
   }
@@ -995,6 +1022,51 @@ export class Powertrain {
     this.shifting = gearbox.shift === 'manual' ? gearbox.shiftSimSeconds : 0;
     this.pullingAway = false;
     return true;
+  }
+
+  /**
+   * Asks for the next stage of the driver's locks, given each wheel's speed as `step` takes it: the next role the build
+   * can lock is added to those in, and from the last of them every lock is released. A release is taken at any speed.
+   */
+  changeLocks(speeds: readonly number[]): LockChange {
+    const { locks } = this.plan;
+    if (!locks) {
+      return { ok: false, refusal: 'unfitted' };
+    }
+    const next = locks.steps[locks.steps.findIndex(({ role }) => role === this.locked) + 1];
+    if (!next) {
+      if (this.locked === 'open') {
+        return { ok: false, refusal: 'incomplete' };
+      }
+      this.locked = 'open';
+      return { ok: true, stage: 'open' };
+    }
+    const refusal = this.engagementRefusal(next, speeds);
+    if (refusal) {
+      return { ok: false, refusal };
+    }
+    this.locked = next.role;
+    return { ok: true, stage: next.role };
+  }
+
+  /**
+   * Why `step` cannot be engaged: its dogs have no synchromesh, so every shaft it joins must turn the engine slower than
+   * its idle in first gear of the lowest range. Each shaft is judged by itself, since two wheels racing opposite ways
+   * average to none.
+   */
+  private engagementRefusal({ dividers }: LockStep, speeds: readonly number[]): 'incomplete' | 'tooFast' | undefined {
+    const { gearbox, engine, lowRange = 1, legs, locks } = this.plan;
+    if (!gearbox) {
+      return 'incomplete';
+    }
+    const shaftOf = shaftsOn(legs, this.legOf, locks!.ends);
+    const tooFast = dividers
+      .flatMap(({ outputs }) => outputs)
+      .some((output) => {
+        const speed = shaftOf(output).reduce((sum, { wheel, gain }) => sum + gain * speeds[wheel]!, 0);
+        return Math.abs(speed) * lowRange * gearbox.ratios[0]! * REVS_PER_RADIAN >= engine.idleRevs;
+      });
+    return tooFast ? 'tooFast' : undefined;
   }
 
   /** The torque an automatic box's engine makes at `revs` with the throttle open: never slower than its peak torque. */
@@ -1336,6 +1408,35 @@ const settle = (outputs: readonly (readonly ShaftWheel[])[], torques: number[], 
 };
 
 /**
+ * The wheels of one output as one shaft, each with its gain; `ends` gives each wheel's end of its axle, which an output
+ * of one end of a locked axle needs.
+ */
+const shaftsOn = (
+  legs: readonly DriveLeg[],
+  legOf: readonly (number | undefined)[],
+  ends: readonly (WheelEnd | undefined)[] = [],
+) => {
+  const wheelsOn = (leg: number) => legOf.filter((own) => own === leg).length;
+  /** One end of a locked axle is a shaft of its own, geared by the axle's final drive. */
+  const endShaftOf = ({ leg, end }: LegEnd): readonly ShaftWheel[] => {
+    const atEnd = legOf.flatMap((own, wheel) => (own === leg && ends[wheel] === end ? [wheel] : []));
+    return atEnd.map((wheel) => ({ wheel, gain: legs[leg]!.finalDrive / atEnd.length }));
+  };
+  return (output: CoupledOutput): readonly ShaftWheel[] => {
+    if ('leg' in output) {
+      return endShaftOf(output);
+    }
+    const driving = output.filter((leg) => wheelsOn(leg) > 0);
+    const shares = driving.reduce((sum, leg) => sum + legs[leg]!.share, 0);
+    return legOf.flatMap((leg, wheel): ShaftWheel[] =>
+      leg !== undefined && driving.includes(leg) && shares > 0
+        ? [{ wheel, gain: ((legs[leg]!.share / shares) * legs[leg]!.finalDrive) / wheelsOn(leg) }]
+        : [],
+    );
+  };
+};
+
+/**
  * What a build's couplings pass between the wheels, or none when it has no coupling. `legOf` is the powertrain's.
  *
  * It takes the torque the powertrain drives each wheel with and adds what each coupling passes between its outputs: it
@@ -1357,24 +1458,7 @@ export const couplingsOf = (
   { legs, couplings, locks }: Pick<DrivePlan, 'legs' | 'locks'> & { readonly couplings: readonly SelectedCoupling[] },
   legOf: readonly (number | undefined)[],
 ): Coupled | undefined => {
-  const wheelsOn = (leg: number) => legOf.filter((own) => own === leg).length;
-  /** One end of a locked axle is a shaft of its own, geared by the axle's final drive. */
-  const endShaftOf = ({ leg, end }: LegEnd): readonly ShaftWheel[] => {
-    const atEnd = legOf.flatMap((own, wheel) => (own === leg && locks?.ends[wheel] === end ? [wheel] : []));
-    return atEnd.map((wheel) => ({ wheel, gain: legs[leg]!.finalDrive / atEnd.length }));
-  };
-  const shaftOf = (output: CoupledOutput): readonly ShaftWheel[] => {
-    if ('leg' in output) {
-      return endShaftOf(output);
-    }
-    const driving = output.filter((leg) => wheelsOn(leg) > 0);
-    const shares = driving.reduce((sum, leg) => sum + legs[leg]!.share, 0);
-    return legOf.flatMap((leg, wheel): ShaftWheel[] =>
-      leg !== undefined && driving.includes(leg) && shares > 0
-        ? [{ wheel, gain: ((legs[leg]!.share / shares) * legs[leg]!.finalDrive) / wheelsOn(leg) }]
-        : [],
-    );
-  };
+  const shaftOf = shaftsOn(legs, legOf, locks?.ends);
   // A coupling inside an output of another goes first, so the outer one meets its outputs already settled.
   const shafts = couplings
     .map(({ outputs }) => outputs.map(shaftOf).filter((wheels) => wheels.length > 0))
