@@ -366,9 +366,9 @@ export class VehicleMotion {
     }
   }
 
-  /** Says and sounds what a step or release of the locks did, on the one step that asked. */
+  /** Says and sounds what a step or release of the locks did, on the one step that asked; one that changed nothing is silent. */
   private answerLocks(car: CarModel, change: LockChange | undefined): void {
-    if (!change) {
+    if (!change || (change.ok && change.unchanged)) {
       return;
     }
     const { registry, notice, refuse, play } = this.options;

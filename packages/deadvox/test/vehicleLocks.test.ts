@@ -274,6 +274,27 @@ describe('the locks key at a wheel', () => {
     expect(late).toBe('open');
   });
 
+  it('says and sounds nothing of a hold once no lock is left in', () => {
+    const game = atWheel({ noPhysics: true });
+    const hold = () => {
+      game.press('drive.locks');
+      game.frames(LOCKS_HOLD_STEPS + 2);
+      game.release('drive.locks');
+      game.frames(3);
+    };
+    hold();
+    const released = {
+      words: [coreMessages.diffLocksCentre, coreMessages.diffLocksOpen],
+      sounds: [diffLockSounds.release],
+    };
+    expect(told(game)).toEqual(released);
+
+    hold();
+
+    expect(stageIn(game)).toBe('open');
+    expect(told(game)).toEqual(released);
+  });
+
   it('refuses a tap on the move, releases on a hold whose key coming up asks nothing, and replays so', async () => {
     const game = atWheel();
     game.startRecording();

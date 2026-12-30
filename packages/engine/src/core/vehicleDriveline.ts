@@ -751,7 +751,7 @@ export interface PowertrainState {
 
 /** What asking for the next stage of the locks did: the stage now in, or why nothing changed. */
 export type LockChange =
-  | { readonly ok: true; readonly stage: LockStage }
+  | { readonly ok: true; readonly stage: LockStage; readonly unchanged?: true }
   | { readonly ok: false; readonly refusal: 'unfitted' | 'incomplete' | 'tooFast' };
 
 /**
@@ -1068,10 +1068,13 @@ export class Powertrain {
     return true;
   }
 
-  /** Releases every lock, at any speed. */
+  /** Releases every lock, at any speed. With none in, the selection stays as it was and says so. */
   releaseLocks(): LockChange {
     if (!this.plan.locks) {
       return { ok: false, refusal: 'unfitted' };
+    }
+    if (this.locked === 'open') {
+      return { ok: true, stage: 'open', unchanged: true };
     }
     this.locked = 'open';
     return { ok: true, stage: 'open' };
