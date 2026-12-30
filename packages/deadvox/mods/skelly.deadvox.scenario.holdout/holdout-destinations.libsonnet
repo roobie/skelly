@@ -63,7 +63,7 @@ local beyond(near, full) = { from: 'shelter', curve: [[near, 0], [full, 1], [800
       { ref: site('industry_fuel_store'), weight: 2, atMost: 2 },
       { ref: site('construction_materials_store'), weight: 2, atMost: 2 },
       { ref: site('construction_building_site'), weight: 2, atMost: 2 },
-      // A village has one police station, and its armoury is the only police stock the land has.
+      // A land of this size has one police station, so police stock stays rare.
       { ref: site('rural_police_plot'), weight: 2, atMost: 1 },
       { ref: ref('assembly', 'village_shop'), weight: 2, atMost: 2 },
       { ref: ref('template', 'workshop_parts_store'), weight: 1, atMost: 1 },

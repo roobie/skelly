@@ -83,7 +83,7 @@ The countryside's own services, a police station, a medical post and a substatio
 same classes rather than add to them, so the mix of worth holds. A destination is one pool
 entry, so each stands as one plot that gathers its building, yard and fences; see
 `mods/skelly.deadvox.rural-sites/rural-site-plots.jsonnet`. The station's plot leaves out the
-officer's body its own start has, because its worn kit would be a certain find in every run.
+officer's body its own start has, because its worn kit would be a certain find at every station.
 Its armoury key stays on the roof: the key opens the way to stock the loot tables roll and
 promises none of it.
 
