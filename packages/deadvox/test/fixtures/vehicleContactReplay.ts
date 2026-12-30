@@ -1,3 +1,4 @@
+import { admitDrive, driveLocksOf, drivePlanOf } from '@skelly/engine/internal/core/vehicleDriveline.ts';
 import { sinCosOf } from '@skelly/engine/math';
 import { simSeconds } from '@skelly/engine/sim';
 import {
@@ -6,6 +7,7 @@ import {
   type DriveInput,
   type DrivePlan,
   type DriveRange,
+  type LockStage,
   type MotionStep,
   NO_OBSTACLES,
   type PlacedFitting,
@@ -33,8 +35,28 @@ const GROUND_BLOCK = 10;
 /** How far above the ground each car starts, so that it comes down onto its wheels. */
 const START_LIFT_METRES = 0.2;
 
-/** Flat ground with a one-block step and then a row of one-block kerbs across the way along +x, and flat the other way. */
-const groundBlock = (x: number): number => {
+/** Where the crossed ground has a car stand, in blocks: well off the way every other drive takes. */
+const CROSSED_AT = [0, 80] as const;
+/** How far below the flat the crossed hollows lie, so a wheel over one hangs clear. */
+const HOLLOW_BLOCKS = 2;
+
+/**
+ * Whether a column is in one of two hollows, one under a front wheel of a car at `CROSSED_AT` heading +z and one under
+ * the rear wheel diagonally across from it.
+ */
+const inHollow = (x: number, z: number): boolean => {
+  const [dx, dz] = [x - CROSSED_AT[0], z - CROSSED_AT[1]];
+  return (dx >= 1 && dx <= 2 && dz >= 2 && dz <= 4) || (dx >= -3 && dx <= -2 && dz >= -4 && dz <= -2);
+};
+
+/**
+ * Flat ground with a one-block step and then a row of one-block kerbs across the way along +x, and flat the other way
+ * but for the crossed hollows.
+ */
+const groundBlock = (x: number, z: number): number => {
+  if (inHollow(x, z)) {
+    return GROUND_BLOCK - HOLLOW_BLOCKS;
+  }
   if (x >= 16 && x < 28) {
     return GROUND_BLOCK + 1;
   }
@@ -47,7 +69,7 @@ const ground: TerrainSource = {
   blockSize: BLOCK_METRES,
   minBlockY: 0,
   blocks: [{ solid: false }, { solid: true, rampLength: MESH_REACH, slopesFrom: 'any' }],
-  blockAt: (x, y) => (y <= groundBlock(x) ? GROUND : 0),
+  blockAt: (x, y, z) => (y <= groundBlock(x, z) ? GROUND : 0),
   watch: () => () => undefined,
 };
 
@@ -287,6 +309,67 @@ export const HAND_SHIFTED_CAR: CarModel = { ...hatchback, drive: { ...hatchback.
 const threeAxle = carOn([2.2, 0, -2.2], 3, [2900, 3100, 650]);
 const twoRange: CarModel = { ...threeAxle, drive: { ...threeAxle.drive!, lowRange: 2.5 } };
 
+/** The drive of a four-wheel car with a differential its driver locks at the centre and at each axle. */
+const lockingDrive = (car: CarModel): CarModel => {
+  const { engine, gearbox } = car.drive!;
+  const axle = (role: 'front' | 'rear') => ({
+    id: role,
+    supportedBy: [],
+    finalDrive: POWERTRAIN.finalDrive,
+    drive: { from: 'case', output: role },
+    lockable: { role },
+  });
+  const fittings = [
+    { id: 'engine', supportedBy: [], engine },
+    { id: 'gearbox', supportedBy: [], gearbox: gearbox!, drive: { from: 'engine' } },
+    {
+      id: 'case',
+      supportedBy: [],
+      drive: { from: 'gearbox' },
+      split: { front: 0.5, rear: 0.5 },
+      lockable: { role: 'centre' as const },
+    },
+    axle('front'),
+    axle('rear'),
+  ];
+  const admission = admitDrive(fittings, fittings);
+  if (!admission.ok) {
+    throw new Error(`Unsound fixture drive: ${JSON.stringify(admission.issues)}`);
+  }
+  const plan = drivePlanOf(admission.topology)!;
+  const wheels = car.wheels.map((fitted) => ({
+    ...fitted,
+    leg: plan.legs.findIndex(({ fittingId }) => fittingId === (fitted.axle[2] > 0 ? 'front' : 'rear')),
+  }));
+  const locks = driveLocksOf(
+    admission.topology,
+    wheels.map(({ leg, axle: [x] }) => ({ leg, end: x > 0 ? ('near' as const) : ('far' as const) })),
+  )!;
+  return { ...car, wheels, drive: { ...plan, lowRange: 2.5, locks } };
+};
+/** A four-wheel drive whose every differential its driver locks, for a test that needs one of its own. */
+export const LOCKING_CAR: CarModel = lockingDrive(hatchback);
+
+const STALL_FROM_TICK = 90;
+const STOP_FROM_TICK = 180;
+const LOCK_TICK = 300;
+const CLIMB_FROM_TICK = 330;
+const RELEASE_TICK = 480;
+
+/**
+ * Throttle that open differentials waste on the crossed ground, a stop, the centre and rear locks, throttle again, and
+ * a release on the way.
+ */
+const stallLockAndRelease: Drive = (tick) => {
+  if (tick < STALL_FROM_TICK) {
+    return keys({ brake: 1, ...(tick === STALL_FROM_TICK - 1 ? { changeRange: true } : {}) });
+  }
+  if (tick >= STOP_FROM_TICK && tick < CLIMB_FROM_TICK) {
+    return keys({ brake: 1, ...(tick === LOCK_TICK || tick === LOCK_TICK + 1 ? { changeLocks: true } : {}) });
+  }
+  return keys({ throttle: 1, ...(tick === RELEASE_TICK ? { releaseLocks: true } : {}) });
+};
+
 const TOWARDS_KERBS = Math.PI / 2;
 const ON_THE_FLAT = -Math.PI / 2;
 
@@ -299,6 +382,8 @@ interface LaunchWindow {
 interface Scenario {
   /** The car's turn about up at its start: towards the step and the kerbs, or along the flat. */
   readonly yaw: number;
+  /** Where the car starts, in blocks east and south, if not where the others do. */
+  readonly at?: readonly [number, number];
   readonly car: CarModel;
   readonly drive: Drive;
   readonly steps: number;
@@ -346,6 +431,13 @@ const SCENARIOS: Readonly<Record<string, Scenario>> = {
     drive: throttleAndWeave,
     steps: 360,
   },
+  'four-wheel stall on crossed ground, lock and release': {
+    yaw: 0,
+    at: CROSSED_AT,
+    car: LOCKING_CAR,
+    drive: stallLockAndRelease,
+    steps: 540,
+  },
   [DOOR_OPENED]: {
     yaw: TOWARDS_KERBS,
     car: DOOR_SHUT,
@@ -388,6 +480,10 @@ export interface ContactReplay {
   readonly stalledAt: number | undefined;
   /** For a scenario that asks a stopped car away in too high a gear, how that began. */
   readonly launch: Launch | undefined;
+  /** The stages of the locks the car was in, one entry for each change; empty for a car with none to lock. */
+  readonly locks: readonly LockStage[];
+  /** How far from its start the car had got when a lock first engaged; none if none did. */
+  readonly lockedAtMetres: number | undefined;
 }
 
 /** Whether the car stands still with every driven wheel on the ground and pressed onto it, as the contact model left it. */
@@ -400,6 +496,23 @@ const standing = ({ wheels, velocity: { x, y, z } }: MotionStep, car: CarModel):
   return grounded && Math.sqrt(x * x + y * y + z * z) < STANDSTILL_METRES_PER_SECOND;
 };
 
+/** What a replay notes of its car's locks, from each step's stage and how far the car had got by then. */
+const lockLog = () => {
+  const locks: LockStage[] = [];
+  let lockedAtMetres: number | undefined;
+  return {
+    note: (stage: LockStage | undefined, metres: number): void => {
+      if (stage && stage !== locks.at(-1)) {
+        locks.push(stage);
+        if (stage !== 'open') {
+          lockedAtMetres ??= metres;
+        }
+      }
+    },
+    read: () => ({ locks, lockedAtMetres }),
+  };
+};
+
 /** A body upright at `position`, turned by `yaw`; exactly rounded, so every engine starts from the same bits. */
 const startPose = ([x, y, z]: readonly [number, number, number], yaw: number): BodyPose => {
   const { sin, cos } = sinCosOf(yaw / 2);
@@ -409,10 +522,10 @@ const startPose = ([x, y, z]: readonly [number, number, number], yaw: number): B
 /** A port carrying the scenario's car at its start, and the change of shape the scenario makes, run before each step. */
 const carried = (
   { api, gravity }: { readonly api: MotionApi; readonly gravity: number },
-  { yaw, car, reshaped }: Scenario,
+  { yaw, car, reshaped, at = [2, 0] }: Scenario,
   contact: ContactModelName,
 ) => {
-  const start = [1, (GROUND_BLOCK + 1) * BLOCK_METRES, 0] as const;
+  const start = [at[0] * BLOCK_METRES, (GROUND_BLOCK + 1) * BLOCK_METRES, at[1] * BLOCK_METRES] as const;
   const build = madeUpBuild(car, { position: [...start], yaw });
   // The port reads a build's shape from its instance, so the other shape is another instance of the same build.
   const otherShape = { ...build.vehicle };
@@ -447,6 +560,7 @@ const replayOf = (
   let farthestSquared = 0;
   let stalledAt: number | undefined;
   let launched: Launch | undefined;
+  const locked = lockLog();
   for (let tick = 0; tick < steps; tick++) {
     if (launch && tick === launch.fromTick) {
       launched = { ...launch, standing: standing(last!, car) };
@@ -470,6 +584,7 @@ const replayOf = (
     }
     const [dx, dz] = [position.x - start[0], position.z - start[2]];
     farthestSquared = Math.max(farthestSquared, dx * dx + dz * dz);
+    locked.note(reading?.locks, Math.sqrt(dx * dx + dz * dz));
     trace.push(
       fieldTrace(tick, [
         ['position', { ...position }],
@@ -495,6 +610,7 @@ const replayOf = (
     rangesWhenAsked,
     stalledAt,
     launch: launched,
+    ...locked.read(),
   };
 };
 
