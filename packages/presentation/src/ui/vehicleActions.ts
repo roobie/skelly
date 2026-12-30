@@ -43,7 +43,7 @@ export const vehicleOffers = (
     kit: inWork ? undefined : targetKit(inventory, target),
     verbs: inWork ? undefined : fitted?.opening?.verbs,
     open: fitted?.open === true,
-    admission: seatId === undefined ? undefined : seat.admission(vehicleId, seatId).kind,
+    admission: seatId === undefined ? undefined : seat.admission(vehicleId, seatId),
   };
 };
 
@@ -95,8 +95,9 @@ export const tankDrawMenu = (draws: () => readonly TankDraw[], ring: RefusableRi
 export type TankDrawMenu = ReturnType<typeof tankDrawMenu>;
 
 /**
- * What a hold at a part offers. A seat with a way in offers getting into it, refused or not, instead of opening the
- * Work on screen. Where the tap takes stowed kit that choice leads, and what the tap and hold would otherwise have
+ * What a hold at a part offers. A seat with a way in offers getting into it instead of opening the Work on screen. A
+ * refused one is greyed out with its reason beside other choices; alone it still acts, so the press gets the engine's
+ * answer. Where the tap takes stowed kit that choice leads, and what the tap and hold would otherwise have
  * done stays beside it: working a part that opens, the Work on screen and the inventory that lists the kit.
  */
 export const vehicleHeldEntries = (
@@ -105,25 +106,36 @@ export const vehicleHeldEntries = (
     kit,
     operate,
   }: {
-    readonly admission: SeatAdmission['kind'] | undefined;
+    readonly admission: SeatAdmission | undefined;
     /** A tap takes stowed kit. */
     readonly kit: boolean;
     /** The verb of a part that opens. */
     readonly operate?: string | undefined;
   },
-  labels: { readonly take: string; readonly getIn: string; readonly work: string; readonly inventory: string },
+  labels: {
+    readonly take: string;
+    readonly getIn: string;
+    readonly work: string;
+    readonly inventory: string;
+    /** See `RefusableRing`. */
+    readonly blocked: string;
+  },
   directions: Parameters<typeof radialEntries>[1],
 ): RadialAction[] => {
   const entries = [
     { id: 'take', label: kit ? labels.take : undefined },
-    { id: 'get_in', label: admission === undefined || admission === 'noWayIn' ? undefined : labels.getIn },
+    { id: 'get_in', label: admission === undefined || admission.kind === 'noWayIn' ? undefined : labels.getIn },
     { id: 'operate', label: kit ? operate : undefined },
     { id: 'work', label: kit ? labels.work : undefined },
     { id: 'inventory', label: kit ? labels.inventory : undefined },
   ];
-  return radialEntries(
-    entries.flatMap(({ id, label }) => (label === undefined ? [] : [{ id, label }])),
-    directions,
+  return entries.flatMap(({ id, label }) =>
+    label === undefined
+      ? []
+      : refusableEntries(
+          { id, label, refusal: id === 'get_in' && admission?.kind === 'refused' ? admission.reason : undefined },
+          { blocked: labels.blocked, directions },
+        ),
   );
 };
 
@@ -167,28 +179,43 @@ interface VehiclePartPresses {
   readonly open: boolean;
   /** What the hold offers besides opening the Work on screen. */
   readonly held: readonly RadialAction[];
+  /** The answer the offer of getting in was made from, on a seat. */
+  readonly admission?: SeatAdmission | undefined;
 }
 
-/** The line that names the presses, and the verb of the tap on a part that opens. */
+/**
+ * The line that names the presses, the verb of the tap on a part that opens, and why the seat refuses where that line
+ * would otherwise offer to get in. A refused seat's line names the tap alone. The kit's line offers its ring, which
+ * says why itself.
+ */
 export const vehiclePartHintLine = ({
   kit,
   verbs,
   open,
   held,
-}: VehiclePartPresses):
-  | { readonly line: 'operate' | 'operateSeat'; readonly action: string }
-  | { readonly line: 'stowed' | 'seat' | 'tank' | 'work' } => {
+  admission,
+}: VehiclePartPresses): { readonly refusal?: string | undefined } & (
+  | { readonly line: 'operate' | 'operateTap' | 'operateSeat'; readonly action: string }
+  | { readonly line: 'stowed' | 'seat' | 'tank' | 'work' }
+) => {
   if (kit) {
     return { line: 'stowed' };
   }
-  const getsIn = held.some(({ id }) => id === 'get_in');
+  const refusal = admission?.kind === 'refused' ? admission.reason : undefined;
+  const getIn = held.find(({ id }) => id === 'get_in');
+  const getsIn = getIn !== undefined && !getIn.unavailable;
   if (verbs) {
-    return { line: getsIn ? 'operateSeat' : 'operate', action: (open ? verbs.close : verbs.open).toLowerCase() };
+    const refusedLine = getIn ? 'operateTap' : 'operate';
+    return {
+      line: getsIn ? 'operateSeat' : refusedLine,
+      action: (open ? verbs.close : verbs.open).toLowerCase(),
+      refusal,
+    };
   }
   if (getsIn) {
     return { line: 'seat' };
   }
-  return { line: held.length > 0 ? 'tank' : 'work' };
+  return { line: held.some(({ id }) => id !== 'get_in') ? 'tank' : 'work', refusal };
 };
 
 /** A part that shuts a doorway, as its record says it stands. */

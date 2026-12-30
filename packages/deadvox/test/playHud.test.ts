@@ -551,9 +551,17 @@ it.each([
     interaction: true,
     marked: true,
   },
+  {
+    prompt: 'a seat refusal under the tap',
+    hint: 'F: work on the seat',
+    refusal: true,
+    messages: true,
+    interaction: true,
+    marked: true,
+  },
 ])(
   'says a refused press’s reason exactly once, the prompt being $prompt',
-  ({ hint, item = false, marked = false, ...options }) => {
+  ({ hint, item = false, refusal = false, marked = false, ...options }) => {
     const reason = 'fixture refusal reason';
     const prompt = drawn(
       playPromptText(
@@ -563,6 +571,7 @@ it.each([
           noticeUntil: 2,
           interactionHint: hint === 'reason' ? reason : hint,
           itemActionHint: item ? reason : undefined,
+          refusalReason: refusal ? reason : undefined,
           interruption: undefined,
           resting: false,
         },
@@ -605,4 +614,15 @@ it('shows a refusal reason only when the messages option is on', () => {
       ),
     ).textContent,
   ).toContain(reason);
+  // A seat's standing refusal follows messages too, whether or not the hints show.
+  const standing = { ...state, noticeUntil: 0, refusalReason: 'fixture seat refusal' };
+  const promptFor = (messages: boolean) =>
+    playPromptText(
+      standing,
+      hudVisibility({ ...DEFAULT_HUD_OPTIONS, shown: true, messages, interaction: false }),
+      text.prompt,
+      inputBindings,
+    );
+  expect(promptFor(false)).toBe('');
+  expect(drawn(promptFor(true)).textContent).toContain(standing.refusalReason);
 });

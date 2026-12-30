@@ -207,7 +207,7 @@ const atHolderOverKit = (run: Run) =>
 const heldEntries = (run: Run, target: VehicleTarget) =>
   vehicleHeldEntries(
     { admission: undefined, kit: targetKit(run.session.inventory, target) !== undefined },
-    { take: 'take', getIn: 'get in', work: 'work', inventory: 'inventory' },
+    { take: 'take', getIn: 'get in', work: 'work', inventory: 'inventory', blocked: '{action}: {reason}' },
     actionMenu.directions.vehicle,
   );
 
@@ -469,14 +469,25 @@ describe('a tap on stowed kit', () => {
         },
       },
     }) as Inventory;
-    const seat = { seatOf: () => 'seat', admission: () => ({ kind: 'admitted' }) } as never;
+    const refused = { kind: 'refused', cause: 'doorShut', reason: 'fixture reason' } as const;
+    const seat = { seatOf: () => 'seat', admission: () => refused } as never;
     const offered = (target: VehicleTarget) => {
       const { admission, verbs } = vehicleOffers(inventory, seat, target);
       return { admission, verbs };
     };
 
-    expect(offered(atHolderOverKit(run))).toEqual({ admission: 'admitted', verbs: opening.verbs });
-    expect(offered(atKit(run, bracketSlot))).toEqual({ admission: 'admitted', verbs: opening.verbs });
+    expect(offered(atHolderOverKit(run))).toEqual({ admission: refused, verbs: opening.verbs });
+    expect(offered(atKit(run, bracketSlot))).toEqual({ admission: refused, verbs: opening.verbs });
+
+    // In a ring with other choices only the refused one is greyed, and it says why.
+    const ring = vehicleHeldEntries(
+      { admission: refused, kit: true },
+      { take: 'take', getIn: 'get in', work: 'work', inventory: 'inventory', blocked: '{action}: {reason}' },
+      actionMenu.directions.vehicle,
+    );
+    expect(ring.filter(({ unavailable }) => unavailable).map(({ id }) => id)).toEqual(['get_in']);
+    expect(ring.length).toBeGreaterThan(1);
+    expect(ring.find(({ id }) => id === 'get_in')!.label).toContain(refused.reason);
   });
 
   it('is offered first on a hold, beside the Work on screen at the holder', () => {
