@@ -27,6 +27,7 @@
     workOn: 'Work on it',
     openInventory: 'Open inventory',
     operate: '{key}: {action} the {part} ({vehicle}) · {key} (hold): work on it',
+    operateTap: '{key}: {action} the {part} ({vehicle})',
     operateSeat: '{key}: {action} the {part} ({vehicle}) · {key} (hold): get in',
     seat: '{key}: work on the {part} ({vehicle}) · {key} (hold): get in',
     getIn: 'Get in',

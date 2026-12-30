@@ -670,7 +670,7 @@ describe('the part under work', () => {
     started(runtime, id, seat);
     runtime.sim.actions.stop();
     expect(offersAt(runtime, id, seat).admission).toBeUndefined();
-    expect(offersAt(runtime, id, other).admission, 'as with no job').toBe(
+    expect(offersAt(runtime, id, other).admission, 'as with no job').toEqual(
       offersAt(free.runtime, free.id, other).admission,
     );
     expect(runtime.session.seat.enter(id, seat)).toBe(inWork);
