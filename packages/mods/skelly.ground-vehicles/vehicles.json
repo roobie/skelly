@@ -4676,6 +4676,10 @@
             "q": 1.2
           },
           "noiseMakeup": 3,
+          "openExhaust": {
+            "gainDb": 6,
+            "mixScale": 0.59999999999999998
+          },
           "overrun": {
             "airflow": 0.059999999999999998,
             "airflowHz": 700,
@@ -5450,6 +5454,10 @@
             "q": 0.90000000000000002
           },
           "noiseMakeup": 3,
+          "openExhaust": {
+            "gainDb": 6,
+            "mixScale": 0.59999999999999998
+          },
           "overrun": {
             "airflow": 0.080000000000000002,
             "airflowHz": 500,
@@ -6672,6 +6680,10 @@
             "q": 1.2
           },
           "noiseMakeup": 3,
+          "openExhaust": {
+            "gainDb": 6,
+            "mixScale": 0.59999999999999998
+          },
           "overrun": {
             "airflow": 0.059999999999999998,
             "airflowHz": 700,
@@ -8556,6 +8568,10 @@
             "q": 0.90000000000000002
           },
           "noiseMakeup": 3,
+          "openExhaust": {
+            "gainDb": 6,
+            "mixScale": 0.59999999999999998
+          },
           "overrun": {
             "airflow": 0.080000000000000002,
             "airflowHz": 500,
@@ -9343,6 +9359,10 @@
             "q": 0.90000000000000002
           },
           "noiseMakeup": 3,
+          "openExhaust": {
+            "gainDb": 6,
+            "mixScale": 0.59999999999999998
+          },
           "overrun": {
             "airflow": 0.080000000000000002,
             "airflowHz": 500,
@@ -10688,6 +10708,10 @@
             "q": 1.2
           },
           "noiseMakeup": 3,
+          "openExhaust": {
+            "gainDb": 6,
+            "mixScale": 0.59999999999999998
+          },
           "overrun": {
             "airflow": 0.059999999999999998,
             "airflowHz": 700,
@@ -11840,6 +11864,10 @@
             "q": 1.2
           },
           "noiseMakeup": 3,
+          "openExhaust": {
+            "gainDb": 6,
+            "mixScale": 0.59999999999999998
+          },
           "overrun": {
             "airflow": 0.059999999999999998,
             "airflowHz": 700,
@@ -12741,6 +12769,10 @@
             "q": 0.90000000000000002
           },
           "noiseMakeup": 3,
+          "openExhaust": {
+            "gainDb": 6,
+            "mixScale": 0.59999999999999998
+          },
           "overrun": {
             "airflow": 0.080000000000000002,
             "airflowHz": 500,
@@ -14471,6 +14503,10 @@
             "q": 1.2
           },
           "noiseMakeup": 3,
+          "openExhaust": {
+            "gainDb": 6,
+            "mixScale": 0.59999999999999998
+          },
           "overrun": {
             "airflow": 0.059999999999999998,
             "airflowHz": 700,

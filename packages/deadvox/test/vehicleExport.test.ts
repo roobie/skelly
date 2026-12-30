@@ -62,6 +62,7 @@ const engineVoice = {
   mechanical: { gain: { off: 0.1, full: 0.03 }, hz: 2500, q: 1 },
   overrun: { closedThrottle: 0.1, airflow: 0.1, airflowHz: 700, tone: 0.05, toneOrder: 1.5 },
   pipe: { lengthsMetres: [2], feedback: 0.5, dampingHz: 600, bankLengthMetres: 0.4, mix: 0.7 },
+  openExhaust: { gainDb: 6, mixScale: 0.5 },
   body: [{ hz: 150, q: 2, gainDb: 6 }],
   virtualBass: { hz: 120, gain: 0.5, drive: 4, reach: 4 },
   subCutHz: 28,

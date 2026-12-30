@@ -99,6 +99,7 @@ local siteName(id) =
       mechanical: { gain: { off: 0.05, full: 0.02 }, hz: 2500, q: 1.2 },
       overrun: { closedThrottle: 0.1, airflow: 0.06, airflowHz: 700, tone: 0.04, toneOrder: 1.5, pops: { chance: 0.15, thinning: 0.6, gain: 0.6, decayRealSeconds: 0.004 } },
       pipe: { feedback: 0.5, dampingHz: 700, bankLengthMetres: 0.4, mix: 0.7 },
+      openExhaust: { gainDb: 6, mixScale: 0.6 },
       virtualBass: { hz: 120, gain: 0.6, drive: 4, reach: 4 },
       subCutHz: 28,
       noiseMakeup: 3,

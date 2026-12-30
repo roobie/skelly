@@ -8,6 +8,7 @@ import { IDLE_EFFORT } from '@skelly/engine/internal/core/vehicleInstances.ts';
 import { engineRadiusMetres, runsOpen } from '@skelly/engine/internal/core/vehicleNoise.ts';
 import { Inventory } from '@skelly/engine/inventory';
 import { BlockEntities } from '@skelly/engine/world';
+import { readDrawnCar } from '@skelly/presentation/vehicles';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { parkVehicles } from './parkVehicles.ts';
 import { registry } from './vehicleDriveReplaySupport.ts';
@@ -46,6 +47,11 @@ describe("a running engine's noise", () => {
       expect(radius('hatchback', removed, { revShare: 1, load: 0 })).toBeGreaterThan(idle);
       expect(radius('hatchback', removed, { revShare: 0, load: 1 })).toBeGreaterThan(idle);
     }
+  });
+
+  it("sounds the player an open exhaust once the build's silencer is off", () => {
+    const voiced = (removed: string[]) => readDrawnCar(registry, build('saloon', removed), 0.5).voices.engine!.open;
+    expect([voiced([]), voiced(['exhaust_tailpipe', 'muffler'])]).toEqual([false, true]);
   });
 
   it('sounds from a running car, anew at each start, as its drive left it, and through a save', async () => {
