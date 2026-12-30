@@ -8,6 +8,7 @@ import { batteryCapacityMicrojoules, batteryEnergy } from './consumable.ts';
 import type { Registry } from './content.ts';
 import type { VehicleEngine } from './schema.ts';
 import type { VehicleInstance } from './vehicleInstances.ts';
+import { missingForEngine } from './vehicleNeeds.ts';
 
 const MICROJOULES_PER_JOULE = 1_000_000;
 const MICROJOULES_PER_WATT_HOUR = 3600 * MICROJOULES_PER_JOULE;
@@ -49,13 +50,16 @@ export const payStart = (registry: Registry, vehicle: VehicleInstance, engine: V
 
 /**
  * Gives the batteries one step of a running `engine`, the first first, none past full, and returns what is owed to them
- * below one microjoule. Nothing is owed once no fitted battery has room.
+ * below one microjoule. Nothing is owed once no fitted battery has room, or while the engine lacks a part it charges by.
  */
 export const chargeBatteries = (
   registry: Registry,
   vehicle: VehicleInstance,
   { engine, stepSimSeconds, remainder }: { engine: VehicleEngine; stepSimSeconds: number; remainder: number },
 ): number => {
+  if (missingForEngine(registry, vehicle).charge.length > 0) {
+    return 0;
+  }
   const due = remainder + engine.chargingWatts * stepSimSeconds * MICROJOULES_PER_JOULE;
   let whole = Math.floor(due);
   let room = false;

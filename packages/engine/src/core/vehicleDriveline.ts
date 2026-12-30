@@ -637,8 +637,11 @@ export class Powertrain {
     return work;
   }
 
-  /** Stops the engine for want of fuel. A starter held through it has to be let go before it cranks again. */
-  runDry(): void {
+  /**
+   * Stops the engine for want of what it runs on, fuel or a part. A starter held through it has to be let go before it
+   * cranks again.
+   */
+  cutOut(): void {
     this.stop();
     this.starterHeld = undefined;
   }

@@ -102,6 +102,8 @@ export const CORE_MESSAGE_SLOTS = {
   liquidReceiverFull: [],
   noTank: [],
   noEngine: [],
+  missingStartParts: ['parts'],
+  missingRunParts: ['parts'],
   noBattery: [],
   flatBattery: [],
   noFuelTank: [],

@@ -8,6 +8,7 @@ import type { Vec3 } from '../core/coords.ts';
 import { coreMessage } from '../core/coreText.ts';
 import type { Body } from '../core/physics.ts';
 import { playerTuning } from '../core/playerTuning.ts';
+import type { VehicleEngine } from '../core/schema.ts';
 import { chargeBatteries, payStart } from '../core/vehicleBattery.ts';
 import { type CarModel, carModelOf, parkedPlacementOf } from '../core/vehicleCarModel.ts';
 import { type DriveInput, IDLE_INPUT, type WheelPose } from '../core/vehicleDriveInput.ts';
@@ -19,7 +20,7 @@ import {
   type PowertrainState,
 } from '../core/vehicleDriveline.ts';
 import { burnFuel, engineOf, fuelOwed, idleWork } from '../core/vehicleFuel.ts';
-import { starterRefusal } from '../core/vehicleIgnition.ts';
+import { starterRefusal, starterRefusalMessage } from '../core/vehicleIgnition.ts';
 import type { DrivenState, VehicleInstance, VehicleInstances } from '../core/vehicleInstances.ts';
 import type {
   DriverState,
@@ -29,6 +30,7 @@ import type {
   VehicleMotionState,
   Velocity,
 } from '../core/vehicleMotionPort.ts';
+import { missingForEngine, placeList } from '../core/vehicleNeeds.ts';
 import type { ObstacleSource } from '../core/vehicleObstacles.ts';
 import { type BodyPose, bodyPoseOf, carriedPose, IDENTITY_POSE } from '../core/vehiclePose.ts';
 import { asksToStart, atRest, type RestState, restStep } from '../core/vehicleRest.ts';
@@ -95,7 +97,7 @@ interface Drove {
   readonly caught: boolean;
 }
 
-/** A powertrain out of fuel with its starter still to be let go, as `Powertrain.runDry` leaves a moving one. */
+/** A powertrain cut out with its starter still to be let go, as `Powertrain.cutOut` leaves a moving one. */
 const stoppedUnderKey = ({ starterHeld: _, ...state }: PowertrainState): PowertrainState => ({
   ...state,
   running: false,
@@ -414,7 +416,7 @@ export class VehicleMotion {
         return sampled;
       }
       this.starterRefused = true;
-      refuse(coreMessage(registry, refusal));
+      refuse(starterRefusalMessage(registry, vehicles.get(vehicleId)!, refusal));
     }
     return { ...sampled, starter: false };
   }
@@ -468,7 +470,8 @@ export class VehicleMotion {
 
   /**
    * Pays each running engine's fuel for the step just taken: the work it gave on a drive step, and its idle rate where
-   * it took none. An engine whose tanks run out stops here, so the next step drives without it.
+   * it took none. An engine whose tanks run out, or that lacks a part it runs on, stops here, so the next step drives
+   * without it.
    */
   private burn(drove: Drove | undefined): void {
     for (const [vehicleId, driven] of this.options.vehicles.drivenRecords) {
@@ -478,28 +481,48 @@ export class VehicleMotion {
     }
   }
 
-  /** One running engine's step, `drove` being what its drive step gave, if it took one. */
-  private runEngine(vehicleId: number, driven: DrivenState, drove: Drove | undefined): void {
-    const { registry, vehicles, seat, stepSimSeconds, notice } = this.options;
-    const vehicle = vehicles.get(vehicleId)!;
-    const engine = engineOf(registry, vehicle);
-    const { handbrake, powertrain, fuelRemainder = 0, chargeRemainder = 0 } = driven;
-    if (!(powertrain && engine)) {
-      return;
+  /**
+   * One step of what a running engine takes and gives, and why it stops, if it does. One short of a part it runs on
+   * burns nothing and gives nothing back.
+   */
+  private consume(vehicle: VehicleInstance, engine: VehicleEngine, driven: DrivenState, drove: Drove | undefined) {
+    const { registry, stepSimSeconds } = this.options;
+    const { fuelRemainder = 0, chargeRemainder = 0 } = driven;
+    const { run } = missingForEngine(registry, vehicle);
+    if (run.length > 0) {
+      const why = coreMessage(registry, 'missingRunParts', { parts: placeList(registry, vehicle, run) });
+      return { fuelRemainder, chargeRemainder, why };
     }
     // The step that caught paid for the start, and gives nothing back.
     const owedCharge = drove?.caught
       ? chargeRemainder
       : chargeBatteries(registry, vehicle, { engine, stepSimSeconds, remainder: chargeRemainder });
-    const work = drove?.work;
     const { remainder, dry } = burnFuel(registry, vehicle, {
       fuel: engine.fuel,
-      owed: fuelOwed(engine, work ?? idleWork(engine), stepSimSeconds),
+      owed: fuelOwed(engine, drove?.work ?? idleWork(engine), stepSimSeconds),
       remainder: fuelRemainder,
     });
+    return {
+      fuelRemainder: remainder,
+      chargeRemainder: owedCharge,
+      why: dry ? coreMessage(registry, 'outOfFuel') : undefined,
+    };
+  }
+
+  /** One running engine's step, `drove` being what its drive step gave, if it took one. */
+  private runEngine(vehicleId: number, driven: DrivenState, drove: Drove | undefined): void {
+    const { registry, vehicles, seat, notice } = this.options;
+    const vehicle = vehicles.get(vehicleId)!;
+    const engine = engineOf(registry, vehicle);
+    const { handbrake, powertrain } = driven;
+    if (!(powertrain && engine)) {
+      return;
+    }
+    const { why, ...owed } = this.consume(vehicle, engine, driven, drove);
+    const stops = why !== undefined;
     const moving = this.moving?.vehicleId === vehicleId ? this.moving.powertrain : undefined;
-    if (dry) {
-      moving?.runDry();
+    if (stops) {
+      moving?.cutOut();
       // Its last reading has it running still.
       if (this.free?.vehicleId === vehicleId) {
         this.free = undefined;
@@ -507,12 +530,11 @@ export class VehicleMotion {
     }
     this.keep(vehicleId, {
       handbrake,
-      powertrain: dry ? (moving?.state() ?? stoppedUnderKey(powertrain)) : powertrain,
-      fuelRemainder: remainder,
-      chargeRemainder: owedCharge,
+      powertrain: stops ? (moving?.state() ?? stoppedUnderKey(powertrain)) : powertrain,
+      ...owed,
     });
-    if (dry && seat.occupied?.vehicleId === vehicleId) {
-      notice(coreMessage(registry, 'outOfFuel'));
+    if (stops && seat.occupied?.vehicleId === vehicleId) {
+      notice(why);
     }
   }
 

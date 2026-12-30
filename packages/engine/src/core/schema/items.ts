@@ -1056,6 +1056,17 @@ const VehicleEngineSchema = pipe(
     ),
     /** The power a running engine gives back to them, on the simulation clock. */
     chargingWatts: Positive,
+    /**
+     * The places each job of the engine needs filled: with one empty, that job stops (`src/core/vehicleNeeds.ts`,
+     * `missingForEngine`). A start needs what running does too, so a part both take is named under `run` alone.
+     */
+    needs: optional(
+      strictObject({
+        start: optional(VehiclePlaceNeedsSchema),
+        run: optional(VehiclePlaceNeedsSchema),
+        charge: optional(VehiclePlaceNeedsSchema),
+      }),
+    ),
   }),
   check(({ idleRevs, redlineRevs }) => idleRevs < redlineRevs, 'idle must be below the redline'),
   check(

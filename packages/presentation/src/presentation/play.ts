@@ -143,12 +143,18 @@ import {
 import {
   type ActionRefusal,
   coreLabel,
-  coreMessage,
   fillText as fillScreenText,
   type Refusal,
   refusalText,
 } from '@skelly/engine/text';
-import { fillerBounds, fittedOpening, projectedPiece, vehicleFillers, vehicleName } from '@skelly/engine/vehicles';
+import {
+  fillerBounds,
+  fittedOpening,
+  projectedPiece,
+  starterRefusalMessage,
+  vehicleFillers,
+  vehicleName,
+} from '@skelly/engine/vehicles';
 import {
   AuthoredSite,
   type BlockEntity,
@@ -3930,7 +3936,9 @@ const startPlayWith = (
     }
     const stands = driver?.prompt;
     if (stands !== 'engineOff') {
-      return stands && coreMessage(registry, stands);
+      return (
+        stands && starterRefusalMessage(registry, inventory.vehicles.get(session.seat.occupied.vehicleId)!, stands)
+      );
     }
     return fillHint(screenText.vehicle[stands], { starter: keyCap(inputBindings, 'drive.starter') });
   };
