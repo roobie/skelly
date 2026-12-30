@@ -1336,7 +1336,10 @@ export class SaveController {
     this.renderTitlePrompt(refusedSave);
     const refusalHint = $('save-refusal-hint');
     refusalHint.hidden = !refusedSave;
-    render(html`${refusedSave ? fillText(this.text.refusedHint, { hint: this.refusalHintText() }) : ''}`, refusalHint);
+    render(
+      refusedSave ? html`<p>${fillText(this.text.refusedHint, { hint: this.refusalHintText() })}</p>` : '',
+      refusalHint,
+    );
     $('save-fresh').hidden = !refusedSave;
     render(
       html`<span class="fact-detail"

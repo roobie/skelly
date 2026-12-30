@@ -1697,20 +1697,22 @@ try {
         true,
         'the centre hint paints above the refused-save overlay',
       );
-      for (const viewport of [
-        { width: 1280, height: 720 },
-        { width: 960, height: 540 },
-      ]) {
-        await refusedPage.setViewportSize(viewport);
-        assert.equal(
-          await refusalHint.evaluate((hint) => {
-            const bounds = hint.getBoundingClientRect();
-            const card = document.querySelector('#overlay .card')?.getBoundingClientRect();
-            return bounds.width > 0 && bounds.left >= 0 && card !== undefined && bounds.right <= card.left;
-          }),
-          true,
-          `the hint stays beside the recovery choices at ${viewport.width}x${viewport.height}`,
-        );
+      for (const [width, height, scale, shown] of /** @type {const} */ ([
+        [1280, 720, 1, true],
+        [960, 540, 1, true],
+        [960, 540, 1.6, false],
+        [480, 300, 1, false],
+      ])) {
+        await refusedPage.setViewportSize({ width, height });
+        const hint = await refusalHint.locator('p').evaluate((text, uiScale) => {
+          document.documentElement.style.setProperty('--ui-scale', String(uiScale));
+          const bounds = text.getBoundingClientRect();
+          const card = document.querySelector('#overlay .card')?.getBoundingClientRect();
+          return { shown: bounds.width > 0, clear: card !== undefined && bounds.right <= card.left };
+        }, scale);
+        const at = `${width}x${height}, text at ${scale}`;
+        assert.equal(hint.shown, shown, `the hint shows only where it has room (${at})`);
+        assert.equal(hint.clear, true, `the hint leaves the recovery choices clear (${at})`);
       }
       await refusedPage.close();
 
@@ -1722,6 +1724,33 @@ try {
       });
       assert.equal(await reloaded.evaluate(() => skellySaveTest.controller.restored === undefined), true);
       assert.equal(await reloaded.locator('#continue').isHidden(), true);
+      const statusInCard = await reloaded.evaluate(() => {
+        const card = document.querySelector('#overlay .card');
+        const choices = document.getElementById('title-choice');
+        const status = document.getElementById('save-status');
+        const settings = document.querySelector('[data-menu-open="settings"]');
+        if (!(card && choices && status && settings instanceof HTMLElement)) {
+          throw new Error('The title card is incomplete');
+        }
+        // Stands in for a world list longer than the card.
+        choices.style.minHeight = '200vh';
+        const inCard = () => {
+          const [text, view] = [status.getBoundingClientRect(), card.getBoundingClientRect()];
+          return text.height > 0 && text.top >= view.top && text.bottom <= view.bottom;
+        };
+        card.scrollTop = 0;
+        const before = inCard();
+        settings.click();
+        document.getElementById('overlay')?.dispatchEvent(new Event('menu-problem'));
+        const after = inCard();
+        choices.style.minHeight = '';
+        return { before, after };
+      });
+      assert.deepEqual(
+        statusInCard,
+        { before: false, after: true },
+        'a problem that closes a page is on screen under a long list',
+      );
       const disabled = await reloaded.evaluate(async () => {
         const { storage, saveState } = skellySaveTest;
         const status = document.getElementById('save-status');
