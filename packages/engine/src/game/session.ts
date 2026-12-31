@@ -1424,6 +1424,7 @@ export const createSession = (options: SessionOptions) => {
       blockSize: s,
       stepSimSeconds: 1 / PHYSICS_RATE,
       seat: playerSeat,
+      occupantKg: () => Player.bodyMassKg + inventory.carriedWeight() / 1000,
       body: () => body,
       port: options.vehicleMotion?.port,
       obstacles: vehicleObstacles(),
