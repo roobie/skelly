@@ -21,15 +21,14 @@ const pieces: [string, [number, number], Vec3][] = [
   ['G', [12, 6], [2, 2, 2]],
 ];
 /** A floor slab, in blocks, with each piece filling the cells it takes. */
-const layers = Array.from({ length: size[1] }, (_, y) =>
-  Array.from({ length: size[2] }, (_, z) =>
-    Array.from({ length: size[0] }, (_, x) => {
+const layers = Array.from(new Array(size[1]).keys(), (y) =>
+  Array.from(new Array(size[2]).keys(), (z) =>
+    Array.from(new Array(size[0]).keys(), (x) => {
       if (y === 0) {
         return '=';
       }
       const piece = pieces.find(
-        ([, [px, pz], [across, tall, deep]]) =>
-          x >= px && x < px + across && y <= tall && z >= pz && z < pz + deep,
+        ([, [px, pz], [across, tall, deep]]) => x >= px && x < px + across && y <= tall && z >= pz && z < pz + deep,
       );
       return piece?.[0] ?? '.';
     }).join(''),
@@ -48,11 +47,14 @@ const pile = (id: string, item: string, count: number, x: number) => ({
   destination: { kind: 'pile' as const, pos: [x, origin[1] * 2 + 1, -4] as Vec3 },
 });
 
-/** Test recipes: one longer than a stick burns, so a single stick in a stove runs out under it. */
+/**
+ * Test recipes. The fixture's top skill halves their time, which must stay longer than a stick burns so that a single
+ * stick runs out under the work.
+ */
 const heatRecipe = (id: string, extra: object) => ({
   id,
   searchTerms: ['heat test'],
-  timeGameMinutes: 7,
+  timeGameMinutes: 14,
   skillUnlock: { skill: 'crafting', level: 0 },
   skills: { crafting: 0 },
   qualities: {},
