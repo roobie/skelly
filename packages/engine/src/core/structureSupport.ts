@@ -191,6 +191,16 @@ const registryBearings = new WeakMap<Registry, Set<keyof typeof BEARING_OFFSETS 
 
 type QueueDependant = (at: Vec3, lostFloor: boolean) => void;
 
+/**
+ * Numbers for cells near `origin`, for a walk over overlapping neighbourhoods, where a string per offer costs more
+ * than the walk. A build and its support reach keep well inside the span.
+ */
+export const cellKeys = (origin: Readonly<Vec3>): ((cell: Readonly<Vec3>) => number) => {
+  const half = 1024;
+  return ([x, y, z]) =>
+    ((x - origin[0] + half) * 2 * half + (y - origin[1] + half)) * 2 * half + (z - origin[2] + half);
+};
+
 /** Offers the cells whose sideways run may pass through or end at `cell`. */
 export const sidewaysDependants = (
   registry: Registry,
@@ -287,10 +297,7 @@ export class SupportState {
     if (!first) {
       return;
     }
-    // Offsets from the first cell, which a build and its support reach keep well inside this.
-    const half = 1024;
-    const packed = ([x, y, z]: Vec3): number =>
-      ((x - first[0] + half) * 2 * half + (y - first[1] + half)) * 2 * half + (z - first[2] + half);
+    const packed = cellKeys(first);
     const asked = [new Set<number>(), new Set<number>()] as const;
     const once = (at: Vec3, lostFloor: boolean): void => {
       const seen = asked[lostFloor ? 1 : 0];

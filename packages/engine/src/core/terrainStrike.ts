@@ -17,7 +17,13 @@ import {
 } from './furnitureMove.ts';
 import { blockBreakYields, blockFallResult, rubbleBlockIds } from './rubble.ts';
 import type { BlockMaterialDef } from './schema.ts';
-import { createSupport, sidewaysDependants, supportDependants, terrainSupportView } from './structureSupport.ts';
+import {
+  cellKeys,
+  createSupport,
+  sidewaysDependants,
+  supportDependants,
+  terrainSupportView,
+} from './structureSupport.ts';
 
 interface TerrainStrike {
   readonly terrain: CanonicalTerrain;
@@ -363,12 +369,17 @@ const holdsThings = (strike: TerrainStrike, cells: readonly Vec3[]): boolean => 
 const strandsBlocks = (terrain: CanonicalTerrain, registry: Registry, cells: readonly Vec3[]): boolean => {
   const view = terrainSupportView(terrain, { cells, block: 0 });
   const support = createSupport(registry, view);
-  const gone = new Set(cells.map((cell) => cell.join(',')));
+  const [first] = cells;
+  if (!first) {
+    return false;
+  }
+  const keyOf = cellKeys(first);
+  const gone = new Set(cells.map(keyOf));
   // Each cell's strongest question so far: whether it was asked about as one that lost its floor.
-  const asked = new Map<string, boolean>();
+  const asked = new Map<number, boolean>();
   let stranded = false;
   const judge = (cell: Vec3, lostFloor: boolean): void => {
-    const key = cell.join(',');
+    const key = keyOf(cell);
     const before = asked.get(key);
     if (stranded || before === true || before === lostFloor || gone.has(key)) {
       return;
