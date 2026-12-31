@@ -1450,6 +1450,11 @@ export const ItemSchema = strictObject({
   ),
 });
 
+const VehicleSupportsSchema = pipe(
+  array(Id),
+  check((list) => new Set(list).size === list.length, 'supports must be distinct'),
+);
+
 const VehicleFittingSchema = strictObject({
   id: Id,
   /** An item with a `vehicle` block. */
@@ -1461,7 +1466,7 @@ const VehicleFittingSchema = strictObject({
   /** Turns about its axle, the model frame's x axis through `at`, as the vehicle travels: a wheel, sprocket or idler. */
   spin: optional(literal(true)),
   /** Every fitting it rests on; an authored structural choice, not inferred from contact. */
-  supportedBy: array(Id),
+  supportedBy: VehicleSupportsSchema,
   /**
    * The fitting that feeds it drive: a wheel is driven when links from the engine through a gearbox reach a part with a
    * final drive that carries it. A strip of the chain, as a missing fitting, ends the drive there.
@@ -1520,7 +1525,7 @@ const VehicleEmptySiteSchema = strictObject({
   /** Where the fitted part's model origin sits, as a fitting's `at`. */
   at: ModelPointSchema,
   mirror: optional(literal(true)),
-  supportedBy: pipe(array(Id), nonEmpty('an empty place rests on a part')),
+  supportedBy: pipe(VehicleSupportsSchema, nonEmpty('an empty place rests on a part')),
   /** What fitting and removing ask, and the mount that says which parts go here. */
   service: strictObject(VehicleServiceFields),
   site: VehicleSiteRefSchema,

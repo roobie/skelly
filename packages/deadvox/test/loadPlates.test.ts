@@ -30,6 +30,8 @@ import { listedVehicle } from './vehicleSitesSupport.ts';
 /** Long enough for any part job here to finish. */
 const WORKED = 120;
 const PLACE = 'load_plate_near_rear';
+const EMPTY_SUPPORTS = /\.emptySites\W+\d+\W+supportedBy/;
+const FACTORY_SUPPORTS = /\.fittings\W+\d+\W+supportedBy/;
 const spawn: [number, number, number] = [
   fixtureActorColumn[0] * CHUNK + 8.5,
   (scale.maxCy - 1) * CHUNK + 1.0001,
@@ -254,23 +256,39 @@ describe('load plates', () => {
     }
   });
 
-  it('fails content validation for a place that bears on nothing', () => {
+  it('fails content validation for a place that bears on nothing, and for a support named twice', () => {
     const sources = vehicleContent(baseSources);
-    const issuesWith = (lift: number) =>
+    interface Placed {
+      at: [number, number, number];
+      supportedBy: string[];
+    }
+    interface Blueprint {
+      fittings: Placed[];
+      emptySites?: Placed[];
+    }
+    /** The issues after `change` to the first blueprint with an empty place, and to that place. */
+    const issuesAfter = (change: (place: Placed, blueprint: Blueprint) => void) =>
       buildRegistry(
         sources.map(({ source, data }): ContentSource => {
-          const copy = structuredClone(data) as {
-            vehicleBlueprints?: { emptySites?: { at: [number, number, number] }[] }[];
-          };
-          const [place] = copy.vehicleBlueprints?.flatMap((blueprint) => blueprint.emptySites ?? []) ?? [];
-          if (place) {
-            place.at[1] += lift;
+          const copy = structuredClone(data) as { vehicleBlueprints?: Blueprint[] };
+          const blueprint = copy.vehicleBlueprints?.find(({ emptySites }) => emptySites !== undefined);
+          if (blueprint) {
+            change(blueprint.emptySites![0]!, blueprint);
           }
           return { source, data: copy };
         }),
-      ).issues.filter(({ path }) => path.includes('.emptySites['));
+      ).issues.map(({ path }) => path);
+    const namedTwice = ({ supportedBy }: Placed) => supportedBy.push(supportedBy[0]!);
 
-    expect(issuesWith(0)).toEqual([]);
-    expect(issuesWith(1).length).toBeGreaterThan(0);
+    expect(issuesAfter(() => undefined)).toEqual([]);
+    const lift = (place: Placed) => {
+      place.at[1] += 1;
+    };
+    const factorySupportNamedTwice = (_: Placed, { fittings }: Blueprint) =>
+      namedTwice(fittings.find(({ supportedBy }) => supportedBy.length > 0)!);
+
+    expect(issuesAfter(lift)).toContainEqual(expect.stringContaining('.emptySites['));
+    expect(issuesAfter(namedTwice)).toContainEqual(expect.stringMatching(EMPTY_SUPPORTS));
+    expect(issuesAfter(factorySupportNamedTwice)).toContainEqual(expect.stringMatching(FACTORY_SUPPORTS));
   });
 });
