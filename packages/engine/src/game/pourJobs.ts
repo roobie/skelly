@@ -350,37 +350,32 @@ export const createPourJobs = ({
   };
 
   /**
-   * What a press of this hand's use at a liquid surface would do; undefined when the press is not a fill's: the hand
-   * holds no pouring vessel, or the vessel's own use comes first.
+   * The first step a press of this hand's use at a liquid surface would take; undefined when the press is not a fill's:
+   * the hand holds no pouring vessel, or the vessel's own use comes first.
    */
-  const fillAdmission = (hand: HandSide, surface: LiquidSurfaceHit): { refusal: string | undefined } | undefined => {
+  const firstFillStep = (hand: HandSide, surface: LiquidSurfaceHit): TerrainFillStep | undefined => {
     const item = inventory.hands[hand];
     const fills =
       terrain && item && isTerrainReceiver(registry, item.type) && selectPrimaryAction(inventory, hand).kind === 'none';
-    if (!fills) {
-      return undefined;
-    }
-    const step = fillStep(hand, item.uid, surface);
-    return { refusal: step.ok ? undefined : step.refusal };
+    return fills ? fillStep(hand, item.uid, surface) : undefined;
   };
 
-  /** Queues a step for the vessel in `hand`, unless it can take none; a full one ends the chain here, quietly. */
+  /** What a press would do; undefined when the press is not a fill's. */
+  const fillAdmission = (hand: HandSide, surface: LiquidSurfaceHit): { refusal: string | undefined } | undefined => {
+    const step = firstFillStep(hand, surface);
+    return step && { refusal: step.ok ? undefined : step.refusal };
+  };
+
   const enqueueFill = (
-    hand: HandSide,
-    surface: LiquidSurfaceHit,
+    step: Extract<TerrainFillStep, { ok: true }>,
+    { hand, surface, beforeSimSeconds }: { hand: HandSide; surface: LiquidSurfaceHit; beforeSimSeconds: number },
     position: 'last' | 'next',
-    beforeSimSeconds: number,
   ): void => {
-    const receiverUid = inventory.hands[hand]!.uid;
-    const step = fillStep(hand, receiverUid, surface);
-    if (!step.ok) {
-      return;
-    }
     const enqueue = position === 'next' ? 'enqueueNextAction' : 'enqueueAction';
     queue[enqueue](TERRAIN_FILL, terrain!.label, step.durationSimSeconds, {
       hand,
       held: true,
-      receiverUid,
+      receiverUid: inventory.hands[hand]!.uid,
       surface: surfaceParam(surface),
       limitMicrolitres: step.volumeMicrolitres,
       beforeSimSeconds,
@@ -389,11 +384,12 @@ export const createPourJobs = ({
 
   /** A press of a held vessel at a liquid surface: starts filling, or says why not. */
   const pressFill = (hand: HandSide, surface: LiquidSurfaceHit): string | undefined => {
-    const admission = fillAdmission(hand, surface);
-    if (admission && !admission.refusal) {
-      enqueueFill(hand, surface, 'last', 0);
+    const step = firstFillStep(hand, surface);
+    if (!step?.ok) {
+      return step?.refusal;
     }
-    return admission?.refusal;
+    enqueueFill(step, { hand, surface, beforeSimSeconds: 0 }, 'last');
+    return undefined;
   };
 
   const completeFill = (params: JobParams): string | undefined => {
@@ -414,7 +410,11 @@ export const createPourJobs = ({
     }
     // The time the step was given, though the room may since have taken less.
     const timed = limit / stepOf(inventory.hands[hand]!).microlitresPerSimSecond;
-    enqueueFill(hand, surface, 'next', beforeOf(params) + timed);
+    // A vessel now full takes no next step, which ends the chain quietly.
+    const next = fillStep(hand, receiverUid, surface);
+    if (next.ok) {
+      enqueueFill(next, { hand, surface, beforeSimSeconds: beforeOf(params) + timed }, 'next');
+    }
     return undefined;
   };
 
