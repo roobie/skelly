@@ -1901,6 +1901,7 @@ const seedOneItemStock = (
     readonly initialUsableItems: Set<string>;
     readonly initialItemMaxCondition: Map<string, number>;
     readonly initialItemCharge: Map<string, number>;
+    readonly initialItemRawCharge: Map<string, number>;
   },
 ): void => {
   if (!entry || isZeroCount(entry.count)) {
@@ -1919,6 +1920,9 @@ const seedOneItemStock = (
   }
   if (entry.maxCharge !== undefined) {
     acc.initialItemCharge.set(item.id, entry.maxCharge);
+  }
+  if (entry.maxRawCharge !== undefined) {
+    acc.initialItemRawCharge.set(item.id, entry.maxRawCharge);
   }
   for (const th of thresholds) {
     addFiniteStock(acc.sink, itemStock(item.id, th), countMeetingThreshold(entry, th));
@@ -1949,6 +1953,7 @@ const seedItemStocksAndFacts = (
   readonly initialUsableItems: Set<string>;
   readonly initialItemMaxCondition: Map<string, number>;
   readonly initialItemCharge: Map<string, number>;
+  readonly initialItemRawCharge: Map<string, number>;
 } => {
   const retainedIds = new Set((retainedPolicy ?? []).flatMap((d) => (d.stock.dim === 'item' ? [d.stock.type] : [])));
   const itemThresholds = collectItemThresholds(registry, retainedIds);
@@ -1958,6 +1963,7 @@ const seedItemStocksAndFacts = (
     initialUsableItems: new Set<string>(),
     initialItemMaxCondition: new Map<string, number>(),
     initialItemCharge: new Map<string, number>(),
+    initialItemRawCharge: new Map<string, number>(),
   };
   for (const item of registry.items.values()) {
     seedOneItemStock(item, workingBounds.items.get(item.id), itemThresholds.get(item.id) ?? [ZERO_INCLUSIVE], acc);
@@ -1967,6 +1973,7 @@ const seedItemStocksAndFacts = (
     initialUsableItems: acc.initialUsableItems,
     initialItemMaxCondition: acc.initialItemMaxCondition,
     initialItemCharge: acc.initialItemCharge,
+    initialItemRawCharge: acc.initialItemRawCharge,
   };
 };
 
@@ -2064,6 +2071,11 @@ export const buildWorldClosureInput = (params: BuildWorldClosureParams): Closure
     }
   }
   const hasStrikablePiece = placedFurnitureIds.size > 0;
+  const hasSolidTerrain = [...workingBounds.blocks.entries()].some(([id, cnt]) => {
+    const idx = registry.blockIds.get(id);
+    const block = idx === undefined ? undefined : registry.blocks[idx];
+    return !isZeroCount(cnt) && Boolean(block?.solid);
+  });
   const hasBashableTerrain = [...workingBounds.blocks.entries()].some(([id, cnt]) => {
     const idx = registry.blockIds.get(id);
     const block = idx === undefined ? undefined : registry.blocks[idx];
@@ -2082,6 +2094,7 @@ export const buildWorldClosureInput = (params: BuildWorldClosureParams): Closure
       hasHostileGuardableStrike: actorCombat.hasHostileGuardableStrike,
       maxGuardableDamage: actorCombat.maxGuardableDamage,
       hasStrikablePiece,
+      hasSolidTerrain,
       hasBashableTerrain,
       actorBashBlows: actorCombat.actorBashBlows,
       startAttributes: params.startAttributes,
@@ -2144,12 +2157,14 @@ export const buildWorldClosureInput = (params: BuildWorldClosureParams): Closure
     initialItemFilledLiquids,
     initialLitLights: workingBounds.litLights,
     initialItemCharge: itemSeed.initialItemCharge,
+    initialItemRawCharge: itemSeed.initialItemRawCharge,
     startingSkills: params.startingSkills,
     startingKnownRecipes: params.startingKnownRecipes,
     startAttributes: params.startAttributes,
     hostileDamageKinds: actorCombat.hostileDamageKinds,
-    hasMeleeTarget: actorCombat.hasActorTarget || hasStrikablePiece || hasBashableTerrain,
+    hasMeleeTarget: actorCombat.hasActorTarget || hasStrikablePiece || hasSolidTerrain,
     hasStrikablePiece,
+    hasSolidTerrain,
     hasBashableTerrain,
     retainedPolicy: params.retainedPolicy,
     powerHook: createPowerHook({

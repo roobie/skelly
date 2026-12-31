@@ -5,7 +5,7 @@ import {
   batteryCapacityMicrojoules,
   batteryEnergy,
   consumableCharge,
-  quantizeBatteryFillShare,
+  quantizeBatteryMicrojoules,
 } from '../consumable.ts';
 import type { ItemDef, Registry } from '../content.ts';
 import type { Vec3 } from '../coords.ts';
@@ -54,10 +54,24 @@ const chargeFromShare = (registry: Registry, def: ItemDef, share: number): numbe
     return undefined;
   }
   if (def.consumable?.rechargeable !== undefined) {
-    return quantizeBatteryFillShare(registry, def.id, share);
+    return quantizeBatteryMicrojoules(registry, def.id, share * def.consumable.capacity);
   }
   return share * cap;
 };
+
+const rawChargeFromShare = (def: ItemDef, share: number): number | undefined =>
+  def.consumable?.rechargeable
+    ? Math.min(def.consumable.capacity, Math.max(0, share * def.consumable.capacity))
+    : undefined;
+
+const resolveRowCharge = (
+  registry: Registry,
+  def: ItemDef,
+  share: number | undefined,
+): { readonly maxCharge: number | undefined; readonly maxRawCharge: number | undefined } =>
+  share === undefined
+    ? { maxCharge: defaultChargeOf(registry, def), maxRawCharge: undefined }
+    : { maxCharge: chargeFromShare(registry, def, share), maxRawCharge: rawChargeFromShare(def, share) };
 
 const vesselInitialLiquid = (
   def: ItemDef,
@@ -228,10 +242,11 @@ const addDefaultAndAuthoredFittings = (
     if (!childDef) {
       continue;
     }
-    const maxCharge =
-      opts.chargeShare !== undefined && childDef.consumable
-        ? chargeFromShare(ctx.registry, childDef, opts.chargeShare)
-        : defaultChargeOf(ctx.registry, childDef);
+    const { maxCharge, maxRawCharge } = resolveRowCharge(
+      ctx.registry,
+      childDef,
+      childDef.consumable ? opts.chargeShare : undefined,
+    );
     const liquid = vesselInitialLiquid(childDef);
     addItemToBounds(target, {
       type: childType,
@@ -241,6 +256,7 @@ const addDefaultAndAuthoredFittings = (
       mayBeEmpty: liquid.mayBeEmpty,
       filledLiquid: liquid.filledLiquid,
       maxCharge,
+      maxRawCharge,
       origin: opts.origin,
     });
     addFactoryFittedDescendantsToBounds(ctx, target, {
@@ -308,8 +324,7 @@ export const addFixedLootItemBounds = (
     itemCount = mulCount(count, units);
   }
   const liquid = vesselInitialLiquid(def, row.liquidContents);
-  const maxCharge =
-    row.charge === undefined ? defaultChargeOf(ctx.registry, def) : chargeFromShare(ctx.registry, def, row.charge);
+  const { maxCharge, maxRawCharge } = resolveRowCharge(ctx.registry, def, row.charge);
   addItemToBounds(target, {
     type: row.item,
     count: itemCount,
@@ -318,6 +333,7 @@ export const addFixedLootItemBounds = (
     mayBeEmpty: liquid.mayBeEmpty,
     filledLiquid: liquid.filledLiquid,
     maxCharge,
+    maxRawCharge,
     origin: opts.origin,
   });
   for (const crafted of row.craftedLiquids ?? []) {

@@ -1,11 +1,15 @@
 import { buildRegistry, type ItemDef, type Registry } from '@skelly/engine/content';
+import { CONSUMABLE_SLOT } from '@skelly/engine/internal/core/consumable.ts';
+import { consumableCovers, drainOver } from '@skelly/engine/internal/core/consumableSlot.ts';
 import { parsedFiles } from '@skelly/engine/internal/core/content.ts';
+import { craftWorkDuration } from '@skelly/engine/internal/core/crafting.ts';
 import { disassemblyLiquidOutputs } from '@skelly/engine/internal/core/disassembly.ts';
 import { ONE_RAT, type Rational } from '@skelly/engine/internal/core/exactLinear.ts';
 import { packed } from '@skelly/engine/internal/core/holders.ts';
 import { Inventory } from '@skelly/engine/internal/core/inventory.ts';
 import { ItemFactory } from '@skelly/engine/internal/core/items.ts';
 import { validLiquidRecoveryChoices } from '@skelly/engine/internal/core/liquids.ts';
+import { parkedVehicleIssues } from '@skelly/engine/internal/core/parkedVehicles.ts';
 import {
   addActorToBounds,
   addItemToBounds,
@@ -33,7 +37,7 @@ import {
 import { buildOperations } from '@skelly/engine/internal/core/reachability/operations.ts';
 import { buildWorldClosureInput } from '@skelly/engine/internal/core/reachability/siteFold.ts';
 import { ItemSchema } from '@skelly/engine/internal/core/schema/items.ts';
-import { gameMinutes, gamePerHour, simSeconds } from '@skelly/engine/internal/core/time.ts';
+import { gameMinutes, gamePerHour, gameSeconds, simSeconds } from '@skelly/engine/internal/core/time.ts';
 import { safeParse } from 'valibot';
 import { describe, expect, it } from 'vitest';
 import { baseSources } from '../src/product/content.ts';
@@ -93,6 +97,21 @@ const buildRecursiveFittedFixture = (base: Registry) => {
   const partBox = [{ min: [0, 0, 0] as [number, number, number], max: [0.4, 0.4, 0.4] as [number, number, number] }];
   const noObstruction = { sight: false, light: 0, sound: false, combat: false } as const;
   const recipeCat = base.recipeCategories.keys().next().value!;
+  const baseWholeBp = structuredClone(base.vehicleBlueprints.get('hatchback')!);
+  const baseShellFitting = baseWholeBp.fittings.find((f) => f.supportedBy.length === 0)!;
+  const baseShellItem = structuredClone(base.items.get(baseShellFitting.part)!);
+  const clonedHatchbackFittings = baseWholeBp.fittings.map((f) => ({
+    ...f,
+    part: f.part === baseShellFitting.part ? 'fx_fc_shell' : f.part,
+    ...(f.site === undefined
+      ? {}
+      : {
+          site: {
+            ...f.site,
+            provider: f.site.provider === baseShellFitting.part ? 'fx_fc_shell' : f.site.provider,
+          },
+        }),
+  }));
   const sampleActor = structuredClone([...base.actors.values()].find((a) => a.severedItems !== null)!);
   const firstBone = Object.keys(sampleActor.severedItems!)[0]!;
   const firstEntry = sampleActor.severedItems![firstBone]![0]!;
@@ -101,13 +120,6 @@ const buildRecursiveFittedFixture = (base: Registry) => {
     vehicleMounts: [{ id: 'fx_fc_mp', name: 'FC Mount', capability: 'storage' }],
     models: [
       { ...baseAttachAtomModel, id: 'fx_fc_mid_m', gun: { attachment: attMeta } },
-      {
-        ...baseVehModel,
-        id: 'fx_fc_frame_m',
-        stowage: undefined,
-        motion: undefined,
-        parts: { body: { massKg: 1, centreOfMass: [0, 0, 0], collision: partBox } },
-      },
       {
         ...baseVehModel,
         id: 'fx_fc_outer_m',
@@ -170,7 +182,7 @@ const buildRecursiveFittedFixture = (base: Registry) => {
         workInProgress: false,
         container: {
           holds: { forms: ['fx_fc_form'], oneKind: true },
-          pockets: [{ layout: 'pile', handlingSimSeconds: simSeconds(1) }],
+          pockets: [{ layout: 'pile', handlingSimSeconds: 1 }],
           maxCount: 2,
         },
       },
@@ -185,17 +197,12 @@ const buildRecursiveFittedFixture = (base: Registry) => {
         packaging: { holder: 'fx_fc_box', count: 1 },
       },
       {
-        id: 'fx_fc_frame',
-        name: 'Fixture FC Frame',
-        category: 'misc',
-        size: [2, 2],
-        workInProgress: false,
-        model: 'fx_fc_frame_m',
+        ...baseShellItem,
+        id: 'fx_fc_shell',
+        name: 'Fixture FC Shell',
         vehicle: {
-          capabilities: ['structure'],
-          obstruction: noObstruction,
-          drops,
-          sites: { rack: { main: 'Main' } },
+          ...baseShellItem.vehicle!,
+          sites: { ...baseShellItem.vehicle?.sites, fxr6rack: { main: 'Main' } },
         },
       },
       {
@@ -230,13 +237,13 @@ const buildRecursiveFittedFixture = (base: Registry) => {
         id: 'fx_fc_veh_bp',
         name: 'Probe 3 Car',
         fittings: [
-          { id: 'frame', part: 'fx_fc_frame', at: [0, 0, 0], supportedBy: [] },
+          ...clonedHatchbackFittings,
           {
             id: 'part',
             part: 'fx_fc_part',
-            at: [0, 1, 0],
-            supportedBy: ['frame'],
-            site: { provider: 'fx_fc_frame', key: 'rack', position: 'main' },
+            at: [0, 10, 0],
+            supportedBy: [baseShellFitting.id],
+            site: { provider: 'fx_fc_shell', key: 'fxr6rack', position: 'main' },
             service: { mount: 'fx_fc_mp', qualities: {}, timeGameMinutes: gameMinutes(1) },
           },
         ],
@@ -245,13 +252,13 @@ const buildRecursiveFittedFixture = (base: Registry) => {
         id: 'fx_fc_veh_stowed_bp',
         name: 'Probe 3 Stowed Car',
         fittings: [
-          { id: 'frame', part: 'fx_fc_frame', at: [0, 0, 0], supportedBy: [] },
+          ...clonedHatchbackFittings,
           {
             id: 'part',
             part: 'fx_fc_part',
-            at: [0, 1, 0],
-            supportedBy: ['frame'],
-            site: { provider: 'fx_fc_frame', key: 'rack', position: 'main' },
+            at: [0, 10, 0],
+            supportedBy: [baseShellFitting.id],
+            site: { provider: 'fx_fc_shell', key: 'fxr6rack', position: 'main' },
             service: { mount: 'fx_fc_mp', qualities: {}, timeGameMinutes: gameMinutes(1) },
             stowed: { kit: 'fx_fc_outer' },
           },
@@ -326,7 +333,7 @@ const buildPackagedVesselFixture = (base: Registry) => {
         workInProgress: false,
         container: {
           holds: { forms: ['fx_pv_form'], oneKind: true },
-          pockets: [{ layout: 'pile', handlingSimSeconds: simSeconds(1) }],
+          pockets: [{ layout: 'pile', handlingSimSeconds: 1 }],
           maxCount: 2,
         },
       },
@@ -361,6 +368,31 @@ const buildPackagedVesselFixture = (base: Registry) => {
         size: [1, 1],
         workInProgress: false,
       },
+      {
+        id: 'fx_pv_cell',
+        name: 'PV Cell',
+        category: 'misc',
+        weight: 20,
+        size: [1, 1],
+        workInProgress: false,
+        form: 'fx_pv_form',
+        consumable: { capacity: 1, rechargeable: { microjoulesPerCharge: 10 } },
+        packaging: { holder: 'fx_pv_holder', count: 1 },
+      },
+      {
+        id: 'fx_pv_tool',
+        name: 'PV Tool',
+        category: 'tool',
+        weight: 200,
+        size: [2, 1],
+        workInProgress: false,
+        tool: { qualities: { fxpvchargeq: 1 } },
+        consumableSlot: {
+          accepts: ['fx_pv_cell'],
+          swapSimSeconds: 1,
+          drainPerGameHour: 6.6,
+        },
+      },
     ],
     loot: [
       {
@@ -384,7 +416,7 @@ const buildPackagedVesselFixture = (base: Registry) => {
         tags: [],
         searchTerms: [],
         result: { item: 'fx_pv_liq_out', count: 1 },
-        timeGameMinutes: gameMinutes(1),
+        timeGameMinutes: 1,
         skills: {},
         qualities: {},
         components: [[{ liquid: liquidId, volumeMicrolitres: 250 }]],
@@ -395,10 +427,21 @@ const buildPackagedVesselFixture = (base: Registry) => {
         tags: [],
         searchTerms: [],
         result: { item: 'fx_pv_solid_out', count: 1 },
-        timeGameMinutes: gameMinutes(1),
+        timeGameMinutes: 1,
         skills: {},
         qualities: {},
         components: [[{ item: 'fx_pv_vial', count: 1 }]],
+      },
+      {
+        id: 'fx_pv_use_charge',
+        category: recipeCat,
+        tags: [],
+        searchTerms: [],
+        result: { item: 'fx_pv_solid_out', count: 1 },
+        timeGameMinutes: 5,
+        skills: {},
+        qualities: { fxpvchargeq: 1 },
+        components: [[{ item: 'fx_pv_liq_out', count: 1 }]],
       },
     ],
   };
@@ -1481,6 +1524,12 @@ describe('capability recovery, mayHaveTwo, and sink evidence', () => {
     expect(seedRes.executableRecipes.has('fx_fc_use_two_inners')).toBe(false);
 
     // 6. Vehicle stowed cargo and removed vehicle part both mint recursive factory-fitted grandchildren.
+    expect(
+      parkedVehicleIssues(reg, [
+        { blueprint: 'fx_fc_veh_bp', placementKey: 'pkfc1' },
+        { blueprint: 'fx_fc_veh_stowed_bp', placementKey: 'pkfc2' },
+      ]),
+    ).toEqual([]);
     const stowedBounds = createWorldBounds();
     addVehicleToBounds(stowedBounds, { blueprint: 'fx_fc_veh_stowed_bp' }, 1);
     const stowedClosure = computeClosure(
@@ -1619,5 +1668,60 @@ describe('capability recovery, mayHaveTwo, and sink evidence', () => {
     expect(emptyClosure.getInternalError()).toBeUndefined();
     expect(emptyClosure.admittedRecipes.has('fx_pv_use_liquid')).toBe(false);
     expect(emptyClosure.admittedRecipes.has('fx_pv_use_solid')).toBe(true);
+
+    // 4. Packaged rechargeable fixed loot preserves fractional `charges` (R7 Delta Finding 1):
+    // capacity 1, 10 uJ/charge, authored charge 0.56 -> runtime consumableCovers accepts 0.55 draw (5 min @ 6.6/h).
+    const packedCell = inv.createRolled({
+      type: 'fx_pv_cell',
+      count: 1,
+      condition: 1,
+      charge: 0.56,
+      holder: 'fx_pv_holder',
+    });
+    const unpackedCell = packedCell.pockets![0]![0]!.item;
+    expect(unpackedCell.charges).toBe(0.56);
+    expect(unpackedCell.batteryMicrojoules).toBeUndefined();
+    const loadedTool = {
+      ...inv.create('fx_pv_tool'),
+      slots: { [CONSUMABLE_SLOT]: unpackedCell },
+    };
+    const recipeDrain = drainOver(
+      reg,
+      loadedTool,
+      gameSeconds(
+        craftWorkDuration(reg, reg.recipes.get('fx_pv_use_charge')!, { skills: {}, knownRecipes: new Set() }),
+      ),
+    );
+    expect(recipeDrain).toBeCloseTo(0.55, 10);
+    expect(consumableCovers(reg, loadedTool, recipeDrain)).toBe(true);
+
+    const runPackagedCharge = (charge: number) => {
+      const b = createWorldBounds();
+      addFixedLootItemBounds(
+        { registry: reg },
+        b,
+        { item: 'fx_pv_cell', count: 1, charge, placement: 'surface' },
+        { origin: 'test' },
+      );
+      addItemToBounds(b, { type: 'fx_pv_tool', count: 1, origin: 'test' });
+      addItemToBounds(b, { type: 'fx_pv_liq_out', count: 1, origin: 'test' });
+      return computeClosure(
+        buildWorldClosureInput({
+          registry: reg,
+          bounds: b,
+          recipeIds: new Set(['fx_pv_use_charge']),
+          startingKnownRecipes: new Set(['fx_pv_use_charge']),
+        }),
+      );
+    };
+
+    const fractionalPass = runPackagedCharge(0.56);
+    expect(fractionalPass.getInternalError()).toBeUndefined();
+    expect(fractionalPass.itemCharge.get('fx_pv_cell')).toBe(5);
+    expect(fractionalPass.admittedRecipes.has('fx_pv_use_charge')).toBe(true);
+
+    const fractionalFail = runPackagedCharge(0.54);
+    expect(fractionalFail.getInternalError()).toBeUndefined();
+    expect(fractionalFail.admittedRecipes.has('fx_pv_use_charge')).toBe(false);
   });
 });

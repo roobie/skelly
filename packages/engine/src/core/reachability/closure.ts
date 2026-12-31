@@ -70,6 +70,7 @@ export interface ClosureReadView {
   readonly transferableLiquids: ReadonlySet<string>;
   readonly itemFilledLiquids: ReadonlyMap<string, ReadonlySet<string>>;
   readonly itemCharge: ReadonlyMap<string, number>;
+  readonly itemRawCharge?: ReadonlyMap<string, number> | undefined;
   readonly mayHaveTwo: (itemType: string) => boolean;
   readonly handheldToolLevel: (quality: string, excludeItem?: string) => number;
   readonly stationQualityLevel: (quality: string, excludeStation?: string) => number;
@@ -104,6 +105,7 @@ export interface ClosureInput {
   readonly initialItemFilledLiquids?: ReadonlyMap<string, ReadonlySet<string>> | undefined;
   readonly initialLitLights?: ReadonlySet<string> | undefined;
   readonly initialItemCharge?: ReadonlyMap<string, number> | undefined;
+  readonly initialItemRawCharge?: ReadonlyMap<string, number> | undefined;
   readonly initialBurnableLights?: ReadonlySet<string> | undefined;
   readonly startingSkills?: Readonly<Record<string, number>> | undefined;
   readonly startingKnownRecipes?: ReadonlySet<string> | undefined;
@@ -111,6 +113,7 @@ export interface ClosureInput {
   readonly hostileDamageKinds?: ReadonlySet<string> | undefined;
   readonly hasMeleeTarget?: boolean | undefined;
   readonly hasStrikablePiece?: boolean | undefined;
+  readonly hasSolidTerrain?: boolean | undefined;
   readonly hasBashableTerrain?: boolean | undefined;
   readonly retainedPolicy?: readonly BalanceDemand[] | undefined;
   readonly powerHook?: ClosurePowerHook | undefined;
@@ -129,6 +132,7 @@ export interface ClosureResult {
   readonly operationalMachines: ReadonlySet<string>;
   readonly runnableVehicles: ReadonlySet<string>;
   readonly itemCharge: ReadonlyMap<string, number>;
+  readonly itemRawCharge: ReadonlyMap<string, number>;
   readonly achievableSkillLevels: ReadonlyMap<string, number>;
   readonly damageableBy: ReadonlyMap<string, ReadonlySet<DamageSource>>;
   readonly itemThresholds: ReadonlyMap<string, readonly Threshold[]>;
@@ -424,6 +428,7 @@ class ClosureState {
   private readonly recoveredLiquids = new Set<string>();
   readonly burnableLights: Set<string>;
   readonly itemCharge: Map<string, number>;
+  readonly itemRawCharge: Map<string, number>;
   readonly vesselsNeedingEmptyRow: Set<string>;
   readonly minVesselFill: Map<string, Rational>;
   readonly achievableSkillLevels = new Map<string, number>();
@@ -477,6 +482,7 @@ class ClosureState {
       : defaultDrawableLiquids(input.initialMinVesselFill);
     this.burnableLights = new Set(input.initialBurnableLights ?? input.initialPresentItems);
     this.itemCharge = seedItemCharges(input.registry, this.presentItems, input.initialItemCharge);
+    this.itemRawCharge = new Map(input.initialItemRawCharge ?? []);
     this.internalError = input.initialInternalError;
     this.seedInitialState(input);
   }
@@ -670,6 +676,7 @@ class ClosureState {
       transferableLiquids: this.transferableLiquids,
       itemFilledLiquids: this.itemFilledLiquids,
       itemCharge: this.itemCharge,
+      itemRawCharge: this.itemRawCharge,
       mayHaveTwo: (type) => this.mayHaveTwo(type),
       handheldToolLevel: (quality, excludeItem) => this.handheldToolLevel(quality, excludeItem),
       stationQualityLevel: (quality, excludeStation) => this.stationQualityLevel(quality, excludeStation),
@@ -954,10 +961,14 @@ class ClosureState {
     }
     if (def.consumableSlot) {
       return [...this.presentItems].some(
-        (cellId) => consumableFits(this.registry, itemId, cellId) && (this.itemCharge.get(cellId) ?? 0) > 0,
+        (cellId) =>
+          consumableFits(this.registry, itemId, cellId) &&
+          ((this.itemCharge.get(cellId) ?? 0) > 0 || (this.itemRawCharge.get(cellId) ?? 0) > 0),
       );
     }
-    return def.consumable || def.igniter ? (this.itemCharge.get(itemId) ?? 0) > 0 : true;
+    return def.consumable || def.igniter
+      ? (this.itemCharge.get(itemId) ?? 0) > 0 || (this.itemRawCharge.get(itemId) ?? 0) > 0
+      : true;
   }
 
   private addDamageable(target: string, by: DamageSource): boolean {
@@ -996,6 +1007,15 @@ class ClosureState {
     return changed;
   }
 
+  private isSolidPlacedBlock(placed: string): boolean {
+    if (!placed.startsWith('block:')) {
+      return false;
+    }
+    const idx = this.registry.blockIds.get(placed.slice('block:'.length));
+    const block = idx === undefined ? undefined : this.registry.blocks[idx];
+    return Boolean(block?.solid);
+  }
+
   private isBreakablePlacedBlock(placed: string): boolean {
     if (!placed.startsWith('block:')) {
       return false;
@@ -1006,11 +1026,16 @@ class ClosureState {
   }
 
   private hasAttainableMeleeTarget(): boolean {
-    if (this.input.hasMeleeTarget || this.input.hasBashableTerrain || this.input.hasStrikablePiece) {
+    if (
+      this.input.hasMeleeTarget ||
+      this.input.hasSolidTerrain ||
+      this.input.hasBashableTerrain ||
+      this.input.hasStrikablePiece
+    ) {
       return true;
     }
     for (const placed of this.placedTypes) {
-      if (this.isBreakablePlacedBlock(placed) || this.registry.furniture.has(placed)) {
+      if (this.isSolidPlacedBlock(placed) || this.registry.furniture.has(placed)) {
         return true;
       }
     }
@@ -1810,6 +1835,7 @@ export const computeClosure = (input: ClosureInput): ClosureResult => {
     operationalMachines: state.operationalMachines,
     runnableVehicles: state.runnableVehicles,
     itemCharge: state.itemCharge,
+    itemRawCharge: state.itemRawCharge,
     achievableSkillLevels: state.achievableSkillLevels,
     damageableBy: state.damageableBy,
     itemThresholds: state.itemThresholds,

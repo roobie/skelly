@@ -1707,6 +1707,42 @@ const findQualityToolProviders = (
   return { providers, hasSlotless };
 };
 
+const cellCoversCraftAmount = (
+  registry: Registry,
+  toolId: string,
+  cellId: string,
+  spec: { readonly amount: number; readonly view: ClosureReadView },
+): boolean => {
+  const { amount, view } = spec;
+  const charge = view.itemCharge.get(cellId) ?? 0;
+  const isRechargeable = registry.items.get(cellId)?.consumable?.rechargeable !== undefined;
+  const cellStub = (
+    isRechargeable
+      ? { uid: 1, type: cellId, count: 1, condition: 1, batteryMicrojoules: charge }
+      : { uid: 1, type: cellId, count: 1, condition: 1, charges: charge }
+  ) as Item;
+  const loaded = { uid: 0, type: toolId, count: 1, condition: 1, slots: { [CONSUMABLE_SLOT]: cellStub } } as Item;
+  if (consumableCovers(registry, loaded, amount)) {
+    return true;
+  }
+  const rawCharge = isRechargeable ? view.itemRawCharge?.get(cellId) : undefined;
+  if (rawCharge === undefined) {
+    return false;
+  }
+  const rawStub = { uid: 1, type: cellId, count: 1, condition: 1, charges: rawCharge } as Item;
+  return consumableCovers(
+    registry,
+    {
+      uid: 0,
+      type: toolId,
+      count: 1,
+      condition: 1,
+      slots: { [CONSUMABLE_SLOT]: rawStub },
+    } as Item,
+    amount,
+  );
+};
+
 const toolCoversCraftDrain = (
   registry: Registry,
   toolId: string,
@@ -1719,19 +1755,7 @@ const toolCoversCraftDrain = (
     return true;
   }
   for (const cellId of view.presentItems) {
-    if (!consumableFits(registry, toolId, cellId)) {
-      continue;
-    }
-    const cellDef = registry.items.get(cellId);
-    const charge = view.itemCharge.get(cellId) ?? 0;
-    const isRechargeable = cellDef?.consumable?.rechargeable !== undefined;
-    const cellStub = (
-      isRechargeable
-        ? { uid: 1, type: cellId, count: 1, condition: 1, batteryMicrojoules: charge }
-        : { uid: 1, type: cellId, count: 1, condition: 1, charges: charge }
-    ) as Item;
-    const loaded = { uid: 0, type: toolId, count: 1, condition: 1, slots: { [CONSUMABLE_SLOT]: cellStub } } as Item;
-    if (consumableCovers(registry, loaded, amount)) {
+    if (consumableFits(registry, toolId, cellId) && cellCoversCraftAmount(registry, toolId, cellId, { amount, view })) {
       return true;
     }
   }

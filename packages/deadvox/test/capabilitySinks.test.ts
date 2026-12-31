@@ -3,6 +3,7 @@ import { claimed } from '@skelly/engine/internal/core/capabilities.ts';
 import { parsedFiles } from '@skelly/engine/internal/core/content.ts';
 import { housingContentIssues } from '@skelly/engine/internal/core/housing.ts';
 import { Inventory } from '@skelly/engine/internal/core/inventory.ts';
+import { parkedVehicleIssues } from '@skelly/engine/internal/core/parkedVehicles.ts';
 import { DEFAULT_BALANCE_LIMITS } from '@skelly/engine/internal/core/reachability/balance.ts';
 import {
   addItemToBounds,
@@ -45,6 +46,22 @@ const buildVehicleSinkOverlay = (base: Registry) => {
   const baseVehItem = base.items.get('car_battery')!;
   const baseModel = structuredClone(base.models.get(baseVehItem.model!)!);
   const drops = structuredClone(baseVehItem.vehicle!.drops!);
+  const baseWholeBp = structuredClone(base.vehicleBlueprints.get('hatchback')!);
+  const baseShellFitting = baseWholeBp.fittings.find((f) => f.supportedBy.length === 0)!;
+  const baseShellItem = structuredClone(base.items.get(baseShellFitting.part)!);
+  const clonedHatchbackFittings = baseWholeBp.fittings.map((f) => ({
+    ...f,
+    part: f.part === baseShellFitting.part ? 'fx_r6_shell_sinks' : f.part,
+    ...(f.site === undefined
+      ? {}
+      : {
+          site: {
+            ...f.site,
+            provider: f.site.provider === baseShellFitting.part ? 'fx_r6_shell_sinks' : f.site.provider,
+          },
+        }),
+  }));
+  const floorY = 40 * cell;
   const partModel = (id: string, max: [number, number, number]) => ({
     ...baseModel,
     id,
@@ -59,6 +76,7 @@ const buildVehicleSinkOverlay = (base: Registry) => {
       { id: 'fx_r5_am', name: 'R5 Addon Mount', capability: 'storage' },
       { id: 'fx_r6_m4a', name: 'R6 Site Zero Mount', capability: 'storage' },
       { id: 'fx_r6_m4b', name: 'R6 Site High Mount', capability: 'storage' },
+      { id: 'fx_r6_m4c', name: 'R6 Shell Unsup Mount', capability: 'storage' },
       { id: 'fx_r6_am5', name: 'R6 No-Svc Addon Mount', capability: 'storage' },
     ],
     models: [
@@ -67,6 +85,15 @@ const buildVehicleSinkOverlay = (base: Registry) => {
       partModel('fx_r5_addon_m', [cell, cell, cell]),
     ],
     items: [
+      {
+        ...baseShellItem,
+        id: 'fx_r6_shell_sinks',
+        name: 'R6 Sink Shell',
+        vehicle: {
+          ...baseShellItem.vehicle!,
+          sites: { ...baseShellItem.vehicle?.sites, fxr6sinks: { a: 'Shell Bay A' } },
+        },
+      },
       {
         id: 'fx_r5_floor',
         name: 'R5 Floor',
@@ -169,30 +196,65 @@ const buildVehicleSinkOverlay = (base: Registry) => {
           addon: { requires: 'load_floor' },
         },
       },
+      {
+        id: 'fx_r6_shell_orig',
+        name: 'Delta Box',
+        category: 'misc',
+        size: [1, 1],
+        workInProgress: false,
+        model: 'fx_r5_addon_m',
+        vehicle: {
+          mount: 'fx_r6_m4c',
+          capabilities: ['storage'],
+          obstruction: NO_OBSTRUCTION,
+          drops,
+        },
+      },
+      {
+        id: 'fx_r6_addon_unsup',
+        name: 'Epsilon Addon',
+        category: 'misc',
+        size: [1, 1],
+        workInProgress: false,
+        model: 'fx_r5_addon_m',
+        vehicle: {
+          mount: 'fx_r6_m4c',
+          capabilities: ['storage'],
+          obstruction: NO_OBSTRUCTION,
+          drops,
+          service: { mount: 'fx_r6_m4c', qualities: { fxr6unavailq: 1 }, timeGameMinutes: gameMinutes(1) },
+          addon: { requires: 'load_floor' },
+        },
+      },
     ],
     vehicleBlueprints: [
       {
         id: 'fx_r5_solo_floor_bp',
         name: 'First-Fitting Floor',
-        fittings: [{ id: 'floor', part: 'fx_r5_floor', at: [0, 0, 0], supportedBy: [] }],
+        fittings: [
+          { id: 'floor', part: 'fx_r5_floor', at: [0, floorY, 0], supportedBy: [baseShellFitting.id] },
+          ...clonedHatchbackFittings,
+        ],
       },
       {
         id: 'fx_r5_blocked_floor_bp',
         name: 'First-Fitting Blocker',
         fittings: [
-          { id: 'blocker', part: 'fx_r5_blocker', at: [0, cell, 0], supportedBy: ['floor'] },
-          { id: 'floor', part: 'fx_r5_floor', at: [0, 0, 0], supportedBy: [] },
+          { id: 'blocker', part: 'fx_r5_blocker', at: [0, floorY + cell, 0], supportedBy: ['floor'] },
+          { id: 'floor', part: 'fx_r5_floor', at: [0, floorY, 0], supportedBy: [baseShellFitting.id] },
+          ...clonedHatchbackFittings,
         ],
       },
       {
         id: 'fx_r6_site_auth_bp',
         name: 'Site Service Precedence Car',
         fittings: [
-          { id: 'floor', part: 'fx_r5_floor', at: [0, 0, 0], supportedBy: [] },
+          ...clonedHatchbackFittings,
+          { id: 'floor', part: 'fx_r5_floor', at: [0, floorY, 0], supportedBy: [baseShellFitting.id] },
           {
             id: 'slot_zero',
             part: 'fx_r6_spare_extra_q',
-            at: [0, cell, 0],
+            at: [0, floorY + cell, 0],
             supportedBy: ['floor'],
             site: { provider: 'fx_r5_floor', key: 'bay', position: 'a' },
             service: { mount: 'fx_r6_m4a', qualities: {}, timeGameMinutes: gameMinutes(1) },
@@ -200,7 +262,7 @@ const buildVehicleSinkOverlay = (base: Registry) => {
           {
             id: 'slot_high',
             part: 'fx_r6_spare_low_lvl',
-            at: [cell, cell, 0],
+            at: [cell, floorY + cell, 0],
             supportedBy: ['floor'],
             site: { provider: 'fx_r5_floor', key: 'bay', position: 'b' },
             service: { mount: 'fx_r6_m4b', qualities: { fxr6siteq: 2 }, timeGameMinutes: gameMinutes(1) },
@@ -208,10 +270,18 @@ const buildVehicleSinkOverlay = (base: Registry) => {
           {
             id: 'slot_nosvc',
             part: 'fx_r6_nosvc_addon',
-            at: [2 * cell, cell, 0],
+            at: [2 * cell, floorY + cell, 0],
             supportedBy: ['floor'],
             site: { provider: 'fx_r5_floor', key: 'bay', position: 'c' },
             service: { mount: 'fx_r6_am5', qualities: {}, timeGameMinutes: gameMinutes(1) },
+          },
+          {
+            id: 'slot_shell_nosup',
+            part: 'fx_r6_shell_orig',
+            at: [6 * cell, floorY + cell, 0],
+            supportedBy: [baseShellFitting.id],
+            site: { provider: 'fx_r6_shell_sinks', key: 'fxr6sinks', position: 'a' },
+            service: { mount: 'fx_r6_m4c', qualities: {}, timeGameMinutes: gameMinutes(1) },
           },
         ],
       },
@@ -220,6 +290,8 @@ const buildVehicleSinkOverlay = (base: Registry) => {
   return {
     built: buildRegistry([...baseSources, { source: 'fx-vehicle-sinks.json', data }], { parsed: SHARED_PARSED }),
     cell,
+    floorY,
+    shellId: baseShellFitting.id,
   };
 };
 
@@ -1459,6 +1531,12 @@ describe('evidence-based source and sink lints (Contract D)', () => {
     const { built } = getVehicleSinkOverlay();
     expect(built.issues).toEqual([]);
     const reg = built.registry;
+    expect(
+      parkedVehicleIssues(reg, [
+        { blueprint: 'fx_r5_solo_floor_bp', placementKey: 'pk5a' },
+        { blueprint: 'fx_r5_blocked_floor_bp', placementKey: 'pk5b' },
+      ]),
+    ).toEqual([]);
 
     // Positive control: first-fitting-only load_floor is NOT dropped by UID collision -> addon is credited.
     const soloBounds = createWorldBounds();
@@ -1485,28 +1563,56 @@ describe('evidence-based source and sink lints (Contract D)', () => {
     expect(blockedLints.map((i) => i.path)).toContain('items:fx_r5_addon');
   });
 
-  it('uses authored site service authority over part service in vehicle mount sinks (R6 Finding 4)', () => {
-    const { built, cell } = getVehicleSinkOverlay();
+  it('uses authored site service authority over part service in vehicle mount sinks (R6 Finding 4, R7 Delta 4)', () => {
+    const { built, cell, floorY, shellId } = getVehicleSinkOverlay();
     expect(built.issues).toEqual([]);
     const reg = built.registry;
+    expect(
+      parkedVehicleIssues(reg, [
+        {
+          blueprint: 'fx_r6_site_auth_bp',
+          placementKey: 'pk4',
+          removed: ['slot_zero', 'slot_high', 'slot_nosvc', 'slot_shell_nosup'],
+        },
+      ]),
+    ).toEqual([]);
 
-    // Runtime verification: site service overrides part service for both extra quality and higher level.
+    // Runtime verification: site service overrides part service for extra quality and higher level,
+    // while incompatible add-on support (shell lacks load_floor) is still refused.
     const inv = new Inventory(reg);
     const vehId = inv.registerVehicle(
       { blueprint: 'fx_r6_site_auth_bp', placementKey: 'pk4', origin: [0, 0, 0], facing: 'n' },
-      ['slot_zero', 'slot_high'],
+      ['slot_zero', 'slot_high', 'slot_shell_nosup'],
     );
     const spareZero = inv.create('fx_r6_spare_extra_q');
     inv.add(spareZero, { kind: 'pile', pos: [0, 0, 0] });
-    const targetZero = { id: 'slot_zero', at: [0, cell, 0] as [number, number, number], supportedBy: ['floor'] };
+    const targetZero = {
+      id: 'slot_zero',
+      at: [0, floorY + cell, 0] as [number, number, number],
+      supportedBy: ['floor'],
+    };
     expect(inv.vehiclePlacementRefusal(vehId, targetZero, spareZero.uid)).toBeUndefined();
     expect(inv.vehicleAskedService(vehId, targetZero, spareZero.uid)?.qualities).toEqual({});
 
     const spareHigh = inv.create('fx_r6_spare_low_lvl');
     inv.add(spareHigh, { kind: 'pile', pos: [0, 0, 0] });
-    const targetHigh = { id: 'slot_high', at: [cell, cell, 0] as [number, number, number], supportedBy: ['floor'] };
+    const targetHigh = {
+      id: 'slot_high',
+      at: [cell, floorY + cell, 0] as [number, number, number],
+      supportedBy: ['floor'],
+    };
     expect(inv.vehiclePlacementRefusal(vehId, targetHigh, spareHigh.uid)).toBeUndefined();
     expect(inv.vehicleAskedService(vehId, targetHigh, spareHigh.uid)?.qualities).toEqual({ fxr6siteq: 2 });
+
+    const unsupAddon = inv.create('fx_r6_addon_unsup');
+    inv.add(unsupAddon, { kind: 'pile', pos: [0, 0, 0] });
+    const targetShell = {
+      id: 'slot_shell_nosup',
+      at: [6 * cell, floorY + cell, 0] as [number, number, number],
+      supportedBy: [shellId],
+    };
+    expect(inv.vehicleAskedService(vehId, targetShell, unsupAddon.uid)?.qualities).toEqual({});
+    expect(inv.vehiclePlacementRefusal(vehId, targetShell, unsupAddon.uid)).toBeDefined();
 
     // 1. Overridden extra quality: site asks {}, item asks unavailable fxr6unavailq: 1 -> credited (not orphan).
     const extraQBounds = createWorldBounds();
@@ -1546,10 +1652,22 @@ describe('evidence-based source and sink lints (Contract D)', () => {
     expect(highToolLints.filter((i) => i.code === 'reachability-internal')).toEqual([]);
     expect(highToolLints.find((i) => i.path === 'items:fx_r6_spare_low_lvl')).toBeUndefined();
     expect(highToolLints.find((i) => i.path === 'items:fx_r6_tool_lvl2')).toBeUndefined();
+
+    // 3. Add-on support mismatch on site-service mount (R7 Delta 4): shell site lacks load_floor -> stays orphan.
+    const unsupBounds = createWorldBounds();
+    addVehicleToBounds(unsupBounds, { blueprint: 'fx_r6_site_auth_bp', removed: ['slot_shell_nosup'] }, 1);
+    addItemToBounds(unsupBounds, { type: 'fx_r6_addon_unsup', count: 1, origin: 'test' });
+    const unsupClosure = computeClosure(
+      buildWorldClosureInput({ registry: reg, bounds: unsupBounds, recipeIds: new Set() }),
+    );
+    expect(unsupClosure.getInternalError()).toBeUndefined();
+    const unsupLints = checkSourceSinkLints(reg, { bounds: unsupBounds, closure: unsupClosure });
+    expect(unsupLints.filter((i) => i.code === 'reachability-internal')).toEqual([]);
+    expect(unsupLints.map((i) => i.path)).toContain('items:fx_r6_addon_unsup');
   });
 
   it('refuses free add-on sinks lacking item-level service while keeping authored-site mounts separate (R6 Finding 5)', () => {
-    const { built, cell } = getVehicleSinkOverlay();
+    const { built, cell, floorY } = getVehicleSinkOverlay();
     expect(built.issues).toEqual([]);
     const reg = built.registry;
 
@@ -1566,7 +1684,7 @@ describe('evidence-based source and sink lints (Contract D)', () => {
     expect(
       inv.vehiclePlacementRefusal(
         vehId,
-        { id: 'free_addon_1', at: [0, cell, 0], supportedBy: ['floor'] },
+        { id: 'free_addon_1', at: [0, floorY + cell, 0], supportedBy: ['floor'] },
         freeItem.uid,
       ),
     ).toBeDefined();

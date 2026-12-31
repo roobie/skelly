@@ -106,6 +106,8 @@ export interface VehicleMountSinkDescriptor {
   readonly removeQualities: Readonly<Record<string, number>>;
   readonly fitQualities: Readonly<Record<string, number>>;
   readonly coverClearable: boolean;
+  readonly compatibleItems: ReadonlySet<string>;
+  readonly directSupportGroups?: readonly (readonly string[])[] | undefined;
 }
 
 export interface VehicleRuntimeDescriptor {
@@ -1285,9 +1287,10 @@ const buildMountSinkDescriptor = (params: {
   readonly removal: { readonly removable: boolean; readonly qualities: Record<string, number> };
   readonly cover: { readonly clearable: boolean; readonly qualities: Record<string, number> };
   readonly sup: ReturnType<typeof resolveSupportRestoration>;
+  readonly withoutSources: ReadonlySet<string> | undefined;
 }): VehicleMountSinkDescriptor | undefined => {
-  const { ctx, fitting, removal, cover, sup } = params;
-  const { analysis } = ctx;
+  const { ctx, fitting, removal, cover, sup, withoutSources } = params;
+  const { analysis, registry } = ctx;
   if (!fitting.service?.mount) {
     return undefined;
   }
@@ -1298,6 +1301,15 @@ const buildMountSinkDescriptor = (params: {
   const fitQualities: Record<string, number> = { ...fitting.service.qualities };
   mergeQualities(fitQualities, cover.qualities);
   mergeQualities(fitQualities, sup.qualities);
+  const compatibleItems = new Set<string>();
+  for (const candId of registry.items.keys()) {
+    if (isCompatibleMountItem({ ctx, fitting, mount: fitting.service.mount, candId, withoutSources }) !== undefined) {
+      compatibleItems.add(candId);
+    }
+  }
+  const directSupportGroups = sup.staying
+    ? undefined
+    : fitting.supportedBy.map((supId) => ctx.restorable.get(supId)?.parts ?? []);
   return {
     fittingId: fitting.id,
     mount: fitting.service.mount,
@@ -1309,6 +1321,8 @@ const buildMountSinkDescriptor = (params: {
     removeQualities: removal.qualities,
     fitQualities,
     coverClearable: cover.clearable,
+    compatibleItems,
+    ...(directSupportGroups && directSupportGroups.length > 0 ? { directSupportGroups } : {}),
   };
 };
 
@@ -1559,7 +1573,14 @@ const extractVehicleFitting = (ctx: VehicleEvalContext, acc: VehicleAccumulator,
   const batteryInit = isBattery ? chargeInit : undefined;
   const removableOpId = maybeEmitPartRemoveOp(ctx, acc, fitting, { def, removal, isTank, tankFuel, chargeInit });
 
-  const mountDesc = buildMountSinkDescriptor({ ctx, fitting, removal, cover: mountCover, sup });
+  const mountDesc = buildMountSinkDescriptor({
+    ctx,
+    fitting,
+    removal,
+    cover: mountCover,
+    sup,
+    withoutSources: acc.withoutSources,
+  });
   if (mountDesc) {
     acc.mounts.push(mountDesc);
   }

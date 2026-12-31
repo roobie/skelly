@@ -42,6 +42,23 @@ const int = (n: number): Rational => ({ num: BigInt(n), den: 1n });
 const buildCraftedTerrainRepairFixture = (base: Registry) => {
   const sampleBlock = structuredClone(base.blocks.find((b) => b.solid && !b.loadPath)!);
   const sampleMat = structuredClone(base.blockMaterials.values().next().value!);
+  const sampleFurn = structuredClone(
+    [...base.furniture.values()].find(
+      (f) => !(f.mount || f.door || f.window || f.climbable || f.scenarioGoal) && f.solid !== false,
+    )!,
+  );
+  const cleanFurn = {
+    ...sampleFurn,
+    workstation: undefined,
+    charger: undefined,
+    door: undefined,
+    window: undefined,
+    container: undefined,
+    stockAppearance: undefined,
+    takeApart: undefined,
+    power: undefined,
+    ruin: undefined,
+  };
   const recipeCat = base.recipeCategories.keys().next().value!;
   const meleeDamageKind = base.damageKinds.keys().next().value!;
   const zeroResistance = Object.fromEntries([...base.damageKinds.keys()].map((k) => [k, 0]));
@@ -115,6 +132,39 @@ const buildCraftedTerrainRepairFixture = (base: Registry) => {
         size: [1, 1],
         workInProgress: false,
       },
+      {
+        id: 'fx_r6_mat_unavail',
+        name: 'R6 Unavail',
+        category: 'material',
+        weight: 10,
+        size: [1, 1],
+        workInProgress: false,
+      },
+      {
+        id: 'fx_r6_debris_out',
+        name: 'R6 Debris',
+        category: 'material',
+        weight: 10,
+        size: [1, 1],
+        workInProgress: false,
+      },
+    ],
+    furniture: [
+      {
+        ...cleanFurn,
+        id: 'terrain',
+        name: 'R6 Supporter Named Terrain',
+        solid: true,
+        breach: { minimumStrength: 1, durability: 1 },
+      },
+      {
+        ...cleanFurn,
+        id: 'fx_r6_lift_box',
+        name: 'R6 Liftable Box',
+        solid: true,
+        breach: { minimumStrength: 1_000_000, durability: 1_000_000 },
+        ruin: { debris: [{ item: 'fx_r6_debris_out', count: 1 }] },
+      },
     ],
     recipes: [
       {
@@ -166,6 +216,18 @@ const buildCraftedTerrainRepairFixture = (base: Registry) => {
         skills: {},
         qualities: {},
         components: [[{ item: 'fx_r6_mat_patch', count: 1 }]],
+      },
+      {
+        id: 'fx_r6_craft_terrain_furn',
+        category: recipeCat,
+        tags: [],
+        searchTerms: [],
+        result: { entity: 'terrain', count: 1 },
+        placementReviewOrder: 'spot-first',
+        timeGameMinutes: gameMinutes(1),
+        skills: {},
+        qualities: {},
+        components: [[{ item: 'fx_r6_mat_unavail', count: 1 }]],
       },
     ],
   };
@@ -673,16 +735,31 @@ describe('capability condition thresholds and repair bounds', () => {
       'fx_r6_repair_break',
       'fx_r6_place_unbreak2',
       'fx_r6_repair_unbreak2',
+      'fx_r6_craft_terrain_furn',
     ]);
 
-    const run = (withBuildMat: boolean) => {
+    const run = (opts: {
+      readonly withUnbreakTerrain: boolean;
+      readonly withBuildMat: boolean;
+      readonly withLiftBox?: boolean;
+    }) => {
       const bounds = createWorldBounds();
-      // Initial terrain has ONLY an unbreakable block, no actors, no furniture.
-      bounds.blocks.set('fx_r6_blk_unbreak', 10);
+      if (opts.withUnbreakTerrain) {
+        bounds.blocks.set('fx_r6_blk_unbreak', 10);
+      }
       addItemToBounds(bounds, { type: 'fx_r6_mat_patch', count: 2, origin: 'test' });
       addItemToBounds(bounds, { type: meleeWeapon.id, count: 1, origin: 'test' });
-      if (withBuildMat) {
+      if (opts.withBuildMat) {
         addItemToBounds(bounds, { type: 'fx_r6_mat_build', count: 2, origin: 'test' });
+      }
+      if (opts.withLiftBox) {
+        addPlacedToBounds(bounds, {
+          furniture: 'fx_r6_lift_box',
+          count: 1,
+          removable: true,
+          nonEssential: true,
+          origin: 'test',
+        });
       }
       return computeClosure(
         buildWorldClosureInput({
@@ -694,24 +771,32 @@ describe('capability condition thresholds and repair bounds', () => {
       );
     };
 
-    // Negative control: without build mat, breakable block is never placed -> repair stays refused & no terrainStrike.
-    const blocked = run(false);
-    expect(blocked.getInternalError()).toBeUndefined();
-    expect(blocked.admittedRecipes.has('fx_r6_repair_break')).toBe(false);
-    expect(blocked.damageableBy.get('block:fx_r6_blk_break')).toBeUndefined();
-    expect(blocked.admittedOps.has('trigger:meleeContact')).toBe(false);
+    // 1. Unbreakable solid terrain only (R7 Delta 2): permits resisted melee contact and weapon wear,
+    // without granting terrainStrike or admitting breakable-block repair.
+    const unbreakOnly = run({ withUnbreakTerrain: true, withBuildMat: false });
+    expect(unbreakOnly.getInternalError()).toBeUndefined();
+    expect(unbreakOnly.admittedRecipes.has('fx_r6_repair_break')).toBe(false);
+    expect(unbreakOnly.damageableBy.get('block:fx_r6_blk_break')).toBeUndefined();
+    expect(unbreakOnly.damageableBy.get('block:fx_r6_blk_unbreak')).toBeUndefined();
+    expect(unbreakOnly.admittedOps.has('trigger:meleeContact')).toBe(true);
+    expect(unbreakOnly.damageableBy.get(meleeWeapon.id)?.has('meleeContact')).toBe(true);
 
-    // Positive control: crafting breakable block establishes terrainStrike -> repair admits, meleeContact unlocks,
-    // while crafted unbreakable block still refuses zero-damage repair.
-    const crafted = run(true);
+    // 2. Empty world with NO solid terrain, NO furniture, NO actors: melee contact stays refused until a solid block is crafted.
+    const emptyWorld = run({ withUnbreakTerrain: false, withBuildMat: false });
+    expect(emptyWorld.getInternalError()).toBeUndefined();
+    expect(emptyWorld.admittedOps.has('trigger:meleeContact')).toBe(false);
+    expect(emptyWorld.damageableBy.get(meleeWeapon.id)?.has('meleeContact')).toBeFalsy();
+
+    // 3. Crafting breakable block establishes terrainStrike -> repair admits, while crafted unbreakable block still refuses repair.
+    // Also verifies R7 Delta 3: craftable furniture with legal ID `terrain` does NOT collide with `cascade:terrain`.
+    const crafted = run({ withUnbreakTerrain: true, withBuildMat: true, withLiftBox: true });
     expect(crafted.getInternalError()).toBeUndefined();
     expect(crafted.admittedRecipes.has('fx_r6_place_break')).toBe(true);
     expect(crafted.damageableBy.get('block:fx_r6_blk_break')?.has('terrainStrike')).toBe(true);
     expect(crafted.admittedRecipes.has('fx_r6_repair_break')).toBe(true);
-    expect(crafted.damageableBy.get(meleeWeapon.id)?.has('meleeContact')).toBe(true);
-    expect(crafted.admittedOps.has('trigger:meleeContact')).toBe(true);
     expect(crafted.admittedRecipes.has('fx_r6_place_unbreak2')).toBe(true);
     expect(crafted.damageableBy.get('block:fx_r6_blk_unbreak2')).toBeUndefined();
     expect(crafted.admittedRecipes.has('fx_r6_repair_unbreak2')).toBe(false);
+    expect(crafted.presentItems.has('fx_r6_debris_out')).toBe(true);
   });
 });

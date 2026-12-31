@@ -85,20 +85,6 @@ const buildR6WreckAndChargeOverlay = (base: Registry) => {
     ],
     items: [
       {
-        id: 'fx_r6_frame36',
-        name: 'R6 Frame',
-        category: 'misc',
-        size: [2, 2],
-        workInProgress: false,
-        model: 'fx_r6_part_m',
-        vehicle: {
-          capabilities: ['structure'],
-          obstruction: NO_OBSTRUCTION,
-          drops,
-          sites: { bay: { a: 'Bay A', b: 'Bay B' } },
-        },
-      },
-      {
         ...baseShellItem,
         id: 'fx_r6_shell6',
         name: 'R6 Shell',
@@ -190,21 +176,32 @@ const buildR6WreckAndChargeOverlay = (base: Registry) => {
         id: 'fx_r6_bp3',
         name: 'R6 Condition Wreck',
         fittings: [
-          { id: 'frame', part: 'fx_r6_frame36', at: [0, 0, 0], supportedBy: [] },
+          ...baseWholeBp.fittings.map((f) => ({
+            ...f,
+            part: f.part === baseShellFitting.part ? 'fx_r6_shell6' : f.part,
+            ...(f.site === undefined
+              ? {}
+              : {
+                  site: {
+                    ...f.site,
+                    provider: f.site.provider === baseShellFitting.part ? 'fx_r6_shell6' : f.site.provider,
+                  },
+                }),
+          })),
           {
             id: 'loss',
             part: 'fx_r6_loss3',
-            at: [0, 1, 0],
-            supportedBy: ['frame'],
-            site: { provider: 'fx_r6_frame36', key: 'bay', position: 'a' },
+            at: [0, 10, 0],
+            supportedBy: [baseShellFitting.id],
+            site: { provider: 'fx_r6_shell6', key: 'fxr6bay', position: 'a' },
             service: { mount: 'fx_r6_m_loss', qualities: {}, timeGameMinutes: gameMinutes(1) },
           },
           {
             id: 'spare',
             part: 'fx_r6_spare3',
-            at: [1, 1, 0],
-            supportedBy: ['frame'],
-            site: { provider: 'fx_r6_frame36', key: 'bay', position: 'b' },
+            at: [1, 10, 0],
+            supportedBy: [baseShellFitting.id],
+            site: { provider: 'fx_r6_shell6', key: 'fxr6bay', position: 'b' },
             service: { mount: 'fx_r6_m_spare', qualities: {}, timeGameMinutes: gameMinutes(1) },
           },
         ],
@@ -1738,6 +1735,9 @@ describe('capability vehicles: cargo, covers, supports, grouped wreck losses, an
     const built = getR6VehicleOverlay();
     expect(built.issues).toEqual([]);
     const reg = built.registry;
+    expect(
+      parkedVehicleIssues(reg, [{ blueprint: 'fx_r6_bp3', placementKey: 'pk3', state: 'fx_r6_state_cond3' }]),
+    ).toEqual([]);
 
     // Runtime check: Inventory.factoryVehicle reconstructs 1 - (1 - 0.3) = 0.30000000000000004 and passes partFailure.
     const inv = new Inventory(reg, undefined, new BlockEntities(reg, 1));
@@ -1814,6 +1814,9 @@ describe('capability vehicles: cargo, covers, supports, grouped wreck losses, an
     const built = getR6VehicleOverlay();
     expect(built.issues).toEqual([]);
     const reg = built.registry;
+    expect(
+      parkedVehicleIssues(reg, [{ blueprint: 'fx_r6_bp3', placementKey: 'pk3', state: 'fx_r6_state_cond3' }]),
+    ).toEqual([]);
 
     // Merged parked-vehicle check: authored charge on rechargeable non-battery storage part is legal.
     expect(

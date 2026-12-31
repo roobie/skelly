@@ -335,6 +335,21 @@ const intersectConditionBands = (entries: readonly ItemSourceBound[]): Map<numbe
   return out;
 };
 
+const intersectOptionalMin = (
+  entries: readonly ItemSourceBound[],
+  pick: (e: ItemSourceBound) => number | undefined,
+): number | undefined => {
+  let out: number | undefined;
+  for (const e of entries) {
+    const val = pick(e);
+    if (val === undefined) {
+      return undefined;
+    }
+    out = out === undefined ? val : Math.min(out, val);
+  }
+  return out;
+};
+
 const intersectItemBounds = (entries: readonly ItemSourceBound[]): ItemSourceBound | undefined => {
   let count: CountBound = 'unbounded';
   let usableCount: CountBound = 'unbounded';
@@ -342,8 +357,6 @@ const intersectItemBounds = (entries: readonly ItemSourceBound[]): ItemSourceBou
   let filledCount: CountBound = 'unbounded';
   let minCondition = 0;
   let maxCondition = 1;
-  let maxCharge: number | undefined;
-  let allHaveCharge = true;
   for (const e of entries) {
     count = minCount(count, e.count);
     usableCount = minCount(usableCount, e.usableCount);
@@ -351,11 +364,6 @@ const intersectItemBounds = (entries: readonly ItemSourceBound[]): ItemSourceBou
     filledCount = minCount(filledCount, e.filledCount);
     minCondition = Math.max(minCondition, e.minCondition);
     maxCondition = Math.min(maxCondition, e.maxCondition);
-    if (e.maxCharge === undefined) {
-      allHaveCharge = false;
-    } else {
-      maxCharge = maxCharge === undefined ? e.maxCharge : Math.min(maxCharge, e.maxCharge);
-    }
   }
   if (count === 0) {
     return undefined;
@@ -381,7 +389,8 @@ const intersectItemBounds = (entries: readonly ItemSourceBound[]): ItemSourceBou
     filledCount,
     minFillByLiquid,
     filledLiquids,
-    maxCharge: allHaveCharge ? maxCharge : undefined,
+    maxCharge: intersectOptionalMin(entries, (e) => e.maxCharge),
+    maxRawCharge: intersectOptionalMin(entries, (e) => e.maxRawCharge),
     conditionBands: intersectConditionBands(entries),
     origins: new Set(entries[0]!.origins),
   };

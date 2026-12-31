@@ -300,10 +300,14 @@ const creditHousingSlots = (ctx: SinkContext, furnId: string): void => {
   }
 };
 
-const cellCoversFuel = (registry: Registry, cellId: string, charge: number, fuel: number): boolean =>
-  registry.items.get(cellId)?.consumable?.rechargeable === undefined
-    ? charge >= fuel
-    : batteryMicrojoulesCovers(registry, cellId, charge, fuel);
+const cellCoversFuel = (ctx: SinkContext, cellId: string, fuel: number): boolean => {
+  const charge = ctx.closure.itemCharge.get(cellId) ?? 0;
+  if (ctx.registry.items.get(cellId)?.consumable?.rechargeable === undefined) {
+    return charge >= fuel;
+  }
+  const rawCharge = ctx.closure.itemRawCharge.get(cellId);
+  return batteryMicrojoulesCovers(ctx.registry, cellId, charge, fuel) || (rawCharge !== undefined && rawCharge >= fuel);
+};
 
 const toolMeetsForcingMethod = (
   ctx: SinkContext,
@@ -318,11 +322,7 @@ const toolMeetsForcingMethod = (
     return true;
   }
   const accepts = itemDef?.consumableSlot?.accepts ?? [];
-  return accepts.some(
-    (cellId) =>
-      ctx.closure.presentItems.has(cellId) &&
-      cellCoversFuel(ctx.registry, cellId, ctx.closure.itemCharge.get(cellId) ?? 0, method.fuel!),
-  );
+  return accepts.some((cellId) => ctx.closure.presentItems.has(cellId) && cellCoversFuel(ctx, cellId, method.fuel!));
 };
 
 const collectDoorForcingAndLockDiagnostics = (params: {
@@ -536,6 +536,20 @@ const mountSupportsReady = (ctx: SinkContext, mount: VehicleMountSinkDescriptor)
   mount.supportsCanStay ||
   Boolean(mount.requiredSupportGroups?.every((g) => g.some((p) => ctx.closure.presentItems.has(p))));
 
+const mountSupportsAddon = (ctx: SinkContext, mount: VehicleMountSinkDescriptor, itemId: string): boolean => {
+  const addonReq = ctx.registry.items.get(itemId)?.vehicle?.addon?.requires;
+  if (!addonReq || mount.supportsCanStay) {
+    return true;
+  }
+  return Boolean(
+    mount.directSupportGroups?.every((g) =>
+      g.some(
+        (p) => ctx.closure.presentItems.has(p) && ctx.registry.items.get(p)?.vehicle?.capabilities.includes(addonReq),
+      ),
+    ),
+  );
+};
+
 const creditVehicleMountSink = (ctx: SinkContext, mount: VehicleMountSinkDescriptor): void => {
   if (!(mountSupportsReady(ctx, mount) && mount.siteProviderAvailable && mount.coverClearable)) {
     return;
@@ -548,8 +562,7 @@ const creditVehicleMountSink = (ctx: SinkContext, mount: VehicleMountSinkDescrip
   }
   let matchedAny = false;
   for (const itemId of ctx.closure.presentItems) {
-    const def = ctx.registry.items.get(itemId);
-    if (def?.vehicle?.mount !== mount.mount || partNeedsLiftingGear(ctx.registry, itemId)) {
+    if (!(mount.compatibleItems.has(itemId) && mountSupportsAddon(ctx, mount, itemId))) {
       continue;
     }
     ctx.sunkItems.add(itemId);
@@ -621,9 +634,7 @@ const cutToolHasUsableTarget = (
   const hasFuel =
     strikeFuel <= 0 ||
     (def.consumableSlot?.accepts.some(
-      (cellId) =>
-        ctx.closure.presentItems.has(cellId) &&
-        cellCoversFuel(ctx.registry, cellId, ctx.closure.itemCharge.get(cellId) ?? 0, strikeFuel),
+      (cellId) => ctx.closure.presentItems.has(cellId) && cellCoversFuel(ctx, cellId, strikeFuel),
     ) ??
       false);
   if (!hasFuel) {

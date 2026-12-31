@@ -86,6 +86,7 @@ export interface OperationBuildInput {
   readonly hasHostileGuardableStrike?: boolean | undefined;
   readonly maxGuardableDamage?: number | undefined;
   readonly hasStrikablePiece?: boolean | undefined;
+  readonly hasSolidTerrain?: boolean | undefined;
   readonly hasBashableTerrain?: boolean | undefined;
   readonly actorBashBlows?: readonly Blow[] | undefined;
   readonly startAttributes?: Readonly<Record<string, number>> | undefined;
@@ -839,6 +840,11 @@ const resolveFurnitureRuinAccess = (
   return access;
 };
 
+const solidBlockPlacedReqs = (registry: Registry): AtomicRequirement[] =>
+  registry.blocks
+    .filter((b) => Boolean(b?.solid))
+    .map((b): AtomicRequirement => ({ kind: 'placed', type: `block:${b.id}` }));
+
 const breakableBlockPlacedReqs = (registry: Registry): AtomicRequirement[] =>
   registry.blocks
     .filter((b) => Boolean(b?.solid && registry.blockMaterials.get(b.material)?.breakable))
@@ -865,7 +871,7 @@ const appendCascadeRuinOps = (params: {
     }
     ops.push(
       makeOp({
-        id: `furnitureRuin:${def.id}:cascade:${supId}`,
+        id: `furnitureRuin:${def.id}:cascade:furniture:${supId}`,
         kind: 'furnitureRuin',
         origin: originOf('furniture', def.id),
         source: `furniture:${def.id}`,
@@ -1592,11 +1598,13 @@ const buildMeleeContactTriggerOp = (input: OperationBuildInput, meleeSkillId: st
   if (!contactAct || contactAct.practice <= 0) {
     return undefined;
   }
-  const hasInitialTarget = Boolean(input.hasActorTarget || input.hasStrikablePiece || input.hasBashableTerrain);
+  const hasInitialTarget = Boolean(
+    input.hasActorTarget || input.hasStrikablePiece || input.hasSolidTerrain || input.hasBashableTerrain,
+  );
   const dynamicTargetReqs = hasInitialTarget
     ? []
     : [
-        ...breakableBlockPlacedReqs(registry),
+        ...solidBlockPlacedReqs(registry),
         ...[...registry.furniture.keys()].map((type): AtomicRequirement => ({ kind: 'placed', type })),
       ];
   if (!hasInitialTarget && dynamicTargetReqs.length === 0) {

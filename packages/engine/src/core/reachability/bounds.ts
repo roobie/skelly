@@ -225,6 +225,8 @@ export interface ItemSourceBound {
   readonly filledLiquids: Set<string>;
   /** Maximum initial charge (integer microjoules for rechargeable batteries; charge units otherwise). */
   maxCharge: number | undefined;
+  /** Maximum unquantized consumable charges for fixed-loot rechargeable cells (`Inventory.rolledItem`). */
+  maxRawCharge?: number | undefined;
   /** Per-condition-band counts `(condition, count)` for exact threshold aggregation. */
   readonly conditionBands: Map<number, CountBound>;
   readonly origins: Set<string>;
@@ -333,6 +335,7 @@ export interface ItemAddition {
     | { readonly liquid: string; readonly minVolume: number; readonly maxVolume: number }
     | undefined;
   readonly maxCharge?: number | undefined;
+  readonly maxRawCharge?: number | undefined;
   readonly origin: string;
 }
 
@@ -359,6 +362,7 @@ const ensureItemBound = (target: WorldBounds, add: ItemAddition, minCond: number
       minFillByLiquid: new Map(),
       filledLiquids: new Set(),
       maxCharge: add.maxCharge,
+      maxRawCharge: add.maxRawCharge,
       conditionBands: new Map(),
       origins: new Set(),
     };
@@ -397,6 +401,10 @@ export const addItemToBounds = (target: WorldBounds, add: ItemAddition): void =>
   entry.filledCount = addCount(entry.filledCount, add.filledLiquid && add.filledLiquid.maxVolume > 0 ? add.count : 0);
   if (add.maxCharge !== undefined) {
     entry.maxCharge = entry.maxCharge === undefined ? add.maxCharge : Math.max(entry.maxCharge, add.maxCharge);
+  }
+  if (add.maxRawCharge !== undefined) {
+    entry.maxRawCharge =
+      entry.maxRawCharge === undefined ? add.maxRawCharge : Math.max(entry.maxRawCharge, add.maxRawCharge);
   }
   mergeConditionBand(entry.conditionBands, maxCond, add.count, 'add');
   entry.origins.add(add.origin);
@@ -557,6 +565,9 @@ const combineItemBound = (dst: ItemSourceBound, src: ItemSourceBound, op: 'add' 
   if (src.maxCharge !== undefined) {
     dst.maxCharge = dst.maxCharge === undefined ? src.maxCharge : Math.max(dst.maxCharge, src.maxCharge);
   }
+  if (src.maxRawCharge !== undefined) {
+    dst.maxRawCharge = dst.maxRawCharge === undefined ? src.maxRawCharge : Math.max(dst.maxRawCharge, src.maxRawCharge);
+  }
   for (const [liq, minVol] of src.minFillByLiquid) {
     const prev = dst.minFillByLiquid.get(liq);
     dst.minFillByLiquid.set(liq, prev === undefined ? minVol : Math.min(prev, minVol));
@@ -578,6 +589,7 @@ const cloneItemBound = (src: ItemSourceBound, factor: CountBound): ItemSourceBou
   minFillByLiquid: new Map(src.minFillByLiquid),
   filledLiquids: new Set(src.filledLiquids),
   maxCharge: src.maxCharge,
+  maxRawCharge: src.maxRawCharge,
   conditionBands: new Map([...src.conditionBands].map(([c, n]) => [c, mulCount(n, factor)])),
   origins: new Set(src.origins),
 });
@@ -831,6 +843,7 @@ const foldPoolItemMetadata = (
     minCondition: number;
     maxCondition: number;
     maxCharge: number | undefined;
+    maxRawCharge: number | undefined;
     readonly minFillByLiquid: Map<string, number>;
     readonly filledLiquids: Set<string>;
     readonly condKeys: Set<number>;
@@ -842,6 +855,9 @@ const foldPoolItemMetadata = (
   acc.maxCondition = Math.max(acc.maxCondition, it.maxCondition);
   if (it.maxCharge !== undefined) {
     acc.maxCharge = acc.maxCharge === undefined ? it.maxCharge : Math.max(acc.maxCharge, it.maxCharge);
+  }
+  if (it.maxRawCharge !== undefined) {
+    acc.maxRawCharge = acc.maxRawCharge === undefined ? it.maxRawCharge : Math.max(acc.maxRawCharge, it.maxRawCharge);
   }
   for (const [l, v] of it.minFillByLiquid) {
     const prev = acc.minFillByLiquid.get(l);
@@ -865,6 +881,7 @@ const aggregatePoolItem = (
     minCondition: 1,
     maxCondition: 0,
     maxCharge: undefined as number | undefined,
+    maxRawCharge: undefined as number | undefined,
     minFillByLiquid: new Map<string, number>(),
     filledLiquids: new Set<string>(),
     condKeys: new Set<number>(),
@@ -893,6 +910,7 @@ const aggregatePoolItem = (
     minFillByLiquid: acc.minFillByLiquid,
     filledLiquids: acc.filledLiquids,
     maxCharge: acc.maxCharge,
+    maxRawCharge: acc.maxRawCharge,
     conditionBands,
     origins: acc.origins,
   };
