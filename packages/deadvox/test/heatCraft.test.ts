@@ -19,12 +19,14 @@ import { contentLookup as lookupSaveContent } from '@skelly/presentation/ui';
 import { describe, expect, it } from 'vitest';
 import { overlayContent } from './baseRegistry.ts';
 import { BASE_DAY_CYCLE } from './dayPhaseFixture.ts';
+import { bashStrikeFixture } from './fixtures/bodyStrike.ts';
 import { MACHINE, MILL_MINUTES, machine, machineContent, machineSession } from './fixtures/machineSession.ts';
 import { batteryType, device, generator, generatorType, plantLamp } from './powerCableFixture.ts';
 import { encodeFixture, formatVersion } from './snapshotTestSupport.ts';
 
 const STOVE = 'heat_fixture_stove';
 const KILN = 'heat_fixture_kiln';
+const LONG = 'heat_fixture_long_stove';
 const WOOD = 'heat_fixture_wood';
 const STARTER = 'heat_fixture_starter';
 const CHARCOAL = 'heat_fixture_charcoal';
@@ -115,6 +117,7 @@ const content: Registry = overlayContent(
           // A single blow ruins the stove.
           heatSource(STOVE, 1, { minimumStrength: 0.1, durability: 1 }),
           heatSource(KILN, 2),
+          { ...heatSource(LONG, 1), size: [1, 3, 6] },
           {
             id: SUN,
             name: SUN,
@@ -157,7 +160,12 @@ const bench = ({
   extra = [],
   litres,
   startAt,
+  base = content,
+  piecesSolid,
 }: {
+  piecesSolid?: boolean;
+  /** The fixture's content, or a variant of it. */
+  base?: Registry;
   startAt?: number;
   restore?: SaveSnapshot;
   pieces?: ReturnType<typeof piece>[];
@@ -165,15 +173,15 @@ const bench = ({
   /** What the generator's tank holds, so that it runs dry at a known time. */
   litres?: number;
 } = {}) => {
-  const supplier = content.furniture.get(generatorType)!;
+  const supplier = base.furniture.get(generatorType)!;
   const made = machineSession({
     ...(restore ? { restore } : {}),
     content:
       litres === undefined
-        ? content
+        ? base
         : {
-            ...content,
-            furniture: new Map(content.furniture).set(generatorType, {
+            ...base,
+            furniture: new Map(base.furniture).set(generatorType, {
               ...supplier,
               power: { ...supplier.power!, fuelLitres: litres },
             }),
@@ -182,6 +190,7 @@ const bench = ({
     pieces,
     extra,
     ...(startAt === undefined ? {} : { startAt }),
+    ...(piecesSolid === undefined ? {} : { piecesSolid }),
   });
   const { session } = made;
   const { inventory } = session;
@@ -529,6 +538,42 @@ describe('a job that needs both heat and a powered machine', () => {
     expect(f.session.bashFurniture(target, { strength: 100, kind: 'blunt' })).toBe('ruined');
 
     expect(f.elapsed()).toBeCloseTo(before + tick / 2, 2);
+    expect(drawn(f)).toBeCloseTo(watts(MACHINE) * f.elapsed(), -1);
+  });
+
+  it('keeps and charges for the work done when an actor shoves its fire out of reach', () => {
+    const bash = bashStrikeFixture(content, { impulse: 80 });
+    // A basher that looks for no way round what stands in it.
+    const shambler = content.actors.get('shambler')!;
+    const agent = shambler.agent!;
+    const wander = { ...agent.wander, wayAroundReachMetres: 0.01 };
+    const basher = bash.bashing({ ...shambler, agent: { ...agent, wander } });
+    // Long, its near end at the edge of reach, so that a shove along it takes it away; too tall to step onto. The
+    // actor comes at the player from the side, meets it near that end and shoves it on.
+    const long = { ...piece(LONG, [9, 1, 5]), size: [1, 3, 6] as Vec3 };
+    const f = onBattery({
+      pieces: [long],
+      piecesSolid: true,
+      base: {
+        ...content,
+        meleeClasses: new Map(bash.meleeClasses),
+        damageKinds: new Map(bash.damageKinds),
+        actors: new Map(content.actors).set(basher.id, basher),
+      },
+    });
+    f.light(10, long);
+    f.start(FIRE_MILL);
+    const from = f.session.sim.calendar;
+    const target = f.session.entities.atOrigin(long.pos)!;
+    expect(f.session.inventory.canReachEntity(target)).toBe(true);
+    f.session.actors.add(basher, [13, 1, 6], [-1, 0, -0.06]);
+    for (let frame = 0; frame < 30 * 60 && target.pos[2] === long.pos[2]; frame += 1) {
+      f.session.frame(1 / 60);
+    }
+
+    expect(f.session.inventory.canReachEntity(target), 'shoved out of reach').toBe(false);
+    const worked = f.session.sim.calendar - from;
+    expect(f.elapsed()).toBeCloseTo(worked, 0);
     expect(drawn(f)).toBeCloseTo(watts(MACHINE) * f.elapsed(), -1);
   });
 

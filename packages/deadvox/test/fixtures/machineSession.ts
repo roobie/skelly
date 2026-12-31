@@ -107,7 +107,10 @@ export const machineSession = ({
   recipes = [MILL],
   pieces = [],
   startAt,
+  piecesSolid = false,
 }: {
+  /** Bodies stop at furniture, as in play. */
+  piecesSolid?: boolean;
   restore?: SaveSnapshot;
   extra?: readonly PlacedPowerDevice[];
   content?: Registry;
@@ -127,6 +130,7 @@ export const machineSession = ({
   const placements = [...devices, machine, hog, ...extra];
   const made = fixture(restore, start, placements, {
     content,
+    piecesSolid,
     furniture: [...placements.map(({ entitySpec }) => entitySpec!), ...pieces],
     ...(startAt === undefined ? {} : { startAt }),
   });
