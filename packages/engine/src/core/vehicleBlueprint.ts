@@ -1097,7 +1097,7 @@ export type MassBody = Pick<PlacedFitting, 'massKg' | 'centreOfMass' | 'collisio
 export interface AssembledVehicle {
   readonly id: string;
   readonly fittings: readonly PlacedFitting[];
-  /** What its parts hold, as masses where they lie: `stowage.ts`, `stowedBodies` and `looseBodies`. */
+  /** What its parts hold and who rides in it, as masses where they lie: `vehicleProjection.ts`, `assembledBuild`. */
   readonly loads: readonly MassBody[];
   readonly massKg: number;
   readonly centreOfMass: Vec3;

@@ -3,6 +3,8 @@ import { CanonicalTerrain } from '@skelly/engine/internal/core/canonicalTerrain.
 import { CONSUMABLE_SLOT } from '@skelly/engine/internal/core/consumable.ts';
 import { swapConsumable, unloadConsumable } from '@skelly/engine/internal/core/consumableSlot.ts';
 import type { Item } from '@skelly/engine/internal/core/items.ts';
+import { playerTuning } from '@skelly/engine/internal/core/playerTuning.ts';
+import { fuelTanksOf } from '@skelly/engine/internal/core/vehicleFuel.ts';
 import type {
   MotionStepRequest,
   MovingBuild,
@@ -858,8 +860,11 @@ describe('a moving car does not change', () => {
     for (const item of [device, bandage]) {
       expect(inventory.add(item, { kind: 'pocket', owner: space, pocket: 0 })).toBe(true);
     }
+    const laden = carModelOf(registry, inventory.vehicles.get(id)!).massKg;
+    expect(laden).toBeGreaterThan(empty);
     f.driveOff();
-    expect(f.activations.at(-1)!.build.car.massKg).toBeGreaterThan(empty);
+    const driverKg = playerTuning(registry).bodyMassKg + inventory.carriedWeight() / 1000;
+    expect(f.activations.at(-1)!.build.car.massKg).toBeCloseTo(laden + driverKg, 9);
 
     const held = inventory.create('aa_battery', 1);
     expect(inventory.add(held, { kind: 'hand', side: 'left' })).toBe(true);
@@ -877,6 +882,25 @@ describe('a moving car does not change', () => {
       session.sim.actions.craft!.admit({ kind: 'disassembly', source: bandage } as never, undefined as never),
     ).toBe(stillMoving);
     expect(inventory.fittingSourceRefusal(bandage)).toBe(stillMoving);
+  });
+
+  it('sets off with its driver and all they carry weighed at their seat', () => {
+    const f = fixture();
+    const vehicle = f.inventory.vehicles.get(f.id)!;
+    const parked = carModelOf(registry, vehicle);
+    const { hips } = driverSeatOf(registry, vehicle)!;
+    const held = f.inventory.create(slottedType, 1);
+    expect(f.inventory.add(held, { kind: 'hand', side: 'left' })).toBe(true);
+    expect(f.inventory.carriedWeight()).toBeGreaterThan(0);
+
+    f.driveOff();
+
+    const { car } = f.activations.at(-1)!.build;
+    const driverKg = playerTuning(registry).bodyMassKg + f.inventory.carriedWeight() / 1000;
+    expect(car.massKg).toBeCloseTo(parked.massKg + driverKg, 9);
+    car.centreOfMass.forEach((value, axis) => {
+      expect(value).toBeCloseTo((parked.centreOfMass[axis]! * parked.massKg + hips[axis]! * driverKg) / car.massKg, 9);
+    });
   });
 
   it('drops the wall a parked car held up once it drives off', () => {
@@ -1431,7 +1455,8 @@ describe('a car on the game’s own physics', () => {
     f.hold({});
     f.session.drive.press('drive.gear.1');
     f.hold({ throttle: true });
-    f.run(1.5);
+    // Longer, and a laden car bounces off the kerb and rolls back out of reach of it.
+    f.run(1.3);
     f.hold({});
     f.run(8);
     return f;
@@ -1498,11 +1523,17 @@ describe('a car on the game’s own physics', () => {
     expect(carCells(loaded)).toEqual(cells);
   });
 
-  it('drives on from a save with the weight it set off with, though a locker was emptied under way', async () => {
+  it('drives on from a save with the weight it set off with, though fuel burned and a locker was emptied', async () => {
     const f = fixture({ blueprint: LOCKER_BUILD, solver: true });
     const [locker, pocket] = looseContainer(f.inventory, f.id)!;
     const load = heaviestFor(f.inventory, locker, pocket);
     expect(f.inventory.add(load, { kind: 'pocket', owner: locker, pocket })).toBe(true);
+    const fuelled = () =>
+      fuelTanksOf(registry, f.inventory.vehicles.get(f.id)!).reduce((sum, { item }) => {
+        const contents = item.liquidContents;
+        return sum + (contents?.kind === 'filled' ? contents.volumeMicrolitres : 0);
+      }, 0);
+    const filled = fuelled();
     f.seat();
     f.hold({ starter: true });
     f.run(2);
@@ -1510,6 +1541,7 @@ describe('a car on the game’s own physics', () => {
     f.session.drive.press('drive.gear.1');
     f.hold({ throttle: true });
     f.run(1);
+    expect(fuelled()).toBeLessThan(filled);
     const laden = carModelOf(registry, f.inventory.vehicles.get(f.id)!).massKg;
     expect(f.inventory.move(load, { kind: 'hand', side: 'left' }).ok).toBe(true);
     expect(carModelOf(registry, f.inventory.vehicles.get(f.id)!).massKg).toBeLessThan(laden);

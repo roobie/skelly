@@ -17,6 +17,7 @@ import {
   type AssembledVehicle,
   assembledVehicle,
   loadVehicleBlueprint,
+  type MassBody,
   type PlacedFitting,
   placedAsBuilt,
 } from './vehicleBlueprint.ts';
@@ -368,17 +369,23 @@ const shapeOf = (registry: Registry, fitting: Fitting): FittingShape => {
 export const placedFittings = (registry: Registry, vehicle: VehicleInstance): readonly PlacedFitting[] =>
   vehicle.fittings.map((fitting) => shapeOf(registry, fitting).placed);
 
-/** The build as one rigid body at rest, as it stands now: its fittings and what they hold. */
-export const assembledBuild = (registry: Registry, vehicle: VehicleInstance): AssembledVehicle => {
+/**
+ * The build as one rigid body at rest, as it stands now: its fittings, what they hold, and the `aboard` masses its
+ * caller knows to ride in it.
+ */
+export const assembledBuild = (
+  registry: Registry,
+  vehicle: VehicleInstance,
+  aboard: readonly MassBody[] = [],
+): AssembledVehicle => {
   const placed = placedFittings(registry, vehicle);
-  return assembledVehicle(
-    vehicle.blueprint ?? vehicle.placementKey,
-    placed,
-    vehicle.fittings.flatMap((fitting, index) => [
+  return assembledVehicle(vehicle.blueprint ?? vehicle.placementKey, placed, [
+    ...vehicle.fittings.flatMap((fitting, index) => [
       ...stowedBodies(registry, fitting),
       ...looseBodies(registry, fitting, placed[index]!),
     ]),
-  );
+    ...aboard,
+  ]);
 };
 
 const rigVehicle = (
