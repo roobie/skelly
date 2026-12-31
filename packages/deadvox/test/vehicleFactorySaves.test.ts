@@ -18,6 +18,7 @@ import { WEAR_ATTRIBUTE } from '@skelly/presentation/internal/render/partWear.ts
 import { VehicleMeshes, vehicleDrawing } from '@skelly/presentation/internal/render/vehicles.ts';
 import { BoxGeometry, Group, Mesh, MeshStandardMaterial, type Object3D } from 'three';
 import { beforeAll, describe, expect, it } from 'vitest';
+import { sizedPlacement } from './cargoFitSupport.ts';
 import { carriedAbout } from './parkedPoseSupport.ts';
 import { parkVehicles } from './parkVehicles.ts';
 import { ownDoorway } from './seatDoorwaySupport.ts';
@@ -169,7 +170,12 @@ const leavePaused = (
   operation: 'fit' | 'remove',
 ) => {
   const { inventory } = runtime;
-  const target = { id: fitting.id, ...copyVehicleWorkPlacement(fitting) };
+  // A fit of a cargo space says the size it marks out, which the floor it goes back on decides.
+  const placement =
+    operation === 'fit' && fitting.item.cargo
+      ? sizedPlacement(inventory, vehicle.id, { support: fitting.supportedBy![0]!, at: fitting.at }, fitting.item.cargo)
+      : copyVehicleWorkPlacement(fitting);
+  const target = { id: fitting.id, ...placement };
   const { timeGameMinutes } = inventory.vehiclePlacementService(vehicle.id, target, fitting.item.uid)!;
   must(
     said(

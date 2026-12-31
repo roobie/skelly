@@ -486,10 +486,26 @@ A loaded space goes onto another floor at its own size: its footprint, orientati
 packed in, so they stay, and only its height is worked out again for the new roof. Where a floor has several places for
 it, the work list offers the one that keeps the most height, the first in lattice order among equals, so a load is not
 squeezed under a low edge while the rest of the bed has room. A floor with no place says so before any time is spent.
-An empty space has no size, so nothing offers to fit it. See `packages/engine/src/core/inventory.ts`, `cargoPlaces`.
+The list makes no offer for an empty space, which has no size until one is marked out; see
+`packages/engine/src/core/inventory.ts`, `cargoPlaces`.
 
 A screen lays out a space's grid from the space itself, not from its item's definition, which has none
 (`packages/engine/src/core/cargoSpace.ts`, `itemContainer`).
+
+### Marking out a space
+
+One set of tie-downs marks out one space of any size on one floor. Nothing is charged or paid back by area, so trying
+another size costs only the work of fitting it; no space stretches across two floors, so each floor's own reach rule
+holds for all of it. While fitted it is named for the room it makes, and off the vehicle for what is carried.
+
+- **The rectangle follows the two cells alone,** not the path of the pointer, so dragging back frees an edge a part
+  stopped. A part stops only the direction it is in. See `packages/engine/src/core/cargoSpace.ts`, `sizeCargo`.
+- **It takes all the height the whole rectangle clears,** and a loaded one keeps its footprint. There is one size for
+  each outline, so a preview, the held job and a save can be checked against the floor.
+- **The item keeps no proposed size.** Place and size travel in the job's target, and the item takes them as the fit
+  commits, so a pause, a cancel, a refusal and a load leave it as it was.
+- **Nobody may be in the room it marks out** at Start, resume and completion: it has no collision to keep it off a
+  body. See `packages/engine/src/core/vehicleSettling.ts`, `somebodyInRoom`.
 
 ### A cargo space off the vehicle
 

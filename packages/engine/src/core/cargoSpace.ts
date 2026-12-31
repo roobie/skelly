@@ -25,6 +25,8 @@ export interface PlacementRegion {
   readonly face: (typeof VEHICLE_ADDON_FACES)[keyof typeof VEHICLE_ADDON_FACES];
   /** Free cells by `cellKey`, each with the metres clear above it. */
   readonly clearance: ReadonlyMap<string, number>;
+  /** The fitting that takes a cell, or leaves it less than a cell of room, by `cellKey`; none where the floor ends. */
+  readonly blockers: ReadonlyMap<string, string>;
   /** The lattice the load floor is drawn on, which cargo standing on it snaps to. */
   readonly lattice: Lattice;
 }
@@ -121,16 +123,22 @@ export const placementRegion = (
       clearance.set(key, addon.openClearanceCells ? addon.openClearanceCells * cellMetres : Number.POSITIVE_INFINITY);
     }
   }
+  const blockers = new Map<string, string>();
   for (const fitting of fittings) {
     for (const box of fitting === floor ? [] : drawnRoom(fittings, fitting)) {
-      narrow(clearance, box, plane, cells);
+      narrow({ clearance, blockers }, { box, by: fitting.id }, plane, cells);
     }
   }
-  return { support, plane, face, clearance, lattice };
+  return { support, plane, face, clearance, blockers, lattice };
 };
 
 /** A thin add-on may fit below an obstruction within the first cell, so keep its actual clearance. */
-const narrow = (clearance: Map<string, number>, box: ModelBox, plane: number, cells: FaceCells): void => {
+const narrow = (
+  { clearance, blockers }: { clearance: Map<string, number>; blockers: Map<string, string> },
+  { box, by }: { box: ModelBox; by: string },
+  plane: number,
+  cells: FaceCells,
+): void => {
   const axis = cells.face.normal;
   if (box.max[axis] <= plane + EPSILON) {
     return;
@@ -139,8 +147,15 @@ const narrow = (clearance: Map<string, number>, box: ModelBox, plane: number, ce
   for (const key of planCells(cells, box, false).filter((at) => clearance.has(at))) {
     if (standing) {
       clearance.delete(key);
+      blockers.set(key, by);
     } else {
-      clearance.set(key, Math.min(clearance.get(key)!, box.min[axis] - plane));
+      const above = box.min[axis] - plane;
+      if (above < clearance.get(key)!) {
+        clearance.set(key, above);
+        if (above < cells.metres - EPSILON) {
+          blockers.set(key, by);
+        }
+      }
     }
   }
 };
@@ -175,7 +190,7 @@ type Addon = NonNullable<PlacedFitting['addon']>;
  * the addon's open clearance: none where any of it is off the floor or has less than a cell of room.
  */
 const heightOver = (
-  { face, clearance }: PlacementRegion,
+  { face, clearance, lattice, plane }: PlacementRegion,
   [i0, k0]: readonly [number, number],
   cells: CargoCells,
   { addon, cellMetres }: { readonly addon: Addon; readonly cellMetres: number },
@@ -190,7 +205,29 @@ const heightOver = (
       }
     }
   }
-  return Math.floor(clear / cellMetres + EPSILON);
+  // The block is drawn on the floor's lattice, so its drawn top is what must clear what is above.
+  const axis = face.normal;
+  const top = (levels: number) => snap(lattice, plane + levels * cellMetres, axis) - snap(lattice, plane, axis);
+  let height = Math.floor(clear / cellMetres + EPSILON);
+  while (height > 0 && top(height) > clear + EPSILON) {
+    height -= 1;
+  }
+  return height;
+};
+
+/** The `at` of a fitting whose footprint of `cells` starts at floor cell (`i0`, `k0`). */
+const spotAt = (
+  { plane, face }: PlacementRegion,
+  [i0, k0]: readonly [number, number],
+  cells: CargoCells,
+  cellMetres: number,
+): [number, number, number] => {
+  const [a, b] = face.tangents;
+  const at: [number, number, number] = [0, 0, 0];
+  at[face.normal] = plane;
+  at[a] = (i0 + cells[a]! / 2) * cellMetres;
+  at[b] = (k0 + cells[b]! / 2) * cellMetres;
+  return at;
 };
 
 /**
@@ -203,38 +240,185 @@ export const footprintSpots = (
   cells: CargoCells,
   room: { readonly addon: Addon; readonly cellMetres: number },
 ): [number, number, number][] => {
-  const { plane, face, clearance } = floor;
-  const [a, b] = face.tangents;
   const spots: { at: [number, number, number]; height: number }[] = [];
-  for (const key of clearance.keys()) {
-    const [i0, k0] = key.split(',').map(Number) as [number, number];
-    const height = heightOver(floor, [i0, k0], cells, room);
+  for (const key of floor.clearance.keys()) {
+    const corner = key.split(',').map(Number) as [number, number];
+    const height = heightOver(floor, corner, cells, room);
     if (height > 0) {
-      const at: [number, number, number] = [0, 0, 0];
-      at[face.normal] = plane;
-      at[a] = (i0 + cells[a]! / 2) * room.cellMetres;
-      at[b] = (k0 + cells[b]! / 2) * room.cellMetres;
-      spots.push({ at, height });
+      spots.push({ at: spotAt(floor, corner, cells, room.cellMetres), height });
     }
   }
   return spots.sort((first, second) => second.height - first.height).map(({ at }) => at);
 };
 
+/** A cell of a load floor, by its indices along the face's two tangents (`PlacementRegion.face.tangents`). */
+export type FloorCell = readonly [a: number, b: number];
+
+/** A load floor mapped once for a cargo space: its free cells, and what takes the rest. */
+export interface CargoFloor {
+  readonly region: PlacementRegion;
+  readonly addon: Addon;
+  readonly cellMetres: number;
+}
+
+export const cargoFloor = (
+  fittings: readonly PlacedFitting[],
+  support: string,
+  addon: Addon,
+  cellMetres: number,
+): CargoFloor | undefined => {
+  const region = placementRegion(fittings, support, cellMetres, addon);
+  return region && { region, addon, cellMetres };
+};
+
+/** A cell that stops a rectangle, and the fitting that takes it; no part where the floor ends. */
+export interface StoppedCell {
+  readonly cell: FloorCell;
+  readonly part: string | undefined;
+}
+
+/** Where a proposed cargo space stands, and its size: what the fit command, the held job and the commit all carry. */
+export interface CargoPlacement {
+  readonly at: [number, number, number];
+  readonly supportedBy: string[];
+  readonly cargo: [number, number, number];
+}
+
+/** What a drag or an outline on a floor comes to. */
+export interface CargoSizing {
+  /** The rectangle's opposite corners, both inside it. */
+  readonly low: FloorCell;
+  readonly high: FloorCell;
+  /** Its size in cells along x, y and z; no height where it is refused. */
+  readonly cells: CargoCells;
+  /** The cells that stopped it, in the order the rectangle met them. */
+  readonly stopped: readonly StoppedCell[];
+  /** Undefined where nothing can stand there: the first cell is taken, or a fixed outline does not clear. */
+  readonly placement: CargoPlacement | undefined;
+}
+
+const stoppedAt = (floor: CargoFloor, cell: FloorCell): StoppedCell | undefined =>
+  heightOver(floor.region, cell, [1, 1, 1], floor) > 0
+    ? undefined
+    : { cell, part: floor.region.blockers.get(cellKey(...cell)) };
+
+/** The whole numbers from `from` to `to`, both among them. */
+const through = (from: number, to: number): number[] =>
+  Array.from({ length: Math.abs(to - from) + 1 }, (_, step) => from + (to < from ? -step : step));
+
+const cellsBetween = (low: FloorCell, high: FloorCell): FloorCell[] =>
+  through(low[0], high[0]).flatMap((i) => through(low[1], high[1]).map((k): FloorCell => [i, k]));
+
 /**
- * The height in cells a loaded cargo space takes where `candidate`, one cell high, stands: all the room over its floor
- * up to its open clearance. One where there is not even that, for the fit check to refuse.
+ * The rectangle grown from `anchor` toward `to` by full strips, in the order the straight line between them crosses
+ * cell boundaries, the first tangent first where it crosses two at once. A strip with a taken cell stops its own
+ * direction for good and the other goes on. It depends on the two cells alone, so dragging back frees a stopped edge.
  */
-export const roomHeight = (present: readonly PlacedFitting[], candidate: PlacedFitting, cellMetres: number): number => {
-  const addon = candidate.addon!;
-  const floor = placementRegion(present, candidate.supportedBy[0]!, cellMetres, addon);
-  if (!(floor && candidate.cargo)) {
-    return 1;
+const grownFrom = (floor: CargoFloor, anchor: FloorCell, to: FloorCell) => {
+  const want = [Math.abs(to[0] - anchor[0]), Math.abs(to[1] - anchor[1])] as const;
+  const toward = [Math.sign(to[0] - anchor[0]), Math.sign(to[1] - anchor[1])] as const;
+  const reached: [number, number] = [0, 0];
+  const halted = [false, false];
+  const stopped: StoppedCell[] = [];
+  const end = (side: 0 | 1): number => anchor[side] + toward[side] * reached[side];
+  for (;;) {
+    const open = ([0, 1] as const).filter((side) => !halted[side] && reached[side] < want[side]);
+    if (open.length === 0) {
+      break;
+    }
+    // The next crossing along an axis lies at (2 reached + 1) / (2 want) of the line.
+    const [axis] = open.sort((a, b) => (2 * reached[a] + 1) * want[b] - (2 * reached[b] + 1) * want[a] || a - b) as [
+      0 | 1,
+    ];
+    const other = axis === 0 ? 1 : 0;
+    const edge = end(axis) + toward[axis];
+    const blocked = through(anchor[other], end(other)).flatMap((along) => {
+      const cell: FloorCell = axis === 0 ? [edge, along] : [along, edge];
+      return stoppedAt(floor, cell) ?? [];
+    });
+    if (blocked.length > 0) {
+      halted[axis] = true;
+      stopped.push(...blocked);
+    } else {
+      reached[axis] += 1;
+    }
   }
-  const { cells } = candidate.cargo;
-  const [a, b] = floor.face.tangents;
-  const { min } = bounds(roomBoxes(candidate));
-  const corner = [Math.round(min[a] / cellMetres), Math.round(min[b] / cellMetres)] as const;
-  return Math.max(1, heightOver(floor, corner, cells, { addon, cellMetres }));
+  const corner: FloorCell = [end(0), end(1)];
+  return {
+    low: [Math.min(anchor[0], corner[0]), Math.min(anchor[1], corner[1])] as const,
+    high: [Math.max(anchor[0], corner[0]), Math.max(anchor[1], corner[1])] as const,
+    stopped,
+  };
+};
+
+/**
+ * The cargo space the two cells `anchor` and `to` mark out, at the most height the whole rectangle clears. A loaded
+ * space keeps its `footprint`, in tangent order: its outline starts at `anchor`, its lowest cell, and `to` is not read.
+ */
+export const sizeCargo = (
+  floor: CargoFloor,
+  anchor: FloorCell,
+  to: FloorCell,
+  footprint?: readonly [number, number],
+): CargoSizing => {
+  let low = anchor;
+  let high = anchor;
+  let stopped: readonly StoppedCell[];
+  if (footprint) {
+    high = [anchor[0] + footprint[0] - 1, anchor[1] + footprint[1] - 1];
+    stopped = cellsBetween(low, high).flatMap((cell) => stoppedAt(floor, cell) ?? []);
+  } else {
+    const taken = stoppedAt(floor, anchor);
+    if (taken) {
+      stopped = [taken];
+    } else {
+      ({ low, high, stopped } = grownFrom(floor, anchor, to));
+    }
+  }
+  const [a, b] = floor.region.face.tangents;
+  const cells: [number, number, number] = [0, 0, 0];
+  cells[a] = high[0] - low[0] + 1;
+  cells[b] = high[1] - low[1] + 1;
+  cells[floor.region.face.normal] = heightOver(floor.region, low, cells, floor);
+  const placement =
+    cells[floor.region.face.normal] > 0
+      ? { at: spotAt(floor.region, low, cells, floor.cellMetres), supportedBy: [floor.region.support], cargo: cells }
+      : undefined;
+  return { low, high, cells, stopped, placement };
+};
+
+/** A cargo space's footprint as `sizeCargo` takes it. */
+export const cargoFootprint = ({ region }: CargoFloor, cells: CargoCells): [number, number] => {
+  const [a, b] = region.face.tangents;
+  return [cells[a]!, cells[b]!];
+};
+
+/** The lowest cell of the footprint of `cells` centred on `at`. */
+export const cargoCorner = (
+  { region, cellMetres }: CargoFloor,
+  at: readonly [number, number, number],
+  cells: CargoCells,
+): FloorCell => {
+  const [a, b] = region.face.tangents;
+  return [Math.round(at[a] / cellMetres - cells[a]! / 2), Math.round(at[b] / cellMetres - cells[b]! / 2)];
+};
+
+/**
+ * Whether `proposed` is a placement and size `sizeCargo` makes on `floor`. A space that carries a load must also keep
+ * the footprint of `load`.
+ */
+export const madeBySizing = (
+  floor: CargoFloor,
+  proposed: { readonly at: readonly [number, number, number]; readonly cargo: CargoCells },
+  load: CargoCells | undefined,
+): boolean => {
+  const footprint = cargoFootprint(floor, load ?? proposed.cargo);
+  const corner = cargoCorner(floor, proposed.at, proposed.cargo);
+  const made = sizeCargo(floor, corner, corner, footprint).placement;
+  return (
+    made?.cargo.every((cells, axis) => cells === proposed.cargo[axis]) === true &&
+    made.at.every((value, axis) => value === proposed.at[axis])
+  );
 };
 
 /**
@@ -317,13 +501,17 @@ export const fitIssue = (
     }
   }
   const all = [...present, candidate];
+  // Cargo is compared as drawn on both sides, or two spaces side by side could meet by their authored floats.
+  const room = drawnRoom(all, candidate);
   const hold = present.find(
-    (fitting) =>
-      fitting.cargo &&
-      drawnRoom(all, fitting).some((box) => roomBoxes(candidate).some((other) => overlaps(box, other))),
+    (fitting) => fitting.cargo && drawnRoom(all, fitting).some((box) => room.some((other) => overlaps(box, other))),
   );
   return hold && `${candidate.id} would stand inside cargo space ${hold.id}`;
 };
+
+/** `item` as it will be once fitted at `cargo`, for judging a fit: the item itself changes only as the fit commits. */
+export const sizedAs = (item: Item, cargo: CargoCells | undefined): Item =>
+  cargo ? { ...item, cargo: [...cargo], pockets: item.pockets ?? [[]] } : item;
 
 /**
  * Disassembly keeps size and contents on the item so refitting cannot erase either

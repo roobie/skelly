@@ -7,7 +7,22 @@ import type { Actor, ActorState } from './actorState.ts';
 import type { CellRepair } from './blockDamage.ts';
 import { BlockEntities, type BlockEntity, type EntitySpec } from './blockEntities.ts';
 import { claimed } from './capabilities.ts';
-import { cargoSpaceItem, fitIssue, footprintSpots, itemContainer, placementRegion, roomHeight } from './cargoSpace.ts';
+import {
+  type CargoCells,
+  type CargoFloor,
+  type CargoPlacement,
+  type CargoSizing,
+  cargoCorner,
+  cargoFloor,
+  cargoFootprint,
+  cargoSpaceItem,
+  type FloorCell,
+  fitIssue,
+  footprintSpots,
+  itemContainer,
+  madeBySizing,
+  sizeCargo,
+} from './cargoSpace.ts';
 import { DEFAULT_HANDED_CHARACTER, dominantSide, type HandedCharacter, offSide } from './character.ts';
 import { compareCodeUnits } from './codeUnitOrder.ts';
 import { batteryCapacityMicrojoules } from './consumable.ts';
@@ -139,11 +154,13 @@ import {
   type KeptFactory,
   keepFactory,
   type SavedVehiclesState,
+  sameCargoSize,
   sameVehiclePlacement,
   shutAway,
   siteWiring,
   underRemoval,
   type VehicleFactory,
+  type VehicleInstallPlacement,
   type VehicleInstance,
   VehicleInstances,
   type VehicleInstancesState,
@@ -258,13 +275,11 @@ export type Target =
 export interface CargoPlace {
   readonly id: string;
   readonly support: string;
-  readonly placement: VehicleWorkPlacement | undefined;
-  /** The size the space takes there. */
-  readonly cargo: [number, number, number] | undefined;
+  readonly placement: CargoPlacement | undefined;
 }
 
 export interface VehicleTransfer {
-  placement: VehicleWorkPlacement;
+  placement: VehicleInstallPlacement;
   kind: 'install' | 'remove';
   vehicleId: number;
   fittingId: string;
@@ -326,6 +341,19 @@ export type Plan =
 export const SIDES: readonly HandSide[] = ['right', 'left'];
 const other = (side: HandSide): HandSide => (side === 'right' ? 'left' : 'right');
 const pileKey = (pos: Readonly<Vec3>) => pos.join(',');
+/** Puts back the size and pocket a refused fit gave a cargo space. */
+const restoreSize = (item: Item, { cargo, pockets }: { [K in 'cargo' | 'pockets']: Item[K] | undefined }): void => {
+  if (cargo) {
+    item.cargo = cargo;
+  } else {
+    Reflect.deleteProperty(item, 'cargo');
+  }
+  if (pockets) {
+    item.pockets = pockets;
+  } else {
+    Reflect.deleteProperty(item, 'pockets');
+  }
+};
 const refuse = (reason: string): Plan => ({ ok: false, reason });
 const spotPart = ({ at, ontoUid, reserved }: { at?: Spot; ontoUid?: number; reserved?: true }) => ({
   ...(at ? { at: { ...at } } : {}),
@@ -675,6 +703,8 @@ export class Inventory {
   readonly entities: BlockEntities;
   readonly vehicles = new VehicleInstances();
   private readonly fits = new KeptGeometry();
+  /** Floor maps apart from the fit answers, so a long work list cannot evict the one under a pointer. */
+  private readonly floors = new KeptGeometry();
   /** Goes up on every change, so views know when to redraw. */
   version = 0;
   /** Whether a pile's block is within reach; the game sets it from the player's position. */
@@ -987,7 +1017,7 @@ export class Inventory {
             vehicle,
             { id: fittingId, ...copyVehicleWorkPlacement(placement), ...(site ? siteWiring(site) : {}) },
             item,
-            { vehicleId, finishes },
+            { vehicleId, finishes, size: placement.cargo },
           )
         : this.removeVehiclePart(vehicle, item, request);
     // The last part out ends the build, which then has nowhere to be carried.
@@ -1008,6 +1038,7 @@ export class Inventory {
     return (
       target.id === fittingId &&
       sameVehiclePlacement(target, placement) &&
+      sameCargoSize(target, placement) &&
       (job.operation === 'fit') === (kind === 'install') &&
       (job.operation === 'remove' || job.components[0]!.uid === itemUid)
     );
@@ -1256,11 +1287,8 @@ export class Inventory {
     return this.heldRefusal(item, from) ?? this.targetTakesNothing(target);
   }
 
-  /** Why a cargo space itself can't be handled onto or off a vehicle. */
+  /** Why a cargo space can't be handled onto or off a vehicle. */
   private handledCargoRefusal(item: Item): string | undefined {
-    if (defOf(this.registry, item.type).vehicle?.cargoSpace && !item.cargo) {
-      return coreMessage(this.registry, 'partDoesNotFit');
-    }
     return tooHeavyForHands(this.registry, item) ? coreMessage(this.registry, 'loadTooHeavy') : undefined;
   }
 
@@ -1306,7 +1334,7 @@ export class Inventory {
     vehicle: VehicleInstance,
     placement: VehicleInstance['sites'][number],
     item: Item,
-    { vehicleId, finishes }: { vehicleId: number; finishes: boolean },
+    { vehicleId, finishes, size }: { vehicleId: number; finishes: boolean; size: CargoCells | undefined },
   ): string | undefined {
     const from = this.locate(item);
     if (!from || from.kind === 'vehicle' || vehicle.fittings.some(({ id }) => id === placement.id)) {
@@ -1320,10 +1348,11 @@ export class Inventory {
     if (finishes) {
       this.settleFood(item, from);
     }
-    const { cargo } = item;
-    const sized = this.sizedCargo(this.placedBeside(vehicle, item.uid), placement, item);
-    if (sized) {
-      item.cargo = sized;
+    // A cargo space takes its proposed size only here, where the fit commits.
+    const { cargo, pockets } = item;
+    if (size) {
+      item.cargo = [...size];
+      item.pockets ??= [[]];
     }
     const refusal = this.replaceVehicle(
       vehicleId,
@@ -1333,9 +1362,7 @@ export class Inventory {
       'partDoesNotFit',
     );
     if (refusal) {
-      if (cargo) {
-        item.cargo = cargo;
-      }
+      restoreSize(item, { cargo, pockets });
       return refusal;
     }
     if (!finishes) {
@@ -1478,8 +1505,21 @@ export class Inventory {
     if (!this.supportsVehiclePlacement(vehicle, target, part)) {
       return coreMessage(this.registry, 'partNeedsSupport');
     }
-    const stands = Boolean(site?.service || part.addon) && this.fitsAmongParts(vehicleId, target, item, site?.drive);
+    const stands = Boolean(site?.service || part.addon) && this.standsAmongParts(vehicleId, target, item, site?.drive);
     return stands ? undefined : coreMessage(this.registry, 'partDoesNotFit');
+  }
+
+  /** `fitsAmongParts`, and for a part not yet on the vehicle, at a size the floor would make. */
+  private standsAmongParts(
+    vehicleId: number,
+    target: VehicleWorkTarget,
+    item: Item,
+    drive: VehicleInstance['sites'][number]['drive'],
+  ): boolean {
+    const fitted = this.vehicles.get(vehicleId)!.fittings.some(({ item: owned }) => owned.uid === item.uid);
+    return (
+      (fitted || this.proposedSizeHolds(vehicleId, target, item)) && this.fitsAmongParts(vehicleId, target, item, drive)
+    );
   }
 
   /**
@@ -1510,7 +1550,7 @@ export class Inventory {
     drive: VehicleInstance['sites'][number]['drive'],
   ): boolean {
     const present = this.placedBeside(vehicle, item.uid);
-    const cargo = this.sizedCargo(present, target, item);
+    const cargo = target.cargo ?? item.cargo;
     const candidate = placeFitting(this.registry, {
       ...target,
       ...(drive ? { drive } : {}),
@@ -1539,20 +1579,50 @@ export class Inventory {
   }
 
   /**
-   * The size `item` takes at `target` beside `present`: a cargo space keeps its footprint, at the height the room over
-   * its floor there allows, so a load is not held to the roof it was last under. Other parts have none.
+   * The map of the load floor `support` for the cargo space `type`, kept while the build stands as it is, since a
+   * pointer moving over it asks on every move.
    */
-  private sizedCargo(
-    present: readonly PlacedFitting[],
-    target: VehicleWorkTarget,
-    { type, cargo }: Item,
-  ): [number, number, number] | undefined {
-    if (!cargo || target.supportedBy.length !== 1) {
-      return cargo && [...cargo];
+  cargoFloorOf(vehicleId: number, support: string, type: string): CargoFloor | undefined {
+    const vehicle = this.vehicles.get(vehicleId);
+    const part = this.registry.items.get(type)?.vehicle;
+    if (!(vehicle && part?.cargoSpace && part.addon)) {
+      return undefined;
     }
-    const low = placeFitting(this.registry, { ...target, part: type, cargo: [cargo[0], 1, cargo[2]] });
-    const height = roomHeight(present, low, claimed(this.registry.inventory, 'player')!.cellMetres);
-    return [cargo[0], height, cargo[2]];
+    const { addon } = part;
+    return this.floors.get(this.vehicles, vehicleId, JSON.stringify([support, type]), () => {
+      // No item has uid 0, so the floor is mapped with every part the build holds.
+      const present = this.placedBeside(vehicle, 0);
+      return cargoFloor(present, support, addon, claimed(this.registry.inventory, 'player')!.cellMetres);
+    });
+  }
+
+  /**
+   * What the cargo space `itemUid` comes to on the load floor `support`, dragged from cell `anchor` to cell `to`
+   * (`cargoSpace.ts`, `sizeCargo`): a loaded one keeps its footprint. Undefined where `support` is no load floor.
+   */
+  cargoSizing(
+    vehicleId: number,
+    support: string,
+    itemUid: number,
+    { anchor, to }: { readonly anchor: FloorCell; readonly to: FloorCell },
+  ): CargoSizing | undefined {
+    const item = this.itemByUid(itemUid);
+    const floor = item && this.cargoFloorOf(vehicleId, support, item.type);
+    return floor && sizeCargo(floor, anchor, to, item.cargo && cargoFootprint(floor, item.cargo));
+  }
+
+  /** Whether `target` carries the size a fit of `item` takes there, and no size for a part that takes none. */
+  private proposedSizeHolds(vehicleId: number, target: VehicleWorkTarget, item: Item): boolean {
+    if (!defOf(this.registry, item.type).vehicle?.cargoSpace) {
+      return !target.cargo;
+    }
+    const [support, ...more] = target.supportedBy;
+    const { cargo, at } = target;
+    if (!(cargo && support !== undefined && more.length === 0)) {
+      return false;
+    }
+    const floor = this.cargoFloorOf(vehicleId, support, item.type);
+    return floor !== undefined && madeBySizing(floor, { at, cargo }, item.cargo);
   }
 
   /**
@@ -1574,29 +1644,22 @@ export class Inventory {
 
   private findCargoPlaces(vehicleId: number, item: Item, addon: NonNullable<PlacedFitting['addon']>): CargoPlace[] {
     const vehicle = this.vehicles.get(vehicleId)!;
-    const cell = claimed(this.registry.inventory, 'player')!.cellMetres;
-    const present = this.placedBeside(vehicle, item.uid);
-    return present.flatMap(({ id: support }): CargoPlace[] => {
-      const floor = placementRegion(present, support, cell, addon);
+    return vehicle.fittings.flatMap(({ id: support }): CargoPlace[] => {
+      const floor = this.cargoFloorOf(vehicleId, support, item.type);
       if (!floor) {
         return [];
       }
       const id = `cargo_${item.uid}_${support}`;
-      for (const at of footprintSpots(floor, item.cargo!, { addon, cellMetres: cell })) {
-        const placement: VehicleWorkPlacement = { at, supportedBy: [support] };
-        if (this.fitsAmongParts(vehicleId, { id, ...placement }, item, undefined)) {
-          return [{ id, support, placement, cargo: this.sizedCargo(present, { id, ...placement }, item)! }];
+      const footprint = cargoFootprint(floor, item.cargo!);
+      for (const at of footprintSpots(floor.region, item.cargo!, { addon, cellMetres: floor.cellMetres })) {
+        const corner = cargoCorner(floor, at, item.cargo!);
+        const { placement } = sizeCargo(floor, corner, corner, footprint);
+        if (placement && this.fitsAmongParts(vehicleId, { id, ...placement }, item, undefined)) {
+          return [{ id, support, placement }];
         }
       }
-      return [{ id, support, placement: undefined, cargo: undefined }];
+      return [{ id, support, placement: undefined }];
     });
-  }
-
-  /** The size the cargo space `itemUid` takes at `target` on the build; none for another part. */
-  cargoSizeAt(vehicleId: number, target: VehicleWorkTarget, itemUid: number): [number, number, number] | undefined {
-    const vehicle = this.vehicles.get(vehicleId);
-    const item = this.itemByUid(itemUid);
-    return vehicle && item && this.sizedCargo(this.placedBeside(vehicle, itemUid), target, item);
   }
 
   /** `rest` says where the build comes to stand, once it is known what it is made of. */

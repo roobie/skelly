@@ -265,7 +265,7 @@ import { VehicleParts } from '../core/vehicleParts.ts';
 import { applyPose } from '../core/vehiclePose.ts';
 import { buildFramePose, seatedKitHulls } from '../core/vehicleProjection.ts';
 import { completeVehiclePart } from '../core/vehicleRemoval.ts';
-import { planSettling } from '../core/vehicleSettling.ts';
+import { planSettling, somebodyInRoom } from '../core/vehicleSettling.ts';
 import { vehicleInCells, vehicleRays, vehicleSolids } from '../core/vehicleSolids.ts';
 import { deepWater, type LiquidAt, waterAtFeet, waterMotion } from '../core/water.ts';
 import { playerWearHooks, wearMeleeWeaponOnHit } from '../core/wear.ts';
@@ -1897,7 +1897,13 @@ export const createSession = (options: SessionOptions) => {
       },
       parts: partHostsBySite({
         slot: housingPartHosts(inventory),
-        vehicle: vehiclePartHosts(inventory, transferVehiclePart, settleVehicleJob),
+        vehicle: vehiclePartHosts(inventory, transferVehiclePart, settleVehicleJob, (vehicleId, boxes) =>
+          somebodyInRoom(
+            inventory,
+            { player: bodyAmongBodies, others: standingActorBodies },
+            { vehicleId, blockSize: s, boxes },
+          ),
+        ),
       }),
       rubble: { clear: clearRubbleCell },
       handle: (piece) => handlePiece(piece),

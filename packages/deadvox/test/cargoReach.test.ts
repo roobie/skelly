@@ -8,7 +8,7 @@ import { reachTuning } from '@skelly/engine/sim';
 import { copyVehicleWorkPlacement } from '@skelly/engine/vehicles';
 import type { Vec3 } from '@skelly/engine/world';
 import { describe, expect, it } from 'vitest';
-import { fitCargo } from './cargoFitSupport.ts';
+import { fitCargo, sizedPlacement } from './cargoFitSupport.ts';
 import { blockId, createRuntime, registry, scale } from './snapshotTestSupport.ts';
 
 const s = scale.blockSize;
@@ -207,13 +207,17 @@ describe('reaching a cargo space', () => {
     spare.cargo = [6, 4, 6];
     spare.pockets = [[]];
     const floor = van.partOf('box_floor').boxes;
-    const [placement] = legalAddonPlacements(registry, spare, inventory.vehicles.get(id)!).flatMap(
-      (region) => region.cells,
+    const [region] = legalAddonPlacements(registry, spare, inventory.vehicles.get(id)!);
+    const placement = sizedPlacement(
+      inventory,
+      id,
+      { support: region!.support, at: region!.cells[0]!.at },
+      spare.cargo,
     );
     expect(inventory.add(spare, { kind: 'hand', side: 'right' })).toBe(true);
     const refusal = () =>
       van.runtime.session.crafting.previewPartService({
-        target: { kind: 'vehicle', vehicleId: id, site: { id: 'fitted_cargo', ...placement! } },
+        target: { kind: 'vehicle', vehicleId: id, site: { id: 'fitted_cargo', ...placement } },
         operation: 'fit',
         itemUid: spare.uid,
       })!.refusal;

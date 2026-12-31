@@ -115,7 +115,7 @@ describe('factory cargo spaces', () => {
     ).toBeUndefined();
     const fitted = spaceOf(inventory, truck).item;
     expect(fitted.uid).toBe(space.uid);
-    expect(snapshotItem(fitted)).toEqual({ ...loaded, cargo: floor!.cargo });
+    expect(snapshotItem(fitted)).toEqual({ ...loaded, cargo: floor!.placement!.cargo });
     expect(gridOf(inventory, fitted)).toEqual(grid);
     const [width, height, depth] = fitted.cargo!;
     expect([width, depth]).toEqual([loaded.cargo![0], loaded.cargo![2]]);
@@ -160,7 +160,7 @@ describe('factory cargo spaces', () => {
     player.body.pos[0] = (rear - limit / 4) / s;
 
     const offer = runtime.session.crafting.vehicleCargoOffers(id).find(({ placement }) => placement)!;
-    const [, offered] = offer.cargo!;
+    const [, offered] = offer.placement!.cargo;
     const legal = (height: number) =>
       legalAddonPlacements(inventory.registry, space(height), inventory.vehicles.get(id)!)
         .filter(({ support }) => support === offer.support)
@@ -186,7 +186,7 @@ describe('factory cargo spaces', () => {
     const { work } = inventory.vehicles.get(id)!.work!;
     runtime.sim.scheduler.advance(work!.duration / runtime.sim.clock.ratio + 1);
     const fitted = inventory.vehicles.get(id)!.fittings.find(({ item }) => item.uid === load.uid)!;
-    expect([fitted.item.cargo, fitted.at]).toEqual([offer.cargo, offer.placement!.at]);
+    expect([fitted.item.cargo, fitted.at]).toEqual([offer.placement!.cargo, offer.placement!.at]);
   });
 
   it('keeps the places it worked out until the build changes, since the work list asks on every redraw', () => {

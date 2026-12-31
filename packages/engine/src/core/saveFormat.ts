@@ -670,6 +670,7 @@ const workSchemas = {
           at: vec3,
           mirror: opt(enumeration([true])),
           supportedBy: arr(str({ id: true })),
+          cargo: opt(arr(positiveInt)),
         }),
       }),
     ),

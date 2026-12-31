@@ -13,6 +13,7 @@ import {
   type ConvexSource,
   convexPiece,
   type TurnedBox,
+  transformSource,
 } from './convexQuery.ts';
 import type { Vec3 } from './coords.ts';
 import { coreMessage } from './coreText.ts';
@@ -367,6 +368,21 @@ type Stopped = Required<Pick<Settling, 'refusal'>>;
 const somebodyIn = (registry: Registry, who: 'player' | 'other'): Stopped => ({
   refusal: actionText(registry).vehicleParts.inTheWay[who],
 });
+
+/**
+ * The refusal for a body standing in `boxes`, given in the build's own frame: room marked out on a floor has nothing to
+ * collide with, so nothing else keeps it off somebody.
+ */
+export const somebodyInRoom = (
+  { registry, vehicles }: Inventory,
+  { player, others }: Pick<SettleSurroundings, 'player' | 'others'>,
+  { vehicleId, blockSize, boxes }: { vehicleId: number; blockSize: number; boxes: readonly ModelBox[] },
+): string | undefined => {
+  const pose = buildFramePose(vehicles, blockSize, vehicleId);
+  const pieces = boxes.map((box) => convexPiece(transformSource(boxSource(box), (corner) => applyPose(pose, corner))));
+  const body = bodyInTheWay((standing) => bodyOverlapsPieces(standing, pieces, blockSize), player(), others());
+  return body && somebodyIn(registry, body).refusal;
+};
 
 /** Who or what the pieces would be in, in the player's words. */
 const foundIn = (

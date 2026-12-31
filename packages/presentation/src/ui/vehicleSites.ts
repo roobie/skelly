@@ -77,12 +77,6 @@ export interface VehicleSiteSource {
       | { readonly type: string }
       | { readonly mount: string },
   ) => { readonly position: Triple; readonly size: Triple } | undefined;
-  /** The size the cargo space `itemUid` takes at a place; none for another part. */
-  readonly cargoSize: (
-    vehicleId: number,
-    target: Parameters<Session['inventory']['cargoSizeAt']>[1],
-    itemUid: number,
-  ) => [number, number, number] | undefined;
   /** Why the starter would be refused; a running engine never is. */
   readonly refusal: (vehicleId: number) => StarterRefusal | undefined;
   /** What the build lacks to drive, running or not. */
@@ -258,7 +252,6 @@ export const vehicleSiteSource = (
         { build: vehicle, built: inventory.vehicles.builtRevision },
       );
     },
-    cargoSize: (vehicleId, target, itemUid) => inventory.cargoSizeAt(vehicleId, target, itemUid),
     refusal: (vehicleId) => {
       const running = inventory.vehicles.driven(vehicleId)?.powertrain?.running;
       return running ? undefined : starterRefusal(registry, inventory.vehicles.get(vehicleId)!);
@@ -342,10 +335,14 @@ const readLater = (
   };
 };
 
-const targetAt = ({ vehicleId }: Context, placement: Placement): FitTarget => ({
+const targetAt = (
+  { vehicleId }: Context,
+  placement: Placement,
+  cargo?: [number, number, number] | undefined,
+): FitTarget => ({
   kind: 'vehicle',
   vehicleId,
-  site: { id: placement.id, ...copyVehicleWorkPlacement(placement) },
+  site: { id: placement.id, ...copyVehicleWorkPlacement(placement), ...(cargo ? { cargo } : {}) },
 });
 
 /** A removal of the part at a place, judged as the command would judge it. */
@@ -492,7 +489,7 @@ const vacantSite = (
 /** A loose loaded cargo space offered a place on one of the build's load floors, or told that floor has no room. */
 const cargoSite = (
   context: Context,
-  { id, itemUid, placement, cargo }: ReturnType<VehicleSiteSource['cargoOffers']>[number],
+  { id, itemUid, placement }: ReturnType<VehicleSiteSource['cargoOffers']>[number],
 ): WorkSite => {
   const { source } = context;
   const { registry } = source;
@@ -510,11 +507,12 @@ const cargoSite = (
       () => [{ row, start: undefined }],
     );
   }
+  const { cargo } = placement;
   const at = { id, ...placement };
-  const target = targetAt(context, at);
+  const target = targetAt(context, at, cargo);
   return readLater(
     site,
-    anchorAt(context, at, () => ({ itemUid, ...(cargo ? { cargo } : {}) })),
+    anchorAt(context, at, () => ({ itemUid, cargo })),
     () => {
       const option = source.service({ target, operation: 'fit', itemUid });
       return option
@@ -683,9 +681,8 @@ const sitesOf = (context: Context): WorkSite[] => {
     if (!spare) {
       return { type: held!.part };
     }
-    const target = { id: held!.target.id, ...copyVehicleWorkPlacement(held!.target) };
-    const cargo = source.cargoSize(vehicleId, target, spare.uid);
-    return { itemUid: spare.uid, ...(cargo ? { cargo } : {}) };
+    const { cargo } = held!.target;
+    return { itemUid: spare.uid, ...(cargo ? { cargo: [...cargo] as [number, number, number] } : {}) };
   };
   const fittings = new Map(vehicle.fittings.map((fitting) => [fitting.id, fitting]));
   const start = startOf(registry, vehicle);

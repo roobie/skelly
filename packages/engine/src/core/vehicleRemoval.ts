@@ -1,4 +1,5 @@
 import type { CanonicalTerrain } from './canonicalTerrain.ts';
+import { sizedAs } from './cargoSpace.ts';
 import type { createColumnSupply } from './columnSupply.ts';
 import { CHUNK, toChunk, type Vec3 } from './coords.ts';
 import { coreMessage } from './coreText.ts';
@@ -90,7 +91,12 @@ const fittingsAfter = (
   const site = vehicle.sites.find(({ id }) => id === fittingId);
   return [
     ...vehicle.fittings,
-    { id: fittingId, ...copyVehicleWorkPlacement(placement), ...(site ? siteWiring(site) : {}), item },
+    {
+      id: fittingId,
+      ...copyVehicleWorkPlacement(placement),
+      ...(site ? siteWiring(site) : {}),
+      item: sizedAs(item, placement.cargo),
+    },
   ];
 };
 
