@@ -198,6 +198,7 @@ export type OperationKind =
   | 'craft'
   | 'repair'
   | 'sharpen'
+  | 'process'
   | 'disassembly'
   | 'salvage'
   | 'liquidRecover'

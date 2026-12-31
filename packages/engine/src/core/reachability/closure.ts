@@ -148,6 +148,10 @@ export interface ClosureResult {
   readonly getInternalError: () => { readonly goalId: string; readonly reason: string } | undefined;
 }
 
+/** The recipe whose result an operation makes, for the operations that make one. */
+const makingRecipe = (registry: Registry, { kind, recipeId }: Operation) =>
+  (kind === 'craft' || kind === 'process') && recipeId ? registry.recipes.get(recipeId) : undefined;
+
 export const collectCraftedOutputs = (
   registry: Registry,
   closure: ClosureResult,
@@ -156,10 +160,7 @@ export const collectCraftedOutputs = (
   const blocks = new Set<string>();
   const entities = new Set<string>();
   for (const op of closure.admittedOps.values()) {
-    if (op.kind !== 'craft' || !op.recipeId) {
-      continue;
-    }
-    const recipe = registry.recipes.get(op.recipeId);
+    const recipe = makingRecipe(registry, op);
     if (!recipe) {
       continue;
     }

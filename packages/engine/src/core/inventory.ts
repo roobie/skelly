@@ -5354,6 +5354,7 @@ const validateCraftWorkItem = (
   const recipe = sourceRecipe && recipeForDestination(sourceRecipe, work.destination);
   if (
     !recipe ||
+    recipe.kind === 'process' ||
     (work.machine !== undefined) !== isMachineStation(registry, recipe.workstation) ||
     (recipe.kind === 'repair') !== (work.repairTarget !== undefined && work.repairAmount !== undefined) ||
     (work.repairTarget === undefined) !== (work.repairAmount === undefined) ||

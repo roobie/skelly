@@ -256,6 +256,9 @@ const recipeRequirements = (recipe: RecipeDef): Requirement[] => {
   if (recipe.heat) {
     requires.push({ kind: 'heat', level: recipe.heat.level });
   }
+  if (recipe.processor !== undefined) {
+    requires.push({ kind: 'placed', type: recipe.processor }, { kind: 'firestarter' });
+  }
   if (recipe.repair?.entity) {
     requires.push({ kind: 'placed', type: recipe.repair.entity });
   } else if (recipe.repair?.block) {
@@ -328,6 +331,9 @@ const recipeKind = (recipe: RecipeDef): OperationKind => {
   if (recipe.activation === 'sharpen') {
     return 'sharpen';
   }
+  if (recipe.kind === 'process') {
+    return 'process';
+  }
   return recipe.repair ? 'repair' : 'craft';
 };
 
@@ -363,7 +369,8 @@ const buildRecipeOps = (params: {
     consumes,
     mints,
     transitions,
-    awards: recipeAwards(registry, recipe),
+    // A process runs with nobody at it, so it teaches nothing.
+    awards: recipe.kind === 'process' ? [] : recipeAwards(registry, recipe),
     recipeId: recipe.id,
     bookRoutes: allowBooks ? (booksByRecipe.get(recipe.id) ?? []) : [],
     skillUnlock:

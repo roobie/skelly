@@ -251,7 +251,7 @@ export class CraftCommands {
   }
   preview(recipeId: string, prefer?: CraftPreference, sources?: CraftSources): CraftResult | undefined {
     const recipe = this.inventory.registry.recipes.get(recipeId);
-    return recipe && !recipe.activation
+    return recipe && !(recipe.activation || recipe.kind === 'process')
       ? planCraft(recipe, this.reach(), this.character, { prefer, sources })
       : undefined;
   }
