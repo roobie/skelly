@@ -50,10 +50,17 @@ export const vehicleCargoStart = {
       buildings: [],
       woodlands: [],
       tracks: [],
-      player: { position: [-5, ground + 0.5, 0], bearing: 90 },
+      player: { position: [-5.4, ground + 0.5, 0], bearing: 90 },
       actors: [],
+      // A lowered tailgate, or the bed's floor is hidden and the space is out of reach.
       vehicles: [
-        { blueprint: 'military_cargo_truck', placementKey: cargoTruck, position: [0, ground + 0.5, 0], facing: 'n' },
+        {
+          blueprint: 'military_cargo_truck',
+          placementKey: cargoTruck,
+          position: [0, ground + 0.5, 0],
+          facing: 'n',
+          open: ['tailgate'],
+        },
       ],
     },
   ],
