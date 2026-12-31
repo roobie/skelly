@@ -229,7 +229,7 @@ so each key's pack depends on it; see
 supplies its inputs, tool qualities, workstation and recipe category. Otherwise it
 goes in `skelly.basic-recipes`, which sits above the topics it combines to avoid
 dependency cycles. Recipe categories belong to `skelly.crafting`; see
-`packages/mods/skelly.crafting/crafting.jsonnet`, `recipeCategories`, and
+`packages/mods/skelly.crafting/crafting.content.ts`, `recipeCategories`, and
 `packages/mods/skelly.basic-recipes/pack/manifest.content.ts`, `dependencies`.
 
 **Manuals.** A manual's id names what it is, a manual; its player-visible title stays as authored and need not say "Manual". Every manual sits in one theme mod, `skelly.manuals`, so loading it pulls in each topic its manuals teach. See `packages/mods/skelly.manuals/manuals-items.jsonnet`, `book`.
