@@ -1061,6 +1061,7 @@ const restoreInventory = (
       character,
       vehicles: restored.world.vehicles,
       actors: restored.world.actors.actors,
+      rubble: restored.world.rubble,
     });
     // Only now are the parts the save left out there to be checked.
     assertLivePartReferences(restored, inventory.vehicles);

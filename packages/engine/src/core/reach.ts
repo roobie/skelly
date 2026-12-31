@@ -425,9 +425,10 @@ export const reach = (player: ReachPlayer): ReachSnapshot => {
       { origin: inventory.vehicles.get(vehicleId)!.origin, fittings: [{ id: fittingId, item }] },
     ]),
   });
+  const shutInLoad = inventory.heldLoadContents();
   for (const { item, location } of walkItemTree(roots)) {
     if (
-      inventory.inHeldLoad(item) ||
+      shutInLoad.has(item) ||
       location.kind === 'vehicle' ||
       location.kind === 'work' ||
       location.kind === 'pieceWork' ||

@@ -6,7 +6,7 @@ import {
   mountedArmSegments,
   type Registry,
 } from '@skelly/engine/content';
-import { defOf, type HandSide, type Item, takesBothHands } from '@skelly/engine/inventory';
+import { defOf, type HandSide, type Item, itemSize, takesBothHands } from '@skelly/engine/inventory';
 import {
   type AimFrame,
   type HandPose,
@@ -290,8 +290,9 @@ export class HeldPresentation {
 
   fallback(item: Item, flame?: (color: string) => Object3D): Object3D {
     const def = defOf(this.registry, item.type);
-    const long = Math.max(...def.size) * 0.06;
-    const short = Math.min(...def.size) * 0.06;
+    const size = itemSize(this.registry, item);
+    const long = Math.max(...size) * 0.06;
+    const short = Math.min(...size) * 0.06;
     const key = `${item.type}:${item.on ? 'lit' : 'unlit'}`;
     let material = def.light ? this.lightMaterials.get(key) : undefined;
     if (def.light && !material) {
