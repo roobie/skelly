@@ -41,6 +41,7 @@ interface RecipeBase {
   readonly skills: Readonly<Record<string, number>>;
   readonly qualities: Readonly<Record<string, number>>;
   readonly skillUnlock?: { readonly skill: string; readonly level: number };
+  readonly coreStage?: 0 | 1 | 2 | 3;
   readonly workstation?: string | null;
   readonly consumeFitted?: boolean;
 }
@@ -199,6 +200,7 @@ const formatQualities = (qualities: Readonly<Record<string, number>>): Record<st
 
 const recipeOptionals = (recipe: RecipeBase) => ({
   ...(recipe.skillUnlock ? { skillUnlock: { ...recipe.skillUnlock } } : {}),
+  ...(recipe.coreStage === undefined ? {} : { coreStage: recipe.coreStage }),
   ...(recipe.workstation === undefined ? {} : { workstation: recipe.workstation }),
   ...(recipe.consumeFitted === undefined ? {} : { consumeFitted: recipe.consumeFitted }),
 });

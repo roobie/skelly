@@ -415,6 +415,7 @@
           }
         ]
       ],
+      "coreStage": 2,
       "id": "build_fence_panel",
       "placementReviewOrder": "review-first",
       "qualities": {
@@ -451,6 +452,7 @@
           }
         ]
       ],
+      "coreStage": 2,
       "id": "build_fence_gate",
       "placementReviewOrder": "review-first",
       "qualities": {
@@ -499,6 +501,7 @@
           }
         ]
       ],
+      "coreStage": 2,
       "id": "build_fence_energiser",
       "placementReviewOrder": "review-first",
       "qualities": {
@@ -535,6 +538,7 @@
           }
         ]
       ],
+      "coreStage": 2,
       "id": "repair_fence_panel",
       "kind": "repair",
       "qualities": {
@@ -577,6 +581,7 @@
           }
         ]
       ],
+      "coreStage": 2,
       "id": "repair_fence_gate",
       "kind": "repair",
       "qualities": {
@@ -619,6 +624,7 @@
           }
         ]
       ],
+      "coreStage": 2,
       "id": "repair_fence_energiser",
       "kind": "repair",
       "qualities": {

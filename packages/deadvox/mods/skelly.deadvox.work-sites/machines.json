@@ -32,6 +32,7 @@
           }
         ]
       ],
+      "coreStage": 3,
       "id": "saw_bench_planks",
       "qualities": {},
       "result": {
@@ -84,6 +85,7 @@
           }
         ]
       ],
+      "coreStage": 3,
       "id": "build_saw_bench",
       "placementReviewOrder": "review-first",
       "qualities": {
@@ -114,6 +116,7 @@
           }
         ]
       ],
+      "coreStage": 3,
       "id": "furnace_nails",
       "qualities": {},
       "result": {
@@ -160,6 +163,7 @@
           }
         ]
       ],
+      "coreStage": 3,
       "id": "build_furnace",
       "placementReviewOrder": "review-first",
       "qualities": {
@@ -214,6 +218,7 @@
           }
         ]
       ],
+      "coreStage": 3,
       "id": "build_fridge",
       "placementReviewOrder": "review-first",
       "qualities": {

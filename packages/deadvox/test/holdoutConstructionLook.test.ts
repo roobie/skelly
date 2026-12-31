@@ -4,7 +4,7 @@
 // read from the selected scenario's compound, so a stockyard dropped from the yard or a shelf cut from its templates
 // fails here. The amounts and odds are authored content in the look pack; the plank floor is the owner's ruling.
 
-import { addLoot } from '@skelly/engine/internal/core/reachability.ts';
+import type { Registry } from '@skelly/engine/content';
 import { compileTemplate } from '@skelly/engine/internal/core/templates.ts';
 import { selectBundledMods } from '@skelly/engine/packs';
 import { expect, it } from 'vitest';
@@ -49,13 +49,42 @@ it('lays out thousands of planks and some sheet, each piece within its container
   expect(counts.get('sheet_steel') ?? 0).toBeGreaterThan(0);
 });
 
+const entryRollable = (entry: { readonly weight: number; readonly count?: readonly [number, number] | undefined }) =>
+  entry.weight > 0 && (!entry.count || entry.count[1] > 0);
+
+const rolledItems = (reg: Registry, tables: Iterable<string>): Set<string> => {
+  const found = new Set<string>();
+  const visited = new Set<string>();
+  const walk = (id: string) => {
+    if (visited.has(id)) {
+      return;
+    }
+    visited.add(id);
+    const table = reg.loot.get(id);
+    if (!table || table.rolls[1] <= 0) {
+      return;
+    }
+    for (const entry of table.entries.filter(entryRollable)) {
+      if (entry.item !== undefined) {
+        found.add(entry.item);
+      } else if (entry.table !== undefined) {
+        walk(entry.table);
+      }
+    }
+  };
+  for (const id of tables) {
+    walk(id);
+  }
+  return found;
+};
+
 it('lets the yard shelves roll every tool of the ordinary builders table', () => {
   const shelfTables = yardPieces().flatMap(({ furniture, loot }) =>
     furniture === 'shelf' && loot !== undefined ? [loot] : [],
   );
   expect(shelfTables.length).toBeGreaterThan(0);
-  const rolled = addLoot(registry, new Set(shelfTables));
-  const ordinary = [...addLoot(registry, new Set(['building_tools']))].filter(
+  const rolled = rolledItems(registry, shelfTables);
+  const ordinary = [...rolledItems(registry, ['building_tools'])].filter(
     (item) => registry.items.get(item)!.tool !== undefined,
   );
   expect(ordinary.length).toBeGreaterThan(0);

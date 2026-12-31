@@ -42,7 +42,7 @@ const groupOf = (registry: Registry, state: VehicleStateDef, part: string): stri
 };
 
 /** The parts the hand says something of that only a fitted part has. */
-const namedToKeep = (hand: HandSet): readonly string[] => [
+export const namedToKeep = (hand: HandSet): readonly string[] => [
   ...Object.keys(hand.wear ?? {}),
   ...Object.keys(hand.liquids ?? {}),
   ...Object.keys(hand.charge ?? {}),
@@ -64,11 +64,13 @@ const heldBy = (fittings: readonly VehicleFittingDef[], hand: HandSet): Readonly
 };
 
 /** Parts that go or stay together, on one number: a whole group, or a part of its own. */
-interface Unit {
+export interface VehicleDrawUnit {
   readonly id: string;
   readonly group: string;
   readonly fittings: readonly string[];
 }
+
+type Unit = VehicleDrawUnit;
 
 /**
  * Every unit the draw may still take. A group that goes together is keyed apart from the parts of their own, since a
@@ -114,6 +116,22 @@ const handTakesOne = (
     return state.groups[group]?.together ? parts.length > 0 && parts.every(went) : parts.some(went);
   });
 };
+
+/** Draw-eligibility summary shared by static reachability without duplicating wreck unit grouping rules. */
+export const vehicleStateDrawInfo = (
+  registry: Registry,
+  state: VehicleStateDef,
+  blueprint: VehicleBlueprintDef,
+  hand: HandSet,
+): {
+  readonly units: readonly VehicleDrawUnit[];
+  readonly goneByHand: boolean;
+  readonly named: ReadonlySet<string>;
+} => ({
+  units: unitsOf(registry, state, blueprint.fittings, hand),
+  goneByHand: handTakesOne(registry, state, blueprint.fittings, hand),
+  named: new Set(namedToKeep(hand)),
+});
 
 /** Whether the hand keeps everything the state must take, so no draw can give the vehicle it asks for. */
 export const keepsAllItMustLose = (

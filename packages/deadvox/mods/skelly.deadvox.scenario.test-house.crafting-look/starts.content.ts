@@ -23,6 +23,14 @@ export default {
       ...base,
       id: 'testHouseCraftingLook',
       actors: [],
+      // Keep only one fibre within spawn reach on the showroom workbench so the catalogue flow exercises competing
+      // stock (`packages/deadvox/test/browser/craft-catalogue-flow.mjs`, `craftCatalogueFlow`), while placing a spare
+      // fibre in the distant outdoor crate so both alternatives of each synthetic sample recipe have a source.
+      buildings: base.buildings.map((building) =>
+        building.template === 'test_house_outdoor_stock'
+          ? { ...building, fixedLoot: [{ at: [0, 1, 0], items: [{ item: fibre, count: 1 }] }] }
+          : building,
+      ),
       // A hatchback parked in the pavilion's open west bay, within reach of the spawn with nothing between, so the
       // crosshair names its parts with their condition (`packages/deadvox/INTERFACE.md`, "Condition"). Its front doors
       // stand worn, so the part lines show a low band beside the top band of the intact parts.

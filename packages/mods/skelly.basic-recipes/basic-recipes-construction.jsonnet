@@ -12,6 +12,8 @@ local work(id, result, minutes, components, order=null) = {
   searchTerms: ['build', 'fortify'],
   result: result + { count: 1 },
   timeGameMinutes: minutes,
+  coreStage: 1,
+  skillUnlock: { skill: 'crafting', level: 0 },
   skills: { crafting: 0 },
   qualities: { hammering: 1, sawing: 1 },
   components: components,

@@ -740,6 +740,7 @@
           }
         ]
       ],
+      "coreStage": 2,
       "id": "make_exciter_brush_set",
       "qualities": {
         "cutting": 1
@@ -785,6 +786,7 @@
           }
         ]
       ],
+      "coreStage": 2,
       "id": "make_governor_linkage",
       "qualities": {
         "wrenching": 1
@@ -824,6 +826,7 @@
           }
         ]
       ],
+      "coreStage": 2,
       "id": "make_field_fuse",
       "qualities": {},
       "result": {

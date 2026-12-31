@@ -5,6 +5,7 @@ import {
   blockColors,
   buildRegistry as buildContentRegistry,
   CONTENT_SECTION_KEYS,
+  checkReachability,
   ModelSchema,
   PATTERN_SETTINGS,
   requiredContentIssues,
@@ -16,7 +17,6 @@ import { servingDef } from '@skelly/engine/internal/core/food.ts';
 import { corpseLootPoint, lootTypeIssue, militaryLootItems } from '@skelly/engine/internal/core/loot.ts';
 import { resolveBodyStrike } from '@skelly/engine/internal/core/meleeStrike.ts';
 import { blockPatterns, blockWeatherability } from '@skelly/engine/internal/core/meshInput.ts';
-import { checkReachability } from '@skelly/engine/internal/core/reachability.ts';
 import {
   ARM_SEGMENTS,
   type ContentFile,
@@ -1789,7 +1789,7 @@ describe('content', () => {
     ];
     const { registry, issues } = buildRegistry([{ source, data: control }]);
     expect(issues).toEqual([]);
-    expect(checkReachability(registry).found.has('review_only_item')).toBe(true);
+    expect(checkReachability(registry, { mode: 'any-alternative' }).found.has('review_only_item')).toBe(true);
     const placement: Placement = {
       template: compileTemplate(registry, registry.templates.get('shed')!),
       origin: [0, 0, 0],
@@ -3358,7 +3358,7 @@ describe('content references', () => {
       throw new Error('base content needs the playtest layout');
     }
     const registry = { ...baseRegistry, layouts: new Map([[playtest.id, playtest]]) };
-    const { found } = checkReachability(registry);
+    const { found } = checkReachability(registry, { mode: 'any-alternative' });
     const military = [...militaryLootItems(registry)];
     expect(military.length).toBeGreaterThan(0);
     expect(military.filter((id) => !found.has(id))).toEqual([]);

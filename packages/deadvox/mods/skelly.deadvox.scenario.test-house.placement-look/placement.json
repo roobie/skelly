@@ -44,6 +44,7 @@
           }
         ]
       ],
+      "coreStage": 1,
       "id": "build_wood_shelf",
       "placementReviewOrder": "review-first",
       "qualities": {
@@ -55,6 +56,10 @@
         "entity": "shelf"
       },
       "searchTerms": ["build", "fortify"],
+      "skillUnlock": {
+        "level": 0,
+        "skill": "crafting"
+      },
       "skills": {
         "crafting": 0
       },
@@ -77,6 +82,7 @@
           }
         ]
       ],
+      "coreStage": 1,
       "id": "board_up_door",
       "placementReviewOrder": "spot-first",
       "qualities": {
@@ -88,6 +94,10 @@
         "count": 1
       },
       "searchTerms": ["build", "fortify"],
+      "skillUnlock": {
+        "level": 0,
+        "skill": "crafting"
+      },
       "skills": {
         "crafting": 0
       },

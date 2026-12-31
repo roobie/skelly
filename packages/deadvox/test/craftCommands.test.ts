@@ -1,9 +1,12 @@
+import { claimed } from '@skelly/engine/internal/core/capabilities.ts';
+import { CONSUMABLE_SLOT, consumableCharge } from '@skelly/engine/internal/core/consumable.ts';
 import { coreMessage } from '@skelly/engine/internal/core/coreText.ts';
 import { craftActionHooks } from '@skelly/engine/internal/core/craftWork.ts';
 import { disassemblyOutputs } from '@skelly/engine/internal/core/disassembly.ts';
 import { repairCeiling } from '@skelly/engine/internal/core/items.ts';
 import { SKILL_LEVEL_LEGENDARY } from '@skelly/engine/internal/core/skillLevels.ts';
-import { gameMinutes } from '@skelly/engine/internal/core/time.ts';
+import { craftingActivityTier } from '@skelly/engine/internal/core/skillTraining.ts';
+import { gameMinutes, gamePerHour } from '@skelly/engine/internal/core/time.ts';
 import { FirearmAttachmentHandling } from '@skelly/engine/internal/game/firearmAttachmentHandling.ts';
 import {
   CraftCommands,
@@ -26,8 +29,8 @@ const registry = baseRegistry();
 // Any authored recipe with a tool quality and components serves; the inputs are read from it, not named.
 const CRAFT = 'torch';
 const SECOND_CRAFT = 'candle';
-const stockFor = (recipeId: string): [string, number][] => {
-  const recipe = registry.recipes.get(recipeId)!;
+const stockFor = (recipeId: string, content = registry): [string, number][] => {
+  const recipe = content.recipes.get(recipeId)!;
   const stock: [string, number][] = recipe.components
     .map((group) => group.filter((part) => 'item' in part))
     .map((alternatives) => [alternatives[0]!.item, alternatives[0]!.count]);
@@ -35,7 +38,7 @@ const stockFor = (recipeId: string): [string, number][] => {
   if (required.length === 0) {
     throw new Error('the recipe demands no tool quality, so no tool can be derived');
   }
-  const toolType = [...registry.items.values()].find(({ tool }) =>
+  const toolType = [...content.items.values()].find(({ tool }) =>
     required.every(([quality, level]) => (tool?.qualities[quality] ?? 0) >= level),
   );
   if (toolType === undefined) {
@@ -65,7 +68,7 @@ const make = (handedness?: HandSide, content = registry) => {
     calendar: () => sim.calendar,
   });
   const commands = new CraftCommands({ inventory, character, sim, queue, reach });
-  for (const [type, count] of stockFor(CRAFT)) {
+  for (const [type, count] of stockFor(CRAFT, content)) {
     if (!inventory.add(inventory.create(type, count), { kind: 'pile', pos: [0, 0, 0] })) {
       throw new Error('fixture input did not fit');
     }
@@ -74,13 +77,13 @@ const make = (handedness?: HandSide, content = registry) => {
 };
 const workOf = (r: ReturnType<typeof make>) => r.inventory.hands.right!.work!;
 // The repair target is the recipe's own result, damaged, beside the pile stocked for the repair.
-const stockRepair = (r: ReturnType<typeof make>, condition = 0.5) => {
-  const { result } = registry.recipes.get(REPAIR)!;
+const stockRepair = (r: ReturnType<typeof make>, condition = 0.5, content = r.inventory.registry) => {
+  const { result } = content.recipes.get(REPAIR)!;
   if (!('item' in result)) {
     throw new Error('Expected an item repair');
   }
   const target = r.inventory.create(result.item, 1, condition);
-  for (const item of [target, ...stockFor(REPAIR).map(([type, count]) => r.inventory.create(type, count))]) {
+  for (const item of [target, ...stockFor(REPAIR, content).map(([type, count]) => r.inventory.create(type, count))]) {
     if (!r.inventory.add(item, { kind: 'pile', pos: [0, 0, 0] })) {
       throw new Error('repair fixture item did not fit');
     }
@@ -181,6 +184,204 @@ describe('live craft commands', () => {
       expect(r.inventory.add(r.inventory.create(type, count), { kind: 'pile', pos: [0, 0, 0] })).toBe(true);
     }
     expect(r.commands.start(REPAIR)).toBe(coreMessage(registry, 'noRepairTarget'));
+  });
+
+  const duplicateRepairRegistry = (opts?: { fuelled?: boolean; waiting?: boolean }) => {
+    const baseRecipe = registry.recipes.get(REPAIR)!;
+    const progression = claimed(registry.skillProgression, 'progression')!;
+    const twoAwards = 2 * (baseRecipe.timeGameMinutes / 60);
+    const skillProgression = new Map(registry.skillProgression);
+    skillProgression.set(progression.id, {
+      ...progression,
+      practicePerLevel: Math.ceil(twoAwards * 4) + 10,
+    });
+    const items = new Map(registry.items);
+    const recipes = new Map(registry.recipes);
+    const skills = new Map(registry.skills);
+    if (opts?.fuelled) {
+      const torch = items.get('blowtorch')!;
+      const slot = torch.consumableSlot!;
+      items.set('blowtorch', {
+        ...torch,
+        consumableSlot: { ...slot, drainPerGameHour: gamePerHour(4) },
+        tool: { ...torch.tool!, qualities: { ...torch.tool!.qualities, fixtureFuelledRepair: 1 } },
+      });
+      recipes.set(REPAIR, { ...baseRecipe, qualities: { fixtureFuelledRepair: 1 } });
+    }
+    if (opts?.waiting) {
+      const skillId = Object.keys(baseRecipe.skills)[0]!;
+      const skillDef = skills.get(skillId)!;
+      skills.set(skillId, { ...skillDef, waitingRecovery: { levelsPerFullRecovery: 1 } });
+    }
+    return { ...registry, skillProgression, items, recipes, skills };
+  };
+
+  const requireOk = (ok: boolean, message: string): void => {
+    if (!ok) {
+      throw new Error(message);
+    }
+  };
+
+  const setupPausedDuplicateRepair = (content: typeof registry, fuelled = false) => {
+    const r = make(undefined, content);
+    const recipe = content.recipes.get(REPAIR)!;
+    const [skillId, requiredLevel] = Object.entries(recipe.skills)[0]!;
+    const skillDef = content.skills.get(skillId)!;
+    const awardTier = craftingActivityTier(requiredLevel, skillDef.training!.craftingTierOffset!);
+    const ceiling = repairCeiling(content, recipe);
+    const gain = recipe.repair!.amount;
+    const belowCeiling = ceiling - Math.min(gain, ceiling) / 2;
+    const target = stockRepair(r, belowCeiling, content);
+    let cell: ReturnType<typeof r.inventory.create> | undefined;
+    if (fuelled) {
+      const torch = [...r.inventory.items()].find(({ item }) => item.type === 'blowtorch')!.item;
+      cell = r.inventory.create('gas_canister');
+      r.inventory.fitSlot(torch, CONSUMABLE_SLOT, cell);
+    }
+
+    requireOk(r.commands.start(REPAIR) === undefined, 'Expected repair A to start');
+    const workA = r.inventory.hands.right!;
+    const escrowedUids = workA.work!.components.map(({ uid }) => uid).sort((a, b) => a - b);
+    r.sim.actions.stop();
+    requireOk(r.inventory.move(workA, { kind: 'pile', pos: [0, 0, 0] }).ok, 'Could not move paused repair A to pile');
+
+    // Restock only components for repair B so any fuelled tool stays the sole provider.
+    for (const [type, count] of stockFor(REPAIR, content).slice(0, -1)) {
+      requireOk(
+        r.inventory.add(r.inventory.create(type, count), { kind: 'pile', pos: [0, 0, 0] }),
+        'Could not restock repair B component',
+      );
+    }
+    requireOk(r.commands.start(REPAIR) === undefined, 'Expected repair B to start');
+    const workB = workOf(r);
+    r.sim.scheduler.advance(Math.ceil(workB.duration / r.sim.clock.ratio) + 1);
+    requireOk(r.sim.actions.job === undefined && target.condition === ceiling, 'Repair B did not finish to ceiling');
+
+    return {
+      r,
+      target,
+      workA,
+      escrowedUids,
+      skillId,
+      awardTier,
+      ceiling,
+      belowCeiling,
+      cell,
+      conditionAfterB: target.condition,
+      practiceAfterB: r.character.practice[skillId]!,
+      waitingAfterB: r.character.snapshotState().waitingPractice[skillId],
+      chargeAfterB: cell ? consumableCharge(content, cell) : undefined,
+    };
+  };
+
+  it('a paused duplicate repair neither resumes nor awards practice once its target reaches the ceiling', () => {
+    const content = duplicateRepairRegistry();
+
+    // Branch 1: Continue is refused, work A stays held with the same escrowed inputs, condition and practice unchanged.
+    {
+      const s = setupPausedDuplicateRepair(content);
+      expect(s.r.character.skills[s.skillId]!).toBeLessThan(s.awardTier);
+      expect(s.r.inventory.move(s.workA, { kind: 'hand', side: 'right' }).ok).toBe(true);
+      expect(s.r.commands.act(s.workA.uid, 'continue')).toBe(coreMessage(content, 'noRepairTarget'));
+      expect(s.r.inventory.hands.right).toBe(s.workA);
+      expect(s.workA.work!.components.map(({ uid }) => uid).sort((a, b) => a - b)).toEqual(s.escrowedUids);
+      expect(s.target.condition).toBe(s.conditionAfterB);
+      expect(s.r.character.practice[s.skillId]).toBe(s.practiceAfterB);
+    }
+
+    // Branch 2: Direct completion refuses, removes A's work item, returns the same input UIDs, and awards no practice.
+    {
+      const s = setupPausedDuplicateRepair(content);
+      expect(s.r.character.skills[s.skillId]!).toBeLessThan(s.awardTier);
+      expect(s.r.inventory.move(s.workA, { kind: 'hand', side: 'right' }).ok).toBe(true);
+      expect(s.r.sim.actions.craft!.finish(s.workA.uid)).toBe(coreMessage(content, 'noRepairTarget'));
+      expect(s.r.inventory.itemByUid(s.workA.uid)).toBeUndefined();
+      for (const uid of s.escrowedUids) {
+        expect(s.r.inventory.itemByUid(uid)).toBeDefined();
+      }
+      expect(s.target.condition).toBe(s.conditionAfterB);
+      expect(s.r.character.practice[s.skillId]).toBe(s.practiceAfterB);
+    }
+
+    // Branch 3 (positive control): re-damaging the target below ceiling allows Continue and completion to award practice.
+    {
+      const s = setupPausedDuplicateRepair(content);
+      expect(s.r.character.skills[s.skillId]!).toBeLessThan(s.awardTier);
+      s.target.condition = s.belowCeiling;
+      expect(s.r.inventory.move(s.workA, { kind: 'hand', side: 'right' }).ok).toBe(true);
+      expect(s.r.commands.act(s.workA.uid, 'continue')).toBeUndefined();
+      expect(s.r.sim.actions.craft!.finish(s.workA.uid)).toBeUndefined();
+      expect(s.target.condition).toBe(s.ceiling);
+      expect(s.r.character.practice[s.skillId]!).toBeGreaterThan(s.practiceAfterB);
+    }
+  });
+
+  it('a paused duplicate repair using a fuelled tool leaves cell charge unchanged when refused and drains it when legal', () => {
+    const content = duplicateRepairRegistry({ fuelled: true });
+
+    // Refused Continue leaves cell charge unchanged.
+    {
+      const s = setupPausedDuplicateRepair(content, true);
+      expect(s.r.character.skills[s.skillId]!).toBeLessThan(s.awardTier);
+      expect(s.r.inventory.move(s.workA, { kind: 'hand', side: 'right' }).ok).toBe(true);
+      expect(s.r.commands.act(s.workA.uid, 'continue')).toBe(coreMessage(content, 'noRepairTarget'));
+      expect(consumableCharge(content, s.cell!)).toBe(s.chargeAfterB);
+    }
+
+    // Refused direct completion leaves cell charge unchanged.
+    {
+      const s = setupPausedDuplicateRepair(content, true);
+      expect(s.r.character.skills[s.skillId]!).toBeLessThan(s.awardTier);
+      expect(s.r.inventory.move(s.workA, { kind: 'hand', side: 'right' }).ok).toBe(true);
+      expect(s.r.sim.actions.craft!.finish(s.workA.uid)).toBe(coreMessage(content, 'noRepairTarget'));
+      expect(consumableCharge(content, s.cell!)).toBe(s.chargeAfterB);
+    }
+
+    // Positive control: legal completion via the same hook drains the cell.
+    {
+      const s = setupPausedDuplicateRepair(content, true);
+      expect(s.r.character.skills[s.skillId]!).toBeLessThan(s.awardTier);
+      s.target.condition = s.belowCeiling;
+      expect(s.r.inventory.move(s.workA, { kind: 'hand', side: 'right' }).ok).toBe(true);
+      expect(s.r.sim.actions.craft!.finish(s.workA.uid)).toBeUndefined();
+      expect(consumableCharge(content, s.cell!)).toBeLessThan(s.chargeAfterB!);
+    }
+  });
+
+  it('a paused duplicate repair on a waiting-recovery skill leaves waitingPractice unchanged when refused and raises it when legal', () => {
+    const content = duplicateRepairRegistry({ waiting: true });
+    const waitingTotal = (buckets: readonly { tier: number; amount: number }[] | undefined) =>
+      (buckets ?? []).reduce((sum, entry) => sum + entry.amount, 0);
+
+    // Refused Continue leaves waitingPractice unchanged.
+    {
+      const s = setupPausedDuplicateRepair(content);
+      expect(s.r.character.skills[s.skillId]!).toBeLessThan(s.awardTier);
+      expect(s.r.inventory.move(s.workA, { kind: 'hand', side: 'right' }).ok).toBe(true);
+      expect(s.r.commands.act(s.workA.uid, 'continue')).toBe(coreMessage(content, 'noRepairTarget'));
+      expect(s.r.character.snapshotState().waitingPractice[s.skillId]).toEqual(s.waitingAfterB);
+    }
+
+    // Refused direct completion leaves waitingPractice unchanged.
+    {
+      const s = setupPausedDuplicateRepair(content);
+      expect(s.r.character.skills[s.skillId]!).toBeLessThan(s.awardTier);
+      expect(s.r.inventory.move(s.workA, { kind: 'hand', side: 'right' }).ok).toBe(true);
+      expect(s.r.sim.actions.craft!.finish(s.workA.uid)).toBe(coreMessage(content, 'noRepairTarget'));
+      expect(s.r.character.snapshotState().waitingPractice[s.skillId]).toEqual(s.waitingAfterB);
+    }
+
+    // Positive control: legal completion via the same hook raises waitingPractice.
+    {
+      const s = setupPausedDuplicateRepair(content);
+      expect(s.r.character.skills[s.skillId]!).toBeLessThan(s.awardTier);
+      s.target.condition = s.belowCeiling;
+      expect(s.r.inventory.move(s.workA, { kind: 'hand', side: 'right' }).ok).toBe(true);
+      expect(s.r.sim.actions.craft!.finish(s.workA.uid)).toBeUndefined();
+      expect(waitingTotal(s.r.character.snapshotState().waitingPractice[s.skillId])).toBeGreaterThan(
+        waitingTotal(s.waitingAfterB),
+      );
+    }
   });
 
   it('sleep replacing a stopped craft owns Continue instead of the held work', () => {

@@ -24,6 +24,7 @@ export interface FurnitureThing {
   furniture: string;
   facing?: Face;
   loot?: string;
+  lootUsage?: string[];
   items?: ItemStack[];
   fixed?: boolean;
   boarding?: Boarding;

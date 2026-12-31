@@ -1,4 +1,4 @@
-import { buildRegistry, type Registry } from '@skelly/engine/content';
+import { buildRegistry, checkCatalogueReachability, type Registry } from '@skelly/engine/content';
 import {
   economyEligible,
   ItemEconomySchema,
@@ -425,5 +425,21 @@ describe('loot economy descriptions', () => {
     const surface = lootSpawnPoint({ ...base, channel: 'surface', usage: [] });
     expect(surface.id).not.toBe(container.id);
     expect(surface.context).toEqual({ usage: [], tier: base.context.tier });
+  });
+
+  it('keeps every non-WIP spawnable economy item reachable in production starts', () => {
+    const registry = baseRegistry();
+    const productionStarts = [...registry.starts.values()].filter(
+      (start) => !(start.debugOnly || registry.layouts.get(start.site)?.demo),
+    );
+    expect(productionStarts.length).toBeGreaterThan(0);
+    const catalogue = checkCatalogueReachability(registry, productionStarts, { mode: 'any-alternative' });
+    const spawnable = [...registry.itemEconomy.values()].filter(
+      (row) =>
+        !row.notLoot && row.usage.length > 0 && row.tiers.length > 0 && !registry.items.get(row.id)?.workInProgress,
+    );
+    expect(spawnable.length).toBeGreaterThan(0);
+    const missing = spawnable.filter((row) => !catalogue.presentItems.has(row.id)).map((row) => row.id);
+    expect(missing).toEqual([]);
   });
 });

@@ -65,6 +65,21 @@ describe('registry read memo', () => {
     }
   });
 
+  it('retains a baseline entry across an intervening differing registry', () => {
+    const memo = new RegistryReadMemo();
+    let walks = 0;
+    const read = (registry: Registry) => {
+      walks += 1;
+      return registry.loot.get('fixture_desk');
+    };
+    const baseline = registryWith([['fixture_desk', { entries: [{ item: 'fixture_a' }] }]]);
+    const override = registryWith([['fixture_desk', { entries: [{ item: 'fixture_b' }] }]]);
+    expect(memo.run(baseline, 'id', read)).toEqual({ entries: [{ item: 'fixture_a' }] });
+    expect(memo.run(override, 'id', read)).toEqual({ entries: [{ item: 'fixture_b' }] });
+    expect(memo.run(baseline, 'id', read)).toEqual({ entries: [{ item: 'fixture_a' }] });
+    expect(walks).toBe(2);
+  });
+
   it('never reuses a computation that read something other than data', () => {
     const memo = new RegistryReadMemo();
     let walks = 0;
@@ -81,6 +96,102 @@ describe('registry read memo', () => {
       memo.run(registry, 'id', read);
       memo.run(registry, 'id', read);
       expect(walks).toBe(2);
+    }
+  });
+
+  it('replays a whole-map read from a hitting child so an added row invalidates the outer entry', () => {
+    const memo = new RegistryReadMemo();
+    let outerWalks = 0;
+    const child = (registry: Registry) => [...registry.loot.keys()];
+    const outer = (registry: Registry) => {
+      outerWalks += 1;
+      return memo.run(registry, 'child', child).length;
+    };
+
+    const base = registryWith([['fixture_a', { n: 1 }]]);
+    // Prime the child first so the outer call hits the child entry on its own miss.
+    expect(memo.run(base, 'child', child)).toEqual(['fixture_a']);
+    expect(memo.run(base, 'outer', outer)).toBe(1);
+    expect(outerWalks).toBe(1);
+
+    const added = registryWith([
+      ['fixture_a', { n: 1 }],
+      ['fixture_b', { n: 2 }],
+    ]);
+    expect(memo.run(added, 'outer', outer)).toBe(2);
+    expect(outerWalks).toBe(2);
+  });
+
+  it('lets a replayed get outrank a presence read in both orders', () => {
+    for (const order of ['has-then-get', 'get-then-has'] as const) {
+      const memo = new RegistryReadMemo();
+      let outerWalks = 0;
+      const hasChild = (registry: Registry) => registry.loot.has('fixture_desk');
+      const getChild = (registry: Registry) => (registry.loot.get('fixture_desk') as { v: number } | undefined)?.v;
+      const outer = (registry: Registry) => {
+        outerWalks += 1;
+        if (order === 'has-then-get') {
+          const present = memo.run(registry, 'has', hasChild);
+          const value = memo.run(registry, 'get', getChild);
+          return `${present}:${value}`;
+        }
+        const value = memo.run(registry, 'get', getChild);
+        const present = memo.run(registry, 'has', hasChild);
+        return `${present}:${value}`;
+      };
+
+      const v1 = registryWith([['fixture_desk', { v: 1 }]]);
+      // Prime both children so outer takes replayed hits in both orders.
+      memo.run(v1, 'has', hasChild);
+      memo.run(v1, 'get', getChild);
+      expect(memo.run(v1, 'outer', outer)).toBe('true:1');
+      expect(outerWalks).toBe(1);
+
+      const v2 = registryWith([['fixture_desk', { v: 2 }]]);
+      expect(memo.run(v2, 'outer', outer)).toBe('true:2');
+      expect(outerWalks).toBe(2);
+    }
+  });
+
+  it('propagates innermost reads across three levels in every mixed hit/miss order', () => {
+    const innerKey = 'fixture_inner';
+    const cases = [
+      'all-miss',
+      'outer-miss-middle-hit',
+      'outer-miss-middle-miss-inner-hit',
+      'prime-inner-then-middle-then-outer',
+    ] as const;
+
+    for (const mode of cases) {
+      const memo = new RegistryReadMemo();
+      let outerWalks = 0;
+      const inner = (registry: Registry) => (registry.loot.get(innerKey) as { v: number } | undefined)?.v ?? -1;
+      const middle = (registry: Registry) => memo.run(registry, 'inner', inner) * 10;
+      const outer = (registry: Registry) => {
+        outerWalks += 1;
+        return memo.run(registry, 'middle', middle) + 1;
+      };
+
+      const v1 = registryWith([[innerKey, { v: 3 }]]);
+      if (mode === 'outer-miss-middle-hit') {
+        memo.run(v1, 'middle', middle);
+      } else if (mode === 'outer-miss-middle-miss-inner-hit') {
+        memo.run(v1, 'inner', inner);
+      } else if (mode === 'prime-inner-then-middle-then-outer') {
+        memo.run(v1, 'inner', inner);
+        memo.run(v1, 'middle', middle);
+      }
+
+      expect(memo.run(v1, 'outer', outer), mode).toBe(31);
+      expect(outerWalks, mode).toBe(1);
+      // Same data hits outer cleanly.
+      expect(memo.run(registryWith([[innerKey, { v: 3 }]]), 'outer', outer), mode).toBe(31);
+      expect(outerWalks, mode).toBe(1);
+
+      // Changing the row read only by inner must invalidate outer.
+      const v2 = registryWith([[innerKey, { v: 7 }]]);
+      expect(memo.run(v2, 'outer', outer), mode).toBe(71);
+      expect(outerWalks, mode).toBe(2);
     }
   });
 });

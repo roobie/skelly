@@ -1,5 +1,4 @@
 local rows = import 'tools/jsonnet/lib/rows.libsonnet';
-local lootRows = import 'tools/jsonnet/lib/loot-rows.libsonnet';
 
 local shedWall = function(keyRow)
   ['........', keyRow, 'WWWDDWWW']
@@ -15,7 +14,7 @@ local lockedShed = {
     W: 'siding_blue',
     R: 'roof',
     D: { furniture: 'wood_door', facing: 'n', lock: { id: 'test_shed', locked: true } },
-    K: { furniture: 'key_box', loot: 'shed_key_nearby' },
+    K: { furniture: 'key_box', items: [{ item: 'shed_key' }] },
   },
   layers:
     [rows.repeat('########', 8)]
@@ -35,11 +34,6 @@ local content = {
     model: 'shed_key',
     description: "A small key for the shed's door.",
   }],
-  loot: [{
-    id: 'shed_key_nearby',
-    rolls: [1, 1],
-    entries: [lootRows.item('shed_key', 1, count=[1, 1])],
-  }],
   templates: [lockedShed],
   layouts: [{
     id: 'lock_test',
@@ -56,6 +50,6 @@ local content = {
   }],
 };
 
-assert std.length([entry.id for entry in content.loot if entry.id == lockedShed.palette.K.loot]) == 1 : 'K must reference a loot id';
+assert std.length([entry.id for entry in content.items if entry.id == lockedShed.palette.K.items[0].item]) == 1 : 'K must place a known key item';
 assert lockedShed.size[1] == std.length(lockedShed.layers) : 'template layer count must match size';
 content

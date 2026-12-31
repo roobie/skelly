@@ -60,8 +60,15 @@ const report = (registry, siteId, startId) => {
   if (!start || start.site !== siteId) {
     throw new Error(`Select an admitted start for site "${siteId}" with --start`);
   }
-  const siteReachability = checkStartReachability(registry, start, { sites: new Set([siteId]) });
-  const wholeGame = checkStartReachability(registry, start);
+  const allPlayableSites = [
+    ...new Set([
+      siteId,
+      ...[...registry.layouts.values()].filter((row) => !row.demo).map((row) => row.id),
+      ...registry.scenarios.keys(),
+    ]),
+  ];
+  const siteReachability = checkStartReachability(registry, start, { mode: 'any-alternative', siteIds: [siteId] });
+  const wholeGame = checkStartReachability(registry, start, { mode: 'any-alternative', siteIds: allPlayableSites });
   const globallyUnreachable = new Set(wholeGame.unreachable);
   const siteSpecific = siteReachability.unreachable.filter((id) => !globallyUnreachable.has(id));
   const neverPlaced = siteSpecific.filter((id) => wholeGame.placed.has(id));

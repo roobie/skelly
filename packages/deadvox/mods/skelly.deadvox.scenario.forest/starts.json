@@ -42,15 +42,6 @@
           "item": "canned_beans"
         },
         {
-          "destination": {
-            "kind": "pocket",
-            "parent": "hoodie",
-            "pocket": 0
-          },
-          "id": "matches",
-          "item": "matches"
-        },
-        {
           "count": 2,
           "destination": {
             "kind": "pocket",
@@ -61,43 +52,7 @@
           "item": "bandage"
         }
       ],
-      "recipes": [
-        "torch",
-        "candle",
-        "repair_kit",
-        "repair_crowbar",
-        "repair_brick",
-        "repair_planks",
-        "door_bar",
-        "build_sawhorse",
-        "make_rope",
-        "assemble_fastener_pack",
-        "rag_to_cloth_strip",
-        "build_plank_wall",
-        "build_plank_floor",
-        "build_timber_beam",
-        "build_wood_door",
-        "build_wood_shelf",
-        "build_workbench",
-        "board_up_door",
-        "board_up_window",
-        "panel_window",
-        "hang_window_curtain",
-        "repair_plank_wall",
-        "repair_plank_floor",
-        "repair_improvised_wood_door",
-        "repair_wood_shelf",
-        "cut_sheet_steel_torch",
-        "cut_sheet_steel_saw",
-        "cut_small_sheet_steel_torch",
-        "cut_small_sheet_steel_saw",
-        "grind_kitchen_knife",
-        "hone_kitchen_knife",
-        "grind_kabar",
-        "hone_kabar",
-        "grind_machete",
-        "hone_machete"
-      ],
+      "recipes": [],
       "reentry": {
         "abilities": [],
         "attributes": {},
@@ -141,15 +96,6 @@
             "item": "canned_beans"
           },
           {
-            "destination": {
-              "kind": "pocket",
-              "parent": "hoodie",
-              "pocket": 0
-            },
-            "id": "matches",
-            "item": "matches"
-          },
-          {
             "count": 2,
             "destination": {
               "kind": "pocket",
@@ -161,43 +107,7 @@
           }
         ],
         "pools": [],
-        "recipes": [
-          "torch",
-          "candle",
-          "repair_kit",
-          "repair_crowbar",
-          "repair_brick",
-          "repair_planks",
-          "door_bar",
-          "build_sawhorse",
-          "make_rope",
-          "assemble_fastener_pack",
-          "rag_to_cloth_strip",
-          "build_plank_wall",
-          "build_plank_floor",
-          "build_timber_beam",
-          "build_wood_door",
-          "build_wood_shelf",
-          "build_workbench",
-          "board_up_door",
-          "board_up_window",
-          "panel_window",
-          "hang_window_curtain",
-          "repair_plank_wall",
-          "repair_plank_floor",
-          "repair_improvised_wood_door",
-          "repair_wood_shelf",
-          "cut_sheet_steel_torch",
-          "cut_sheet_steel_saw",
-          "cut_small_sheet_steel_torch",
-          "cut_small_sheet_steel_saw",
-          "grind_kitchen_knife",
-          "hone_kitchen_knife",
-          "grind_kabar",
-          "hone_kabar",
-          "grind_machete",
-          "hone_machete"
-        ],
+        "recipes": [],
         "skills": {},
         "spawnAttemptsPerFrame": 16,
         "wounds": []

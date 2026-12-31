@@ -465,6 +465,7 @@
       "activation": "sharpen",
       "category": "repair_tools",
       "components": [],
+      "coreStage": 2,
       "id": "grind_kabar",
       "kind": "repair",
       "qualities": {},
@@ -478,6 +479,10 @@
         "item": "kabar"
       },
       "searchTerms": [],
+      "skillUnlock": {
+        "level": 0,
+        "skill": "crafting"
+      },
       "skills": {
         "crafting": 0
       },
@@ -489,6 +494,7 @@
       "activation": "sharpen",
       "category": "repair_tools",
       "components": [],
+      "coreStage": 0,
       "id": "hone_kabar",
       "kind": "repair",
       "qualities": {
@@ -504,6 +510,10 @@
         "item": "kabar"
       },
       "searchTerms": [],
+      "skillUnlock": {
+        "level": 0,
+        "skill": "crafting"
+      },
       "skills": {
         "crafting": 0
       },
@@ -515,6 +525,7 @@
       "activation": "sharpen",
       "category": "repair_tools",
       "components": [],
+      "coreStage": 2,
       "id": "grind_machete",
       "kind": "repair",
       "qualities": {},
@@ -528,6 +539,10 @@
         "item": "machete"
       },
       "searchTerms": [],
+      "skillUnlock": {
+        "level": 0,
+        "skill": "crafting"
+      },
       "skills": {
         "crafting": 0
       },
@@ -539,6 +554,7 @@
       "activation": "sharpen",
       "category": "repair_tools",
       "components": [],
+      "coreStage": 0,
       "id": "hone_machete",
       "kind": "repair",
       "qualities": {
@@ -554,6 +570,10 @@
         "item": "machete"
       },
       "searchTerms": [],
+      "skillUnlock": {
+        "level": 0,
+        "skill": "crafting"
+      },
       "skills": {
         "crafting": 0
       },
