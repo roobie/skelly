@@ -1569,6 +1569,38 @@
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.power-controls-look/starts.json"
     },
     {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.powered-home-dusk-look/pack/manifest.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.powered-home-dusk-look/pack/manifest.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.powered-home-dusk-look/running-plant.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.powered-home-dusk-look/running-plant.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.powered-home-dusk-look/starts.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.powered-home-dusk-look/starts.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.powered-home-dusk-look/supply.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.powered-home-dusk-look/supply.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.powered-home-look/pack/manifest.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.powered-home-look/pack/manifest.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.powered-home-look/running-plant.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.powered-home-look/running-plant.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.powered-home-look/starts.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.powered-home-look/starts.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.powered-home-look/supply.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.powered-home-look/supply.json"
+    },
+    {
       "source": "packages/deadvox/mods/skelly.deadvox.scenario.ramps-look/layouts.jsonnet",
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.ramps-look/layouts.json"
     },

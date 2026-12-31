@@ -1,0 +1,54 @@
+{
+  "dependencies": [
+    "skelly.basic-recipes",
+    "skelly.building-blocks",
+    "skelly.deadvox.actors",
+    "skelly.deadvox.work-sites",
+    "skelly.electric-power",
+    "skelly.hand-tools",
+    "skelly.household-electrical",
+    "skelly.light-sources",
+    "skelly.medicine",
+    "skelly.melee",
+    "skelly.packaged-foods",
+    "skelly.structures",
+    "skelly.wearables"
+  ],
+  "files": [
+    {
+      "kind": "content",
+      "path": "running-plant.json"
+    },
+    {
+      "kind": "content",
+      "path": "supply.json"
+    },
+    {
+      "kind": "content",
+      "path": "starts.json"
+    }
+  ],
+  "id": "skelly.deadvox.scenario.powered-home-dusk-look",
+  "optIn": true,
+  "overrides": [
+    {
+      "entry": "partBlueprints:turbo_generator",
+      "pack": "skelly.electric-power"
+    },
+    {
+      "entry": "powerDevices:turbo_generator",
+      "pack": "skelly.electric-power"
+    },
+    {
+      "entry": "actors:shambler",
+      "pack": "skelly.deadvox.actors"
+    },
+    {
+      "entry": "body:player",
+      "pack": "skelly.body"
+    }
+  ],
+  "product": false,
+  "tier": "scenario",
+  "version": "1"
+}

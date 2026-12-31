@@ -1,0 +1,14 @@
+{
+  "powerDevices": [
+    {
+      "hum": {
+        "radiusMetres": 30,
+        "sound": "plant_module_hum"
+      },
+      "id": "turbo_generator",
+      "kind": "inexhaustible",
+      "outputWatts": 1600,
+      "priority": 0
+    }
+  ]
+}
