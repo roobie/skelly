@@ -113,7 +113,7 @@ const modelHit = (options: {
   if (!def) {
     return undefined;
   }
-  const [w, h] = footprint(def, placed.rotated!);
+  const [w, h] = footprint(inventory.registry, placed.item, placed.rotated!);
   const heightBlocks = Math.max(0.15, w / PILE_GRID.w, h / PILE_GRID.h);
   const base = model.at[1] / blockSize;
   const distanceBlocks = rayBoxDistance({
@@ -215,7 +215,7 @@ const mountedBox = (
   const bounds = model?.drawnBounds;
   const backing = model?.anchors?.support;
   if (!(bounds && backing)) {
-    const [w, h] = footprint(definition, false);
+    const [w, h] = footprint(registry, item, false);
     const radius = Math.max(0.15, w / PILE_GRID.w, h / PILE_GRID.h) / 2;
     const center = support.point.map((value, axis) => value + support.normal[axis]! * radius) as Vec3;
     return { low: center.map((value) => value - radius) as Vec3, high: center.map((value) => value + radius) as Vec3 };

@@ -2149,11 +2149,36 @@ export const setInitialTube = (registry: Registry, item: Item, tube: readonly st
   item.firearm = state;
 };
 
-/** Width and height in cells, as placed. */
-export const footprint = (def: ItemDef, rotated: boolean): [number, number] =>
-  rotated ? [def.size[1], def.size[0]] : [def.size[0], def.size[1]];
+/**
+ * The cargo space definition of an item that still holds something, which off a vehicle is one bundle
+ * (`packages/deadvox/docs/vehicles.md`, "A cargo space off the vehicle").
+ */
+export const loadBundle = (registry: Registry, item: Item) =>
+  item.pockets?.some((grid) => grid.length > 0) ? defOf(registry, item.type).vehicle?.cargoSpace : undefined;
 
-export const cellCount = (def: ItemDef): number => def.size[0] * def.size[1];
+/** Width and height in cells, unturned: a bundle's is its own, whatever its type's. */
+export const itemSize = (registry: Registry, item: Item): readonly [number, number] =>
+  loadBundle(registry, item)?.loadedSize ?? defOf(registry, item.type).size;
+
+/** Width and height in cells, as placed. */
+export const footprint = (registry: Registry, item: Item, rotated: boolean): [number, number] => {
+  const [w, h] = itemSize(registry, item);
+  return rotated ? [h, w] : [w, h];
+};
+
+export const takesBothHands = (registry: Registry, item: Item): boolean =>
+  Boolean(defOf(registry, item.type).twoHanded) || loadBundle(registry, item) !== undefined;
+
+/** Whether a cargo space, with what it holds, is past what two hands can take off or put onto a vehicle. */
+export const tooHeavyForHands = (registry: Registry, item: Item): boolean => {
+  const limit = defOf(registry, item.type).vehicle?.cargoSpace?.handLimitKg;
+  return limit !== undefined && weightOf(registry, item) > limit * 1000;
+};
+
+export const cellCount = (registry: Registry, item: Item): number => {
+  const [w, h] = itemSize(registry, item);
+  return w * h;
+};
 
 export const isEmpty = (item: Item): boolean =>
   item.liquidContents?.kind !== 'filled' &&
@@ -2271,7 +2296,7 @@ export const fitsAt = (registry: Registry, grid: StorageLayout, item: Item, at: 
   if (grid.size === undefined) {
     return true;
   }
-  const [w, h] = footprint(defOf(registry, item.type), at.rotated);
+  const [w, h] = footprint(registry, item, at.rotated);
   if (at.x < 0 || at.y < 0 || at.x + w > grid.size.w || at.y + h > grid.size.h) {
     return false;
   }
@@ -2280,7 +2305,7 @@ export const fitsAt = (registry: Registry, grid: StorageLayout, item: Item, at: 
     if (p.item === at.ignore) {
       return true;
     }
-    const [pw, ph] = footprint(defOf(registry, p.item.type), p.rotated ?? false);
+    const [pw, ph] = footprint(registry, p.item, p.rotated ?? false);
     return p.x !== undefined && p.y !== undefined && !overlaps(box, [p.x, p.y, pw, ph]);
   });
 };
@@ -2302,7 +2327,7 @@ const largestHistogramRectangleArea = (heights: readonly number[]): number => {
 const largestFreeRectangleArea = (registry: Registry, grid: StorageLayout & { size: GridSize }): number => {
   const occupied = new Uint8Array(grid.size.w * grid.size.h);
   for (const { item, x, y, rotated } of grid.placed) {
-    const [w, h] = footprint(defOf(registry, item.type), rotated ?? false);
+    const [w, h] = footprint(registry, item, rotated ?? false);
     for (let row = y!; row < y! + h; row++) {
       occupied.fill(1, row * grid.size.w + x!, row * grid.size.w + x! + w);
     }
@@ -2329,7 +2354,7 @@ export const findSpot = (
   if (!size) {
     return { x: 0, y: 0, rotated: false };
   }
-  const def = defOf(registry, item.type);
+  const [width, height] = itemSize(registry, item);
   const first = (rotated: boolean): { x: number; y: number; rotated: boolean } | undefined => {
     for (let y = 0; y < size.h; y++) {
       for (let x = 0; x < size.w; x++) {
@@ -2340,16 +2365,16 @@ export const findSpot = (
     }
     return undefined;
   };
-  if (def.size[0] === def.size[1]) {
+  if (width === height) {
     return first(false);
   }
-  const wide = first(def.size[0] < def.size[1]);
-  const tall = first(def.size[0] > def.size[1]);
+  const wide = first(width < height);
+  const tall = first(width > height);
   if (!(wide && tall)) {
     return wide ?? tall;
   }
   const emptyRemaining = (rotated: boolean) => {
-    const [w, h] = footprint(def, rotated);
+    const [w, h] = footprint(registry, item, rotated);
     return Math.max((size.w - w) * size.h, size.w * (size.h - h));
   };
   const remaining = (spot: NonNullable<typeof wide>) =>
@@ -2369,12 +2394,12 @@ export const sizeFits = ([w, h]: readonly [number, number], grid: GridSize): boo
 
 /** Whether the item could fit in an empty grid of this size, either way round. */
 export const couldFit = (registry: Registry, grid: GridSize, item: Item): boolean =>
-  sizeFits(defOf(registry, item.type).size, grid);
+  sizeFits(itemSize(registry, item), grid);
 
 /** The placed item covering a cell, if any. */
 export const itemAt = (registry: Registry, placed: readonly Placed[], x: number, y: number): Placed | undefined =>
   placed.find((p) => {
-    const [w, h] = footprint(defOf(registry, p.item.type), p.rotated ?? false);
+    const [w, h] = footprint(registry, p.item, p.rotated ?? false);
     return p.x !== undefined && p.y !== undefined && x >= p.x && x < p.x + w && y >= p.y && y < p.y + h;
   });
 

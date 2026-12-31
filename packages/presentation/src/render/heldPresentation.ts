@@ -6,7 +6,7 @@ import {
   mountedArmSegments,
   type Registry,
 } from '@skelly/engine/content';
-import { defOf, type HandSide, type Item } from '@skelly/engine/inventory';
+import { defOf, type HandSide, type Item, itemSize, takesBothHands } from '@skelly/engine/inventory';
 import {
   type AimFrame,
   type HandPose,
@@ -290,8 +290,9 @@ export class HeldPresentation {
 
   fallback(item: Item, flame?: (color: string) => Object3D): Object3D {
     const def = defOf(this.registry, item.type);
-    const long = Math.max(...def.size) * 0.06;
-    const short = Math.min(...def.size) * 0.06;
+    const size = itemSize(this.registry, item);
+    const long = Math.max(...size) * 0.06;
+    const short = Math.min(...size) * 0.06;
     const key = `${item.type}:${item.on ? 'lit' : 'unlit'}`;
     let material = def.light ? this.lightMaterials.get(key) : undefined;
     if (def.light && !material) {
@@ -341,7 +342,7 @@ export class HeldPresentation {
     const model = def.model === undefined ? undefined : this.registry.models.get(def.model);
     const heldAt: Vec3 =
       def.heldDisplay === undefined
-        ? heldGripOffset({ side, twoHanded: Boolean(def.twoHanded), model, holds: this.figure.holds })
+        ? heldGripOffset({ side, twoHanded: takesBothHands(this.registry, item), model, holds: this.figure.holds })
         : this.mirror(side, this.figure.holds.display);
     const held = new Group();
     held.name = `held-item-${side}`;
@@ -361,7 +362,7 @@ export class HeldPresentation {
     this.addArm(side, heldAt, model?.hands?.firing.pose ?? (this.displayPalms.has(side) ? 'open' : 'holding'), {
       ...(model?.hands ? { hold: heldHoldFrame(model, side, 'firing') } : {}),
     });
-    if (def.twoHanded) {
+    if (takesBothHands(this.registry, item)) {
       this.addSupport(side, heldAt, model, held);
     }
     return held;

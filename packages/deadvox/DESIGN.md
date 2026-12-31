@@ -4422,7 +4422,8 @@ when a column unloads. Parked vehicles retain their derived world collision.
 **Cargo space.** Storage travels with its part so losing a wall does not lose the
 load. Its shape owns its capacity rather than a second authored size; floor area alone
 counts so open beds and enclosed boxes hold cargo alike. See `packages/engine/src/core/cargoSpace.ts`,
-`cargoGrid` and `cargoSpaceItem`.
+`cargoGrid` and `cargoSpaceItem`. What one can do off its vehicle is in
+`packages/deadvox/docs/vehicles.md`, "A cargo space off the vehicle".
 
 A fitted space is reserved room, not matter (#1124): what bodies, shots and aim meet is the
 floor and parts around it, so an open bed stays open. Fit checks and the vehicle's inertia

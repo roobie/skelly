@@ -4,7 +4,7 @@
 import { dominantSide, offSide } from '../core/character.ts';
 import type { ItemDef } from '../core/content.ts';
 import type { HandSide, Inventory } from '../core/inventory.ts';
-import { defOf, type Item } from '../core/items.ts';
+import { defOf, type Item, takesBothHands } from '../core/items.ts';
 import { magazineSpec } from '../core/magazine.ts';
 import { isReadableItem } from '../core/options.ts';
 import { openingTargetForHand } from './canOpening.ts';
@@ -144,7 +144,7 @@ export const selectPrimaryAction = (
       return { kind: 'noop' };
     }
     const otherHeld = hands[offSide(character)];
-    if (otherHeld && defOf(registry, otherHeld.type).twoHanded) {
+    if (otherHeld && takesBothHands(registry, otherHeld)) {
       return { kind: 'noop' };
     }
     return otherHeld ? { kind: 'fists', hand } : { kind: 'fists' };

@@ -6230,7 +6230,9 @@
         },
         "capabilities": ["storage"],
         "cargoSpace": {
+          "handLimitKg": 30,
           "handlingSimSeconds": 1.2,
+          "loadedSize": [12, 6],
           "wideReason": "A cargo space is as wide as the floor it covers, not a carried bag."
         },
         "drops": {

@@ -222,10 +222,6 @@ export class MagazineHandling {
   }
 
   private carried(item: Item): boolean {
-    let location = this.inventory.locate(item);
-    while (location?.kind === 'pocket') {
-      location = this.inventory.locate(location.owner);
-    }
-    return location?.kind === 'hand' || location?.kind === 'worn';
+    return this.inventory.carries(item);
   }
 }

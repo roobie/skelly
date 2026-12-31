@@ -131,7 +131,7 @@ import { type IlluminationScene, illuminationAt, readingLightRefusal } from '../
 import type { InteractionTarget } from '../core/interactionPick.ts';
 import type { VehicleTransfer } from '../core/inventory.ts';
 import { dropSpots, type HandHold, type HandSide, Inventory, keptByVersion, type Location } from '../core/inventory.ts';
-import { defOf, type Item, type PartJobSite } from '../core/items.ts';
+import { defOf, type Item, type PartJobSite, takesBothHands } from '../core/items.ts';
 import { settleCell } from '../core/itemThrow.ts';
 import { climb, LadderHold } from '../core/ladders.ts';
 import { LampReachCache } from '../core/lampReach.ts';
@@ -1061,6 +1061,7 @@ const restoreInventory = (
       character,
       vehicles: restored.world.vehicles,
       actors: restored.world.actors.actors,
+      rubble: restored.world.rubble,
     });
     // Only now are the parts the save left out there to be checked.
     assertLivePartReferences(restored, inventory.vehicles);
@@ -1483,6 +1484,10 @@ export const createSession = (options: SessionOptions) => {
   });
   inventory.landing = (pos) => settleCell(pos, s, scale.minCy * CHUNK, physicalSolid);
   inventory.dropFeet = feet;
+  inventory.underVehicle = ([x, , z]) =>
+    [...inventory.vehicles.records].some(([id]) =>
+      vehicleOccupancy.cellsOf(id).some((cell) => cell[0] === x && cell[2] === z),
+    );
   inventory.foodClock = () => foodMillisecondsAt(sim.calendar);
   inventory.simTimestamp = () => sim.time;
   inventory.cellRepair = worldCellRepair(world, registry);
@@ -2050,7 +2055,7 @@ export const createSession = (options: SessionOptions) => {
       const swing = playerCombat.activeMeleeAction;
       return !(
         inventory.hands[offSide(character)] ||
-        (held && defOf(registry, held.type).twoHanded) ||
+        (held && takesBothHands(registry, held)) ||
         (swing && swing.chargeHeldSimSeconds === undefined) ||
         entities.carrying() ||
         traps.holds(undefined) ||
