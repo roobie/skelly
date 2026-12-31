@@ -27,6 +27,7 @@ export const CONTENT_CAPABILITIES = {
     inventoryManagement: 'optional',
     crafting: 'optional',
     mechanics: 'optional',
+    metalworking: 'optional',
     longGunSteadiness: 'optional',
     athletics: 'optional',
   },

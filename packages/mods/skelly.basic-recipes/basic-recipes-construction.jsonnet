@@ -8,7 +8,7 @@ local placementOrder(result, order) =
 local work(id, result, minutes, components, order=null) = {
   id: id,
   category: 'fixtures',
-  tags: ['wood'],
+  tags: ['wood', 'carpentry'],
   searchTerms: ['build', 'fortify'],
   result: result + { count: 1 },
   timeGameMinutes: minutes,

@@ -142,7 +142,7 @@
       "skills": {
         "crafting": 0
       },
-      "tags": ["wood"],
+      "tags": ["wood", "carpentry"],
       "timeGameMinutes": 10,
       "workstation": "workbench"
     },
@@ -181,7 +181,7 @@
       "skills": {
         "crafting": 0
       },
-      "tags": ["wood"],
+      "tags": ["wood", "carpentry"],
       "timeGameMinutes": 15
     }
   ]

@@ -102,10 +102,19 @@ sweepGroup('validates and runs an alternative stack with no skills or progressio
 // The role cases below build on the fixture stack; they name their providers in fixture sources.
 const fixtureRoleBase = () => [...fixtureScenarioSources(), fixtureRoleItemsSource()];
 
-it('a recipe role without a provider adds neither a skill gate nor an unlock requirement', () => {
+// The role cases run once for a role a mechanism names and once for one that only recipes name.
+const RECIPE_ROLES = ['crafting', 'metalworking'] as const;
+
+const roleRecipeFor = (role: string) => ({
+  ...roleRecipe,
+  skills: { [role]: roleRecipe.skills.crafting },
+  skillUnlock: { ...roleRecipe.skillUnlock, skill: role },
+});
+
+it.each(RECIPE_ROLES)('a %s recipe without a provider adds neither a skill gate nor an unlock requirement', (role) => {
   const { registry, issues } = buildRegistry([
     ...fixtureRoleBase(),
-    { source: 'fixture-role', data: { recipes: [roleRecipe] } },
+    { source: 'fixture-role', data: { recipes: [roleRecipeFor(role)] } },
   ]);
   expect(issues).toEqual([]);
   const character = new Character(registry);
@@ -128,12 +137,12 @@ it('a recipe role without a provider adds neither a skill gate nor an unlock req
   expect(character.snapshotState().practice).toEqual(practiceBefore);
 });
 
-it('recipe gates and unlocks follow a renamed provider, not the role spelling as an id', () => {
-  const provider = { ...fixtureCraftingSkill, id: 'fixture_provider' };
+it.each(RECIPE_ROLES)('%s recipe gates and unlocks follow a renamed provider, not the role as an id', (role) => {
+  const provider = { ...fixtureCraftingSkill, capability: role, id: 'fixture_provider' };
   const { registry, issues } = buildRegistry([
     ...fixtureRoleBase(),
     fixtureSkillsSource([provider]),
-    { source: 'fixture-role', data: { recipes: [roleRecipe] } },
+    { source: 'fixture-role', data: { recipes: [roleRecipeFor(role)] } },
   ]);
   expect(issues).toEqual([]);
   const character = new Character(registry);
@@ -160,31 +169,32 @@ it('recipe gates and unlocks follow a renamed provider, not the role spelling as
   const practice = character.practice[provider.id]!;
   expectCompleteRecipe(inventory, character);
   expect(character.practice[provider.id]).toBeGreaterThan(practice);
-  expect(character.skills).not.toHaveProperty('crafting');
+  expect(character.skills).not.toHaveProperty(role);
 });
 
-it('rejects unrelated providers of the same optional skill role with the role named', () => {
-  const { issues } = buildRegistry([
-    {
-      source: 'first',
-      data: { skills: [{ id: 'first', name: 'First', capability: 'mechanics', training: { craftingTierOffset: 1 } }] },
-    },
-    {
-      source: 'second',
-      data: {
-        skills: [{ id: 'second', name: 'Second', capability: 'mechanics', training: { craftingTierOffset: 1 } }],
-      },
-    },
-  ]);
+it.each(['mechanics', 'metalworking'])('rejects unrelated providers of the %s role with the role named', (role) => {
+  const provider = (id: string) => ({
+    source: id,
+    data: { skills: [{ id, name: id, capability: role, training: { craftingTierOffset: 1 } }] },
+  });
+  const { issues } = buildRegistry([provider('first'), provider('second')]);
   expect(
     issues.some(
       ({ message }) =>
         message.includes('competing claimants') &&
-        message.includes('"mechanics"') &&
+        message.includes(`"${role}"`) &&
         message.includes('first') &&
         message.includes('second'),
     ),
   ).toBe(true);
+});
+
+// The crafting role's case is in content.test.ts, against the shipped skill file.
+it.each(['mechanics', 'metalworking'])('rejects a %s provider without a crafting tier offset', (role) => {
+  const { issues } = buildRegistry([
+    fixtureSkillsSource([{ ...fixtureCraftingSkill, capability: role, training: {} }]),
+  ]);
+  expect(issues.some(({ message }) => message.includes('missing a training activity'))).toBe(true);
 });
 
 it('admits firearms without a long-gun steadiness provider', () => {

@@ -89,6 +89,16 @@
       "id": "edge",
       "label": "Sharpening",
       "searchTerms": ["blade", "edge"]
+    },
+    {
+      "id": "carpentry",
+      "label": "Carpentry",
+      "searchTerms": ["joinery", "woodwork"]
+    },
+    {
+      "id": "tailoring",
+      "label": "Tailoring",
+      "searchTerms": ["sewing", "needlework"]
     }
   ],
   "skills": [

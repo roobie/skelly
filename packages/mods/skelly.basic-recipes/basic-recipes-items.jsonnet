@@ -26,7 +26,7 @@ local repairBlock(id, tags, block, item, amount, perSkill, minutes, components) 
     repair: { skill: 'crafting', amount: amount, perSkill: perSkill, block: block },
   };
 local mendClothing(item, minutes, patch=[{ item: 'sewing_thread', count: 1 }]) = repair(
-  'repair_' + item, 'repair_clothing', ['textile'], item, 'crafting', minutes, { sewing: 1 },
+  'repair_' + item, 'repair_clothing', ['textile', 'tailoring'], item, 'crafting', minutes, { sewing: 1 },
   [[{ item: 'cloth_strip', count: 1 }], patch],
 );
 
@@ -45,18 +45,18 @@ local mendClothing(item, minutes, patch=[{ item: 'sewing_thread', count: 1 }]) =
   ],
   recipes: [
     recipe('rag_to_cloth_strip', 'materials', ['textile'], 'cloth_strip', 2, 4, crafting, { cutting: 1 }, [[{ item: 'rag', count: 1 }]]) + core(0),
-    recipe('sew_cloth_strip', 'materials', ['textile'], 'rag', 1, 10, crafting, { sewing: 1 }, [
+    recipe('sew_cloth_strip', 'materials', ['textile', 'tailoring'], 'rag', 1, 10, crafting, { sewing: 1 }, [
       [{ item: 'cloth_strip', count: 3 }],
       [{ item: 'sewing_thread', count: 1 }],
     ]),
     recipe('make_rope', 'materials', ['textile'], 'rope', 1, 4, crafting, {}, [[{ item: 'cloth_strip', count: 4 }]]) + core(0),
-    recipe('trim_wood_offcut', 'materials', ['wood'], 'wood_offcut', 2, 5, crafting, { sawing: 1 }, [[{ item: 'wooden_plank', count: 1 }]]) + bench + core(2),
+    recipe('trim_wood_offcut', 'materials', ['wood', 'carpentry'], 'wood_offcut', 2, 5, crafting, { sawing: 1 }, [[{ item: 'wooden_plank', count: 1 }]]) + bench + core(2),
     recipe('make_sewing_kit', 'tools', ['textile'], 'sewing_kit', 1, 12, crafting, { cutting: 1 }, [
       [{ item: 'sewing_thread', count: 1 }],
       [{ item: 'cloth_strip', count: 1 }],
       [{ item: 'fastener_pack', count: 1 }],
     ]),
-    recipe('make_sewing_repair_kit', 'tools', ['textile'], 'sewing_repair_kit', 1, 15, crafting, { sewing: 1 }, [
+    recipe('make_sewing_repair_kit', 'tools', ['textile', 'tailoring'], 'sewing_repair_kit', 1, 15, crafting, { sewing: 1 }, [
       [{ item: 'sewing_thread', count: 1 }],
       [{ item: 'cloth_strip', count: 2 }],
       [{ item: 'duct_tape', count: 1 }],
@@ -98,7 +98,7 @@ local mendClothing(item, minutes, patch=[{ item: 'sewing_thread', count: 1 }]) =
       [{ item: 'duct_tape', count: 1 }],
     ]) + core(1),
     repairBlock('repair_brick', ['metal'], 'brick', 'scrap_steel', 60, 30, 20, [[{ item: 'scrap_steel', count: 1 }]]) + core(1),
-    repairBlock('repair_planks', ['wood'], 'planks', 'wooden_plank', 20, 10, 15, [[{ item: 'wooden_plank', count: 1 }]]) + core(1),
+    repairBlock('repair_planks', ['wood', 'carpentry'], 'planks', 'wooden_plank', 20, 10, 15, [[{ item: 'wooden_plank', count: 1 }]]) + core(1),
     // Cutting sheet takes a metal tool, a torch or a metal saw, so each cut is one recipe per tool
     // (`packages/deadvox/SLICE-5.md`, "Bulk stock"). The ratios follow Cataclysm: DDA's sheet metal uncraft.
     recipe('cut_sheet_steel_torch', 'materials', ['metal'], 'sheet_steel_small', 24, 3, crafting, { flame_cutting: 1 }, [[{ item: 'sheet_steel', count: 1 }]]) + core(1),
