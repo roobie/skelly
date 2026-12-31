@@ -3305,7 +3305,7 @@
       "output": "packages/mods/skelly.controls/pack/manifest.json"
     },
     {
-      "source": "packages/mods/skelly.crafting/crafting.jsonnet",
+      "source": "packages/mods/skelly.crafting/crafting.content.ts",
       "output": "packages/mods/skelly.crafting/crafting.json"
     },
     {

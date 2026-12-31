@@ -63,7 +63,7 @@
       "skills": {
         "crafting": 0
       },
-      "tags": ["wood"],
+      "tags": ["wood", "carpentry"],
       "timeGameMinutes": 0.5
     },
     {
@@ -101,7 +101,7 @@
       "skills": {
         "crafting": 0
       },
-      "tags": ["wood"],
+      "tags": ["wood", "carpentry"],
       "timeGameMinutes": 0.5
     }
   ]
