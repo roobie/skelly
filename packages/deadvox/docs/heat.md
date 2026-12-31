@@ -3,6 +3,7 @@ read_if:
   - you're changing solid fuel, a furniture heat source, a standing fire or how one is lit or put out
   - you're adding something that needs a fire to be burning, or that asks when it goes out
   - you're changing what consumes, moves or destroys what is in a firebox
+  - you're changing what a recipe that needs heat asks for, when its work moves or how the content check counts it
 ---
 
 # Heat
@@ -27,3 +28,24 @@ fuel: it produces nothing.
 
 Lighting takes an igniter in hand under the same charge rule as lighting a light, and a refused lighting spends nothing.
 See `packages/engine/src/core/heat.ts`, `igniterRefusal`.
+
+## Heat for recipes
+
+A recipe can ask for heat of a level, alongside whatever else it needs. Its work goes on only while a lit fire at least
+that hot stands within the player's reach; a carried source doesn't count. Any one such fire serves, so the work depends
+on no particular stove and goes on while any of them burns. A fire that goes out pauses the work with its materials and
+progress kept, and the player continues it, as after a loss of power. Work that finishes as its fire or power ends is
+done. See `packages/engine/src/core/schema/recipes.ts`, `RecipeSchema`, and `packages/engine/src/core/heat.ts`,
+`heatInReach`. A refusal tells a fire that isn't lit from none hot enough, as each has its own remedy.
+
+The power network's time moves such work, on a machine or by hand. A fire and a machine's power end at unrelated
+instants, and two separate clocks could credit time that had only one of them. So the network ends an interval where the
+fire goes out, served or not; a machine without heat asks for no power, and another consumer can have what it freed. See
+`packages/engine/src/core/power.ts`, `PowerWork`, and `packages/engine/src/core/machineWork.ts`, `MachineWork`.
+
+Heat is read as the work moves and never stored on the job. A burnt-out fire is dropped when it is settled, so power is
+brought to now before any fire is (`packages/engine/src/core/heat.ts`, `settleFires`).
+
+The content check counts a recipe's heat as met only where a source that hot can be placed, fuelled with something it
+takes and lit. A hot source with nothing to burn beside a burning low one meets nothing. See
+`packages/engine/src/core/reachability/closure.ts`, `computeClosure`.
