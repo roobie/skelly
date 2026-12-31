@@ -45,6 +45,8 @@ export interface FloorPlanSource {
   readonly text: FloorPlanText;
   /** The floor and the item: a rectangle drawn belongs to it alone. */
   readonly key: string;
+  /** Changes whenever the plan's squares may have, so a redraw need not read them to know. */
+  readonly stamp: number;
   readonly columns: number;
   readonly rows: number;
   readonly squares: readonly PlanSquare[];

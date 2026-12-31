@@ -647,7 +647,7 @@ export const mountCraftPanel = (
       listed(slot),
       slot.services.map(({ row }) => row),
       service,
-      plan && [plan.source.key, plan.source.squares, plan.outline, plan.cursor],
+      plan && [plan.source.key, plan.source.stamp, plan.outline, plan.cursor],
     ]);
   };
   const render = (reach: ReturnType<Session['reach']>, key: string): void => {

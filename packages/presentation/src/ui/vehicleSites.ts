@@ -69,8 +69,13 @@ export interface VehicleSiteSource {
   readonly cargoOffers: Session['crafting']['vehicleCargoOffers'];
   /** The empty cargo spaces in reach, which have no size until they are marked out on a floor. */
   readonly emptyCargo: Session['crafting']['vehicleEmptyCargo'];
-  /** The map of the load floor `support` for a cargo space; none where `support` is no load floor. */
-  readonly floor: (vehicleId: number, support: string, itemUid: number) => CargoFloor | undefined;
+  /**
+   * The map of the load floor `support` for a cargo space of item type `type`; none where `support` is no load floor.
+   * The same object answers for as long as the build stands.
+   */
+  readonly floor: (vehicleId: number, support: string, type: string) => CargoFloor | undefined;
+  /** Changes whenever an item does, so what was read of one can be kept until it has. */
+  readonly itemsVersion: () => number;
   /** What a drag from floor cell `anchor` to `to` comes to (`Inventory.cargoSizing`). */
   readonly sizing: (
     vehicleId: number,
@@ -250,8 +255,8 @@ export const vehicleSiteSource = (
     spares: (target) => crafting.vehicleFitSpares(target),
     cargoOffers: (vehicleId) => crafting.vehicleCargoOffers(vehicleId),
     emptyCargo: () => crafting.vehicleEmptyCargo(),
-    floor: (vehicleId, support, itemUid) =>
-      inventory.cargoFloorOf(vehicleId, support, inventory.itemByUid(itemUid)!.type),
+    floor: (vehicleId, support, type) => inventory.cargoFloorOf(vehicleId, support, type),
+    itemsVersion: () => inventory.version,
     sizing: (vehicleId, support, itemUid, drag) => inventory.cargoSizing(vehicleId, support, itemUid, drag),
     service: (request) => crafting.previewPartService(request),
     job: (vehicleId) => crafting.previewVehicleWork(vehicleId),
@@ -320,7 +325,16 @@ interface Context {
   readonly vehicleId: number;
   readonly vehicle: VehicleView;
   /** The empty cargo spaces in reach, gathered once for every floor. */
-  readonly empties: () => readonly number[];
+  readonly empties: () => readonly { readonly uid: number; readonly type: string }[];
+  readonly plan: ReturnType<typeof keptPlans>;
+}
+
+/** Which floor's plan is asked for, and for which item. */
+interface PlanAsk {
+  readonly support: string;
+  readonly itemUid: number;
+  /** Where a loaded space is offered. */
+  readonly at?: CargoPlacement | undefined;
 }
 
 const anchorAt =
@@ -415,15 +429,12 @@ const heldServices = ({ source, vehicleId }: Context): SiteService[] => {
 };
 
 /** A floor's plan, nose up and the vehicle's left on the left, for one cargo space. */
-const floorPlan = (
+const projectPlan = (
   context: Context,
-  { support, itemUid, at }: { support: string; itemUid: number; at?: CargoPlacement | undefined },
-): FloorPlanSource | undefined => {
+  floor: CargoFloor,
+  { support, itemUid, at, stamp }: PlanAsk & { readonly stamp: number },
+): FloorPlanSource => {
   const { source, vehicle, vehicleId } = context;
-  const floor = source.floor(vehicleId, support, itemUid);
-  if (!floor) {
-    return undefined;
-  }
   const { registry } = source;
   const text = vehicleText(registry);
   const squares = floorSquares(floor);
@@ -433,9 +444,16 @@ const floorPlan = (
   const [left, right, front, back] = [Math.max(...xs), Math.min(...xs), Math.max(...zs), Math.min(...zs)];
   const toPlan = ([x, z]: FloorCell): PlanCell => ({ column: left - x, row: front - z });
   const toFloor = ({ column, row }: PlanCell): FloorCell => [left - column, front - row];
-  const partAt = (fittingId: string): PlanSquare['part'] => {
-    const { item } = vehicle.fittings.find(({ id }) => id === fittingId)!;
-    return { name: source.partName(item.uid), cargo: Boolean(registry.items.get(item.type)!.vehicle!.cargoSpace) };
+  // A part takes many cells and its name is a search through every item, so each is read once.
+  const parts = new Map<string, NonNullable<PlanSquare['part']>>();
+  const partAt = (fittingId: string): NonNullable<PlanSquare['part']> => {
+    let part = parts.get(fittingId);
+    if (!part) {
+      const { item } = vehicle.fittings.find(({ id }) => id === fittingId)!;
+      part = { name: source.partName(item.uid), cargo: Boolean(registry.items.get(item.type)!.vehicle!.cargoSpace) };
+      parts.set(fittingId, part);
+    }
+    return part;
   };
   const { cargo } = source.item(itemUid);
   /** A loaded space's footprint across the floor and along it. */
@@ -459,7 +477,7 @@ const floorPlan = (
         across: sizing.cells[0],
         height: sizing.cells[1],
         along: sizing.cells[2],
-        stopped: [...new Set(sizing.stopped.flatMap(({ part }) => (part ? [partAt(part)!.name] : [])))],
+        stopped: [...new Set(sizing.stopped.flatMap(({ part }) => (part ? [partAt(part).name] : [])))],
         placement: sizing.placement,
       }
     );
@@ -476,6 +494,7 @@ const floorPlan = (
   return {
     text,
     key: spaceId,
+    stamp,
     columns: left - right + 1,
     rows: front - back + 1,
     squares: squares.map(({ cell, free, part }) => ({
@@ -505,6 +524,28 @@ const floorPlan = (
   };
 };
 
+/**
+ * The plan last asked for. The screen asks on every redraw and a plan reads every cell of its floor, so it is kept
+ * until the floor's map, an item or the question changes.
+ */
+const keptPlans = () => {
+  let kept: { floor: CargoFloor; of: string; plan: FloorPlanSource } | undefined;
+  let stamp = 0;
+  return (context: Context, ask: PlanAsk): FloorPlanSource | undefined => {
+    const { source, vehicleId } = context;
+    const floor = source.floor(vehicleId, ask.support, source.item(ask.itemUid).type);
+    if (!floor) {
+      return undefined;
+    }
+    const of = JSON.stringify([vehicleId, ask.support, ask.itemUid, ask.at, source.itemsVersion()]);
+    if (kept?.floor !== floor || kept.of !== of) {
+      stamp += 1;
+      kept = { floor, of, plan: projectPlan(context, floor, { ...ask, stamp }) };
+    }
+    return kept.plan;
+  };
+};
+
 /** The one row a cargo space has on a floor, whatever rectangle is drawn. */
 const markId = (fittingId: string): string => `part:${fittingId}:mark`;
 
@@ -519,7 +560,7 @@ const marking = (context: Context, support: string, itemUid: number): SiteServic
       reason: vehicleText(source.registry).planNoArea,
     }),
     start: undefined,
-    plan: () => floorPlan(context, { support, itemUid }),
+    plan: () => context.plan(context, { support, itemUid }),
   };
 };
 
@@ -560,7 +601,7 @@ const filledSite = (
   // A build holds one job at a time, so nothing is marked out while it holds one.
   const sets = vehicle.work
     ? []
-    : context.empties().filter((uid) => source.floor(vehicleId, placement.id, uid) !== undefined);
+    : context.empties().filter(({ type }) => source.floor(vehicleId, placement.id, type) !== undefined);
   const site = {
     id: placement.id,
     name: name ?? part.name,
@@ -575,7 +616,7 @@ const filledSite = (
       if (held) {
         return heldServices(context);
       }
-      const marks = sets.map((uid) => marking(context, placement.id, uid));
+      const marks = sets.map(({ uid }) => marking(context, placement.id, uid));
       return workable ? [...marks, removal(context, placement, itemUid)] : marks;
     },
   );
@@ -635,7 +676,7 @@ const cargoSite = (
   const { source } = context;
   const { registry } = source;
   const site = { id, name: source.partName(itemUid), kept: true };
-  const plan = () => floorPlan(context, { support, itemUid, at: placement });
+  const plan = () => context.plan(context, { support, itemUid, at: placement });
   if (!placement) {
     const row = plainRow({
       id: `part:${id}:fit`,
@@ -894,9 +935,11 @@ const sitesOf = (context: Context): WorkSite[] => {
 
 /** The vehicle producer of work sites. */
 export const vehicleSites = (source: VehicleSiteSource): WorkSiteProducer => {
+  const plan = keptPlans();
   const contextOf = (target: WorkTarget): Context | undefined => {
     const vehicle = target.kind === 'vehicle' ? source.vehicle(target.id) : undefined;
-    return vehicle && { source, vehicleId: target.id, vehicle, empties: once(() => source.emptyCargo()) };
+    const empties = once(() => source.emptyCargo().map((uid) => ({ uid, type: source.item(uid).type })));
+    return vehicle && { source, vehicleId: target.id, vehicle, empties, plan };
   };
   return {
     serves: (target) => contextOf(target) !== undefined,
