@@ -62,6 +62,17 @@ const site = () => {
 const itemsOf = (runtime: Runtime, type: string): Item[] =>
   [...runtime.inventory.items()].map(({ item }) => item).filter((item) => item.type === type);
 
+const countOf = (runtime: Runtime, type: string) => itemsOf(runtime, type).reduce((sum, item) => sum + item.count, 0);
+
+/** The logs a started job says it will leave. */
+const plannedLogs = (pile: BlockEntity) => {
+  const job = pile.work!.work!;
+  if (job.kind !== 'pieceDisassembly') {
+    throw new Error('Not a take-apart job');
+  }
+  return job.outputs.reduce((sum, output) => sum + ('item' in output && output.item === LOG ? output.count : 0), 0);
+};
+
 /** Game time, as long-action work and fires both see it. */
 const pass = (runtime: Runtime, gameSeconds: number) =>
   runtime.sim.scheduler.advance(gameSeconds / runtime.sim.clock.ratio);
@@ -80,6 +91,8 @@ it('gives a pile its logs only when the job completes with room to put them down
   expect(itemsOf(runtime, LOG)).toEqual([]);
 
   expect(session.crafting.takeApartEntity(pile.uid)).toBeUndefined();
+  const planned = plannedLogs(pile);
+  expect(planned).toBeGreaterThan(0);
   for (const pos of dropSpots(inventory.dropFeet()!)) {
     while (inventory.add(inventory.create(FILLER), { kind: 'pile', pos })) {
       // Until the spot takes no more.
@@ -96,10 +109,9 @@ it('gives a pile its logs only when the job completes with room to put them down
   expect(session.crafting.act(pile.work!.uid, 'continue')).toBeUndefined();
   finish(runtime, pile);
   expect(runtime.entities.byUid(pile.uid)).toBeUndefined();
-  const logs = itemsOf(runtime, LOG).length;
-  expect(logs).toBeGreaterThan(0);
+  expect(countOf(runtime, LOG)).toBe(planned);
   expect(session.crafting.takeApartEntity(pile.uid)).toBeTruthy();
-  expect(itemsOf(runtime, LOG)).toHaveLength(logs);
+  expect(countOf(runtime, LOG)).toBe(planned);
 });
 
 it('burns a log from the pile in a fire pit built of stones and sticks, past where a stick would have gone out', () => {
