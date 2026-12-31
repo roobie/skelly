@@ -3779,7 +3779,12 @@ const checkProcessRecipe = (registry: Registry, recipe: RecipeDef, report: Repor
   const made = 'item' in recipe.result ? recipe.result : undefined;
   const output = made && registry.items.get(made.item);
   // Only an inert result is safe to make here: others need a world, or a job inside them.
-  if (made && output && inertMaterial(registry, output) &&!chamberTakes(registry, furniture, [[made.item, made.count]])) {
+  if (
+    made &&
+    output &&
+    inertMaterial(registry, output) &&
+    !chamberTakes(registry, furniture, [[made.item, made.count]])
+  ) {
     report('recipes', recipe.id, '.result', 'the output does not fit the empty chamber');
   }
 };

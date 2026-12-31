@@ -115,13 +115,14 @@ const scene = (
   const [first, second] = KILNS.map((pos) => entities.atOrigin(pos)!) as [BlockEntity, BlockEntity];
   const stack = (type: string) =>
     [...inventory.items()].find(({ item, location }) => item.type === type && location.kind === 'pile')!.item;
-  const load = (kiln: BlockEntity, type: string, count: number) => {
-    entities.markSearched(kiln);
-    return inventory.move(stack(type), { kind: 'furniture', entity: kiln, pocket: 0 }, count);
+  const load = (piece: BlockEntity, type: string, count: number) => {
+    entities.markSearched(piece);
+    return inventory.move(stack(type), { kind: 'furniture', entity: piece, pocket: 0 }, count);
   };
-  const fire = (kiln: BlockEntity) => fireProcessor(inventory, kiln, session.character);
-  const chamber = (kiln: BlockEntity) => kiln.pockets![0]!.map(({ item }) => ({ type: item.type, count: item.count }));
-  const uids = (kiln: BlockEntity) => kiln.pockets![0]!.map(({ item }) => item.uid);
+  const fire = (piece: BlockEntity) => fireProcessor(inventory, piece, session.character);
+  const chamber = (piece: BlockEntity) =>
+    piece.pockets![0]!.map(({ item }) => ({ type: item.type, count: item.count }));
+  const uids = (piece: BlockEntity) => piece.pockets![0]!.map(({ item }) => item.uid);
   /** The calendar moves with no tick run, so nothing has noticed yet. */
   const jump = (seconds: number) => session.sim.setDebugCalendarTime(START + seconds);
   const step = (seconds: number) => session.sim.scheduler.advance(seconds / session.sim.clock.ratio);
@@ -197,7 +198,9 @@ describe('firing', () => {
   const planned = () => {
     const made = scene();
     made.load(made.first, LOG, 5);
-    const { item: charge, location } = [...made.inventory.items()].find((entry) => entry.location.kind === 'furniture')!;
+    const { item: charge, location } = [...made.inventory.items()].find(
+      (entry) => entry.location.kind === 'furniture',
+    )!;
     const craft: WorkPlan = {
       kind: 'craft',
       recipe: HALVE,
@@ -402,10 +405,7 @@ describe('a firing finishes', () => {
   type Scene = ReturnType<typeof scene>;
   it.each([
     ['a repair', ({ session, second }: Scene) => session.crafting.repairEntity(MEND_WITH_CHAR, second.uid)],
-    [
-      'a placement',
-      ({ session }: Scene) => session.crafting.place(BUILD_WITH_CHAR, { kind: 'cell', pos: [6, 1, 5] }),
-    ],
+    ['a placement', ({ session }: Scene) => session.crafting.place(BUILD_WITH_CHAR, { kind: 'cell', pos: [6, 1, 5] })],
   ])('before %s looks for what only its result supplies', (_, command) => {
     const made = scene();
     const { durability } = registry.furniture.get(KILN)!.breach;
