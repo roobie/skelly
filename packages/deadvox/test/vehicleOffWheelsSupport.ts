@@ -143,12 +143,38 @@ export const planFor = (game: Pick<DriveGame, 'inventory' | 'id'>, fittingId: st
 export const run = (game: DriveGame, done: () => boolean, limit = 3000): void => {
   for (let count = 0; !done(); count++) {
     if (count >= limit) {
+      const { interruption } = game.session.sim.compression;
       throw new Error(
-        `Not reached: ${game.session.crafting.previewVehicleWork(game.id)?.refusal ?? game.notices.at(-1)}`,
+        `Not reached: ${game.session.crafting.previewVehicleWork(game.id)?.refusal ?? interruption ?? game.notices.at(-1)}`,
       );
     }
     game.frame(0.1);
   }
+};
+
+/**
+ * Runs the begun job out. A long one outlasts the player's needs, and the game's warning holds it until Continue,
+ * so that is pressed as long as the job got on since the last press.
+ */
+const workOut = (game: DriveGame): void => {
+  let answeredAt = -1;
+  run(
+    game,
+    () => {
+      const work = vehicleOf(game).work?.work;
+      const { interruption } = game.session.sim.compression;
+      if (work && interruption !== undefined) {
+        if (work.elapsed <= answeredAt) {
+          throw new Error(`The job does not go on: ${interruption}`);
+        }
+        answeredAt = work.elapsed;
+        game.tap('compression.continue');
+      }
+      return work === undefined;
+    },
+    // A track takes far more of the clock than a wheel.
+    40_000,
+  );
 };
 
 /** Runs the job through; throws with the refusal where it may not start or end. */
@@ -159,8 +185,7 @@ export const job = (game: DriveGame, fittingId: string, spare?: Item): void => {
   if (refusal !== undefined) {
     throw new Error(refusalText(refusal));
   }
-  // A track takes far more of the clock than a wheel.
-  run(game, () => vehicleOf(game).work === undefined, 40_000);
+  workOut(game);
 };
 
 /** A build with more of these than the ground in reach holds: the player carries each off as it comes. */
