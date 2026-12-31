@@ -256,7 +256,8 @@ export class CraftCommands {
       : undefined;
   }
   start(recipeId: string, prefer?: CraftPreference, sources?: CraftSources): ActionRefusal | undefined {
-    // What a due batch made may be among the sources the plan chooses.
+    // Every command that acts settles first, since what a due batch made may be among the sources it chooses or the
+    // things it judges. A preview changes nothing, so it does not.
     this.inventory.settleProcesses();
     const reason = this.startReason();
     if (reason) {
@@ -344,6 +345,7 @@ export class CraftCommands {
     prefer?: CraftPreference,
     sources?: CraftSources,
   ): ActionRefusal | undefined {
+    this.inventory.settleProcesses();
     const refusal = this.startReason();
     if (refusal) {
       return refusal;
@@ -402,6 +404,7 @@ export class CraftCommands {
     prefer?: CraftPreference,
     sources?: CraftSources,
   ): ActionRefusal | undefined {
+    this.inventory.settleProcesses();
     const reason = this.previewEntityRepair(recipeId, entityUid, prefer, sources).refusal;
     if (reason) {
       return reason;
@@ -471,6 +474,7 @@ export class CraftCommands {
     expected: Readonly<{ epoch: number }>,
     { prefer, sources }: { prefer?: CraftPreference; sources?: CraftSources | undefined } = {},
   ): ActionRefusal | undefined {
+    this.inventory.settleProcesses();
     if (this.inventory.cellRepair?.state(cell)?.epoch !== expected.epoch) {
       return { ...coreRefusal(this.inventory.registry, 'repairTargetGone'), cells: [[...cell]] };
     }
@@ -526,6 +530,7 @@ export class CraftCommands {
     };
   }
   takeApartEntity(entityUid: number): ActionRefusal | undefined {
+    this.inventory.settleProcesses();
     const { plan, refusal } = this.previewTakeApartEntity(entityUid);
     if (refusal || !plan) {
       return refusal;
@@ -559,6 +564,7 @@ export class CraftCommands {
     };
   }
   takeApartCell(cell: Vec3, expected: Readonly<{ block: string; epoch: number }>): ActionRefusal | undefined {
+    this.inventory.settleProcesses();
     const identity = this.inventory.rubble?.review(cell);
     if (identity?.block !== expected.block || identity.epoch !== expected.epoch) {
       return coreRefusal(this.inventory.registry, 'rubbleGone');
@@ -674,6 +680,7 @@ export class CraftCommands {
     return planned && this.judgedOption(planned);
   }
   servicePart(request: PartServiceRequest): ActionRefusal | undefined {
+    this.inventory.settleProcesses();
     const planned = this.servicePlan(request);
     if (!planned) {
       return coreMessage(this.inventory.registry, 'gone');
@@ -940,6 +947,7 @@ export class CraftCommands {
     return item.work ? this.existingWorkOptions(uid, item) : this.disassemblyOption(item, choices);
   }
   act(uid: number, operation: WorkOperation, choices: RecoveryChoices = {}): ActionRefusal | undefined {
+    this.inventory.settleProcesses();
     const option = this.options(uid, choices).find((candidate) => candidate.operation === operation);
     if (!option) {
       return coreMessage(this.inventory.registry, 'gone');

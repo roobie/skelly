@@ -34,6 +34,9 @@ import { arrange, blockSize, fixture } from './powerCableFixture.ts';
 const HALVE = 'process_fixture_halve';
 /** A world repair of the kiln itself. */
 const MEND = 'process_fixture_mend';
+/** The same repair, and a block to place, each out of what only a firing makes. */
+const MEND_WITH_CHAR = 'process_fixture_mend_with_char';
+const BUILD_WITH_CHAR = 'process_fixture_build_with_char';
 const bench = {
   skill: 'crafting',
   timeGameMinutes: 1,
@@ -49,6 +52,16 @@ const { registry, issues } = processorContent({
       kind: 'repair',
       repair: { entity: KILN, skill: 'crafting', amount: 1, perSkill: 0 },
       components: [[{ item: PITH, count: 1 }]],
+    }),
+    handRecipe(MEND_WITH_CHAR, {
+      kind: 'repair',
+      repair: { entity: KILN, skill: 'crafting', amount: 1, perSkill: 0 },
+      components: [[{ item: CHAR, count: 1 }]],
+    }),
+    handRecipe(BUILD_WITH_CHAR, {
+      result: { block: 'plank_floor', count: 1 },
+      placementReviewOrder: 'spot-first',
+      components: [[{ item: CHAR, count: 1 }]],
     }),
   ],
 });
@@ -70,7 +83,7 @@ const scene = (
   restore?: SaveSnapshot,
   {
     lighter = true,
-    recipes = [BURN, SHORT, SPLIT, HALVE, MEND],
+    recipes = [BURN, SHORT, SPLIT, HALVE, MEND, MEND_WITH_CHAR, BUILD_WITH_CHAR],
   }: { lighter?: boolean; recipes?: readonly string[] } = {},
 ) => {
   const start = {
@@ -354,6 +367,24 @@ describe('a firing finishes', () => {
     jump(BURN_SECONDS);
     expect(session.liftFurniture(first.uid)).not.toBe(reserved);
     expect(first.process).toBeUndefined();
+  });
+
+  type Scene = ReturnType<typeof scene>;
+  it.each([
+    ['a repair', ({ session, second }: Scene) => session.crafting.repairEntity(MEND_WITH_CHAR, second.uid)],
+    [
+      'a placement',
+      ({ session }: Scene) => session.crafting.place(BUILD_WITH_CHAR, { kind: 'cell', pos: [6, 1, 5] }),
+    ],
+  ])('before %s looks for what only its result supplies', (_, command) => {
+    const made = scene();
+    const { durability } = registry.furniture.get(KILN)!.breach;
+    made.session.bashFurniture(made.second, bluntBlowLanding(registry, KILN, durability / 2));
+    made.load(made.first, LOG, 5);
+    arrange(made.fire(made.first), 'fire the first kiln');
+    made.putLighterDown();
+    made.jump(BURN_SECONDS);
+    expect(command(made)).toBeUndefined();
   });
 
   it('after a save and a load as it would have without', () => {
