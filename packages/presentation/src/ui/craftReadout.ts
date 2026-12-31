@@ -6,6 +6,7 @@ import {
   type CraftPreference,
   type CraftSources,
   claimed,
+  craftWorkDuration,
   type Inventory,
   type Item,
   indexCraftReach,
@@ -17,6 +18,7 @@ import {
   repairCeiling,
   requirementStatus,
   stationPiece,
+  usableStations,
 } from '@skelly/engine/inventory';
 import { compareCodeUnits } from '@skelly/engine/packs';
 import { type ClockSettings, type CraftCharacter, gameSecondsOver, type ReachSnapshot } from '@skelly/engine/sim';
@@ -381,7 +383,13 @@ export const craftRows = ({
         name: recipe.kind === 'repair' ? fillText(text.repairName, { item: itemName }) : itemName,
         itemName,
         kind: recipe.kind === 'repair' ? 'repair' : 'craft',
-        length: craftTime('plan' in result ? result.plan.gather + result.plan.work : recipe.timeGameMinutes, text),
+        // Without a plan the gather time is unknown, so the work alone is shown.
+        length: craftTime(
+          'plan' in result
+            ? result.plan.gather + result.plan.work
+            : craftWorkDuration(registry, recipe, character, usableStations(recipe, reach)[0]?.workFactorBonus),
+          text,
+        ),
         ...(world?.condition ? { condition: world.condition } : {}),
         ...(placement ? { placement: placement.placement } : {}),
         reason: rowReason(),
