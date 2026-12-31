@@ -7,7 +7,6 @@ export default itemPack({
       name: 'Fire drill',
       category: 'tool',
       buoyancy: 'wood',
-      weight: 200,
       size: [1, 4],
       model: 'stick',
       // Few ignitions: the fallback until a lighter or matches are found.
