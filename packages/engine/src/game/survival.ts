@@ -546,6 +546,8 @@ export class Survival {
     if (refusal) {
       return refusal;
     }
+    // Work moved before this instant is credited with the fires as they stood.
+    inventory.settlePower();
     inventory.settleStanding();
     if (!lit) {
       putOutFire(inventory, entity);

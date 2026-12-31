@@ -86,16 +86,20 @@ export const settleFire = (inventory: Inventory, entity: BlockEntity, at: number
 };
 
 /**
- * Brings every standing and carried fire to the command's game time. Power goes first: settling drops a fire that has
- * burnt out, and work it heated must be credited up to that time while the fire is still there to read.
+ * Brings every standing and carried fire to the command's game time. Where one has burnt out, power goes first:
+ * settling drops that fire, and work it heated must be credited while it is still there to read. Otherwise the
+ * network is left where it is.
  */
 export const settleFires = (inventory: Inventory): void => {
-  inventory.settlePower();
   const at = inventory.foodClock();
   if (at === undefined) {
     return;
   }
-  for (const entity of inventory.entities.heatSources()) {
+  const sources = [...inventory.entities.heatSources()];
+  if (sources.some((entity) => (burnsOutAt(inventory, entity) ?? Number.POSITIVE_INFINITY) <= at)) {
+    inventory.settlePower();
+  }
+  for (const entity of sources) {
     settleFire(inventory, entity, at);
   }
 };

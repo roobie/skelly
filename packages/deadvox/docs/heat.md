@@ -43,8 +43,9 @@ instants, and two separate clocks could credit time that had only one of them. S
 fire goes out, served or not; a machine without heat asks for no power, and another consumer can have what it freed. See
 `packages/engine/src/core/power.ts`, `PowerWork`, and `packages/engine/src/core/machineWork.ts`, `MachineWork`.
 
-Heat is read as the work moves and never stored on the job. A burnt-out fire is dropped when it is settled, so power is
-brought to now before any fire is (`packages/engine/src/core/heat.ts`, `settleFires`).
+Heat is read as the work moves and never stored on the job. Work is credited with the fires as they stood, so power is
+brought to now before a fire is lit, put out or dropped as burnt out (`packages/engine/src/core/heat.ts`,
+`settleFires`). Settling fires at other times leaves the network where it is.
 
 The content check counts a recipe's heat as met only where a source that hot can be placed, fuelled with something it
 takes and lit. A hot source with nothing to burn beside a burning low one meets nothing. See
