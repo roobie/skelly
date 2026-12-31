@@ -1511,13 +1511,31 @@ const VehicleFittingSchema = strictObject({
   ),
 });
 
-/** A factory build, as a vehicle authoring export: parts by item id, placed and supported. */
-export const VehicleBlueprintSchema = strictObject({
+/**
+ * A place a build offers that the factory leaves empty: fitting a part there adds to the build, and its lack is never a
+ * missing part (`packages/deadvox/docs/vehicles.md`, "Places the factory leaves empty").
+ */
+const VehicleEmptySiteSchema = strictObject({
   id: Id,
-  name: Name,
-  fittings: pipe(
-    array(VehicleFittingSchema),
-    nonEmpty('needs at least one fitting'),
-    check((list) => new Set(list.map(({ id }) => id)).size === list.length, 'fitting ids must be distinct'),
-  ),
+  /** Where the fitted part's model origin sits, as a fitting's `at`. */
+  at: ModelPointSchema,
+  mirror: optional(literal(true)),
+  supportedBy: pipe(array(Id), nonEmpty('an empty place rests on a part')),
+  /** What fitting and removing ask, and the mount that says which parts go here. */
+  service: strictObject(VehicleServiceFields),
+  site: VehicleSiteRefSchema,
 });
+
+/** A factory build, as a vehicle authoring export: parts by item id, placed and supported. */
+export const VehicleBlueprintSchema = pipe(
+  strictObject({
+    id: Id,
+    name: Name,
+    fittings: pipe(array(VehicleFittingSchema), nonEmpty('needs at least one fitting')),
+    emptySites: optional(array(VehicleEmptySiteSchema)),
+  }),
+  check(({ fittings, emptySites = [] }) => {
+    const ids = [...fittings, ...emptySites].map(({ id }) => id);
+    return new Set(ids).size === ids.length;
+  }, 'fitting and empty place ids must be distinct'),
+);

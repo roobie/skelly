@@ -16,10 +16,13 @@ import {
 } from './convexQuery.ts';
 import type { Vec3 } from './coords.ts';
 import { coreMessage } from './coreText.ts';
+import { pilesWhere } from './furnitureMove.ts';
 import type { Inventory } from './inventory.ts';
 import { type Body, bodyBounds, bodyOverlapsPieces } from './physics.ts';
 import type { SlopeAt } from './rampGround.ts';
-import type { VehicleInstance } from './vehicleInstances.ts';
+import { stowedBodies } from './stowage.ts';
+import { placeFitting } from './vehicleBlueprint.ts';
+import { emptyPlaces, type VehicleInstance } from './vehicleInstances.ts';
 import { KeptGeometry, shapeKey } from './vehicleKept.ts';
 import { planLaying, rolls } from './vehicleLaying.ts';
 import {
@@ -452,6 +455,67 @@ interface Job {
 }
 
 /**
+ * Why a part may not go at a place the factory left empty: somebody, another build, the ground or furniture is in the
+ * room it would take, a pile lies there or on it, or kit stowed on the car hangs into it. A factory place is the room
+ * of the part that was there, so only these are asked. A refusal a pile causes is `laid`: it holds for the spare that
+ * was asked about, as another may be the pile's only thing.
+ */
+const emptyPlaceRefusal = (
+  inventory: Inventory,
+  around: SettleSurroundings,
+  { vehicleId, after, blockSize }: Job,
+  kept: KeptGeometry,
+): Settling | undefined => {
+  const { registry, vehicles } = inventory;
+  const vehicle = vehicles.get(vehicleId)!;
+  const empty = emptyPlaces(registry, vehicle.blueprint);
+  const added = after.filter(({ id }) => empty.has(id) && !vehicle.fittings.some((fitting) => fitting.id === id));
+  if (added.length === 0) {
+    return undefined;
+  }
+  const solids = solidsOf(registry, vehicle, (key, make) => kept.get(vehicles, vehicleId, key, make));
+  const parts = posedParts(solids(after, added), buildFramePose(vehicles, blockSize, vehicleId));
+  const found = foundIn(registry, around, parts, {
+    vehicleId,
+    blockSize,
+    passes: NOTHING_PASSES,
+    ramps: true,
+  });
+  if (found) {
+    return found;
+  }
+  const occupied = { refusal: actionText(registry).vehicleParts.inTheWay.other };
+  if (kitReaches(registry, after, added)) {
+    return occupied;
+  }
+  // A pile on the car lies in the cell above the part it rests on, so the cell over each box is looked in too.
+  const cells = parts.map(({ bounds }) => ({
+    low: bounds.min.map((value) => Math.floor(value / blockSize)),
+    high: bounds.max.map((value, axis) => Math.ceil(value / blockSize) + (axis === 1 ? 1 : 0)),
+  }));
+  const piles = pilesWhere(inventory, (...at) =>
+    cells.some(({ low, high }) => at.every((value, axis) => value >= low[axis]! && value < high[axis]!)),
+  );
+  // The spare itself leaves its pile as it is fitted.
+  const spares = new Set(added.map(({ item }) => item.uid));
+  if (piles.some(({ items }) => items.some(({ item }) => !spares.has(item.uid)))) {
+    return { ...occupied, laid: true };
+  }
+  return undefined;
+};
+
+/** Whether kit stowed on a fitting that stays hangs into the room one of `added` would take, in the vehicle frame. */
+const kitReaches = (registry: Registry, after: Fittings, added: Fittings): boolean => {
+  const room = added.flatMap(
+    ({ item, ...placement }) => placeFitting(registry, { ...placement, part: item.type }).collision,
+  );
+  return after
+    .filter((fitting) => !added.includes(fitting))
+    .flatMap((fitting) => stowedBodies(registry, fitting).flatMap(({ collision }) => collision))
+    .some((kit) => room.some((box) => overlaps(kit, box, TOUCHING)));
+};
+
+/**
  * How a job that leaves build `vehicleId` with `after` for fittings moves it, or why it may not. `kept` carries the
  * job's shapes on to the next judgement.
  */
@@ -462,7 +526,14 @@ export const planSettling = (
   kept = new KeptGeometry(),
 ): Settling => {
   const settling = movementOf(inventory, around, job, kept);
-  if (settling.refusal !== undefined || job.laidByTransfer) {
+  if (settling.refusal !== undefined) {
+    return settling;
+  }
+  const filled = emptyPlaceRefusal(inventory, around, job, kept);
+  if (filled) {
+    return filled;
+  }
+  if (job.laidByTransfer) {
     return settling;
   }
   const { plan, spareInWay } = planLaying(
