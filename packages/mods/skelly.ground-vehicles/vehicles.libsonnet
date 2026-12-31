@@ -29,6 +29,9 @@ local siteName(id) =
   // `packages/engine/src/core/inventoryScale.ts`, `PILE_GRID`. A body panel is larger than a floor pile; the cap costs
   // nothing until a carrying design gives oversized parts their own class. Hidden like the shade.
   pileSize:: [12, 6],
+  // A factory cargo space: `at` is the centre of its footprint on the load floor, `cells` its size in inventory
+  // cells along x, y and z (`packages/engine/src/core/cargoSpace.ts`).
+  cargoSpace(id, at, cells, floor):: { id: id, part: 'cargo_space', at: at, supportedBy: [floor], cargo: cells },
   // What every engine takes from the battery to start and gives back while it runs, a car starter's and alternator's
   // figures.
   engineElectrics:: { startWattHours: 7.2, chargingWatts: 500 },

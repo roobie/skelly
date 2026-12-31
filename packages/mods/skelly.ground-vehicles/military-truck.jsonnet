@@ -89,7 +89,9 @@ local cargoTruck = { id: 'military_cargo_truck', name: 'Military cargo truck', f
   inter_axle_shaft: vehicles.kindWork('shaft', 'prop_shaft_short', 'military_truck_axle', 'inter_axle_shaft'),
   engine: vehicles.kindWork('power', 'engine_military', 'military_truck_chassis', 'engine', 'bonnet'),
   exhaust: vehicles.kindWork('exhaust', 'exhaust_side_high', 'military_truck_chassis', 'exhaust'),
-}) };
+})
+  // The row at the tail is under the tilt's low rear edge and stays clear, as does a cell along each side.
+  + [vehicles.cargoSpace('bed_cargo', [0, 1.53125, -2.1], [20, 11, 36], 'bed_floor')] };
 // The bogie twin hangs its two rear axles from a tandem bogie, whose walking beams share the load between them about a
 // trunnion midway between the axles, where the truck's own axles each hang on their own springs. It weighs one bogie
 // more than the truck.

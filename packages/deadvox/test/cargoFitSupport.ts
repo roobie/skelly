@@ -1,4 +1,4 @@
-// A cargo space the player fits themselves, since no vehicle that can be driven has one from content.
+// A cargo space the player fits themselves, on a build that has floor left for one.
 
 import { legalAddonPlacements } from '@skelly/engine/internal/core/vehicleBlueprint.ts';
 import type { Inventory, Item } from '@skelly/engine/inventory';
@@ -12,12 +12,6 @@ const loose = (inventory: Inventory, cells: readonly [number, number, number]): 
   item.pockets = [[]];
   return item;
 };
-
-/** Whether build `id` has a load floor with room for a cargo space of `cells`. */
-export const holdsCargo = (inventory: Inventory, id: number, cells: readonly [number, number, number]): boolean =>
-  legalAddonPlacements(inventory.registry, loose(inventory, cells), inventory.vehicles.get(id)!).some(
-    (floor) => floor.cells.length > 0,
-  );
 
 /** Fits a cargo space of `cells` onto the first load floor of build `id` that takes it, and returns its item. */
 export const fitCargo = (inventory: Inventory, id: number, cells: readonly [number, number, number]): Item => {

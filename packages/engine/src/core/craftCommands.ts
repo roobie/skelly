@@ -26,7 +26,7 @@ import {
 } from './disassembly.ts';
 import type { HandlingQueue } from './handling.ts';
 import { housingBlueprint } from './housing.ts';
-import type { Inventory, Plan } from './inventory.ts';
+import type { CargoPlace, Inventory, Plan } from './inventory.ts';
 import { type ConditionBand, conditionBand, type Item, type PartServiceOperation, repairCeiling } from './items.ts';
 import type { LiquidAmount, LiquidRecoveryChoices } from './liquids.ts';
 import {
@@ -630,6 +630,15 @@ export class CraftCommands {
   /** The item of each fit `vehicleFitOptions` offers, in its order, with none of them judged. */
   vehicleFitSpares(target: Extract<PartServiceTarget, { kind: 'vehicle' }>): number[] {
     return this.vehicleSpares(target, this.reach()).fits.map(({ uid }) => uid);
+  }
+  /**
+   * The loaded cargo spaces loose in reach, with where each load floor of `vehicleId` takes it. An empty space has no
+   * size, so it is offered nowhere.
+   */
+  vehicleCargoOffers(vehicleId: number): (CargoPlace & { readonly itemUid: number })[] {
+    return this.looseParts(this.reach())
+      .filter(({ cargo }) => cargo)
+      .flatMap(({ uid }) => this.inventory.cargoPlaces(vehicleId, uid).map((place) => ({ ...place, itemUid: uid })));
   }
   private vehicleSpares(
     target: Extract<PartServiceTarget, { kind: 'vehicle' }>,

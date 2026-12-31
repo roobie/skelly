@@ -1,4 +1,5 @@
 export { claimed, claimedId } from './core/capabilities.ts';
+export { itemContainer } from './core/cargoSpace.ts';
 export {
   batteryCapacityMicrojoules,
   batteryCharge,

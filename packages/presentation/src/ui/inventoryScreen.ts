@@ -24,6 +24,7 @@ import {
   type Inventory,
   type Item,
   inventoryPocket,
+  itemContainer,
   itemSize,
   jobName,
   LIGHT_MOUNT_SLOT,
@@ -255,6 +256,9 @@ interface BagViewModel {
   readonly chosen: boolean;
   readonly selected: boolean;
   readonly label: string;
+  readonly weight: string | undefined;
+  /** Why nothing goes in, where nothing does. */
+  readonly note: string | undefined;
   readonly pockets: readonly PocketViewModel[];
 }
 
@@ -508,6 +512,8 @@ const bagTemplate = (bag: BagViewModel, chooseTarget: (key: string) => void): Te
           chooseTarget(key);
         }
       }}>${bag.label}</label>
+      ${bag.weight ? html`<span class="inv-pocket-label inv-load-weight">${bag.weight}</span>` : nothing}
+      ${bag.note ? html`<span class="inv-pocket-label inv-load-note">${bag.note}</span>` : nothing}
       <div class="inv-pockets">${bag.pockets.map(pocketTemplate)}</div>
     </div>
   `;
@@ -1016,6 +1022,7 @@ export class InventoryScreen {
   private readonly dragRoot: HTMLElement;
   private readonly inv: Pick<
     Inventory,
+    | 'takesNothing'
     | 'canReachCell'
     | 'cellRepair'
     | 'rubble'
@@ -1092,6 +1099,7 @@ export class InventoryScreen {
     root: HTMLElement,
     inv: Pick<
       Inventory,
+      | 'takesNothing'
       | 'canReachCell'
       | 'cellRepair'
       | 'rubble'
@@ -2192,12 +2200,15 @@ export class InventoryScreen {
       chosen: this.targetKey === key,
       selected: this.selectedContainer === key,
       label,
+      // A cargo space has no item cell of its own to weigh it by, and off a vehicle it takes nothing more.
+      weight: item.cargo ? kg(this.text(), weightOf(this.inv.registry, item)) : undefined,
+      note: this.inv.takesNothing(item),
       pockets: this.pocketsViewModel(item),
     };
   }
 
   private pocketsViewModel(owner: Item): PocketViewModel[] {
-    const specs = defOf(this.inv.registry, owner.type).container?.pockets ?? [];
+    const specs = itemContainer(this.inv.registry, owner)?.pockets ?? [];
     const text = this.text();
     return specs.map((spec, i) => ({
       label: fillText(text.pocketReach, {
@@ -2525,8 +2536,9 @@ export class InventoryScreen {
       );
     }
     lines.push(...this.hooks.describe(item));
-    if (def.container) {
-      const sizes = def.container.pockets.flatMap((p) =>
+    const container = itemContainer(this.inv.registry, item);
+    if (container) {
+      const sizes = container.pockets.flatMap((p) =>
         p.grid ? [fillText(text.pocketSize, { width: countText(p.grid[0]), height: countText(p.grid[1]) })] : [],
       );
       if (sizes.length > 0) {

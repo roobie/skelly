@@ -288,7 +288,8 @@ describe("a vehicle's work sites", () => {
   });
 
   it('list a fitted add-on, which no authored site covers, with its removal', () => {
-    const { runtime, id } = stage([], 'light_tactical_vehicle');
+    // The factory cargo space takes the load floor the plate goes on.
+    const { runtime, id } = stage(['bed_cargo'], 'light_tactical_vehicle');
     const { plate, placement } = addOn(runtime, id);
     const target = serviceAt(id, 'plate', placement);
     expect(runtime.session.crafting.servicePart({ target, operation: 'fit', itemUid: plate.uid })).toBeUndefined();
@@ -302,7 +303,7 @@ describe("a vehicle's work sites", () => {
   });
 
   it('list a paused add-on fit with its Continue and Cancel', () => {
-    const { runtime, id } = stage([], 'light_tactical_vehicle');
+    const { runtime, id } = stage(['bed_cargo'], 'light_tactical_vehicle');
     const { plate, placement } = addOn(runtime, id);
     const target = serviceAt(id, 'plate', placement);
     expect(runtime.session.crafting.servicePart({ target, operation: 'fit', itemUid: plate.uid })).toBeUndefined();

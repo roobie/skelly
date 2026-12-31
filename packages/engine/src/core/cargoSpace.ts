@@ -146,6 +146,67 @@ const bounds = (boxes: readonly ModelBox[]): ModelBox => ({
 const overlaps = (a: ModelBox, b: ModelBox): boolean =>
   [0, 1, 2].every((axis) => a.min[axis]! < b.max[axis]! - EPSILON && b.min[axis]! < a.max[axis]! - EPSILON);
 
+/** The container `item`'s pockets belong to: a cargo space's comes from its own size, every other item's from its type. */
+export const itemContainer = (
+  registry: Registry,
+  { type, cargo }: Pick<Item, 'type' | 'cargo'>,
+): ItemDef['container'] => {
+  const def = registry.items.get(type)!;
+  return cargo && def.vehicle?.cargoSpace ? cargoGrid(cargo, def.vehicle.cargoSpace) : def.container;
+};
+
+/**
+ * Where on `floor` a cargo space with the footprint of `cells` could stand, as the `at` of its fitting, in lattice
+ * order: every cell of the footprint has at least one cell of room over it. Whether it fits there is `fitIssue`'s.
+ */
+export function* footprintSpots(
+  { plane, face, clearance }: PlacementRegion,
+  cells: CargoCells,
+  cellMetres: number,
+): Generator<[number, number, number]> {
+  const [a, b] = face.tangents;
+  const free = (i: number, k: number): boolean => (clearance.get(cellKey(i, k)) ?? 0) >= cellMetres - EPSILON;
+  for (const key of clearance.keys()) {
+    const [i0, k0] = key.split(',').map(Number) as [number, number];
+    let clear = true;
+    for (let i = 0; clear && i < cells[a]!; i += 1) {
+      for (let k = 0; clear && k < cells[b]!; k += 1) {
+        clear = free(i0 + i, k0 + k);
+      }
+    }
+    if (clear) {
+      const at: [number, number, number] = [0, 0, 0];
+      at[face.normal] = plane;
+      at[a] = (i0 + cells[a]! / 2) * cellMetres;
+      at[b] = (k0 + cells[b]! / 2) * cellMetres;
+      yield at;
+    }
+  }
+}
+
+/**
+ * The height in cells a loaded cargo space takes where `candidate`, one cell high, stands: all the room over its floor
+ * up to its open clearance. One where there is not even that, for the fit check to refuse.
+ */
+export const roomHeight = (present: readonly PlacedFitting[], candidate: PlacedFitting, cellMetres: number): number => {
+  const addon = candidate.addon!;
+  const floor = placementRegion(present, candidate.supportedBy[0]!, cellMetres, addon);
+  if (!(floor && candidate.cargo)) {
+    return 1;
+  }
+  const { cells } = candidate.cargo;
+  const [a, b] = floor.face.tangents;
+  const { min } = bounds(roomBoxes(candidate));
+  const [i0, k0] = [Math.round(min[a] / cellMetres), Math.round(min[b] / cellMetres)];
+  let clear = (addon.openClearanceCells ?? cells[1]) * cellMetres;
+  for (let i = 0; i < cells[a]!; i += 1) {
+    for (let k = 0; k < cells[b]!; k += 1) {
+      clear = Math.min(clear, floor.clearance.get(cellKey(i0 + i, k0 + k)) ?? 0);
+    }
+  }
+  return Math.max(1, Math.floor(clear / cellMetres + EPSILON));
+};
+
 /**
  * The room a fitting takes up in the build: what fit checks and inertia read. It is the part's collision, except for a
  * reservation, which takes room and has nothing to meet.
