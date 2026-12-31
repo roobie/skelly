@@ -511,11 +511,12 @@ holds for all of it. While fitted it is named for the room it makes, and off the
   sight from where a player stands to reach it. The plan is nose up, shows what takes each cell, and works by drag or
   by setting two corners with the keys. A loaded space shows the same plan and only moves its outline. A rectangle is
   judged by the command once it is drawn, and nothing drawn is saved. See `packages/presentation/src/ui/floorPlan.ts`
-  and `packages/presentation/src/ui/vehicleSites.ts`, `floorPlan`.
+  and `packages/presentation/src/ui/vehicleSites.ts`, `projectPlan`.
 - **A drag marks and does nothing else.** It belongs to the pointer that began it, and the click its release makes is
   spent, so letting go over Start cannot begin the job. A drag cut off before its release leaves no rectangle.
-- **Back drops the drawn rectangle before it leaves the review,** keeping the floor and the place in it, so a wrong
-  corner does not cost finding the floor again. An offered outline nobody has moved is not a drawn one.
+- **Backing out drops the drawn rectangle before it leaves the review:** the inventory's key, and Escape where the game
+  receives it, keep the floor and the place in it, so a wrong corner does not cost finding the floor again. An offered
+  outline nobody has moved is not a drawn one.
 - **An empty set has one row on each floor,** listed only while a set is within reach, so a floor offers marking
   whatever rectangle will be drawn.
 
