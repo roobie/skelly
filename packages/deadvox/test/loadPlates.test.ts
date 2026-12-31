@@ -3,6 +3,7 @@
 import { buildRegistry, type ContentSource } from '@skelly/engine/content';
 import { actionText } from '@skelly/engine/internal/core/actionText.ts';
 import { cargoSpaceItem } from '@skelly/engine/internal/core/cargoSpace.ts';
+import type { Vec3 } from '@skelly/engine/internal/core/coords.ts';
 import { legalAddonPlacements } from '@skelly/engine/internal/core/vehicleBlueprint.ts';
 import { vehiclePartCellsAt } from '@skelly/engine/internal/core/vehicleProjection.ts';
 import type { Item } from '@skelly/engine/inventory';
@@ -35,7 +36,7 @@ const spawn: [number, number, number] = [
   fixtureActorColumn[1] * CHUNK + 8.5,
 ];
 
-/** The crane truck parked beside the player, who stands on a floor with empty hands and a wrench at their feet. */
+/** The crane truck parked beside the player, who stands on a floor with empty hands and a wrench in the pack on their back. */
 const stage = () => {
   const runtime = createRuntime(undefined, false, undefined, { spawn });
   for (let dx = -10; dx <= 10; dx++) {
@@ -50,12 +51,17 @@ const stage = () => {
   }
   const { inventory } = runtime;
   const feet = inventory.dropFeet()!;
-  for (const held of [inventory.hands.left, inventory.hands.right]) {
-    if (held && !inventory.move(held, { kind: 'pile', pos: [feet[0], feet[1], feet[2] - 3] }).ok) {
-      throw new Error('Fixture hand did not empty');
-    }
+  const pack = inventory.hands.right!;
+  if (!inventory.move(pack, { kind: 'worn' }).ok) {
+    throw new Error('Fixture pack did not go on');
   }
-  inventory.add(inventory.create('wrench'), { kind: 'pile', pos: feet });
+  if (!inventory.move(inventory.hands.left!, { kind: 'pile', pos: [feet[0], feet[1], feet[2] - 3] }).ok) {
+    throw new Error('Fixture hand did not empty');
+  }
+  // Carried, so the work is in reach wherever the player goes.
+  if (!inventory.add(inventory.create('wrench'), { kind: 'pocket', owner: pack, pocket: 0 })) {
+    throw new Error('Fixture wrench did not fit');
+  }
   const id = inventory.registerVehicle({
     blueprint: 'hoist',
     placementKey: 'fixture.plates',
@@ -78,6 +84,37 @@ const vehicleOf = (runtime: Runtime, id: number) => runtime.inventory.vehicles.g
 const fitted = (runtime: Runtime, id: number, fittingId: string) =>
   vehicleOf(runtime, id).fittings.find((fitting) => fitting.id === fittingId);
 const placeOf = (runtime: Runtime, id: number) => vehicleOf(runtime, id).sites.find((site) => site.id === PLACE)!;
+
+/**
+ * Where the player stands about the place: `home`; `onPlace`, on the deck in the plate's room; and `onStack`, on
+ * planks stacked at the truck's end, from which a thing can be put down on the deck at `over`.
+ */
+const deckSpots = (runtime: Runtime, id: number) => {
+  const { inventory, player } = runtime;
+  const home: Vec3 = [...player.body.pos];
+  // A plate fitted and taken off again shows which blocks the place lies in.
+  const plate = atFeet(runtime, 'mounting_plate');
+  worked(runtime, id, PLACE, { placement: placeOf(runtime, id), fit: plate });
+  const cells = vehiclePartCellsAt(inventory.registry, inventory.vehicles, scale.blockSize, {
+    vehicleId: id,
+    fittingId: PLACE,
+    clock: 0,
+  });
+  worked(runtime, id, PLACE, { placement: placeOf(runtime, id) });
+  const [x, y, z] = cells.toSorted((a, b) => a[0] - b[0] || b[2] - a[2])[0]!;
+  runtime.world.setBlock(x - 1, y - 1, z, blockId('planks'));
+  runtime.world.setBlock(x - 1, y, z, blockId('planks'));
+  const middle = (axis: 0 | 2) => cells.reduce((sum, cell) => sum + cell[axis] + 0.5, 0) / cells.length;
+  return {
+    onStack: [x - 0.5, y + 1.0001, z + 0.5] as Vec3,
+    underfoot: [x - 1, y + 1, z] as Vec3,
+    /** The plate used to look, lying at `home`'s feet. */
+    plate,
+    home,
+    onPlace: [middle(0), spawn[1] + placeOf(runtime, id).at[1] / scale.blockSize, middle(2)] as Vec3,
+    over: [x, y + 1, z] as Vec3,
+  };
+};
 
 /** The part job's command; answers its refusal. */
 const service = (
@@ -172,26 +209,49 @@ describe('load plates', () => {
     expect(placeOf(again, id)).toEqual(placeOf(resumed, id));
   });
 
-  it('refuses a plate where something already stands in its place', () => {
+  it('refuses a plate where a body or a pile on the deck is already', () => {
     const { runtime, inventory, id } = stage();
-    const plate = atFeet(runtime, 'mounting_plate');
-    worked(runtime, id, PLACE, { placement: placeOf(runtime, id), fit: plate });
-    const [cell] = vehiclePartCellsAt(inventory.registry, inventory.vehicles, scale.blockSize, {
-      vehicleId: id,
-      fittingId: PLACE,
-      clock: 0,
-    });
-    worked(runtime, id, PLACE, { placement: placeOf(runtime, id) });
+    const { plate, over, onPlace, onStack, home } = deckSpots(runtime, id);
     const { inTheWay } = actionText(inventory.registry).vehicleParts;
     const attempt = () => service(runtime, id, PLACE, { placement: placeOf(runtime, id), fit: plate });
 
-    runtime.world.setBlock(...cell!, blockId('planks'));
-    expect(attempt()).toBe(inTheWay.other);
-    runtime.world.setBlock(...cell!, 0);
+    expect(inventory.move(plate, { kind: 'hand', side: 'right' }).ok).toBe(true);
+    runtime.player.body.pos = onPlace;
+    expect(attempt()).toBe(inTheWay.player);
 
-    expect(inventory.add(inventory.create('rag'), { kind: 'pile', pos: cell! })).toBe(true);
+    runtime.player.body.pos = onStack;
+    const rag = inventory.create('rag');
+    expect(inventory.add(rag, { kind: 'hand', side: 'left' })).toBe(true);
+    expect(inventory.move(rag, { kind: 'pile', pos: over }).ok).toBe(true);
+    runtime.player.body.pos = home;
     expect(attempt()).toBe(inTheWay.other);
     expect(fitted(runtime, id, PLACE)).toBeUndefined();
+  });
+
+  it('offers only the spare that is itself what lies in the place, whichever spare is judged first', () => {
+    // Alike spares are judged oldest first and share what was judged, so either of the two is the one on the deck.
+    for (const lying of ['older', 'newer'] as const) {
+      const { runtime, inventory, id } = stage();
+      const { plate, over, onStack, underfoot } = deckSpots(runtime, id);
+      const newer = atFeet(runtime, 'mounting_plate');
+      const [onDeck, loose] = lying === 'older' ? [plate, newer] : [newer, plate];
+      expect(inventory.move(onDeck, { kind: 'hand', side: 'left' }).ok).toBe(true);
+      expect(inventory.move(loose, { kind: 'hand', side: 'right' }).ok).toBe(true);
+      runtime.player.body.pos = onStack;
+      expect(inventory.move(onDeck, { kind: 'pile', pos: over }).ok).toBe(true);
+      expect(inventory.move(loose, { kind: 'pile', pos: underfoot }).ok).toBe(true);
+      const target = {
+        kind: 'vehicle' as const,
+        vehicleId: id,
+        site: { id: PLACE, ...copyVehicleWorkPlacement(placeOf(runtime, id)) },
+      };
+      const { fits } = runtime.session.crafting.vehicleFitOptions(target);
+      const uids = runtime.session.crafting.vehicleFitSpares(target);
+      const refusalOf = ({ uid }: Item) => fits[uids.indexOf(uid)]!.refusal;
+      expect(uids).toEqual([plate.uid, newer.uid]);
+      expect(refusalOf(onDeck)).toBeUndefined();
+      expect(refusalOf(loose)).toBe(actionText(inventory.registry).vehicleParts.inTheWay.other);
+    }
   });
 
   it('fails content validation for a place that bears on nothing', () => {

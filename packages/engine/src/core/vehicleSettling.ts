@@ -457,8 +457,9 @@ interface Job {
 /**
  * Why a part may not go at a place the factory left empty: somebody, another build, the ground or furniture is in the
  * room it would take, a pile lies there or on it, or kit stowed on the car hangs into it. A factory place is the room
- * of the part that was there, so only these are asked. A refusal a pile causes is `laid`: it holds for the spare that
- * was asked about, as another may be the pile's only thing.
+ * of the part that was there, so only these are asked. An answer about piles is `laid` where it holds only for the
+ * spare that was asked about: a refusal, as another may be the pile's only thing, and a pass the spare got for being
+ * what lies there.
  */
 const emptyPlaceRefusal = (
   inventory: Inventory,
@@ -498,10 +499,11 @@ const emptyPlaceRefusal = (
   );
   // The spare itself leaves its pile as it is fitted.
   const spares = new Set(added.map(({ item }) => item.uid));
-  if (piles.some(({ items }) => items.some(({ item }) => !spares.has(item.uid)))) {
+  const lying = piles.flatMap(({ items }) => items.map(({ item }) => item.uid));
+  if (lying.some((uid) => !spares.has(uid))) {
     return { ...occupied, laid: true };
   }
-  return undefined;
+  return lying.length > 0 ? { laid: true } : undefined;
 };
 
 /** Whether kit stowed on a fitting that stays hangs into the room one of `added` would take, in the vehicle frame. */
@@ -530,11 +532,12 @@ export const planSettling = (
     return settling;
   }
   const filled = emptyPlaceRefusal(inventory, around, job, kept);
-  if (filled) {
+  if (filled?.refusal !== undefined) {
     return filled;
   }
+  const passed = { ...settling, ...filled };
   if (job.laidByTransfer) {
-    return settling;
+    return passed;
   }
   const { plan, spareInWay } = planLaying(
     {
@@ -551,7 +554,7 @@ export const planSettling = (
   if (typeof plan === 'string') {
     return { refusal: plan, laid: true };
   }
-  return spareInWay || plan.length > 0 ? { ...settling, laid: true } : settling;
+  return spareInWay || plan.length > 0 ? { ...passed, laid: true } : passed;
 };
 
 /** A resting pose and what was read of the world to find it. */
