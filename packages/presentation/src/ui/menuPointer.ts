@@ -6,7 +6,7 @@
 
 import { placeFactDetail } from './factDetailPlacement.ts';
 import { focusableAround } from './focus.ts';
-import { wheelPane, wheelPixels } from './wheel.ts';
+import { scrollByWheel } from './wheel.ts';
 
 /** The input state the cursor needs; `Input` satisfies it. */
 interface MenuPointerInput {
@@ -226,14 +226,7 @@ export const mountMenuPointer = ({ input, canvas, cursor }: MenuPointerOptions):
       if (toWheelOwner(event, target)) {
         return;
       }
-      // Shift turns a wheel sideways, the only way across a wide grid while the drawn cursor cannot drag a scrollbar.
-      const sideways = event.shiftKey && event.deltaX === 0;
-      const delta = sideways ? { x: event.deltaY, y: 0 } : { x: event.deltaX, y: event.deltaY };
-      const pane = wheelPane(target, delta);
-      if (pane) {
-        pane.scrollTop += wheelPixels(delta.y, event.deltaMode, pane.clientHeight);
-        pane.scrollLeft += wheelPixels(delta.x, event.deltaMode, pane.clientWidth);
-      } else if (!input.locked) {
+      if (!(scrollByWheel(target, event) || input.locked)) {
         return;
       }
       // Consume even at a pane's edge: neither page scroll nor the build wheel should leak through.

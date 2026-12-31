@@ -71,6 +71,17 @@ local rolling(fittings) = [fitting { spin: true } for fitting in fittings];
 // parts are placed by their own frames.
 local origin = [0, 0, 0];
 local pileSize = vehicles.pileSize;
+// A load plate is bolted down and unbolted alike, on any vehicle.
+local plateService = { mount: 'mounting_plate', timeGameMinutes: 5, qualities: { wrenching: 1 } };
+// A place left empty for a load plate, `at` the middle of its underside on `floor`
+// (`packages/deadvox/docs/vehicles.md`, "Places the factory leaves empty").
+local platePlace(position, at, floor, provider) = {
+  id: 'load_plate_' + position,
+  at: at,
+  supportedBy: [floor],
+  service: plateService,
+  site: site(provider, 'load_plate') + { position: position },
+};
 // A portal axle gears down twice, at its differential and again in the drop box at each hub, and its final drive is
 // the product of the two.
 local portalAxle(id, name, finalDrive, capabilities=['structure', 'axle']) =
@@ -272,6 +283,12 @@ local hoist = vehicles.worked(hoistFittings, {
   engine: kindWork('power', 'engine_light_truck', 'hoist_frame_rail', 'engine'),
   exhaust: kindWork('exhaust', 'hoist_exhaust', 'hoist_frame_rail', 'exhaust'),
 });
+// The deck has room for a plate on each side behind the wheels, and two on each side ahead of them.
+local hoistPlatePlaces = [
+  platePlace('%s_%s' % [side.id, row.id], [side.x, 0.9375, row.z], 'deck_floor', 'hoist_deck_floor')
+  for side in [{ id: 'near', x: -0.65 }, { id: 'far', x: 0.65 }]
+  for row in [{ id: 'rear', z: -2.55 }, { id: 'middle', z: -0.85 }, { id: 'front', z: -0.35 }]
+];
 // The bed's factory cargo space runs between the wheel tubs; the strips beside them stay free floor.
 local pickup = vehicles.worked(batteryBay('pickup_battery_tray', [-0.35, 0.8, 1.9]) + headlamps(-0.65, 0.85, 2.35) + [
   fitting('bed_floor', 'pickup_bed_floor', origin),
@@ -1267,7 +1284,7 @@ local cabOverBeam(wheel, arch) = {
     mount('classic_4x4_bonnet', '4×4 bonnet mount', 'bonnet'),
     mount('military_truck_bonnet', 'military truck bonnet mount', 'bonnet'),
     mount('cargo_space', 'cargo space mount', 'storage'),
-    mount('mounting_plate', 'mounting plate mount', 'structure'),
+    mount('mounting_plate', 'load plate mount', 'structure'),
     // A drive mount is one interface and one job: a box whose outputs differ has its own.
     mount('transaxle_hatchback', 'hatchback transaxle mount', 'transmission'),
     mount('transaxle_car', 'car transaxle mount', 'transmission'),
@@ -1437,7 +1454,14 @@ local cabOverBeam(wheel, arch) = {
     part('hoist_dashboard', 'Truck dashboard', pileSize, ['structure']),
     part('hoist_engine_cover', 'Truck engine cover', [6, 3], []) + { vehicle+: { group: 'bonnet' } },
     part('hoist_bench', 'Truck bench seat', pileSize, ['seat']),
-    part('hoist_deck_floor', 'Truck flat deck', pileSize, ['structure']),
+    part('hoist_deck_floor', 'Truck flat deck', pileSize, ['structure']) + holds({ load_plate: {
+      near_rear: 'Near rear load plate',
+      near_middle: 'Near middle load plate',
+      near_front: 'Near front load plate',
+      far_rear: 'Far rear load plate',
+      far_middle: 'Far middle load plate',
+      far_front: 'Far front load plate',
+    } }),
     part('hoist_headboard', 'Truck headboard', pileSize, ['protection']),
     part('hoist_mudguard', 'Truck mudguard', [4, 3], ['protection']),
     part('hoist_rear_underrun', 'Truck rear underrun bar', [12, 2], ['structure']),
@@ -1468,11 +1492,10 @@ local cabOverBeam(wheel, arch) = {
         },
       },
     },
-    part('mounting_plate', 'Mounting plate', [5, 5], ['structure', 'load_floor']) + {
+    part('mounting_plate', 'Load plate', [5, 5], ['structure', 'load_floor'], 'Half a metre of steel plate that bolts on as a load floor.') + {
       vehicle+: {
         mount: 'mounting_plate',
-        service: { mount: 'mounting_plate', timeGameMinutes: 80 / 60, qualities: {} },
-        addon: { requires: 'load_floor' },
+        service: plateService,
       },
     },
     part('pickup_bed_floor', 'Pickup bed floor', pileSize, ['structure', 'load_floor']),
@@ -1853,7 +1876,7 @@ local cabOverBeam(wheel, arch) = {
     { id: 'hatchback', name: 'Hatchback', fittings: hatchback },
     { id: 'pickup', name: 'Pickup', fittings: pickup },
     { id: 'box_van', name: 'Box van', fittings: boxVan },
-    { id: 'hoist', name: 'Crane truck', fittings: linked(hoist, rearDriven) },
+    { id: 'hoist', name: 'Crane truck', fittings: linked(hoist, rearDriven), emptySites: hoistPlatePlaces },
     { id: 'police_car', name: 'Police car', fittings: policeCar },
     { id: 'taxi', name: 'Taxi', fittings: taxi },
     { id: 'muscle_car', name: 'Muscle car', fittings: muscleCar },

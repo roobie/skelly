@@ -1313,14 +1313,25 @@ body:not(.menu-pointer-locked) #inventory .inv-body[data-tab-panel="items"] .inv
 .inv-service-target {
   position: relative;
 }
+/*
+ * A preview stays on the grid's far sides, or a refused one would give the grid's pane more to scroll to. One that
+ * starts past a side is shown on the last cell there, so it can still be seen.
+ */
+.inv-grid.drop-ok,
+.inv-grid.drop-no {
+  --shown-left: min(var(--preview-left), 100% - 3rem);
+  --shown-top: min(var(--preview-top), 100% - 3rem);
+  --shown-width: min(var(--preview-width), 100% - var(--shown-left));
+  --shown-height: min(var(--preview-height), 100% - var(--shown-top));
+}
 .inv-grid.drop-ok::after,
 .inv-grid.drop-no::after {
   content: "";
   position: absolute;
-  left: var(--preview-left);
-  top: var(--preview-top);
-  width: var(--preview-width);
-  height: var(--preview-height);
+  left: var(--shown-left);
+  top: var(--shown-top);
+  width: var(--shown-width);
+  height: var(--shown-height);
   box-sizing: border-box;
   pointer-events: none;
   border-radius: var(--control-corner-rem);
@@ -1363,8 +1374,8 @@ body:not(.menu-pointer-locked) #inventory .inv-body[data-tab-panel="items"] .inv
 .inv-grid[data-drop-mark]::before {
   content: attr(data-drop-mark);
   position: absolute;
-  left: calc(var(--preview-left) + (var(--preview-width) - (1.5rem + 4px)) / 2);
-  top: calc(var(--preview-top) + (var(--preview-height) - (1.5rem + 4px)) / 2);
+  left: calc(var(--shown-left) + (var(--shown-width) - (1.5rem + 4px)) / 2);
+  top: calc(var(--shown-top) + (var(--shown-height) - (1.5rem + 4px)) / 2);
   z-index: var(--ui-layer-inventory);
   width: 1.5rem;
   height: 1.5rem;

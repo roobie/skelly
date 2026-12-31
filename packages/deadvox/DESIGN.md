@@ -4287,10 +4287,11 @@ resting on a thin plate must not invalidate the plate below it.
 
 Every named support must carry the add-on's required word: adding that word is enough
 to make a part a support, without giving `structure` a second meaning. See
-`packages/engine/src/core/inventory.ts`, `Inventory.vehiclePlacementRefusal`. A player-fitted plate
-belongs with add-ons because it proves support chains without bringing scratch-building
-forward. See `packages/mods/skelly.ground-vehicles/vehicles.jsonnet`, `mounting_plate`, and
-`packages/skelly-assets/models/kits/vehicle-parts.libsonnet`, `mounting_plate`.
+`packages/engine/src/core/inventory.ts`, `Inventory.vehiclePlacementRefusal`.
+
+**A load floor the player fits** is a plate at a place a blueprint leaves empty, not an add-on:
+placing floors freely belongs to scratch-building. See `packages/deadvox/docs/vehicles.md`,
+"Places the factory leaves empty".
 
 A stopped or refused job must not orphan or duplicate the selected part, so vehicle work is the
 part job a housing has, held by the vehicle: a fit takes its spare at Start, one job runs per

@@ -72,6 +72,37 @@
       },
       "tags": ["textile"],
       "timeGameMinutes": 5
+    },
+    {
+      "category": "materials",
+      "components": [
+        [
+          {
+            "count": 2,
+            "item": "sheet_steel"
+          }
+        ]
+      ],
+      "id": "make_load_plate",
+      "qualities": {
+        "flame_cutting": 1,
+        "hammering": 1
+      },
+      "result": {
+        "count": 1,
+        "item": "mounting_plate"
+      },
+      "searchTerms": [],
+      "skillUnlock": {
+        "level": 1,
+        "skill": "mechanics"
+      },
+      "skills": {
+        "mechanics": 0
+      },
+      "tags": ["metal"],
+      "timeGameMinutes": 25,
+      "workstation": "workbench"
     }
   ]
 }

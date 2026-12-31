@@ -159,6 +159,12 @@ export const TEMPORAL_FIELDS = [
     unit: 'Minutes',
     dimension: 'duration',
   },
+  {
+    path: 'vehicleBlueprints[].emptySites[].service.timeGameMinutes',
+    clock: 'Game',
+    unit: 'Minutes',
+    dimension: 'duration',
+  },
   { path: 'furniture.door.handlingSimSeconds', clock: 'Sim', unit: 'Seconds', dimension: 'duration' },
   { path: 'furniture.window.handlingSimSeconds', clock: 'Sim', unit: 'Seconds', dimension: 'duration' },
   { path: 'items.doorBar.setSimSeconds', clock: 'Sim', unit: 'Seconds', dimension: 'duration' },

@@ -217,15 +217,18 @@ const fixture = (registry = fixtureRegistry()) => {
 };
 
 describe('placement-carrying vehicle commands', () => {
-  it('keeps one owner through a player-installed plate chain and refuses removing its occupied support', () => {
+  it('keeps one owner through a player-installed chain of parts and refuses removing its occupied support', () => {
     const registry = fixtureRegistry();
     const cell = registry.inventory.get(fixtureIds.player)!.cellMetres;
     const items = new Map(registry.items);
-    const plate = items.get('mounting_plate')!;
+    // A part that goes on another of its kind, which no content part does.
+    const shipped = items.get('mounting_plate')!;
+    const plate = { ...shipped, id: 'fixture_riser' };
     items.set(plate.id, {
       ...plate,
       vehicle: {
         ...plate.vehicle!,
+        addon: { requires: 'load_floor' },
         service: {
           mount: plate.vehicle!.mount!,
           timeGameMinutes: workTime(duration),

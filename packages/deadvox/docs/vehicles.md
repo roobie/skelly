@@ -508,6 +508,26 @@ holds for all of it. While fitted it is named for the room it makes, and off the
   keep it off a body, and a seated body is left out of those it would meet. See
   `packages/engine/src/core/vehicleSettling.ts`, `somebodyInRoom`.
 
+### Places the factory leaves empty
+
+A blueprint can name places no factory part fills, so a player can fit one there: a steel load plate on a deck, to
+mark cargo space out on. Content authors each place, its supports and its work, because a plate goes only where the
+vehicle has something solid to fasten it to, never across a doorway, over a wheel or over the engine, and no rule infers
+that from a shape. See `packages/engine/src/core/schema/items.ts`, `VehicleEmptySiteSchema`.
+
+- **An empty one is nothing missing.** It adds no mass, wreck loss or fault, and "Work on" lists it only while a spare
+  that fits can be used for it or a job is held there, so a whole vehicle never reads as short of parts.
+- **One part to a place, one place to a space.** A plate is no add-on, so none stands on another, and no cargo space
+  stretches across two.
+- **Fitting one refuses what stands there:** a body, another build, the ground, stowed kit or a loose pile.
+- **A place bears wholly on its supports and overlaps no factory part.** Content validation checks it. See
+  `packages/engine/src/core/vehicleBlueprint.ts`, `emptySiteIssues`.
+- **No shut lid may show one.** A boot gets places once its shell's models close the gaps a lid leaves, since a load is
+  never taken through the vehicle's own walls.
+
+A plate is made from sheet steel at the workbench by anyone with a little mechanical practice; no loot table gives
+one.
+
 ### A cargo space off the vehicle
 
 Off its vehicle a cargo space is for moving a load, not for storing one, or it would be a bigger bag than any bag.

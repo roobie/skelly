@@ -147,6 +147,7 @@ import type { GameSeconds } from './time.ts';
 import { type PlacedFitting, placeFitting } from './vehicleBlueprint.ts';
 import { admitDrive } from './vehicleDriveline.ts';
 import {
+  blueprintSites,
   copyVehicleFitting,
   copyVehiclePlacement,
   copyVehicleWorkPlacement,
@@ -1728,7 +1729,7 @@ export class Inventory {
     return {
       ...spec,
       origin: [...spec.origin],
-      sites: blueprint.fittings.map(copyVehiclePlacement),
+      sites: blueprintSites(blueprint),
       fittings: blueprint.fittings
         .filter(({ id }) => !absent.includes(id))
         .map((fitting) => {
@@ -5109,7 +5110,7 @@ const expandVehicles = (
       const self = builder.factoryVehicle({ blueprint: type, placementKey, origin, facing }, factory);
       factories.set(id, keepFactory(factory, self));
     }
-    const builtSites = sites ?? blueprint?.fittings.map(copyVehiclePlacement);
+    const builtSites = sites ?? (blueprint && blueprintSites(blueprint));
     const builtFittings = fittings ?? factories.get(id)?.build.fittings;
     if (!(builtSites && builtFittings)) {
       throw new Error(`Saved vehicle ${placementKey} cannot be built again`);
