@@ -2,10 +2,11 @@
 
 import type { Registry } from './content.ts';
 import type { VehicleTyre } from './schema.ts';
-import { type PlacedFitting, rollingRadius } from './vehicleBlueprint.ts';
+import { type MassBody, type PlacedFitting, rollingRadius } from './vehicleBlueprint.ts';
 import { brakesOf, type WheelBrake } from './vehicleBrakes.ts';
 import { type DrivePlan, type DriveTopology, drivePlanOf } from './vehicleDriveline.ts';
 import { buildDrive, type VehicleInstance } from './vehicleInstances.ts';
+import { unfilledPlaces } from './vehicleNeeds.ts';
 import type { ParkedPlacement } from './vehiclePose.ts';
 import { assembledBuild, yawForFacing } from './vehicleProjection.ts';
 import { type AntiRollBar, type SuspensionBeam, springsOf, suspensionOf } from './vehicleSuspension.ts';
@@ -69,7 +70,7 @@ export interface HubPart {
 export interface CarModel {
   readonly massKg: number;
   readonly centreOfMass: Vec3;
-  /** The inertia about the centre of mass, on the vehicle's x, y and z axes, stowed kit included. */
+  /** The inertia about the centre of mass, on the vehicle's x, y and z axes, what it holds included. */
   readonly inertiaDiagonal: Vec3;
   /** Every fitting's collision boxes at rest. */
   readonly boxes: readonly Box[];
@@ -225,11 +226,24 @@ export const driveReachOf = <Part extends RunningPart>(drive: DriveTopology, par
 
 /**
  * Reads a parked build as a body at rest, in the vehicle frame: its fittings' own collision, and the mass, mass centre
- * and inertia of the build with the kit it holds.
+ * and inertia of the build with what it holds and the `aboard` masses, as `assembledBuild` reads them.
  */
-export const carModelOf = (registry: Registry, vehicle: VehicleInstance): CarModel => {
-  const { fittings: placed, massKg, centreOfMass, inertiaDiagonal } = assembledBuild(registry, vehicle);
-  const steered = resting(placed, 'steered');
+export const carModelOf = (
+  registry: Registry,
+  vehicle: VehicleInstance,
+  aboard: readonly MassBody[] = [],
+): CarModel => {
+  const { fittings: placed, massKg, centreOfMass, inertiaDiagonal } = assembledBuild(registry, vehicle, aboard);
+  // A steered part short of what it needs steers nothing that rests on it.
+  const steered = resting(
+    placed.map((part) => {
+      const needs = registry.items.get(part.part)?.vehicle?.steeringNeeds;
+      return needs && unfilledPlaces(vehicle, part.id, needs).length > 0
+        ? { ...part, capabilities: part.capabilities.filter((capability) => capability !== 'steered') }
+        : part;
+    }),
+    'steered',
+  );
   const { plan: drive, roadWheels: onRoad, runs: onTracks } = driveReachOf(buildDrive(vehicle, placed), placed);
   const authored = registry.vehicleBlueprints.get(vehicle.blueprint ?? '')?.fittings ?? [];
   const tracks = placed.filter(({ capabilities }) => capabilities.includes('track'));
@@ -309,7 +323,11 @@ export const carModelOf = (registry: Registry, vehicle: VehicleInstance): CarMod
     drive,
     beams,
     bars,
-    brakes: brakesOf(placed, turning),
+    brakes: brakesOf(placed, turning, (holder, wheel) => {
+      const needs = placed.find(({ id }) => id === holder)?.brake?.needs;
+      const position = vehicle.sites.find(({ id }) => id === wheel)?.site?.position;
+      return !needs || unfilledPlaces(vehicle, holder, needs, position).length === 0;
+    }),
   };
 };
 

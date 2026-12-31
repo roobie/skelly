@@ -1856,6 +1856,83 @@ const verifyGroundPickup = async (browserInstance, port, renderOverride) => {
       await aimAtPiece(page, fixtureUid);
       return fixtureUid;
     };
+    // A climb takes the hands, so a ring held open as it starts closes, and letting go of its key does nothing.
+    const ledge = await page.evaluate(() => {
+      const r = globalThis.primaryActionTest;
+      const def = [...r.inventory.registry.furniture.values()].find(
+        (furniture) =>
+          furniture.container &&
+          !furniture.mount &&
+          !furniture.door &&
+          !furniture.climbable &&
+          !furniture.scenarioGoal &&
+          !furniture.cover &&
+          !r.liftsWhole(furniture) &&
+          furniture.size[0] >= 2 &&
+          furniture.size[1] === 2,
+      );
+      if (!def) {
+        throw new Error('No piece of furniture is low enough to climb and too heavy to lift');
+      }
+      const [x, y, z] = r.feet();
+      const piece = r.inventory.furnish({
+        type: def.id,
+        fixed: true,
+        pos: [x + 2, y, z],
+        size: def.size,
+        facing: 'n',
+      });
+      if (!piece) {
+        throw new Error('Could not place the piece to climb');
+      }
+      const from = /** @type {[number, number, number]} */ ([...r.session.body.pos]);
+      r.session.body.pos = [piece.pos[0] - 1, from[1], piece.pos[2] + piece.size[2] / 2];
+      return { uid: piece.uid, from };
+    });
+    await aimAtPiece(page, ledge.uid);
+    const releaseRing = await holdAction(page, 'world.interact');
+    let releaseJump;
+    try {
+      await waitForActionRing(page);
+      await pointActionMenu(page, 'push');
+      releaseJump = await holdAction(page, 'movement.jump');
+      // Read in the frame the climb is first seen: the ring would close by itself once the aim leaves the piece.
+      const atGrip = await page.waitForFunction(
+        () =>
+          globalThis.primaryActionTest.session.ledge.climbing && {
+            ring: !document.querySelector('#action-radial')?.hasAttribute('hidden'),
+          },
+      );
+      assert.deepEqual(await atGrip.jsonValue(), { ring: false }, 'taking the grip closes the ring');
+    } finally {
+      await releaseRing();
+      await releaseJump?.();
+    }
+    await page.waitForFunction(() => !globalThis.primaryActionTest.session.ledge.climbing);
+    assert.deepEqual(
+      await page.evaluate(
+        ({ uid, from }) => {
+          const r = globalThis.primaryActionTest;
+          r.session.body.pos = from;
+          if (!r.inputRecorder) {
+            throw new Error('No input recording is running');
+          }
+          // Opening the ring is itself recorded; anything else on the piece is the release acting.
+          return r.inputRecorder
+            .copyInputs()
+            .actions.filter(
+              ({ payload }) =>
+                payload !== undefined &&
+                'entityUid' in payload &&
+                payload.entityUid === uid &&
+                !('alternatives' in payload && payload.alternatives),
+            );
+        },
+        { uid: ledge.uid, from: ledge.from },
+      ),
+      [],
+      'letting go of interact during the climb does nothing with the piece',
+    );
     const doorUid = await aimFurnitureFixture('door');
     await tapAction(page, 'world.interact');
     await page.waitForFunction(
@@ -5257,19 +5334,7 @@ try {
           primaryActionUrl(port, renderOverride, 'skelly.deadvox.scenario.with-magic.missile-low', { radius: 32 }),
           { dominantHand: 'left' },
         );
-        await castPage.locator('#go').click();
-        await castPage.waitForFunction(() => {
-          const overlay = document.querySelector('#overlay');
-          const worldLoading = document.querySelector('#world-loading');
-          return (
-            globalThis.primaryActionTest &&
-            overlay instanceof HTMLElement &&
-            overlay.hidden &&
-            document.pointerLockElement &&
-            worldLoading instanceof HTMLElement &&
-            worldLoading.hidden
-          );
-        });
+        await enterLoadedWorld(castPage);
         const fixture = await castPage.evaluate(() => {
           const r = globalThis.primaryActionTest;
           const { character } = r.session;

@@ -7,6 +7,7 @@
       "model": "engine_v8_diesel",
       "name": "V8 diesel engine",
       "size": [12, 6],
+      "twoHanded": true,
       "vehicle": {
         "capabilities": ["power"],
         "drops": {
@@ -146,6 +147,7 @@
             "timing": 0.050000000000000003
           }
         },
+        "mount": "engine_military",
         "obstruction": {
           "combat": true,
           "light": 0.34999999999999998,
@@ -165,12 +167,14 @@
       "model": "exhaust_side_high",
       "name": "High side exhaust",
       "size": [8, 3],
+      "twoHanded": true,
       "vehicle": {
-        "capabilities": [],
+        "capabilities": ["exhaust"],
         "drops": {
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
         },
+        "mount": "exhaust_side_high",
         "obstruction": {
           "combat": true,
           "light": 0.34999999999999998,
@@ -200,6 +204,12 @@
           "sound": true
         },
         "sites": {
+          "bogie": "Tandem bogie",
+          "engine": "Engine",
+          "exhaust": "Exhaust",
+          "front_axle": "Front axle",
+          "rear_axle_0": "Middle axle",
+          "rear_axle_1": "Rear axle",
           "transfer_case": "Transfer case"
         }
       },
@@ -379,16 +389,18 @@
       "model": "military_truck_front_axle",
       "name": "Military truck front axle",
       "size": [12, 4],
+      "twoHanded": true,
       "vehicle": {
         "brake": {
           "torqueNewtonMetres": 9000
         },
-        "capabilities": ["steered", "structure"],
+        "capabilities": ["steered", "structure", "axle"],
         "drops": {
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
         },
         "finalDrive": 5.7999999999999998,
+        "mount": "military_front_axle",
         "obstruction": {
           "combat": true,
           "light": 0.34999999999999998,
@@ -411,18 +423,20 @@
       "model": "military_truck_axle",
       "name": "Military truck rear axle",
       "size": [12, 4],
+      "twoHanded": true,
       "vehicle": {
         "brake": {
           "handbrakeNewtonMetres": 6000,
           "torqueNewtonMetres": 8500
         },
-        "capabilities": ["structure"],
+        "capabilities": ["structure", "axle"],
         "coupled": true,
         "drops": {
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
         },
         "finalDrive": 5.7999999999999998,
+        "mount": "military_drive_axle",
         "obstruction": {
           "combat": true,
           "light": 0.34999999999999998,
@@ -1092,17 +1106,23 @@
       "model": "prop_shaft_short",
       "name": "Tandem bogie",
       "size": [8, 1],
+      "twoHanded": true,
       "vehicle": {
-        "capabilities": ["structure"],
+        "capabilities": ["structure", "suspension"],
         "drops": {
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
         },
+        "mount": "tandem_bogie",
         "obstruction": {
           "combat": true,
           "light": 0.34999999999999998,
           "sight": true,
           "sound": true
+        },
+        "sites": {
+          "rear_axle_0": "Middle axle",
+          "rear_axle_1": "Rear axle"
         },
         "suspension": {
           "articulationMetres": 0.5,
@@ -21754,6 +21774,18 @@
           "finish": "paint-olive",
           "id": "front_axle",
           "part": "military_truck_front_axle",
+          "service": {
+            "mount": "military_front_axle",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 10
+          },
+          "site": {
+            "key": "front_axle",
+            "provider": "military_truck_chassis"
+          },
           "supportedBy": ["chassis"]
         },
         {
@@ -21764,6 +21796,18 @@
           "finish": "paint-olive",
           "id": "rear_axle_0",
           "part": "military_truck_axle",
+          "service": {
+            "mount": "military_drive_axle",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 10
+          },
+          "site": {
+            "key": "rear_axle_0",
+            "provider": "military_truck_chassis"
+          },
           "supportedBy": ["chassis"]
         },
         {
@@ -21774,13 +21818,38 @@
           "finish": "paint-olive",
           "id": "rear_axle_1",
           "part": "military_truck_axle",
+          "service": {
+            "mount": "military_drive_axle",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 10
+          },
+          "site": {
+            "key": "rear_axle_1",
+            "provider": "military_truck_chassis"
+          },
           "supportedBy": ["chassis"]
         },
         {
           "at": [0, 1.0825, 2.3999999999999999],
+          "behind": "bonnet",
           "finish": "paint-olive",
           "id": "engine",
           "part": "engine_v8_diesel",
+          "service": {
+            "mount": "engine_military",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 30
+          },
+          "site": {
+            "key": "engine",
+            "provider": "military_truck_chassis"
+          },
           "supportedBy": ["chassis"]
         },
         {
@@ -21935,6 +22004,17 @@
           "finish": "paint-olive",
           "id": "exhaust",
           "part": "exhaust_side_high",
+          "service": {
+            "mount": "exhaust_side_high",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 5
+          },
+          "site": {
+            "key": "exhaust",
+            "provider": "military_truck_chassis"
+          },
           "supportedBy": ["engine", "chassis"]
         },
         {
@@ -22403,6 +22483,18 @@
           "finish": "paint-olive",
           "id": "front_axle",
           "part": "military_truck_front_axle",
+          "service": {
+            "mount": "military_front_axle",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 10
+          },
+          "site": {
+            "key": "front_axle",
+            "provider": "military_truck_chassis"
+          },
           "supportedBy": ["chassis"]
         },
         {
@@ -22413,6 +22505,18 @@
           "finish": "paint-olive",
           "id": "rear_axle_0",
           "part": "military_truck_axle",
+          "service": {
+            "mount": "military_drive_axle",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 10
+          },
+          "site": {
+            "key": "rear_axle_0",
+            "provider": "tandem_bogie"
+          },
           "supportedBy": ["bogie"]
         },
         {
@@ -22423,13 +22527,38 @@
           "finish": "paint-olive",
           "id": "rear_axle_1",
           "part": "military_truck_axle",
+          "service": {
+            "mount": "military_drive_axle",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 10
+          },
+          "site": {
+            "key": "rear_axle_1",
+            "provider": "tandem_bogie"
+          },
           "supportedBy": ["bogie"]
         },
         {
           "at": [0, 1.0825, 2.3999999999999999],
+          "behind": "bonnet",
           "finish": "paint-olive",
           "id": "engine",
           "part": "engine_v8_diesel",
+          "service": {
+            "mount": "engine_military",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 30
+          },
+          "site": {
+            "key": "engine",
+            "provider": "military_truck_chassis"
+          },
           "supportedBy": ["chassis"]
         },
         {
@@ -22584,6 +22713,17 @@
           "finish": "paint-olive",
           "id": "exhaust",
           "part": "exhaust_side_high",
+          "service": {
+            "mount": "exhaust_side_high",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 5
+          },
+          "site": {
+            "key": "exhaust",
+            "provider": "military_truck_chassis"
+          },
           "supportedBy": ["engine", "chassis"]
         },
         {
@@ -22971,6 +23111,18 @@
           "at": [0, 0.56999999999999995, -2.125],
           "id": "bogie",
           "part": "tandem_bogie",
+          "service": {
+            "mount": "tandem_bogie",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 6
+          },
+          "site": {
+            "key": "bogie",
+            "provider": "military_truck_chassis"
+          },
           "supportedBy": ["chassis"]
         }
       ],
@@ -22983,6 +23135,21 @@
       "capability": "wheel",
       "id": "hub_10x335",
       "name": "truck hub"
+    },
+    {
+      "capability": "axle",
+      "id": "military_front_axle",
+      "name": "military truck front axle mount"
+    },
+    {
+      "capability": "axle",
+      "id": "military_drive_axle",
+      "name": "military truck drive axle mount"
+    },
+    {
+      "capability": "suspension",
+      "id": "tandem_bogie",
+      "name": "tandem bogie mount"
     }
   ]
 }

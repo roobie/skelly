@@ -73,6 +73,7 @@ export type {
   TemplateDef,
   TreatmentDef,
   TreeConeCrown,
+  VehicleBlueprintDef,
   VehicleFittingDef,
   WeatheringDef,
 } from './schema/files.ts';
@@ -89,6 +90,7 @@ export type {
   VehicleDriveLink,
   VehicleEngine,
   VehicleGearbox,
+  VehiclePlaceNeeds,
   VehicleSplit,
   VehicleSuspension,
   VehicleTyre,

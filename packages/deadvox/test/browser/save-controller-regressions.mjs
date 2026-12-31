@@ -19,6 +19,7 @@ import { auditModelLoads } from './model-load-audit.mjs';
 import { reopenDeath, saveControllerServer } from './save-controller-fixture.mjs';
 import { saveControllerGroups } from './save-controller-groups.mjs';
 import { browserStageUrl } from './stage-mode.mjs';
+import { waitForWorldLoaded } from './world-loading.mjs';
 import { installWorldMeshControl } from './world-mesh-fixture.mjs';
 
 /**
@@ -129,7 +130,8 @@ try {
       await page.goto(url);
       await page.waitForFunction(() => document.querySelector('#go')?.getAttribute('aria-disabled') === 'false');
       await page.click('#go');
-      await page.waitForFunction(() => globalThis.skellyPlayTest?.worldLoading.ready);
+      await page.waitForFunction(() => Boolean(globalThis.skellyPlayTest));
+      await waitForWorldLoaded(page);
       const first = await page.evaluate(() => ({
         startId: skellyPlayTest.engine.config.startId,
         world: skellyPlayTest.captureSnapshot().world.id,
@@ -303,33 +305,27 @@ try {
           const cap = document.querySelector(`[data-tutorial-action="${id}"] kbd`);
           return cap?.textContent === inputBindings.label(id) && cap.textContent !== previous;
         }, binding);
-        await page.getByRole('button', { name: 'Practice controls', exact: true }).press('Enter');
+        const topics = await page.evaluate(() => skellyPlayTest.engine.site?.guidance?.steps[0]?.topics);
+        const [controlsPage] = await Promise.all([
+          page.waitForEvent('popup'),
+          page.getByRole('link', { name: 'Practice controls', exact: true }).press('Enter'),
+        ]);
+        await controlsPage.locator('[data-input-action]').first().waitFor();
+        const listed = await controlsPage
+          .locator('[data-input-action]')
+          .evaluateAll((rows) => rows.map((row) => row.getAttribute('data-input-action')));
+        assert.ok(topics?.length, 'the live guide has a first step with topics');
         assert.equal(
-          await page.evaluate(async () => {
-            const { controlsCardRows, filterControlsCardRows } = await import(
-              '/@stage/@skelly/presentation/internal/presentation/controls.ts'
-            );
-            const { inputBindings } = await import('/src/product/input.ts');
-            const step = skellyPlayTest.engine.site?.guidance?.steps[0];
-            if (!step) {
-              throw new Error('The live guide has no first step');
-            }
-            const search = document.querySelector('#controls-search');
-            const expected = filterControlsCardRows(controlsCardRows(inputBindings), step.topics).map(({ id }) => id);
-            const actual = [...document.querySelectorAll('#controls [data-input-action]')].map((row) =>
-              row instanceof HTMLElement ? row.dataset.inputAction : undefined,
-            );
-            return (
-              search === document.activeElement &&
-              expected.length > 0 &&
-              expected.length < controlsCardRows(inputBindings).length &&
-              JSON.stringify(actual) === JSON.stringify(expected) &&
-              expected.includes('movement.forward')
-            );
-          }),
+          await controlsPage.locator('#controls-search').evaluate((search) => search === document.activeElement),
           true,
-          'practice opens the shared controls card on the movement topic',
+          'arriving on a topic puts focus on the search',
         );
+        assert.deepEqual(
+          listed.toSorted(),
+          topics.toSorted(),
+          'practice opens the controls page on the step’s own actions',
+        );
+        await controlsPage.close();
         await page.evaluate(async ({ id, original }) => {
           const { inputBindings } = await import('/src/product/input.ts');
           if (inputBindings.rebind(id, original) !== undefined) {
@@ -1132,7 +1128,7 @@ try {
       assert.equal(masked.timeUnchanged, true, 'simulation does not advance behind the mask');
       assert.equal(masked.positionUnchanged, true);
       await page.evaluate(() => globalThis.releaseWorldMeshes());
-      await page.waitForFunction(() => globalThis.skellyPlayTest.worldLoading.ready);
+      await waitForWorldLoaded(page);
       await page.setViewportSize({ width: 800, height: 200 });
       await page.evaluate(async () => {
         const filler = document.createElement('div');
@@ -1439,7 +1435,8 @@ try {
       await rowless.goto(rowlessUrl.href);
       await rowless.waitForFunction(() => document.querySelector('#go')?.getAttribute('aria-disabled') === 'false');
       await rowless.click('#go');
-      await rowless.waitForFunction(() => globalThis.skellyPlayTest?.worldLoading.ready);
+      await rowless.waitForFunction(() => Boolean(globalThis.skellyPlayTest));
+      await waitForWorldLoaded(rowless);
       const unrecorded = await rowless.evaluate(async () => {
         const { realTimestamp } = await import('/@stage/@skelly/engine/sim');
         const witness = globalThis.skellyPlayTest;
@@ -1645,7 +1642,7 @@ try {
       await debugPage.waitForFunction(() => globalThis.skellySaveTest?.saveState().ready, undefined, {
         timeout: 30_000,
       });
-      // With no save, the new character choice and its start button still lead the card, above the controls list.
+      // With no save, the new character choice and its start button still lead the card, above the controls link.
       const order = await debugPage.evaluate(() => {
         /** @param {string} id */
         const box = (id) => {
@@ -1655,15 +1652,15 @@ try {
           }
           return element.getBoundingClientRect();
         };
-        const list = box('controls-search');
+        const link = box('open-controls');
         return ['new-character-options', 'go'].map((id) => {
           const rect = box(id);
-          return { id, shown: rect.height > 0, beforeList: rect.bottom <= list.top };
+          return { id, shown: rect.height > 0, beforeLink: rect.bottom <= link.top };
         });
       });
       assert.deepEqual(order, [
-        { id: 'new-character-options', shown: true, beforeList: true },
-        { id: 'go', shown: true, beforeList: true },
+        { id: 'new-character-options', shown: true, beforeLink: true },
+        { id: 'go', shown: true, beforeLink: true },
       ]);
       assert.equal(await debugPage.locator('#title-prompt').isVisible(), true, 'fresh title has a centre start prompt');
       const unsaved = await enterAndCheckpoint(debugPage);

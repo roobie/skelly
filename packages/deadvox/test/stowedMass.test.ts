@@ -3,11 +3,12 @@ import { massCentre, modelBodyParts } from '@skelly/engine/internal/core/modelMa
 import { stowedBodies } from '@skelly/engine/internal/core/stowage.ts';
 import { assembledVehicle, type MassBody } from '@skelly/engine/internal/core/vehicleBlueprint.ts';
 import { applyPose } from '@skelly/engine/internal/core/vehiclePose.ts';
-import { weightOf } from '@skelly/engine/inventory';
+import { Inventory, weightOf } from '@skelly/engine/inventory';
 import { assembledBuild, carModelOf, seatedPose } from '@skelly/engine/vehicles';
-import type { Vec3 } from '@skelly/engine/world';
+import { BlockEntities, type Vec3 } from '@skelly/engine/world';
 import { describe, expect, it } from 'vitest';
 import { baseContentSources } from './baseContentFiles.ts';
+import { registerFuelled, tankLiquids } from './fixtures/fuelledVehicle.ts';
 import { far, kitModel, kitType, near, parkedFixture, registry, slot } from './stowedKitSupport.ts';
 
 const kitKg = (item: Parameters<typeof weightOf>[1]) => weightOf(registry, item) / 1000;
@@ -32,7 +33,7 @@ const builds = (takeOut: readonly string[]) => {
 describe('stowed kit mass', () => {
   it('weighs the kit stowed in its parts, moving its centre toward the load, and follows kit stowed or taken out', () => {
     const { inventory, kit, loaded, emptied, fitting, vehicle } = builds([near.id, far.id]);
-    expect(emptied.stowed).toEqual([]);
+    expect(emptied.loads).toEqual([]);
     expect(emptied.massKg).toBeCloseTo(
       emptied.fittings.reduce((sum, { massKg }) => sum + massKg, 0),
       9,
@@ -42,7 +43,7 @@ describe('stowed kit mass', () => {
     expect(kitMass).toBeGreaterThan(0);
     expect(loaded.massKg).toBeCloseTo(emptied.massKg + kitMass, 9);
     // The loaded centre lies on the line from the empty build's centre to the load's, by the load's share of the mass.
-    const load = massCentre(loaded.stowed);
+    const load = massCentre(loaded.loads);
     // A load at the empty build's own centre would leave it unmoved, which would prove nothing.
     expect(Math.hypot(...minus(load, emptied.centreOfMass))).toBeGreaterThan(1e-3);
     expect(rounded(minus(loaded.centreOfMass, emptied.centreOfMass))).toEqual(
@@ -76,9 +77,36 @@ describe('stowed kit mass', () => {
     }
   });
 
+  it('weighs the liquid a fitted tank holds at that part’s own mass centre, and nothing twice', () => {
+    const spec = { placementKey: 'tank.mass', origin: [0, 0, 0] as Vec3, facing: 'n' as const };
+    const stock = () => new Inventory(registry, undefined, new BlockEntities(registry, 1));
+    const blueprint = [...registry.vehicleBlueprints.keys()].find(
+      (id) => Object.keys(tankLiquids(stock(), id)).length > 0,
+    )!;
+    const build = (register: (inventory: Inventory) => number) => {
+      const inventory = stock();
+      return assembledBuild(registry, inventory.vehicles.get(register(inventory))!);
+    };
+    const dry = build((inventory) => inventory.registerVehicle({ blueprint, ...spec }));
+    const fuelled = build((inventory) => registerFuelled(inventory, { blueprint, ...spec }));
+
+    let liquidKg = 0;
+    for (const [tank, { liquid, volumeMicrolitres }] of Object.entries(tankLiquids(stock(), blueprint))) {
+      const massKg = ((volumeMicrolitres / 1000) * registry.liquids.get(liquid)!.densityGramsPerMillilitre) / 1000;
+      liquidKg += massKg;
+      expect(fuelled.loads).toContainEqual({
+        massKg: expect.closeTo(massKg, 9),
+        centreOfMass: fuelled.fittings.find(({ id }) => id === tank)!.centreOfMass,
+        collision: [],
+      });
+    }
+    expect(liquidKg).toBeGreaterThan(0);
+    expect(fuelled.massKg).toBeCloseTo(dry.massKg + liquidKg, 9);
+  });
+
   it("drives a car with the build's mass, centre and inertia, kit included", () => {
     const { emptied: oneKit, vehicle } = builds([far.id]);
-    expect(oneKit.stowed).toHaveLength(1);
+    expect(oneKit.loads).toHaveLength(1);
     const car = carModelOf(registry, vehicle());
     expect(car.massKg).toBe(oneKit.massKg);
     expect(car.centreOfMass).toEqual(oneKit.centreOfMass);

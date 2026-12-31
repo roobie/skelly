@@ -34,7 +34,7 @@ const shape = (registry: Registry, item: Item, spot: ReturnType<typeof findSpot>
   if (!spot) {
     throw new Error('Fixture item did not fit');
   }
-  return footprint(registry.items.get(item.type)!, spot.rotated);
+  return footprint(registry, item, spot.rotated);
 };
 
 describe('automatic grid orientation', () => {

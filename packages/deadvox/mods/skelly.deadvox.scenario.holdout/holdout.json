@@ -980,6 +980,14 @@
           "weight": 2
         },
         {
+          "atMost": 1,
+          "ref": {
+            "id": "rural_police_plot",
+            "kind": "assembly"
+          },
+          "weight": 2
+        },
+        {
           "atMost": 2,
           "ref": {
             "id": "village_shop",
@@ -1052,6 +1060,22 @@
           "atMost": 2,
           "ref": {
             "id": "laboratory_survey_office",
+            "kind": "assembly"
+          },
+          "weight": 1
+        },
+        {
+          "atMost": 2,
+          "ref": {
+            "id": "rural_medical_plot",
+            "kind": "assembly"
+          },
+          "weight": 2
+        },
+        {
+          "atMost": 1,
+          "ref": {
+            "id": "rural_substation_plot",
             "kind": "assembly"
           },
           "weight": 1

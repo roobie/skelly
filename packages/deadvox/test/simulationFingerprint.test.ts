@@ -122,6 +122,8 @@ const NON_RUNTIME_SOURCE_RULES: Record<string, string> = {
     'Heard-sound record and occlusion, reached only from the WebAudio adapter, which no simulation entry reaches.',
   'engine/game/bindingRegistry.ts':
     'Default keys and rebinding preferences; replay records action ids from the input actions, not from key bindings.',
+  'engine/game/bindingRefusal.ts':
+    'Why the registry refused a binding, in words or facts for the player and developers; nothing simulated reads it.',
   'engine/game/actionMenu.ts':
     'Live-input pointing and choice of the radial action menu; replay applies the recorded command, not the gesture.',
   'engine/game/cellActions.ts':

@@ -105,7 +105,10 @@ export class FirearmAttachmentHandling {
     if (!firearmEntry) {
       return [];
     }
-    if (!available(this.inventory, firearmEntry.item, lookup)) {
+    if (
+      !available(this.inventory, firearmEntry.item, lookup) ||
+      this.inventory.takesNothing(firearmEntry.item, lookup)
+    ) {
       return [];
     }
     const firearm = firearmEntry.item;
@@ -153,7 +156,11 @@ export class FirearmAttachmentHandling {
     if (!available(this.inventory, attachment)) {
       return this.text.attachments.gone;
     }
-    return this.firearmSlotReason(firearm, slotId) ?? this.attachmentFitReason(firearm, slotId, attachment);
+    return (
+      this.inventory.takesNothing(firearm) ??
+      this.firearmSlotReason(firearm, slotId) ??
+      this.attachmentFitReason(firearm, slotId, attachment)
+    );
   }
 
   private firearmSlotReason(firearm: Item, slotId: string): string | undefined {

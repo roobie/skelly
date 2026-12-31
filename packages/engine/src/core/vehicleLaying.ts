@@ -82,6 +82,12 @@ export interface Laying {
   readonly spareInWay: boolean;
 }
 
+/** Every cell of the columns `cells` stand in, and whatever `also` covers. */
+const columnsOf = (cells: readonly Readonly<Vec3>[], also: SolidAt | undefined): SolidAt => {
+  const columns = new Set(cells.map(([x, , z]) => `${x},${z}`));
+  return (x, y, z) => columns.has(`${x},${z}`) || also?.(x, y, z) === true;
+};
+
 /** The build as the job leaves it, alone, and the cells it then fills; `kept` carries them on to the next judgement. */
 const leftBehind = (
   { inventory, blockSize }: LayingWorld,
@@ -120,6 +126,11 @@ export const planLaying = (world: LayingWorld, job: LayingJob, kept = new KeptGe
   }
   const inWay = inWayAt ? pilesWhere(inventory, inWayAt) : [];
   const spareInWay = inWay.some(({ items }) => items.some(({ item }) => item.uid === fitted?.item.uid));
+  // A cargo space, a whole load in one piece, comes off clear of the finished vehicle, never on or under it.
+  const clear =
+    left && taken && registry.items.get(taken.item.type)?.vehicle?.cargoSpace
+      ? columnsOf(left.cellsOf(vehicleId), keepClear)
+      : keepClear;
   const plan = planVehicleRemovalPiles(
     {
       inventory,
@@ -127,7 +138,7 @@ export const planLaying = (world: LayingWorld, job: LayingJob, kept = new KeptGe
       minY: world.floorY,
       feet: world.feet,
       reachable: world.reachable,
-      keepClear,
+      keepClear: clear,
     },
     boxes,
     { part: taken?.item, inWay, gone: fitted?.item },

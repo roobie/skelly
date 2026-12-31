@@ -73,6 +73,7 @@ import {
   itemAt,
   itemStackLimit,
   liftOf,
+  loadBundle,
   type Placed,
   type PlacedState,
   repairCeiling,
@@ -84,6 +85,8 @@ import {
   snapshotItem,
   snapshotPlaced,
   stackRoom,
+  takesBothHands,
+  tooHeavyForHands,
   weightOf,
 } from './items.ts';
 import {
@@ -116,7 +119,8 @@ import { countText, volumeText } from './numberText.ts';
 import { type PartHosts, type PartServicePlan, savedSite } from './partService.ts';
 import { Rng } from './random.ts';
 import type { SolidAt } from './raycast.ts';
-import { type CellDisassemblyPlan, type RubbleClearing, rubbleClearWork } from './rubble.ts';
+import type { CargoReach } from './reach.ts';
+import { type CellDisassemblyPlan, type RubbleClearing, rubbleClearWork, type SavedRubble } from './rubble.ts';
 import type { VehicleFittingDef, WearSlot } from './schema.ts';
 import type { FurnitureSpawn } from './site.ts';
 import type { UnplugPlan } from './sitePower.ts';
@@ -128,6 +132,7 @@ import type { GameSeconds } from './time.ts';
 import { placeFitting } from './vehicleBlueprint.ts';
 import { admitDrive } from './vehicleDriveline.ts';
 import {
+  blueprintSites,
   copyVehicleFitting,
   copyVehiclePlacement,
   copyVehicleWorkPlacement,
@@ -671,6 +676,8 @@ export class Inventory {
    * player's position and the vehicle's parts.
    */
   canReachVehicle: (vehicleId: number, fittingId?: string) => boolean = () => true;
+  /** Whether the cargo spaces on these floors, fitted or to be, are within reach (`reach.ts`, `cargoAccess`). */
+  cargoReach: (vehicleId: number, floorIds: readonly string[]) => CargoReach = () => 'reached';
   /** Whether a cap that fills the fitted tank `tankId` is within reach; a fitted tank is reached only there. */
   canReachFiller: (vehicleId: number, tankId: string) => boolean = () => true;
   /** Whether a piece of furniture is within reach. */
@@ -706,6 +713,8 @@ export class Inventory {
   }) => string | undefined = () => undefined;
   /** Where a pile put down in a block comes to rest, or undefined with nowhere to land; the game sets it. */
   landing: (pos: Vec3) => Vec3 | undefined = (pos) => pos;
+  /** Whether a block is on or under a standing vehicle, where a cargo space is never put down; the game sets it. */
+  underVehicle: (pos: Readonly<Vec3>) => boolean = () => false;
   /** The block a drop is made from, at the player's feet; the game sets it. */
   dropFeet: () => Vec3 | undefined = () => undefined;
   /** Where the actor stands, in blocks; the game sets it. Undefined means no side is known. */
@@ -829,10 +838,12 @@ export class Inventory {
       character = DEFAULT_HANDED_CHARACTER,
       vehicles: savedVehicles = { nextId: 1, instances: [], ended: [], unsettled: [], swings: [] },
       actors = [],
+      rubble,
     }: {
       character?: HandedCharacter;
       vehicles?: SavedVehiclesState;
       actors?: readonly { id: number; actor: ActorState }[];
+      rubble?: SavedRubble;
     } = {},
   ): Inventory {
     if (!Number.isSafeInteger(state.nextItemUid) || state.nextItemUid < 1) {
@@ -843,7 +854,7 @@ export class Inventory {
       savedVehicles,
       state.entities.seed ?? entities?.seed,
     );
-    validateInventoryTree(registry, state, vehiclesState, actors);
+    validateInventoryTree(registry, state, vehiclesState, { actors, rubble });
     const restoredEntities = BlockEntities.restoreState(registry, state.entities);
     const inventory = new Inventory(
       registry,
@@ -1138,7 +1149,10 @@ export class Inventory {
     lookup: (item: Item) => Location | undefined = (owned) => this.locate(owned),
   ): string | undefined {
     const from = lookup(item);
-    return from ? this.heldRefusal(item, from, lookup) : coreMessage(this.registry, 'gone');
+    if (!from) {
+      return coreMessage(this.registry, 'gone');
+    }
+    return this.locationLoadRefusal(from, lookup) ?? this.heldRefusal(item, from, lookup);
   }
 
   /**
@@ -1164,8 +1178,82 @@ export class Inventory {
     const root = this.rootOf(from, lookup);
     return (
       heldInPlace(this.registry, item, from, root) ??
-      (this.inJobPart(root) ? coreMessage(this.registry, 'inWork') : undefined)
+      (this.inJobPart(root) ? coreMessage(this.registry, 'inWork') : undefined) ??
+      (this.inHeldLoad(item) ? coreMessage(this.registry, 'setLoadDown') : undefined)
     );
+  }
+
+  /**
+   * What a load in the hands holds, which stays in it until it is set down. A caller asking of many items takes this
+   * once, since it walks the whole load.
+   */
+  heldLoadContents(): ReadonlySet<Item> {
+    const loads = Object.fromEntries(
+      Object.entries(this.hands).filter(([, held]) => held && loadBundle(this.registry, held)),
+    );
+    const roots = new Set<Item>(Object.values(loads));
+    const tree = walkItemTree(itemRoots<Item, Pile, BlockEntity>({ hands: loads, worn: {}, piles: [], entities: [] }));
+    return new Set([...tree].map(({ item }) => item).filter((item) => !roots.has(item)));
+  }
+
+  inHeldLoad(item: Item): boolean {
+    const { left, right } = this.hands;
+    const loaded =
+      (left !== undefined && loadBundle(this.registry, left) !== undefined) ||
+      (right !== undefined && loadBundle(this.registry, right) !== undefined);
+    return loaded && this.heldLoadContents().has(item);
+  }
+
+  /** Whether `item` is to hand: held, worn or in a pocket of either, and not shut in a load the hands carry. */
+  carries(item: Item): boolean {
+    let root = item;
+    let at = this.locate(root);
+    while (at?.kind === 'pocket') {
+      root = at.owner;
+      at = this.locate(root);
+    }
+    return at?.kind === 'worn' || (at?.kind === 'hand' && (root === item || !loadBundle(this.registry, root)));
+  }
+
+  /**
+   * Why nothing goes into `item`: it is, or is held in, a cargo space that is off its vehicle. Every way of adding to a
+   * container, a vessel or a device asks here.
+   */
+  takesNothing(
+    item: Item,
+    lookup: (item: Item) => Location | undefined = (owned) => this.locate(owned),
+  ): string | undefined {
+    for (let around: Item | undefined = item; around; ) {
+      const at = lookup(around);
+      if (at && at.kind !== 'vehicle' && defOf(this.registry, around.type).vehicle?.cargoSpace) {
+        return coreMessage(this.registry, 'takesNothingOffVehicle');
+      }
+      around = at && 'owner' in at ? at.owner : undefined;
+    }
+    return undefined;
+  }
+
+  private targetTakesNothing(target: Target): string | undefined {
+    return target.kind === 'pocket' ? this.takesNothing(target.owner) : undefined;
+  }
+
+  /** Why `item` can't go into a container, for what either is as a cargo space off its vehicle. */
+  private looseCargoRefusal(item: Item, target: Target): string | undefined {
+    const stowed = target.kind !== 'pile' && loadBundle(this.registry, item);
+    return this.targetTakesNothing(target) ?? (stowed ? coreMessage(this.registry, 'loadNotStowed') : undefined);
+  }
+
+  /** Why an item can't leave where it is, or can't go into the target whatever room it has. */
+  private moveEndsRefusal(item: Item, from: Location, target: Target): string | undefined {
+    return this.heldRefusal(item, from) ?? this.targetTakesNothing(target);
+  }
+
+  /** Why a cargo space itself can't be handled onto or off a vehicle. */
+  private handledCargoRefusal(item: Item): string | undefined {
+    if (defOf(this.registry, item.type).vehicle?.cargoSpace && !item.cargo) {
+      return coreMessage(this.registry, 'partDoesNotFit');
+    }
+    return tooHeavyForHands(this.registry, item) ? coreMessage(this.registry, 'loadTooHeavy') : undefined;
   }
 
   /** Engine validation text names internals, so a rejected build is refused with the operation's content line. */
@@ -1266,6 +1354,7 @@ export class Inventory {
     if (refusal) {
       return refusal;
     }
+    this.forgetEmptiedSize(item);
     if (placement.merge) {
       this.mergeStack(placement.merge, item);
     } else {
@@ -1355,9 +1444,9 @@ export class Inventory {
     if (!(vehicle && item && service)) {
       return coreMessage(this.registry, 'gone');
     }
-    const moving = this.movingRefusal(vehicleId);
-    if (moving) {
-      return moving;
+    const refusal = this.movingRefusal(vehicleId) ?? this.handledCargoRefusal(item);
+    if (refusal) {
+      return refusal;
     }
     if (
       !validVehicleWorkPlacement(target) ||
@@ -1493,7 +1582,7 @@ export class Inventory {
     return {
       ...spec,
       origin: [...spec.origin],
-      sites: blueprint.fittings.map(copyVehiclePlacement),
+      sites: blueprintSites(blueprint),
       fittings: blueprint.fittings
         .filter(({ id }) => !absent.includes(id))
         .map((fitting) => {
@@ -1756,7 +1845,7 @@ export class Inventory {
   actorItems: () => Iterable<readonly [number, Pick<Actor, 'worn' | 'carry'>]> = () => [];
 
   validateActorItems(actors: readonly { id: number; actor: ActorState }[]): void {
-    validateInventoryTree(this.registry, this.snapshotState(), this.vehicles.snapshotState(), actors);
+    validateInventoryTree(this.registry, this.snapshotState(), this.vehicles.snapshotState(), { actors });
   }
 
   /** The sole live item-tree projection; callers hold UIDs, not ownership caches. */
@@ -1785,8 +1874,7 @@ export class Inventory {
 
   /** Items in hand or worn, with what they carry: the ones a tool job can use, in definition-id order so the pick is stable. */
   carriedTools(): Item[] {
-    return [...this.items()]
-      .filter(({ path }) => path.startsWith('inventory.hands.') || path.startsWith('inventory.worn.'))
+    return this.carriedTree()
       .map(({ item }) => item)
       .sort((a, b) => compareCodeUnits(a.type, b.type));
   }
@@ -2140,9 +2228,12 @@ export class Inventory {
 
   /** Items held or worn, with everything inside them. */
   carriedTree() {
-    return walkItemTree(
-      itemRoots<Item, Pile, BlockEntity>({ hands: this.hands, worn: this.worn, piles: [], entities: [] }),
-    );
+    const shut = this.heldLoadContents();
+    return [
+      ...walkItemTree(
+        itemRoots<Item, Pile, BlockEntity>({ hands: this.hands, worn: this.worn, piles: [], entities: [] }),
+      ),
+    ].filter(({ item }) => !shut.has(item));
   }
 
   carriedByUid(uid: number): Item | undefined {
@@ -2201,13 +2292,17 @@ export class Inventory {
     if (!this.reachable(place)) {
       return 'unreachable';
     }
-    if (this.stowedMovingRefusal(item)) {
+    if (this.loadMovingRefusal(item)) {
       return 'still-moving';
     }
     if (this.heldRefusal(item, at) || this.accessRefusal(place, undefined)) {
       return 'inaccessible';
     }
     return undefined;
+  }
+
+  private liquidReceiverRefusal(item: Item): LiquidTransferRefusal | undefined {
+    return this.liquidEndpointRefusal(item) ?? (this.takesNothing(item) ? 'inaccessible' : undefined);
   }
 
   /**
@@ -2299,7 +2394,7 @@ export class Inventory {
         if (!plan.ok) {
           return { ...plan, liquid: amount.liquid };
         }
-        const reason = this.liquidEndpointRefusal(item!);
+        const reason = this.liquidReceiverRefusal(item!);
         if (reason) {
           return { ok: false, reason, liquid: amount.liquid };
         }
@@ -2394,8 +2489,8 @@ export class Inventory {
       return plan;
     }
     const reason = this.transferEndpointRefusal(source!) ?? this.transferEndpointRefusal(receiver!);
-    if (reason) {
-      return { ok: false, reason };
+    if (reason || this.takesNothing(receiver!)) {
+      return { ok: false, reason: reason ?? 'inaccessible' };
     }
     if (this.accessRefusal(this.placeOf(this.locate(source!)!), this.placeOf(this.locate(receiver!)!))) {
       return { ok: false, reason: 'inaccessible' };
@@ -2478,7 +2573,7 @@ export class Inventory {
     if (!from) {
       return coreRefusal(this.registry, 'gone');
     }
-    const held = this.heldRefusal(item, from);
+    const held = this.moveEndsRefusal(item, from, target);
     if (held) {
       return refuse(held);
     }
@@ -2502,8 +2597,9 @@ export class Inventory {
     }
     const source = this.placeOf(from);
     const destination = this.targetPlace(target);
-    if (!(this.reachable(source) && (this.reachable(destination) || this.dropLanding(target)))) {
-      return coreRefusal(this.registry, 'tooFar');
+    const [sourceReach, destinationReach] = [this.placeReach(source), this.placeReach(destination)];
+    if (!(sourceReach === 'reached' && (destinationReach === 'reached' || this.dropLanding(target)))) {
+      return coreRefusal(this.registry, this.outOfReachKey(sourceReach, destinationReach));
     }
     const access = this.moveAccessRefusal(from, target);
     if (access) {
@@ -2570,11 +2666,20 @@ export class Inventory {
     if (this.inJobPart(this.targetPlace(target))) {
       return refuse(coreMessage(this.registry, 'inWork'));
     }
+    const shut = this.targetTakesNothing(target);
+    if (shut) {
+      return refuse(shut);
+    }
     switch (target.kind) {
       case 'face':
         return this.facePlacement(item, target.anchor, item.count);
-      case 'hand':
-        return this.hands[target.side] ? refuse('full') : { ok: true, durationSimSeconds: 0 };
+      case 'hand': {
+        if (this.hands[target.side]) {
+          return refuse('full');
+        }
+        const grip = this.loadGripRefusal(item, this.hands[other(target.side)]);
+        return grip ? refuse(grip) : { ok: true, durationSimSeconds: 0 };
+      }
       case 'worn': {
         const slot = wornSlotOf(this.registry, item);
         return slot && !this.worn[slot] && !this.wearRefusal(slot, item)
@@ -2768,7 +2873,7 @@ export class Inventory {
   private validPartServicePlan(plan: PartServicePlan, parts: PartHosts | undefined): boolean {
     const { site, spare } = plan;
     const spareFree = plan.operation === 'remove' || (spare !== undefined && !this.fittingSourceRefusal(spare));
-    return Boolean(parts?.takes(site)) && spareFree;
+    return Boolean(parts?.takes(site, plan.part)) && spareFree;
   }
 
   /**
@@ -2995,7 +3100,10 @@ export class Inventory {
     }
     for (const item of outputs) {
       let found = false;
-      for (const pos of landings) {
+      const open = defOf(this.registry, item.type).vehicle?.cargoSpace
+        ? landings.filter((pos) => !this.underVehicle(pos))
+        : landings;
+      for (const pos of open) {
         const placed = this.pilePlacements(pos).filter(({ item: existing }) => existing !== work);
         const spot = this.reserveSpot(grids, pileKey(pos), { size: PILE_GRID, placed }, item);
         if (spot) {
@@ -3459,12 +3567,14 @@ export class Inventory {
     if (!this.searched(place)) {
       return coreMessage(this.registry, 'notSearched');
     }
-    return coreMessage(this.registry, this.reachable(place) && this.shutAway(place) ? 'shutAway' : 'tooFar');
+    const verdict = this.placeReach(place);
+    const behindClosure = verdict === 'reached' && this.shutAway(place);
+    return coreMessage(this.registry, behindClosure ? 'shutAway' : this.outOfReachKey(verdict));
   }
 
   /** Seconds to take an item out of where it is and put it where it's going. */
   handlingTime(item: Item, from: Location, target: Target): number {
-    const cells = cellCount(defOf(this.registry, item.type));
+    const cells = cellCount(this.registry, item);
     const weights = handlingWeights(this.registry);
     const perCell = weights.perCellSimSeconds * cells;
     const out = (() => {
@@ -3578,9 +3688,64 @@ export class Inventory {
       );
     }
     if (place.kind === 'vehicle') {
-      return this.canReachVehicle(place.vehicleId);
+      return this.vehiclePlaceReach(place) === 'reached';
     }
     return place.kind === 'pile' ? this.canReach(place.pile.pos) : this.canReachEntity(place.entity);
+  }
+
+  /** A fitted hold goes by its build, a cargo space and the work on a vehicle by their own rule. */
+  private vehiclePlaceReach({ vehicleId, fittingId, held }: Extract<Place, { kind: 'vehicle' }>): CargoReach {
+    if (held) {
+      return this.vehicleWorkReach(vehicleId);
+    }
+    const fitted = this.vehicles.get(vehicleId)?.fittings.find(({ id }) => id === fittingId);
+    // A moving build lets nothing in or out, and that refusal is the one to give, wherever its walls stand.
+    if (fitted?.item.cargo && !this.underWay(vehicleId)) {
+      return this.cargoReach(vehicleId, fitted.supportedBy);
+    }
+    return this.canReachVehicle(vehicleId) ? 'reached' : 'far';
+  }
+
+  /** Where the work of fitting or removing a `part` at `target` is reached from: a cargo space's, over its floor. */
+  jobSiteReach(vehicleId: number, target: VehicleWorkTarget, part: string): CargoReach {
+    if (!this.registry.items.get(part)?.vehicle?.cargoSpace) {
+      return this.canReachVehicle(vehicleId) ? 'reached' : 'far';
+    }
+    const fittings = this.vehicles.get(vehicleId)?.fittings ?? [];
+    const at = (fittingId: string) => fittings.find(({ id }) => id === fittingId);
+    const fitted = at(target.id);
+    // A site filled by something else, or a floor that is gone, has no space to reach: the build's answer lets the
+    // refusal that says so through.
+    let floors: readonly string[] | undefined = target.supportedBy;
+    if (fitted) {
+      floors = fitted.item.cargo ? fitted.supportedBy : undefined;
+    }
+    if (!floors?.every(at)) {
+      return this.canReachVehicle(vehicleId) ? 'reached' : 'far';
+    }
+    return this.cargoReach(vehicleId, floors);
+  }
+
+  /** `jobSiteReach` of the work a vehicle holds. */
+  vehicleWorkReach(vehicleId: number): CargoReach {
+    const job = this.vehicles.get(vehicleId)?.work?.work;
+    if (job?.kind === 'partService' && job.site.kind === 'vehicle') {
+      return this.jobSiteReach(vehicleId, job.site.target, job.part);
+    }
+    return this.canReachVehicle(vehicleId) ? 'reached' : 'far';
+  }
+
+  /** `reachable` of a place, keeping what a vehicle says of why not, so a refusal asks for it once. */
+  private placeReach(place: Place | undefined): CargoReach {
+    if (place?.kind === 'vehicle') {
+      return this.vehiclePlaceReach(place);
+    }
+    return this.reachable(place) ? 'reached' : 'far';
+  }
+
+  /** The words for a place out of reach: a cargo space behind its own vehicle's side is shut away, not far. */
+  private outOfReachKey(...verdicts: readonly CargoReach[]): 'shutAway' | 'tooFar' {
+    return verdicts.includes('shut') ? 'shutAway' : 'tooFar';
   }
 
   /** A drop falls to where it lands, even out of reach, so the drop and the throw behave the same. */
@@ -3604,45 +3769,58 @@ export class Inventory {
     );
   }
 
-  /** A moving build's parts and slotted kit stay as they are until it rests: they are its shape and its weight. */
+  /**
+   * A moving build's parts, slotted kit and cargo stay as they are until it rests: they are its shape and its weight.
+   * Its other containers stay open to the hands (`packages/deadvox/docs/vehicles.md`, "A moving build").
+   */
   private movingRefusal(vehicleId: number): string | undefined {
-    return this.vehicles.carried(vehicleId)?.moving ? actionText(this.registry).vehicleParts.stillMoving : undefined;
+    return this.underWay(vehicleId) ? actionText(this.registry).vehicleParts.stillMoving : undefined;
   }
 
-  /** `movingRefusal` for an item at or inside a slot pocket. */
-  stowedMovingRefusal(item: Item): string | undefined {
-    return this.locationKitRefusal(this.locate(item));
+  /** Whether the build is moving now. One stopped and still waiting to come to stand is not. */
+  private underWay(vehicleId: number): boolean {
+    return this.vehicles.carried(vehicleId)?.moving === true;
   }
 
-  private locationKitRefusal(from: Location | undefined): string | undefined {
+  /** `movingRefusal` for an item at or inside a slot pocket or a cargo space. */
+  loadMovingRefusal(item: Item): string | undefined {
+    return this.locationLoadRefusal(this.locate(item));
+  }
+
+  private locationLoadRefusal(
+    from: Location | undefined,
+    lookup: (item: Item) => Location | undefined = (owned) => this.locate(owned),
+  ): string | undefined {
     let at = from;
     while (at && (at.kind === 'pocket' || at.kind === 'slot' || at.kind === 'work')) {
-      const refusal = at.kind === 'pocket' ? this.slottedRefusal(at.owner, at.pocket) : undefined;
+      const refusal = at.kind === 'pocket' ? this.loadPocketRefusal(at.owner, at.pocket) : undefined;
       if (refusal) {
         return refusal;
       }
-      at = this.locate(at.owner);
+      at = lookup(at.owner);
     }
     return undefined;
   }
 
-  /** `movingRefusal` for kit at or inside a slot pocket, at either end of a move. */
-  private movingKitRefusal(from: Location, target: Target): string | undefined {
+  /** `loadMovingRefusal` at either end of a move. */
+  private movingLoadRefusal(from: Location, target: Target): string | undefined {
     const into =
       target.kind === 'pocket'
-        ? (this.slottedRefusal(target.owner, target.pocket) ?? this.stowedMovingRefusal(target.owner))
+        ? (this.loadPocketRefusal(target.owner, target.pocket) ?? this.loadMovingRefusal(target.owner))
         : undefined;
-    return this.locationKitRefusal(from) ?? into;
+    return this.locationLoadRefusal(from) ?? into;
   }
 
-  /** Why the move's ends can't be reached into, or a moving build's slot holds what is in it. */
+  /** Why the move's ends can't be reached into, or a moving build holds what is in them. */
   private moveAccessRefusal(from: Location, target: Target): string | undefined {
-    return this.movingKitRefusal(from, target) ?? this.accessRefusal(this.placeOf(from), this.targetPlace(target));
+    return this.movingLoadRefusal(from, target) ?? this.accessRefusal(this.placeOf(from), this.targetPlace(target));
   }
 
-  private slottedRefusal(owner: Item, pocket: number): string | undefined {
-    const slotted = defOf(this.registry, owner.type).container?.pockets[pocket]?.slot !== undefined;
-    const fitted = slotted ? this.vehicles.fittingOf(owner) : undefined;
+  private loadPocketRefusal(owner: Item, pocket: number): string | undefined {
+    // A cargo space's item carries its size, and its pocket comes from that rather than from its type.
+    const locked =
+      owner.cargo !== undefined || defOf(this.registry, owner.type).container?.pockets[pocket]?.slot !== undefined;
+    const fitted = locked ? this.vehicles.fittingOf(owner) : undefined;
     return fitted && this.movingRefusal(fitted.vehicleId);
   }
 
@@ -3972,7 +4150,8 @@ export class Inventory {
   }
 
   private quickbarOriginOf(item: Item, from: Location): TargetState | undefined {
-    if (bodyKit(from)) {
+    // Nothing can go back into a cargo space off its vehicle, so it is no place to return to.
+    if (bodyKit(from) || (from.kind === 'pocket' && this.takesNothing(from.owner))) {
       return undefined;
     }
     if (from.kind === 'hand') {
@@ -4011,12 +4190,24 @@ export class Inventory {
     return conflict ? refuse(conflict) : { ok: true, durationSimSeconds: 0 };
   }
 
+  /**
+   * The grip rules for a hand something is added to, which bind only where a load is concerned: an addition states what
+   * is held, and only a move asks whether the hands could get there.
+   */
+  private loadGripRefusal(item: Item, otherHeld: Item | undefined): string | undefined {
+    const loaded = loadBundle(this.registry, item) || (otherHeld && loadBundle(this.registry, otherHeld));
+    return loaded ? this.handPairRefusal(item, otherHeld) : undefined;
+  }
+
   private handPairRefusal(item: Item, otherHeld: Item | undefined): string | undefined {
+    if (tooHeavyForHands(this.registry, item)) {
+      return coreMessage(this.registry, 'loadTooHeavy');
+    }
     const busy = otherHeld && otherHeld !== item;
-    if (busy && defOf(this.registry, otherHeld.type).twoHanded) {
+    if (busy && takesBothHands(this.registry, otherHeld)) {
       return coreMessage(this.registry, 'otherNeedsBothHands', { item: this.name(otherHeld).toLowerCase() });
     }
-    if (busy && defOf(this.registry, item.type).twoHanded) {
+    if (busy && takesBothHands(this.registry, item)) {
       return coreMessage(this.registry, 'needsBothHands');
     }
     return undefined;
@@ -4141,6 +4332,7 @@ export class Inventory {
       held = target.owner.pockets ?? [];
     }
     const admission =
+      this.looseCargoRefusal(item, target) ??
       this.admissionRefusal(item, container, { held, count, leaving }) ??
       this.slotAdmissionRefusal(item, target, count, leaving);
     if (admission) {
@@ -4366,7 +4558,15 @@ export class Inventory {
 
   private consumeItem(item: Item, count: number): boolean {
     const at = this.locate(item);
-    return !(at && this.inJobPart(this.rootOf(at))) && this.useUp(item, count);
+    return !((at && this.inJobPart(this.rootOf(at))) || this.inHeldLoad(item)) && this.useUp(item, count);
+  }
+
+  /** An emptied cargo space off its vehicle forgets its size, and with it its pocket. */
+  private forgetEmptiedSize(space: Item): void {
+    if (space.cargo && !loadBundle(this.registry, space) && !this.vehicles.fittingOf(space)) {
+      Reflect.deleteProperty(space, 'cargo');
+      Reflect.deleteProperty(space, 'pockets');
+    }
   }
 
   /**
@@ -4515,6 +4715,7 @@ export class Inventory {
         const grid = from.owner.pockets![from.pocket]!;
         grid.splice(grid.indexOf(from.placed), 1);
         this.slotChanged(from.owner, from.pocket);
+        this.forgetEmptiedSize(from.owner);
         return;
       }
       case 'furniture': {
@@ -4767,7 +4968,7 @@ const expandVehicles = (
       const self = builder.factoryVehicle({ blueprint: type, placementKey, origin, facing }, factory);
       factories.set(id, keepFactory(factory, self));
     }
-    const builtSites = sites ?? blueprint?.fittings.map(copyVehiclePlacement);
+    const builtSites = sites ?? (blueprint && blueprintSites(blueprint));
     const builtFittings = fittings ?? factories.get(id)?.build.fittings;
     if (!(builtSites && builtFittings)) {
       throw new Error(`Saved vehicle ${placementKey} cannot be built again`);
@@ -4777,11 +4978,62 @@ const expandVehicles = (
   return { state: { ...saved, instances }, factories };
 };
 
+/** Where a cargo space off its vehicle can be while it holds something. */
+const BUNDLE_PLACES: ReadonlySet<Location['kind']> = new Set([
+  'hand',
+  'pile',
+  'vehicleWork',
+  // A part a job holds, and a pile rubble came down on.
+  'work',
+  'buried',
+  'pendingPile',
+  'bodyCarry',
+  'actorCarry',
+]);
+
+/** A cargo space off its vehicle has a size exactly while it holds something, and then is one bundle. */
+const assertLooseCargo = (
+  registry: Registry,
+  state: InventoryState,
+  item: ItemState,
+  place: Location['kind'],
+): void => {
+  if (!defOf(registry, item.type).vehicle?.cargoSpace || place === 'vehicle') {
+    return;
+  }
+  const loaded = loadBundle(registry, item) !== undefined;
+  if ([item.cargo, item.pockets].some((kept) => loaded !== (kept !== undefined))) {
+    throw new Error('A cargo space off its vehicle has a size and a pocket only while it holds something');
+  }
+  if (!loaded) {
+    return;
+  }
+  if (!BUNDLE_PLACES.has(place)) {
+    throw new Error('A loaded cargo space cannot be stowed');
+  }
+  if (place === 'hand' && (Object.keys(state.hands).length > 1 || tooHeavyForHands(registry, item))) {
+    throw new Error('A loaded cargo space takes both hands and no more than they can carry');
+  }
+};
+
+const assertAllLooseCargo = (
+  registry: Registry,
+  state: InventoryState,
+  tree: ReturnType<typeof savedItemTree>,
+): void => {
+  for (const { item, location } of tree) {
+    assertLooseCargo(registry, state, item, location.kind);
+  }
+};
+
 const validateInventoryTree = (
   registry: Registry,
   state: InventoryState,
   vehicles: VehicleInstancesState,
-  actors: readonly { id: number; actor: ActorState }[] = [],
+  {
+    actors = [],
+    rubble,
+  }: { actors?: readonly { id: number; actor: ActorState }[]; rubble?: SavedRubble | undefined } = {},
 ): void => {
   validateWornState(registry, state.worn);
   validateDeadBodies(state, registry);
@@ -4849,6 +5101,9 @@ const validateInventoryTree = (
       validateWorkItem(registry, item);
     }
   }
+  // What rubble buries is the world's to restore, but no more free of these rules.
+  const withBuried = savedItemTree(state, vehicles, undefined, { actors, ...(rubble && { rubble }) });
+  assertAllLooseCargo(registry, state, withBuried);
   for (const pile of state.piles) {
     grid(pile.items, PILE_GRID);
   }

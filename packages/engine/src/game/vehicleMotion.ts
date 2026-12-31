@@ -5,10 +5,10 @@
 
 import type { Registry } from '../core/content.ts';
 import type { Vec3 } from '../core/coords.ts';
-import { coreMessage } from '../core/coreText.ts';
 import type { Body } from '../core/physics.ts';
 import { playerTuning } from '../core/playerTuning.ts';
-import { chargeBatteries, payStart } from '../core/vehicleBattery.ts';
+import { payStart } from '../core/vehicleBattery.ts';
+import type { MassBody } from '../core/vehicleBlueprint.ts';
 import { type CarModel, carModelOf, parkedPlacementOf } from '../core/vehicleCarModel.ts';
 import { type DriveInput, IDLE_INPUT, type WheelPose } from '../core/vehicleDriveInput.ts';
 import {
@@ -18,8 +18,9 @@ import {
   Powertrain,
   type PowertrainState,
 } from '../core/vehicleDriveline.ts';
-import { burnFuel, engineOf, fuelOwed, idleWork } from '../core/vehicleFuel.ts';
-import { starterRefusal } from '../core/vehicleIgnition.ts';
+import { engineStep } from '../core/vehicleEngineStep.ts';
+import { engineOf } from '../core/vehicleFuel.ts';
+import { starterRefusal, starterRefusalMessage } from '../core/vehicleIgnition.ts';
 import type { DrivenState, VehicleInstance, VehicleInstances } from '../core/vehicleInstances.ts';
 import type {
   DriverState,
@@ -47,6 +48,8 @@ export interface VehicleMotionOptions {
   readonly blockSize: number;
   readonly stepSimSeconds: number;
   readonly seat: PlayerSeat;
+  /** The seated character's mass with everything they hold and wear. Asked once as a build starts. */
+  readonly occupantKg: () => number;
   /** The controlled character's body, which a new character replaces in place. */
   readonly body: () => Body;
   /** Without one no build starts, and a save of a moving build is refused. */
@@ -95,7 +98,7 @@ interface Drove {
   readonly caught: boolean;
 }
 
-/** A powertrain out of fuel with its starter still to be let go, as `Powertrain.runDry` leaves a moving one. */
+/** A powertrain cut out with its starter still to be let go, as `Powertrain.cutOut` leaves a moving one. */
 const stoppedUnderKey = ({ starterHeld: _, ...state }: PowertrainState): PowertrainState => ({
   ...state,
   running: false,
@@ -283,6 +286,11 @@ export class VehicleMotion {
           ...(moving.rest && { rest: moving.rest }),
           lastHeldUp: moving.lastHeldUp,
           deadSteps: moving.deadSteps,
+          weighed: {
+            massKg: moving.car.massKg,
+            centreOfMass: moving.car.centreOfMass,
+            inertiaDiagonal: moving.car.inertiaDiagonal,
+          },
         },
       }),
       ...(!untouched && {
@@ -347,7 +355,7 @@ export class VehicleMotion {
 
   /**
    * The build's drive and wheels, which only another instance changes, so each build's are read once. The mass in it
-   * goes stale as kit is stowed: `start` reads the body it wakes afresh. A car under way keeps the one that drives it,
+   * goes stale as it is loaded: `start` reads the body it wakes afresh. A car under way keeps the one that drives it,
    * though a door worked on the move makes the build anew.
    */
   private shapeOf(vehicleId: number): CarModel {
@@ -414,7 +422,7 @@ export class VehicleMotion {
         return sampled;
       }
       this.starterRefused = true;
-      refuse(coreMessage(registry, refusal));
+      refuse(starterRefusalMessage(registry, vehicles.get(vehicleId)!, refusal));
     }
     return { ...sampled, starter: false };
   }
@@ -424,7 +432,8 @@ export class VehicleMotion {
     const { registry, vehicles, port } = this.options;
     const car = this.shapeOf(vehicleId);
     if (port && this.asks(vehicleId, car, sampled)) {
-      return this.advance(this.start(vehicleId, carModelOf(registry, vehicles.get(vehicleId)!)), sampled);
+      const laden = carModelOf(registry, vehicles.get(vehicleId)!, [this.driverMass()]);
+      return this.advance(this.start(vehicleId, laden), sampled);
     }
     const input = sampled ?? this.idle(vehicleId);
     if (!drives(car)) {
@@ -437,6 +446,12 @@ export class VehicleMotion {
     passCommands(powertrain, input, () => car.wheels.map(() => 0));
     this.keep(vehicleId, { handbrake: input.handbrake, powertrain: powertrain?.state() });
     return undefined;
+  }
+
+  /** The driver as a load of the build they are about to move, at their seat's hips. */
+  private driverMass(): MassBody {
+    const { seat, occupantKg } = this.options;
+    return { massKg: occupantKg(), centreOfMass: [...seat.occupiedPlace!.hips], collision: [] };
   }
 
   /**
@@ -468,7 +483,8 @@ export class VehicleMotion {
 
   /**
    * Pays each running engine's fuel for the step just taken: the work it gave on a drive step, and its idle rate where
-   * it took none. An engine whose tanks run out stops here, so the next step drives without it.
+   * it took none. An engine whose tanks run out, or that lacks a part it runs on, stops here, so the next step drives
+   * without it.
    */
   private burn(drove: Drove | undefined): void {
     for (const [vehicleId, driven] of this.options.vehicles.drivenRecords) {
@@ -487,19 +503,18 @@ export class VehicleMotion {
     if (!(powertrain && engine)) {
       return;
     }
-    // The step that caught paid for the start, and gives nothing back.
-    const owedCharge = drove?.caught
-      ? chargeRemainder
-      : chargeBatteries(registry, vehicle, { engine, stepSimSeconds, remainder: chargeRemainder });
-    const work = drove?.work;
-    const { remainder, dry } = burnFuel(registry, vehicle, {
-      fuel: engine.fuel,
-      owed: fuelOwed(engine, work ?? idleWork(engine), stepSimSeconds),
-      remainder: fuelRemainder,
+    const { why, ...owed } = engineStep(registry, vehicle, {
+      engine,
+      stepSimSeconds,
+      fuelRemainder,
+      chargeRemainder,
+      work: drove?.work,
+      caught: drove?.caught === true,
     });
+    const stops = why !== undefined;
     const moving = this.moving?.vehicleId === vehicleId ? this.moving.powertrain : undefined;
-    if (dry) {
-      moving?.runDry();
+    if (stops) {
+      moving?.cutOut();
       // Its last reading has it running still.
       if (this.free?.vehicleId === vehicleId) {
         this.free = undefined;
@@ -507,12 +522,11 @@ export class VehicleMotion {
     }
     this.keep(vehicleId, {
       handbrake,
-      powertrain: dry ? (moving?.state() ?? stoppedUnderKey(powertrain)) : powertrain,
-      fuelRemainder: remainder,
-      chargeRemainder: owedCharge,
+      powertrain: stops ? (moving?.state() ?? stoppedUnderKey(powertrain)) : powertrain,
+      ...owed,
     });
-    if (dry && seat.occupied?.vehicleId === vehicleId) {
-      notice(coreMessage(registry, 'outOfFuel'));
+    if (stops && seat.occupied?.vehicleId === vehicleId) {
+      notice(why);
     }
   }
 
@@ -630,7 +644,7 @@ export class VehicleMotion {
     if (motion.contactModel !== port.contactModel) {
       throw new Error(`A moving vehicle was saved under another contact model, ${motion.contactModel}`);
     }
-    const car = carModelOf(registry, vehicles.get(vehicleId)!);
+    const car = { ...carModelOf(registry, vehicles.get(vehicleId)!), ...motion.weighed };
     const build = this.build(vehicleId, car);
     port.activate(build, motion.pose, this.options.obstacles);
     port.restore(motion.port);

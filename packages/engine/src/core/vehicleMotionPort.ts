@@ -88,6 +88,8 @@ export interface VehicleMotionState {
   readonly lastHeldUp: BodyPose;
   /** How many steps the build has moved since its driver died. */
   readonly deadSteps: number;
+  /** What the build weighed when it set off, which it drives with until it parks, whatever it holds by the save. */
+  readonly weighed: Pick<CarModel, 'massKg' | 'centreOfMass' | 'inertiaDiagonal'>;
 }
 
 /** What a save holds of the driver's hands and feet. */

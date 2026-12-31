@@ -4,7 +4,7 @@ import type { ModelBox } from '@skelly/thing-core/schema';
 import type { Registry } from './content.ts';
 import { type ConvexSource, piecesOf, transformSource } from './convexQuery.ts';
 import type { Vec3 } from './coords.ts';
-import { type Item, weightOf } from './items.ts';
+import { type Item, liquidWeightGrams, weightOf } from './items.ts';
 import { type ModelPartShape, massCentre, modelBodyParts, modelPartShapes } from './modelMass.ts';
 import { cross } from './spatial.ts';
 import type { MassBody } from './vehicleBlueprint.ts';
@@ -183,6 +183,44 @@ export const stowedBodies = (registry: Registry, fitting: SeatingFitting): Stowe
       modelParts,
     };
   });
+
+/** How far up from a cargo space's floor its load reaches. Fixed, so a taller roof never raises what lies on it. */
+const CARGO_LOAD_METRES = 0.1;
+
+/**
+ * What a fitting holds that no seat places, as one mass with nothing to meet, draw or aim at: its own liquid, and what
+ * lies in pockets that are no stowage slot. Over a cargo space's floor, low down, and otherwise at its part's own mass
+ * centre.
+ */
+export const looseBodies = (
+  registry: Registry,
+  { item }: SeatingFitting,
+  { centreOfMass, reserved }: Pick<MassBody, 'centreOfMass' | 'reserved'>,
+): MassBody[] => {
+  const pockets = registry.items.get(item.type)?.container?.pockets;
+  const grams = (item.pockets ?? [])
+    .flatMap((held, pocket) => (pockets?.[pocket]?.slot === undefined ? held : []))
+    .reduce((sum, held) => sum + weightOf(registry, held.item), liquidWeightGrams(registry, item));
+  if (grams === 0) {
+    return [];
+  }
+  const massKg = grams / 1000;
+  if (!reserved) {
+    return [{ massKg, centreOfMass, collision: [] }];
+  }
+  const {
+    min: [left, floor, back],
+    max: [right, , front],
+  } = reserved;
+  return [
+    {
+      massKg,
+      centreOfMass: [(left + right) / 2, floor + CARGO_LOAD_METRES / 2, (back + front) / 2],
+      collision: [],
+      reserved: { min: [left, floor, back], max: [right, floor + CARGO_LOAD_METRES, front] },
+    },
+  ];
+};
 
 /** Why a slot will not seat an item: something already sits there, or the item has no seat the slot accepts. */
 export type SlotRefusal = 'slotTaken' | 'slotNotFor';

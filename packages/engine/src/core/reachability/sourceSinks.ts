@@ -434,6 +434,19 @@ const restoredPartInClosure = (ctx: SinkContext, rest: VehicleRestorableFitting)
   return part;
 };
 
+const stubPartType = (
+  ctx: SinkContext,
+  descriptor: VehicleRuntimeDescriptor | undefined,
+  gone: ReadonlySet<string>,
+  site: { readonly id: string; readonly part?: string | undefined },
+): string | undefined => {
+  if (site.part !== undefined && !gone.has(site.id)) {
+    return site.part;
+  }
+  const rest = descriptor?.restorableFittings.get(site.id);
+  return rest ? restoredPartInClosure(ctx, rest) : undefined;
+};
+
 const buildAddonStubFittings = (
   ctx: SinkContext,
   spec: VehiclePlacementSpec,
@@ -447,28 +460,13 @@ const buildAddonStubFittings = (
   const gone = state
     ? surelyGone(ctx.registry, state, blueprint, spec)
     : fallenWith(blueprint.fittings, spec.removed ?? []);
-  const kept: {
-    id: string;
-    at: (typeof blueprint.fittings)[number]['at'];
-    mirror: (typeof blueprint.fittings)[number]['mirror'];
-    supportedBy: (typeof blueprint.fittings)[number]['supportedBy'];
-    item: {
-      uid: number;
-      type: string;
-      count: number;
-      condition: number;
-      cargo?: [number, number, number];
-    };
-  }[] = [];
-  for (const f of blueprint.fittings) {
-    let partType: string | undefined = f.part;
-    if (gone.has(f.id)) {
-      const rest = descriptor?.restorableFittings.get(f.id);
-      partType = rest ? restoredPartInClosure(ctx, rest) : undefined;
-    }
+  const kept: Parameters<typeof legalAddonPlacements>[2]['fittings'][number][] = [];
+  for (const f of [...blueprint.fittings, ...(blueprint.emptySites ?? [])]) {
+    const partType = stubPartType(ctx, descriptor, gone, f);
     if (!partType) {
       continue;
     }
+    const cargo = 'cargo' in f ? f.cargo : undefined;
     kept.push({
       id: f.id,
       at: f.at,
@@ -479,7 +477,7 @@ const buildAddonStubFittings = (
         type: partType,
         count: 1,
         condition: 1,
-        ...(f.cargo ? { cargo: [...f.cargo] as [number, number, number] } : {}),
+        ...(cargo ? { cargo: [...cargo] as [number, number, number] } : {}),
       },
     });
   }

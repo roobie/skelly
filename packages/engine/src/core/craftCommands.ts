@@ -807,17 +807,19 @@ export class CraftCommands {
       return coreMessage(registry, 'gone');
     }
     const at = this.inventory.locate(item);
-    const reachable = (): boolean => {
-      switch (at?.kind) {
-        case 'pieceWork':
-          return this.inventory.canReachEntity(at.entity);
-        case 'vehicleWork':
-          return this.inventory.canReachVehicle(at.vehicleId);
-        default:
-          return this.reach().entries.some((entry) => entry.item === item);
+    if (at?.kind === 'vehicleWork') {
+      const verdict = this.inventory.vehicleWorkReach(at.vehicleId);
+      if (verdict === 'reached') {
+        return undefined;
       }
-    };
-    return reachable() ? undefined : coreMessage(registry, 'outOfReach');
+      // Work on a cargo space behind its vehicle's own side is shut away, not far.
+      return coreMessage(registry, verdict === 'shut' ? 'shutAway' : 'outOfReach');
+    }
+    const reachable =
+      at?.kind === 'pieceWork'
+        ? this.inventory.canReachEntity(at.entity)
+        : this.reach().entries.some((entry) => entry.item === item);
+    return reachable ? undefined : coreMessage(registry, 'outOfReach');
   }
   private disassemblyOption(item: Item, choices: RecoveryChoices): WorkOption[] {
     const { registry } = this.inventory;

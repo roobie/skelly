@@ -24,6 +24,7 @@ import {
   type Inventory,
   type Item,
   inventoryPocket,
+  itemSize,
   jobName,
   LIGHT_MOUNT_SLOT,
   type Option,
@@ -40,6 +41,7 @@ import {
   sameGrid,
   spotOf,
   type Target,
+  takesBothHands,
   type WorkOperation,
   type WorkOption,
   wantedConsumable,
@@ -412,9 +414,7 @@ const secs = (text: InventoryText, s: number) => fillText(text.secs, { value: de
 const kg = (text: InventoryText, g: number) => fillText(text.kg, { value: hundredthsText(g / 1000) });
 const occupiedHand = (inv: Pick<Inventory, 'hands' | 'registry'>, side: 'right' | 'left'): string | undefined => {
   const other = inv.hands[side === 'right' ? 'left' : 'right'];
-  return !inv.hands[side] && other && defOf(inv.registry, other.type).twoHanded
-    ? workName(inv.registry, other)
-    : undefined;
+  return !inv.hands[side] && other && takesBothHands(inv.registry, other) ? workName(inv.registry, other) : undefined;
 };
 
 const handContents = (slot: SlotViewModel, text: InventoryText): TemplateResult | typeof nothing => {
@@ -2233,7 +2233,7 @@ export class InventoryScreen {
       height: size.h * CELL_REM,
       packed,
       items: placed.map(({ item, x, y, rotated }) => {
-        const [w, h] = footprint(defOf(this.inv.registry, item.type), rotated!);
+        const [w, h] = footprint(this.inv.registry, item, rotated!);
         return this.itemViewModel(
           item,
           h > w ? 'inv-item inv-item-tall' : 'inv-item',
@@ -2388,7 +2388,7 @@ export class InventoryScreen {
           : {
               label,
               button: false,
-              reason: (option.plan.ok ? recovery!.refusal! : option.plan.reason).toLowerCase(),
+              reason: option.plan.ok ? recovery!.refusal! : option.plan.reason,
             };
       }),
     };
@@ -2472,8 +2472,8 @@ export class InventoryScreen {
     const lines = [
       fillText(text.weightSize, {
         weight: kg(text, weightOf(this.inv.registry, item)),
-        width: countText(def.size[0]),
-        height: countText(def.size[1]),
+        width: countText(itemSize(this.inv.registry, item)[0]),
+        height: countText(itemSize(this.inv.registry, item)[1]),
         condition: countText(item.condition * 100),
       }),
     ];
@@ -2489,7 +2489,7 @@ export class InventoryScreen {
     if (def.stack) {
       lines.push(fillText(text.stacks, { count: countText(def.stack) }));
     }
-    if (def.twoHanded) {
+    if (takesBothHands(this.inv.registry, item)) {
       lines.push(text.twoHanded);
     }
     if (def.food) {
@@ -2691,7 +2691,7 @@ export class InventoryScreen {
       return;
     }
     const def = defOf(this.inv.registry, drag.item.type);
-    const [w, h] = footprint(def, drag.rotated);
+    const [w, h] = footprint(this.inv.registry, drag.item, drag.rotated);
     render(
       html`<div
         class=${`inv-ghost${h > w ? ' inv-item-tall' : ''} cat-${def.category}`}
@@ -2767,7 +2767,7 @@ export class InventoryScreen {
       zone.style.setProperty('--preview-width', `${zone.clientWidth}px`);
       zone.style.setProperty('--preview-height', `${zone.clientHeight}px`);
     } else if (spec.startsWith('pocket:') || spec.startsWith('pile:') || spec.startsWith('furniture:')) {
-      const [w, h] = footprint(defOf(this.inv.registry, drag.item.type), drag.rotated);
+      const [w, h] = footprint(this.inv.registry, drag.item, drag.rotated);
       zone.style.setProperty('--preview-left', `${previewSpot.x * CELL_REM}rem`);
       zone.style.setProperty('--preview-top', `${previewSpot.y * CELL_REM}rem`);
       zone.style.setProperty('--preview-width', `${w * CELL_REM}rem`);

@@ -303,7 +303,9 @@ export type GunModelDef = InferOutput<typeof GunModelSchema>;
 
 export type ModelDef = InferOutput<typeof ModelSchema>;
 
-export type VehicleFittingDef = InferOutput<typeof VehicleBlueprintSchema>['fittings'][number];
+export type VehicleBlueprintDef = InferOutput<typeof VehicleBlueprintSchema>;
+
+export type VehicleFittingDef = VehicleBlueprintDef['fittings'][number];
 
 export type SoundDef = InferOutput<typeof SoundSchema>;
 

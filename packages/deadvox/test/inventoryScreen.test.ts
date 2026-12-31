@@ -817,36 +817,29 @@ describe('inventory screen Lit rendering', () => {
     screen.close();
   });
 
-  it('turns the model on a left drag even when the view binding is the left button', () => {
+  it('turns the model on a left drag', () => {
     const test = setup();
     const { root, screen, beans } = test;
     const view = vi.fn();
     Object.assign(test.hooks, { itemView: { model: () => new Group(), view, disposeModel: vi.fn() } });
     screen.update();
-    const issue = inputBindings.rebind('inventory.view-item', [{ code: 'Mouse0' }]);
-    try {
-      expect(issue).toBeUndefined();
-      root
-        .querySelector<HTMLElement>(`[data-uid="${beans.uid}"]`)!
-        .dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0, pointerId: 1 }));
-      globalThis.window.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, button: 0, pointerId: 1 }));
-      expect(screen.viewedUid).toBe(beans.uid);
-      const yaw = () => view.mock.lastCall![1].yaw;
-      const opened = yaw();
-      root
-        .querySelector('.inv-viewer-canvas')!
-        .dispatchEvent(
-          new PointerEvent('pointerdown', { bubbles: true, button: 0, pointerId: 1, clientX: 10, clientY: 10 }),
-        );
-      globalThis.window.dispatchEvent(
-        new PointerEvent('pointermove', { bubbles: true, pointerId: 1, clientX: 40, clientY: 10 }),
+    root
+      .querySelector<HTMLElement>(`[data-uid="${beans.uid}"]`)!
+      .dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 1, pointerId: 1 }));
+    expect(screen.viewedUid).toBe(beans.uid);
+    const yaw = () => view.mock.lastCall![1].yaw;
+    const opened = yaw();
+    root
+      .querySelector('.inv-viewer-canvas')!
+      .dispatchEvent(
+        new PointerEvent('pointerdown', { bubbles: true, button: 0, pointerId: 1, clientX: 10, clientY: 10 }),
       );
-      expect(screen.viewedUid).toBe(beans.uid);
-      expect(yaw()).not.toBe(opened);
-    } finally {
-      inputBindings.reset();
-      screen.close();
-    }
+    globalThis.window.dispatchEvent(
+      new PointerEvent('pointermove', { bubbles: true, pointerId: 1, clientX: 40, clientY: 10 }),
+    );
+    expect(screen.viewedUid).toBe(beans.uid);
+    expect(yaw()).not.toBe(opened);
+    screen.close();
   });
 
   // The browser breaks and clips a grid name (style.css, `.inv-item-name`), so the screen hands it the whole name.

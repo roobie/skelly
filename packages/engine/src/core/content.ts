@@ -11677,6 +11677,8 @@ const checkAttributeNames = (registry: Registry, report: Report): void => {
     named('player', tuning.id, '.stanceChange.attributes', tuning.stanceChange.attributes);
     named('player', tuning.id, '.movement.attributes', tuning.movement.attributes);
     named('player', tuning.id, '.jumpEffects.attributes', tuning.jumpEffects?.attributes);
+    named('player', tuning.id, '.ledge.speedEffects.attributes', tuning.ledge.speedEffects?.attributes);
+    named('player', tuning.id, '.ledge.effortEffects.attributes', tuning.ledge.effortEffects?.attributes);
   }
   for (const progression of registry.skillProgression.values()) {
     named('skillProgression', progression.id, '.attributes.practice', progression.attributes?.practice);

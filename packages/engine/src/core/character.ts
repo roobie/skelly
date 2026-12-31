@@ -3,6 +3,7 @@
 import { practiceForNextAbilityLevel } from './abilities.ts';
 import { innateAttributes, knownAttributes, savedAttributesMatch } from './attributes.ts';
 import { claimed } from './capabilities.ts';
+import { ClimbedPlaces, type ClimbedPlacesState } from './climbPractice.ts';
 import type { Registry } from './content.ts';
 import type { HandSide } from './inventory.ts';
 import {
@@ -55,6 +56,7 @@ export interface CharacterState {
   learnedRecipes: string[];
   abilities: Record<string, AbilityState>;
   pools: Record<string, PoolState>;
+  climbed: ClimbedPlacesState;
 }
 
 /** What a fresh start grants: known abilities at their levels, and pools, each full. */
@@ -147,6 +149,8 @@ export class Character implements HandedCharacter, SkilledActor {
   readonly skills: Record<string, number>;
   readonly practice: Record<string, number>;
   private readonly learnedRecipes = new Set<string>();
+  /** Where climbing has taught since the last sleep. */
+  readonly climbed = new ClimbedPlaces();
   private recipeKnowledge: { levels: string; learnedCount: number; recipes: ReadonlySet<string> } | undefined;
 
   get knownRecipes(): ReadonlySet<string> {
@@ -329,6 +333,7 @@ export class Character implements HandedCharacter, SkilledActor {
       learnedRecipes: [...this.learnedRecipes].sort(),
       abilities: sorted(this.abilities),
       pools: this.resources.snapshot(),
+      climbed: this.climbed.snapshot(),
     });
   }
 
@@ -377,6 +382,7 @@ export class Character implements HandedCharacter, SkilledActor {
     if (!(cleared > 0)) {
       return;
     }
+    this.climbed.sleep(this.registry, cleared);
     const progression = claimed(this.registry.skillProgression, 'progression');
     const conditions = progression?.recoveryConditions ?? [];
     const { inputsAt, boundaries } = this.recoveryTrajectory(before, after, cleared, conditions);
@@ -599,6 +605,7 @@ export class Character implements HandedCharacter, SkilledActor {
       character.learnedRecipes.add(id);
     }
     character.restoreMagic(state);
+    character.climbed.restore(registry, state.climbed);
     return character;
   }
 

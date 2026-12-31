@@ -1,4 +1,5 @@
 import {
+  BINDINGS_STORAGE_KEY,
   type Binding,
   BindingRegistry,
   type Chord,
@@ -12,6 +13,7 @@ import {
   modifierCodes,
   modifiers,
   type PreferenceStorage,
+  type Refusal,
 } from '@skelly/engine/input';
 
 const INVENTORY_CONTROL_BINDINGS: ReadonlySet<string> = new Set([
@@ -34,8 +36,11 @@ const browserStorage = (): PreferenceStorage | undefined => {
   try {
     return globalThis.window.localStorage;
   } catch {
-    // Browser preferences must not veto play when storage access is denied.
-    return undefined;
+    // Denied storage must not veto play, but a change made over it must be refused rather than look stored.
+    const denied = () => {
+      throw new Error('Browser storage is denied');
+    };
+    return { getItem: () => null, setItem: denied, removeItem: denied };
   }
 };
 export interface KeyboardState {
@@ -84,14 +89,14 @@ const flags: Readonly<Record<Modifier, keyof Pick<KeyboardEvent, 'shiftKey' | 'a
 };
 const eventChordModifiers = (event: KeyEvent, owned: (modifier: Modifier) => boolean = () => false): Modifier[] =>
   modifiers.filter((modifier) => event[flags[modifier]] && modifierCodes[event.code] !== modifier && !owned(modifier));
-export const capturedChord = (event: KeyEvent): Chord | string => {
+export const capturedChord = (event: KeyEvent): Chord | Refusal => {
   const active = eventChordModifiers(event);
   const issue = chordModifierIssue(event.code, active);
   if (issue) {
     return issue;
   }
   if (active.length > 1) {
-    return 'Choose at most one modifier';
+    return { why: 'twoModifiers' };
   }
   const chord: Chord = { code: event.code, ...(active[0] ? { modifier: active[0] } : {}) };
   return chordIssue(chord) ?? chord;
@@ -216,9 +221,9 @@ export class KeyboardInput {
   escape: () => void = () => undefined;
   /** Steps an open action menu; false when none is open, so the key keeps its binding. */
   choiceStep: (direction: number) => boolean = () => false;
-  capture: ((chord: Chord | string | undefined) => void) | undefined;
-  /** What a mouse press lands on; a locked menu pointer replaces the canvas with the element under its cursor. */
-  pointerTarget: (event: MouseEvent) => EventTarget | null = (event) => event.target;
+  capture: ((chord: Chord | Refusal | undefined) => void) | undefined;
+  /** Whether a mouse press during capture is the chord; one on a page control operates the control instead. */
+  capturesPointer: (event: MouseEvent) => boolean = (event) => !pageControl(event.target);
   readonly registry: BindingRegistry;
   constructor(registry: BindingRegistry) {
     this.registry = registry;
@@ -434,7 +439,7 @@ export class KeyboardInput {
       return false;
     }
     const lone = capturedChord(event);
-    if (!event.repeat && typeof lone !== 'string' && modifierCodes[event.code]) {
+    if (!(event.repeat || 'why' in lone) && modifierCodes[event.code]) {
       this.captureModifier = event;
     } else if (!event.repeat) {
       this.captureModifier = undefined;
@@ -668,7 +673,7 @@ export class KeyboardInput {
     const pointerModifiers = (event: MouseEvent) => this.reconcileModifiers(event);
     // A press on a control (Cancel, Reset, another binding) operates that control rather than being captured.
     const pointerCapture = (event: MouseEvent) => {
-      if (this.capture && !pageControl(this.pointerTarget(event))) {
+      if (this.capture && this.capturesPointer(event)) {
         this.pressPointer(event.button, event);
         event.preventDefault();
         event.stopPropagation();
@@ -784,6 +789,17 @@ const browserKeyboardLayout: KeyboardLayoutSource = () =>
   (
     globalThis.navigator as Navigator & { keyboard?: { getLayoutMap: () => Promise<ReadonlyMap<string, string>> } }
   )?.keyboard?.getLayoutMap();
-/** A page's keyboard over the given default keys, keeping the player's preferences in browser storage. */
-export const createKeyboardInput = (defaults: readonly Binding[]): KeyboardInput =>
-  new KeyboardInput(new BindingRegistry(defaults, browserStorage(), browserKeyboardLayout));
+/**
+ * A page's keyboard over the given default keys, keeping the player's preferences in browser storage and taking in
+ * what another tab writes there.
+ */
+export const createKeyboardInput = (defaults: readonly Binding[]): KeyboardInput => {
+  const registry = new BindingRegistry(defaults, browserStorage(), browserKeyboardLayout);
+  globalThis.window?.addEventListener('storage', ({ key }) => {
+    // A null key is a cleared store.
+    if (key === null || key === BINDINGS_STORAGE_KEY) {
+      registry.reload();
+    }
+  });
+  return new KeyboardInput(registry);
+};

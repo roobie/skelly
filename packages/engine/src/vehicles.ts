@@ -34,11 +34,12 @@ export { envelopesOf, type VehicleEnvelope } from './core/vehicleEnvelopes.ts';
 export { fillerBounds, vehicleFillers } from './core/vehicleFillers.ts';
 export { axlesOf, wheelbaseOf } from './core/vehicleFrame.ts';
 export { engineOf, fuelLevel, fuelTanksOf } from './core/vehicleFuel.ts';
-export { type StarterRefusal, starterRefusal } from './core/vehicleIgnition.ts';
+export { type StarterRefusal, starterRefusal, starterRefusalMessage } from './core/vehicleIgnition.ts';
 export {
   buildDrive,
   type CarriedVehicle,
   copyVehicleWorkPlacement,
+  emptyPlaces,
   type PartSwing,
   type ReadonlyView,
   swingClock,
@@ -59,6 +60,12 @@ export type {
   VehicleMotionPort,
   Velocity,
 } from './core/vehicleMotionPort.ts';
+export {
+  type EngineJob,
+  type MissingForControl,
+  missingForControl,
+  missingForEngine,
+} from './core/vehicleNeeds.ts';
 export {
   NO_OBSTACLES,
   type ObstacleReach,

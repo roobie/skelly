@@ -1,0 +1,122 @@
+{
+  "layouts": [
+    {
+      "actors": [],
+      "bounds": {
+        "x0": -48,
+        "x1": 64,
+        "z0": -40,
+        "z1": 40
+      },
+      "buildings": [
+        {
+          "position": [-36, 20.5, 6],
+          "rotation": 0,
+          "template": "climbing_step"
+        },
+        {
+          "position": [-26, 20.5, 6],
+          "rotation": 0,
+          "template": "climbing_counter"
+        },
+        {
+          "position": [-16, 20.5, 6],
+          "rotation": 0,
+          "template": "climbing_high_wall"
+        },
+        {
+          "position": [-6, 20.5, 6],
+          "rotation": 0,
+          "template": "climbing_too_high"
+        },
+        {
+          "position": [6, 20.5, 6],
+          "rotation": 0,
+          "template": "climbing_low_ceiling"
+        },
+        {
+          "position": [16, 20.5, 6],
+          "rotation": 0,
+          "template": "climbing_blocked"
+        },
+        {
+          "position": [26, 20.5, 6],
+          "rotation": 0,
+          "template": "climbing_drop"
+        },
+        {
+          "position": [42, 20.5, 6],
+          "rotation": 0,
+          "template": "climbing_high_drop"
+        }
+      ],
+      "cover": {
+        "breakup": {
+          "heightMetres": 0,
+          "slope": 0,
+          "waterMetres": 0,
+          "wavelengthMetres": 1
+        },
+        "rules": [
+          {
+            "classes": ["treeless"],
+            "id": "all"
+          }
+        ],
+        "slopeStepMetres": 1
+      },
+      "demo": true,
+      "ground": 20.5,
+      "id": "climbingLook",
+      "lootContext": {
+        "tier": "Tier1",
+        "usage": []
+      },
+      "player": {
+        "bearing": 0,
+        "position": [0, 21, -3]
+      },
+      "terrain": [],
+      "tracks": [],
+      "vehicles": [
+        {
+          "blueprint": "cv9040",
+          "facing": "n",
+          "liquids": {
+            "fuel_tank_near": {
+              "liquid": "diesel",
+              "volumeMicrolitres": 100000000
+            }
+          },
+          "placementKey": "climbingLook.cv9040",
+          "position": [0, 21, -8]
+        },
+        {
+          "blueprint": "light_tactical_vehicle",
+          "facing": "n",
+          "liquids": {
+            "fuel_tank": {
+              "liquid": "diesel",
+              "volumeMicrolitres": 50000000
+            }
+          },
+          "placementKey": "climbingLook.light_tactical_vehicle",
+          "position": [18, 21, -8]
+        },
+        {
+          "blueprint": "hatchback",
+          "facing": "n",
+          "liquids": {
+            "fuel_tank": {
+              "liquid": "gasoline",
+              "volumeMicrolitres": 20000000
+            }
+          },
+          "placementKey": "climbingLook.hatchback",
+          "position": [-16, 21, -8]
+        }
+      ],
+      "woodlands": []
+    }
+  ]
+}

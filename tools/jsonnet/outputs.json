@@ -249,6 +249,10 @@
       "output": "packages/deadvox/mods/skelly.deadvox.rural-sites/rural-police.json"
     },
     {
+      "source": "packages/deadvox/mods/skelly.deadvox.rural-sites/rural-site-plots.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.rural-sites/rural-site-plots.json"
+    },
+    {
       "source": "packages/deadvox/mods/skelly.deadvox.rural-sites/rural-substation-fixtures.jsonnet",
       "output": "packages/deadvox/mods/skelly.deadvox.rural-sites/rural-substation-fixtures.json"
     },
@@ -645,6 +649,46 @@
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.city/starts.json"
     },
     {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.climbing-look/items.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.climbing-look/items.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.climbing-look/layouts.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.climbing-look/layouts.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.climbing-look/pack/manifest.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.climbing-look/pack/manifest.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.climbing-look/starts.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.climbing-look/starts.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.climbing-look/templates.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.climbing-look/templates.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.climbing-skilled-look/items.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.climbing-skilled-look/items.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.climbing-skilled-look/layouts.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.climbing-skilled-look/layouts.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.climbing-skilled-look/pack/manifest.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.climbing-skilled-look/pack/manifest.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.climbing-skilled-look/starts.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.climbing-skilled-look/starts.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.climbing-skilled-look/templates.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.climbing-skilled-look/templates.json"
+    },
+    {
       "source": "packages/deadvox/mods/skelly.deadvox.scenario.crisis-hq/pack/manifest.content.ts",
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.crisis-hq/pack/manifest.json"
     },
@@ -679,6 +723,18 @@
     {
       "source": "packages/deadvox/mods/skelly.deadvox.scenario.doors-moving-look/templates.content.ts",
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.doors-moving-look/templates.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.engine-parts-look/layouts.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.engine-parts-look/layouts.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.engine-parts-look/pack/manifest.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.engine-parts-look/pack/manifest.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.engine-parts-look/starts.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.engine-parts-look/starts.json"
     },
     {
       "source": "packages/deadvox/mods/skelly.deadvox.scenario.engine-starts-look/layouts.content.ts",

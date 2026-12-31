@@ -203,21 +203,26 @@ const fixtureEngine = (fuel: string) =>
     },
   });
 
-/** A fixture engine burning `burns`, with a fixture tank resting on it that takes `takes`. */
+const engineMount = { id: 'fixture_engine_mount', name: 'fixture engine mount', capability: 'power' };
+/** A fixture engine burning `burns`, with an independently fitted tank that takes `takes`. */
 const fuelled = (burns: string, takes: string) => {
   const engine = fixtureEngine(burns);
   const tank = modPart('fixture_tank', ['fuel']);
   return {
     models: [...engine.models, ...tank.models],
     items: [
-      ...engine.items,
+      ...engine.items.map((item) => ({ ...item, vehicle: { ...item.vehicle, mount: engineMount.id } })),
       ...tank.items.map((item) => ({
         ...item,
         name: 'Fixture tank',
         vessel: { capacityMicrolitres: 1_000_000, accepts: [takes], initialContents: { kind: 'empty' } },
       })),
     ],
-    ...blueprint(fitting('engine', 'fixture_engine'), fitting('tank', 'fixture_tank', ['engine'])),
+    vehicleMounts: [engineMount],
+    ...blueprint(
+      { ...fitting('engine', 'fixture_engine'), service: { ...fixtureService, mount: engineMount.id } },
+      fitting('tank', 'fixture_tank'),
+    ),
   };
 };
 
@@ -234,7 +239,8 @@ describe('vehicle export contract', () => {
       for (const placed of vehicle.fittings) {
         const model = base.registry.models.get(base.registry.items.get(placed.part)!.model!)!;
         expect(placed.massKg).toBe(modelMassKg({ parts: model.parts! }));
-        expect(placed.collision.length).toBeGreaterThan(0);
+        // A reservation is room with nothing to meet; see `packages/engine/src/core/cargoSpace.ts`, `roomBoxes`.
+        expect(placed.collision.length > 0 || placed.reserved !== undefined).toBe(true);
       }
       return new Set(vehicle.fittings.map(({ part }) => part));
     });
@@ -300,13 +306,39 @@ describe('vehicle export contract', () => {
   const bare = { ...battery, id: 'fixture_cell', parts: { body: { massKg: 1, centreOfMass: [0, 0, 0] } } };
   const solidAxle = { kind: 'solid', articulationMetres: 0.3, springTrackMetres: 1 };
   const antiRoll = { stiffnessNewtonsPerMetre: 1, dampingNewtonSimSecondsPerMetre: 1 };
+  const cargoSpace = { handlingSimSeconds: 1, loadedSize: [1, 1], handLimitKg: 1 };
   // Each row names the path its issue must point at, so a refusal can't pass for another reason.
   const refusals: [string, object, string][] = [
     ['an unsupported capability', modPart('fixture_cell', ['teleport']), '.vehicle.capabilities[0]'],
     [
       'cargo without an add-on face requirement',
-      modPart('fixture_cell', ['storage'], undefined, { cargoSpace: { handlingSimSeconds: 1 } }),
+      modPart('fixture_cell', ['storage'], undefined, { cargoSpace }),
       '.vehicle.addon',
+    ],
+    [
+      'cargo with a pocket of its own',
+      (() => {
+        const space = modPart('fixture_cell', ['storage'], undefined, {
+          cargoSpace,
+          addon: { requires: 'load_floor' },
+        });
+        const container = { pockets: [{ grid: [2, 2], handlingSimSeconds: 1 }] };
+        return { ...space, items: space.items.map((item) => ({ ...item, container })) };
+      })(),
+      'items[0].container',
+    ],
+    [
+      'cargo that is a vessel',
+      (() => {
+        // A part is a vessel exactly when it has the fuel capability, so without it another rule would refuse this.
+        const space = modPart('fixture_cell', ['storage', 'fuel'], undefined, {
+          cargoSpace,
+          addon: { requires: 'load_floor' },
+        });
+        const vessel = { capacityMicrolitres: 1, accepts: 'any', initialContents: { kind: 'empty' } };
+        return { ...space, items: space.items.map((item) => ({ ...item, vessel })) };
+      })(),
+      'items[0].vessel',
     ],
     [
       'work requirements with a different mount',

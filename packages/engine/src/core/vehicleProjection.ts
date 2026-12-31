@@ -12,11 +12,12 @@ import {
 import type { Vec3 } from './coords.ts';
 import type { Item } from './items.ts';
 import type { Rect } from './site.ts';
-import { type StowedBody, seatedBoxes, seatedPieces, stowedBodies } from './stowage.ts';
+import { looseBodies, type StowedBody, seatedBoxes, seatedPieces, stowedBodies } from './stowage.ts';
 import {
   type AssembledVehicle,
   assembledVehicle,
   loadVehicleBlueprint,
+  type MassBody,
   type PlacedFitting,
   placedAsBuilt,
 } from './vehicleBlueprint.ts';
@@ -73,7 +74,10 @@ export interface VehiclePartProjection {
   readonly vehicleId: number;
   readonly fittingId: string;
   readonly item: Item;
+  /** What it is drawn from; a reservation has none. */
   readonly model: string | undefined;
+  /** The room a reservation marks out, in world metres and posed as `boxes` are. It is no part of what blocks. */
+  readonly reserved?: ModelBox;
   readonly transform: VehicleFittingTransform;
   /**
    * How far the part stands moved from where it is built, in world metres: its own motion and what it rests on
@@ -365,13 +369,24 @@ const shapeOf = (registry: Registry, fitting: Fitting): FittingShape => {
 export const placedFittings = (registry: Registry, vehicle: VehicleInstance): readonly PlacedFitting[] =>
   vehicle.fittings.map((fitting) => shapeOf(registry, fitting).placed);
 
-/** The build as one rigid body at rest, as it stands now: its fittings and the kit stowed in them. */
-export const assembledBuild = (registry: Registry, vehicle: VehicleInstance): AssembledVehicle =>
-  assembledVehicle(
-    vehicle.blueprint ?? vehicle.placementKey,
-    placedFittings(registry, vehicle),
-    vehicle.fittings.flatMap((fitting) => stowedBodies(registry, fitting)),
-  );
+/**
+ * The build as one rigid body at rest, as it stands now: its fittings, what they hold, and the `aboard` masses its
+ * caller knows to ride in it.
+ */
+export const assembledBuild = (
+  registry: Registry,
+  vehicle: VehicleInstance,
+  aboard: readonly MassBody[] = [],
+): AssembledVehicle => {
+  const placed = placedFittings(registry, vehicle);
+  return assembledVehicle(vehicle.blueprint ?? vehicle.placementKey, placed, [
+    ...vehicle.fittings.flatMap((fitting, index) => [
+      ...stowedBodies(registry, fitting),
+      ...looseBodies(registry, fitting, placed[index]!),
+    ]),
+    ...aboard,
+  ]);
+};
 
 const rigVehicle = (
   registry: Registry,
@@ -654,11 +669,13 @@ const partsOfRig = (registry: Registry, vehicleId: number, rig: VehicleRig): rea
     const shape = shapeOf(registry, fitting);
     const own = posedOwnPieces(rig, shape, pose);
     const kit = rig.stowed[index]!.map((body) => ({ body, pieces: posedKitPieces(rig, body.pieces, pose) }));
+    const { reserved } = rig.placed[index]!;
     const part: VehiclePartProjection = {
       vehicleId,
       fittingId: fitting.id,
       item: fitting.item,
-      model: registry.items.get(fitting.item.type)?.model,
+      model: reserved ? undefined : registry.items.get(fitting.item.type)?.model,
+      ...(reserved ? { reserved: worldBoxes(rig, [reserved], pose)[0]! } : {}),
       transform: vehicleFittingTransform(vehicle, fitting, blockSize),
       pose: posed,
       boxes: worldBoxes(rig, rig.placed[index]!.collision, pose),

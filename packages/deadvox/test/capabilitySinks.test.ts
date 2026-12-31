@@ -1865,4 +1865,35 @@ describe('evidence-based source and sink lints (Contract D)', () => {
     expect(credited.lints.filter((i) => i.code === 'reachability-internal')).toEqual([]);
     expect(credited.lints.find((i) => i.path === 'items:fx_r6_nosvc_addon')).toBeUndefined();
   });
+
+  it('credits compatible parts and fitted load floors on blueprint emptySites subject to service qualities', () => {
+    const reg = baseRegistry();
+    expect(reg.vehicleBlueprints.get('hoist')?.emptySites?.length ?? 0).toBeGreaterThan(0);
+
+    // Negative control: without wrenching tool, mounting_plate cannot fit onto hoist emptySites -> stays orphan.
+    const noToolBounds = createWorldBounds();
+    addVehicleToBounds(noToolBounds, { blueprint: 'hoist' }, 1);
+    addItemToBounds(noToolBounds, { type: 'mounting_plate', count: 1, origin: 'test' });
+    const noToolClosure = computeClosure(
+      buildWorldClosureInput({ registry: reg, bounds: noToolBounds, recipeIds: new Set() }),
+    );
+    expect(noToolClosure.getInternalError()).toBeUndefined();
+    const noToolLints = checkSourceSinkLints(reg, { bounds: noToolBounds, closure: noToolClosure });
+    expect(noToolLints.filter((i) => i.code === 'reachability-internal')).toEqual([]);
+    expect(noToolLints.map((i) => i.path)).toContain('items:mounting_plate');
+
+    // Positive control: with wrenching tool, mounting_plate fits hoist emptySites and credits both plate and tool.
+    const withToolBounds = createWorldBounds();
+    addVehicleToBounds(withToolBounds, { blueprint: 'hoist' }, 1);
+    addItemToBounds(withToolBounds, { type: 'mounting_plate', count: 1, origin: 'test' });
+    addItemToBounds(withToolBounds, { type: 'wrench', count: 1, origin: 'test' });
+    const withToolClosure = computeClosure(
+      buildWorldClosureInput({ registry: reg, bounds: withToolBounds, recipeIds: new Set() }),
+    );
+    expect(withToolClosure.getInternalError()).toBeUndefined();
+    const withToolLints = checkSourceSinkLints(reg, { bounds: withToolBounds, closure: withToolClosure });
+    expect(withToolLints.filter((i) => i.code === 'reachability-internal')).toEqual([]);
+    expect(withToolLints.find((i) => i.path === 'items:mounting_plate')).toBeUndefined();
+    expect(withToolLints.find((i) => i.path === 'items:wrench')).toBeUndefined();
+  });
 });

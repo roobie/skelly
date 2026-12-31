@@ -16,7 +16,7 @@ import { QUICKBAR_SLOTS } from './quickbar.ts';
 import { isReplayActionPayload, REPLAY_PAYLOAD_KINDS, type ReplayActionPayload } from './replayCommands.ts';
 
 // Recordings from older schemas don't resolve identically.
-export const INPUT_REPLAY_SCHEMA_VERSION = 30;
+export const INPUT_REPLAY_SCHEMA_VERSION = 31;
 
 export const withReplayExportGuard = <T>(hasOverrides: boolean, exportReplay: () => T): T => {
   if (hasOverrides) {
@@ -92,6 +92,9 @@ const FRAME_FLAGS = {
   driveRight: 1 << 16,
   driveStarter: 1 << 17,
   useOffHeld: 1 << 18,
+  jumpPressed: 1 << 19,
+  jumpReleased: 1 << 20,
+  jumpCancelled: 1 << 21,
 } as const;
 
 const DRIVE_FLAGS = [
@@ -370,6 +373,9 @@ const flagOf = (sample: Omit<ReplayControlSample, 'compression'>): number => {
     leanRight: (intent.lean ?? 0) > 0,
     freeLooking: sample.freeLooking,
     useOffHeld: intent.useOffHeld,
+    jumpPressed: intent.jumpPressed,
+    jumpReleased: intent.jumpReleased,
+    jumpCancelled: intent.jumpCancelled,
     driveThrottle: sample.drive?.throttle,
     driveBrake: sample.drive?.brake,
     driveLeft: sample.drive?.left,
@@ -400,6 +406,9 @@ export const sampleFromReplayFrame = (frame: ReplayFrame): ReplayControlSample =
       useDominantHeld: Boolean(flags & FRAME_FLAGS.useDominantHeld),
       useOff: Boolean(flags & FRAME_FLAGS.useOff),
       useOffHeld: Boolean(flags & FRAME_FLAGS.useOffHeld),
+      jumpPressed: Boolean(flags & FRAME_FLAGS.jumpPressed),
+      jumpReleased: Boolean(flags & FRAME_FLAGS.jumpReleased),
+      jumpCancelled: Boolean(flags & FRAME_FLAGS.jumpCancelled),
     },
     yaw,
     pitch,

@@ -63,7 +63,8 @@ export const swapConsumable = (
   spent: (item: Item) => Target | undefined,
 ): string | undefined => {
   const { registry } = inventory;
-  const stowed = inventory.stowedMovingRefusal(device) ?? inventory.stowedMovingRefusal(consumable);
+  const stowed =
+    inventory.loadMovingRefusal(device) ?? inventory.loadMovingRefusal(consumable) ?? inventory.takesNothing(device);
   if (stowed) {
     return stowed;
   }
@@ -110,7 +111,9 @@ export const unloadConsumable = (
   stow: (item: Item) => Target | undefined,
 ): string | undefined => {
   const { registry } = inventory;
-  const stowed = inventory.stowedMovingRefusal(device);
+  const stowed =
+    inventory.loadMovingRefusal(device) ??
+    (inventory.inHeldLoad(device) ? coreMessage(registry, 'setLoadDown') : undefined);
   if (stowed) {
     return stowed;
   }

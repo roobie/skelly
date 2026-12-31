@@ -42,7 +42,7 @@ const fittingsAfter = (
 /** Why the vehicle itself can't take the work now: it stands, the hands are free for it and it is in reach. */
 const vehicleRefusal = (
   inventory: Inventory,
-  { site, spare }: PartJob<PlannedVehicleSite>,
+  { site, spare, part }: PartJob<PlannedVehicleSite>,
   work: Item | undefined,
 ): string | undefined => {
   const { registry, vehicles } = inventory;
@@ -60,7 +60,8 @@ const vehicleRefusal = (
   if (vehicle.work !== work) {
     return coreMessage(registry, 'workUnfinished');
   }
-  return inventory.canReachVehicle(site.vehicleId) ? undefined : coreMessage(registry, 'tooFar');
+  const reached = inventory.jobSiteReach(site.vehicleId, site.target, part);
+  return reached === 'reached' ? undefined : coreMessage(registry, reached === 'shut' ? 'shutAway' : 'tooFar');
 };
 
 /** The part the job moves: a fit's spare, held by the job once begun, or what a removal's site still has fitted. */
@@ -96,6 +97,8 @@ const coverRefusal = (inventory: Inventory, { site }: PartJob<PlannedVehicleSite
   return shutBehind(vehicle, behind) ? coreMessage(inventory.registry, 'shutAway') : undefined;
 };
 
+const ofRunningEngine: ReadonlySet<string> = new Set(['power', 'engine_accessory', 'exhaust']);
+
 /**
  * Why nothing the player clears away would help: the engine turns the part, or hands cannot lift it. Said before what
  * rests on the place or covers it.
@@ -105,9 +108,13 @@ const handsOffRefusal = (
   { vehicleId, target }: PlannedVehicleSite,
   item: Item | undefined,
 ): string | undefined => {
+  // A running engine is worked by its links, and by what bolts onto it or carries its fumes, which have none.
   const turning =
     vehicles.driven(vehicleId)?.powertrain?.running &&
-    vehicles.get(vehicleId)!.sites.some(({ id, drive }) => id === target.id && drive !== undefined);
+    (vehicles.get(vehicleId)!.sites.some(({ id, drive }) => id === target.id && drive !== undefined) ||
+      registry.items
+        .get(item?.type ?? '')
+        ?.vehicle?.capabilities.some((capability) => ofRunningEngine.has(capability)));
   if (turning) {
     return coreMessage(registry, 'engineRunning');
   }
@@ -216,10 +223,13 @@ export const vehiclePartHosts = (
   transfer: (request: VehicleTransfer) => string | undefined,
   settle?: SettleJob,
 ): PartHosts<PlannedVehicleSite> => ({
-  takes: ({ vehicleId }) => {
+  takes: ({ vehicleId, target }, part) => {
     const vehicle = inventory.vehicles.get(vehicleId);
     return Boolean(
-      vehicle && !vehicle.work && inventory.vehicles.stands(vehicleId) && inventory.canReachVehicle(vehicleId),
+      vehicle &&
+        !vehicle.work &&
+        inventory.vehicles.stands(vehicleId) &&
+        inventory.jobSiteReach(vehicleId, target, part) === 'reached',
     );
   },
   hold: ({ vehicleId }, work) => inventory.vehicles.hostWork(vehicleId, work),

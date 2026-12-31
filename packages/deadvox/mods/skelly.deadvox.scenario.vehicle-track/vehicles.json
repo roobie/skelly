@@ -30,16 +30,18 @@
       "model": "classic_4x4_front_axle",
       "name": "4×4 front axle crossmember",
       "size": [12, 3],
+      "twoHanded": true,
       "vehicle": {
         "antiRoll": {
           "dampingNewtonSimSecondsPerMetre": 1000,
           "stiffnessNewtonsPerMetre": 20000
         },
-        "capabilities": ["structure"],
+        "capabilities": ["structure", "axle"],
         "drops": {
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
         },
+        "mount": "twin_front_crossmember",
         "obstruction": {
           "combat": true,
           "light": 0.34999999999999998,
@@ -47,6 +49,20 @@
           "sound": true
         },
         "sites": {
+          "front_spring": {
+            "far": "Far front spring",
+            "near": "Near front spring"
+          },
+          "front_strut": {
+            "far": "Far front strut",
+            "near": "Near front strut"
+          },
+          "panhard_rod": "Panhard rod",
+          "radius_arm": {
+            "far": "Far radius arm",
+            "near": "Near radius arm"
+          },
+          "steering": "Steering gear",
           "wheel": {
             "far": "Far front wheel",
             "near": "Near front wheel"
@@ -62,16 +78,18 @@
       "model": "classic_4x4_rear_axle",
       "name": "4×4 rear axle crossmember",
       "size": [12, 3],
+      "twoHanded": true,
       "vehicle": {
         "antiRoll": {
           "dampingNewtonSimSecondsPerMetre": 1000,
           "stiffnessNewtonsPerMetre": 20000
         },
-        "capabilities": ["structure"],
+        "capabilities": ["structure", "axle"],
         "drops": {
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
         },
+        "mount": "twin_rear_crossmember",
         "obstruction": {
           "combat": true,
           "light": 0.34999999999999998,
@@ -79,6 +97,19 @@
           "sound": true
         },
         "sites": {
+          "a_frame": "A-frame",
+          "rear_spring": {
+            "far": "Far rear spring",
+            "near": "Near rear spring"
+          },
+          "rear_strut": {
+            "far": "Far rear strut",
+            "near": "Near rear strut"
+          },
+          "trailing_link": {
+            "far": "Far trailing link",
+            "near": "Near trailing link"
+          },
           "wheel": {
             "far": "Far rear wheel",
             "near": "Near rear wheel"
@@ -94,16 +125,24 @@
       "model": "front_strut",
       "name": "Front strut, beam gearing",
       "size": [4, 6],
+      "twoHanded": true,
       "vehicle": {
         "brake": {
+          "needs": [
+            {
+              "key": "brakes",
+              "provider": "classic_4x4_shell"
+            }
+          ],
           "torqueNewtonMetres": 900
         },
-        "capabilities": ["steered", "structure"],
+        "capabilities": ["steered", "structure", "strut"],
         "drops": {
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
         },
         "finalDrive": 3.5,
+        "mount": "twin_front_strut",
         "obstruction": {
           "combat": true,
           "light": 0.34999999999999998,
@@ -111,11 +150,25 @@
           "sound": true
         },
         "sites": {
+          "brake_caliper": {
+            "far": "Far front brake caliper",
+            "near": "Near front brake caliper"
+          },
+          "brake_disc": {
+            "far": "Far front brake disc",
+            "near": "Near front brake disc"
+          },
           "wheel": {
             "far": "Far front wheel",
             "near": "Near front wheel"
           }
-        }
+        },
+        "steeringNeeds": [
+          {
+            "key": "steering",
+            "provider": "classic_4x4_front_axle_crossmember"
+          }
+        ]
       },
       "workInProgress": false
     },
@@ -126,17 +179,25 @@
       "model": "front_strut",
       "name": "Rear strut",
       "size": [4, 6],
+      "twoHanded": true,
       "vehicle": {
         "brake": {
           "handbrakeNewtonMetres": 1700,
+          "needs": [
+            {
+              "key": "brakes",
+              "provider": "classic_4x4_shell"
+            }
+          ],
           "torqueNewtonMetres": 850
         },
-        "capabilities": ["structure"],
+        "capabilities": ["structure", "strut"],
         "drops": {
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
         },
         "finalDrive": 3.5,
+        "mount": "twin_rear_strut",
         "obstruction": {
           "combat": true,
           "light": 0.34999999999999998,
@@ -219,9 +280,10 @@
           "service": {
             "mount": "hatchback_rear_axle",
             "qualities": {
+              "jacking": 1,
               "wrenching": 1
             },
-            "timeGameMinutes": 6
+            "timeGameMinutes": 10
           },
           "site": {
             "key": "rear_axle",
@@ -249,8 +311,21 @@
         },
         {
           "at": [0, 0, 0],
+          "behind": "bonnet",
           "id": "engine",
           "part": "hatchback_engine",
+          "service": {
+            "mount": "engine_hatchback",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 30
+          },
+          "site": {
+            "key": "engine",
+            "provider": "hatchback_engine_mount"
+          },
           "supportedBy": ["engine_mount"]
         },
         {
@@ -290,6 +365,17 @@
           "at": [0, 0, 0],
           "id": "exhaust",
           "part": "hatchback_exhaust",
+          "service": {
+            "mount": "hatchback_exhaust",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 5
+          },
+          "site": {
+            "key": "exhaust",
+            "provider": "hatchback_engine"
+          },
           "supportedBy": ["engine", "shell"]
         },
         {
@@ -410,6 +496,7 @@
           "service": {
             "mount": "hatchback_front_strut",
             "qualities": {
+              "jacking": 1,
               "wrenching": 1
             },
             "timeGameMinutes": 4
@@ -432,6 +519,7 @@
           "service": {
             "mount": "hatchback_front_strut",
             "qualities": {
+              "jacking": 1,
               "wrenching": 1
             },
             "timeGameMinutes": 4
@@ -877,9 +965,10 @@
           "service": {
             "mount": "hatchback_rear_axle",
             "qualities": {
+              "jacking": 1,
               "wrenching": 1
             },
-            "timeGameMinutes": 6
+            "timeGameMinutes": 10
           },
           "site": {
             "key": "rear_axle",
@@ -907,8 +996,21 @@
         },
         {
           "at": [0, 0, 0],
+          "behind": "bonnet",
           "id": "engine",
           "part": "hatchback_engine",
+          "service": {
+            "mount": "engine_hatchback",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 30
+          },
+          "site": {
+            "key": "engine",
+            "provider": "hatchback_engine_mount"
+          },
           "supportedBy": ["engine_mount"]
         },
         {
@@ -948,6 +1050,17 @@
           "at": [0, 0, 0],
           "id": "exhaust",
           "part": "hatchback_exhaust",
+          "service": {
+            "mount": "hatchback_exhaust",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 5
+          },
+          "site": {
+            "key": "exhaust",
+            "provider": "hatchback_engine"
+          },
           "supportedBy": ["engine", "shell"]
         },
         {
@@ -1068,6 +1181,7 @@
           "service": {
             "mount": "hatchback_front_strut",
             "qualities": {
+              "jacking": 1,
               "wrenching": 1
             },
             "timeGameMinutes": 4
@@ -1090,6 +1204,7 @@
           "service": {
             "mount": "hatchback_front_strut",
             "qualities": {
+              "jacking": 1,
               "wrenching": 1
             },
             "timeGameMinutes": 4
@@ -1555,20 +1670,46 @@
         },
         {
           "at": [0, 0.48999999999999999, 1.25],
+          "behind": "bonnet",
           "finish": "paint-sand",
           "id": "engine",
           "part": "classic_4x4_engine",
+          "service": {
+            "mount": "engine_classic_4x4",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 30
+          },
+          "site": {
+            "key": "engine",
+            "provider": "classic_4x4_chassis"
+          },
           "supportedBy": ["chassis"]
         },
         {
           "at": [-0.32000000000000001, 0.626, 1.5549999999999999],
+          "behind": "bonnet",
           "finish": "paint-sand",
           "id": "alternator",
           "part": "alternator_light",
+          "service": {
+            "mount": "alternator_light",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "alternator",
+            "provider": "classic_4x4_engine"
+          },
           "supportedBy": ["engine"]
         },
         {
           "at": [-0.27539999999999998, 0.67100000000000004, 1.0800000000000001],
+          "behind": "bonnet",
           "finish": "paint-sand",
           "id": "starter_motor",
           "part": "starter_motor_light",
@@ -1577,7 +1718,7 @@
             "qualities": {
               "wrenching": 1
             },
-            "timeGameMinutes": 6
+            "timeGameMinutes": 4
           },
           "site": {
             "key": "starter_motor",
@@ -1587,23 +1728,59 @@
         },
         {
           "at": [-0.029999999999999999, 1.05, 1.25],
+          "behind": "bonnet",
           "finish": "paint-sand",
           "id": "air_box",
           "part": "air_box_light",
+          "service": {
+            "mount": "air_box_light",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "air_box",
+            "provider": "classic_4x4_engine"
+          },
           "supportedBy": ["engine"]
         },
         {
           "at": [-0.108, 1.0476000000000001, 0.95860000000000001],
+          "behind": "bonnet",
           "finish": "paint-sand",
           "id": "fuel_pump",
           "part": "fuel_pump_light",
+          "service": {
+            "mount": "fuel_pump_light",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "fuel_pump",
+            "provider": "classic_4x4_engine"
+          },
           "supportedBy": ["engine"]
         },
         {
           "at": [0, 0.626, 1.6300000000000001],
+          "behind": "bonnet",
           "finish": "paint-sand",
           "id": "drive_belt",
           "part": "drive_belt_light",
+          "service": {
+            "mount": "drive_belt_light",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "drive_belt",
+            "provider": "classic_4x4_engine"
+          },
           "supportedBy": ["engine"]
         },
         {
@@ -1655,6 +1832,18 @@
           "finish": "paint-sand",
           "id": "front_axle",
           "part": "classic_4x4_front_axle_crossmember",
+          "service": {
+            "mount": "twin_front_crossmember",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 10
+          },
+          "site": {
+            "key": "front_axle",
+            "provider": "classic_4x4_chassis"
+          },
           "supportedBy": ["chassis"]
         },
         {
@@ -1662,6 +1851,18 @@
           "finish": "paint-sand",
           "id": "rear_axle",
           "part": "classic_4x4_rear_axle_crossmember",
+          "service": {
+            "mount": "twin_rear_crossmember",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 10
+          },
+          "site": {
+            "key": "rear_axle",
+            "provider": "classic_4x4_chassis"
+          },
           "supportedBy": ["chassis"]
         },
         {
@@ -1676,6 +1877,18 @@
           "finish": "paint-sand",
           "id": "a_frame",
           "part": "classic_4x4_a_frame",
+          "service": {
+            "mount": "classic_4x4_a_frame",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 6
+          },
+          "site": {
+            "key": "a_frame",
+            "provider": "classic_4x4_rear_axle_crossmember"
+          },
           "supportedBy": ["rear_axle", "chassis"]
         },
         {
@@ -1683,6 +1896,18 @@
           "finish": "paint-sand",
           "id": "levelling_unit",
           "part": "classic_4x4_levelling_unit",
+          "service": {
+            "mount": "classic_4x4_levelling_unit",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 6
+          },
+          "site": {
+            "key": "levelling_unit",
+            "provider": "classic_4x4_a_frame"
+          },
           "supportedBy": ["a_frame", "chassis"]
         },
         {
@@ -1690,6 +1915,18 @@
           "finish": "paint-sand",
           "id": "steering",
           "part": "classic_4x4_steering",
+          "service": {
+            "mount": "classic_4x4_steering",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 6
+          },
+          "site": {
+            "key": "steering",
+            "provider": "classic_4x4_front_axle_crossmember"
+          },
           "supportedBy": ["front_axle", "chassis"]
         },
         {
@@ -1697,6 +1934,18 @@
           "finish": "paint-sand",
           "id": "panhard_rod",
           "part": "classic_4x4_panhard_rod",
+          "service": {
+            "mount": "classic_4x4_panhard_rod",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 6
+          },
+          "site": {
+            "key": "panhard_rod",
+            "provider": "classic_4x4_front_axle_crossmember"
+          },
           "supportedBy": ["front_axle", "chassis"]
         },
         {
@@ -1704,6 +1953,17 @@
           "finish": "paint-sand",
           "id": "brakes",
           "part": "classic_4x4_brakes",
+          "service": {
+            "mount": "classic_4x4_brakes",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "brakes",
+            "provider": "classic_4x4_shell"
+          },
           "supportedBy": ["shell"]
         },
         {
@@ -1792,6 +2052,17 @@
           "finish": "paint-sand",
           "id": "exhaust",
           "part": "classic_4x4_exhaust",
+          "service": {
+            "mount": "classic_4x4_exhaust",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 5
+          },
+          "site": {
+            "key": "exhaust",
+            "provider": "classic_4x4_engine"
+          },
           "supportedBy": ["engine", "shell"]
         },
         {
@@ -1872,6 +2143,19 @@
           "finish": "paint-sand",
           "id": "front_spring_near",
           "part": "classic_4x4_front_spring",
+          "service": {
+            "mount": "classic_4x4_front_spring",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 6
+          },
+          "site": {
+            "key": "front_spring",
+            "position": "near",
+            "provider": "classic_4x4_front_axle_crossmember"
+          },
           "supportedBy": ["front_axle"]
         },
         {
@@ -1880,6 +2164,19 @@
           "id": "front_spring_far",
           "mirror": true,
           "part": "classic_4x4_front_spring",
+          "service": {
+            "mount": "classic_4x4_front_spring",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 6
+          },
+          "site": {
+            "key": "front_spring",
+            "position": "far",
+            "provider": "classic_4x4_front_axle_crossmember"
+          },
           "supportedBy": ["front_axle"]
         },
         {
@@ -1887,6 +2184,19 @@
           "finish": "paint-sand",
           "id": "rear_spring_near",
           "part": "classic_4x4_rear_spring",
+          "service": {
+            "mount": "classic_4x4_rear_spring",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 6
+          },
+          "site": {
+            "key": "rear_spring",
+            "position": "near",
+            "provider": "classic_4x4_rear_axle_crossmember"
+          },
           "supportedBy": ["rear_axle"]
         },
         {
@@ -1895,6 +2205,19 @@
           "id": "rear_spring_far",
           "mirror": true,
           "part": "classic_4x4_rear_spring",
+          "service": {
+            "mount": "classic_4x4_rear_spring",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 6
+          },
+          "site": {
+            "key": "rear_spring",
+            "position": "far",
+            "provider": "classic_4x4_rear_axle_crossmember"
+          },
           "supportedBy": ["rear_axle"]
         },
         {
@@ -1902,6 +2225,19 @@
           "finish": "paint-sand",
           "id": "radius_arm_near",
           "part": "classic_4x4_radius_arm",
+          "service": {
+            "mount": "classic_4x4_radius_arm",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 6
+          },
+          "site": {
+            "key": "radius_arm",
+            "position": "near",
+            "provider": "classic_4x4_front_axle_crossmember"
+          },
           "supportedBy": ["front_axle", "chassis"]
         },
         {
@@ -1910,6 +2246,19 @@
           "id": "radius_arm_far",
           "mirror": true,
           "part": "classic_4x4_radius_arm",
+          "service": {
+            "mount": "classic_4x4_radius_arm",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 6
+          },
+          "site": {
+            "key": "radius_arm",
+            "position": "far",
+            "provider": "classic_4x4_front_axle_crossmember"
+          },
           "supportedBy": ["front_axle", "chassis"]
         },
         {
@@ -1917,6 +2266,19 @@
           "finish": "paint-sand",
           "id": "trailing_link_near",
           "part": "classic_4x4_trailing_link",
+          "service": {
+            "mount": "classic_4x4_trailing_link",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 6
+          },
+          "site": {
+            "key": "trailing_link",
+            "position": "near",
+            "provider": "classic_4x4_rear_axle_crossmember"
+          },
           "supportedBy": ["rear_axle", "chassis"]
         },
         {
@@ -1925,6 +2287,19 @@
           "id": "trailing_link_far",
           "mirror": true,
           "part": "classic_4x4_trailing_link",
+          "service": {
+            "mount": "classic_4x4_trailing_link",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 6
+          },
+          "site": {
+            "key": "trailing_link",
+            "position": "far",
+            "provider": "classic_4x4_rear_axle_crossmember"
+          },
           "supportedBy": ["rear_axle", "chassis"]
         },
         {
@@ -2198,6 +2573,19 @@
           "finish": "paint-sand",
           "id": "front_strut_near",
           "part": "twin_front_strut",
+          "service": {
+            "mount": "twin_front_strut",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "front_strut",
+            "position": "near",
+            "provider": "classic_4x4_front_axle_crossmember"
+          },
           "supportedBy": ["front_axle"]
         },
         {
@@ -2209,6 +2597,19 @@
           "id": "front_strut_far",
           "mirror": true,
           "part": "twin_front_strut",
+          "service": {
+            "mount": "twin_front_strut",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "front_strut",
+            "position": "far",
+            "provider": "classic_4x4_front_axle_crossmember"
+          },
           "supportedBy": ["front_axle"]
         },
         {
@@ -2219,6 +2620,19 @@
           "finish": "paint-sand",
           "id": "rear_strut_near",
           "part": "rear_strut",
+          "service": {
+            "mount": "twin_rear_strut",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "rear_strut",
+            "position": "near",
+            "provider": "classic_4x4_rear_axle_crossmember"
+          },
           "supportedBy": ["rear_axle"]
         },
         {
@@ -2230,6 +2644,19 @@
           "id": "rear_strut_far",
           "mirror": true,
           "part": "rear_strut",
+          "service": {
+            "mount": "twin_rear_strut",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "rear_strut",
+            "position": "far",
+            "provider": "classic_4x4_rear_axle_crossmember"
+          },
           "supportedBy": ["rear_axle"]
         }
       ],
@@ -2301,9 +2728,10 @@
           "service": {
             "mount": "hatchback_rear_axle",
             "qualities": {
+              "jacking": 1,
               "wrenching": 1
             },
-            "timeGameMinutes": 6
+            "timeGameMinutes": 10
           },
           "site": {
             "key": "rear_axle",
@@ -2331,8 +2759,21 @@
         },
         {
           "at": [0, 0, 0],
+          "behind": "bonnet",
           "id": "engine",
           "part": "hatchback_engine",
+          "service": {
+            "mount": "engine_hatchback",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 30
+          },
+          "site": {
+            "key": "engine",
+            "provider": "hatchback_engine_mount"
+          },
           "supportedBy": ["engine_mount"]
         },
         {
@@ -2372,6 +2813,17 @@
           "at": [0, 0, 0],
           "id": "exhaust",
           "part": "hatchback_exhaust",
+          "service": {
+            "mount": "hatchback_exhaust",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 5
+          },
+          "site": {
+            "key": "exhaust",
+            "provider": "hatchback_engine"
+          },
           "supportedBy": ["engine", "shell"]
         },
         {
@@ -2492,6 +2944,7 @@
           "service": {
             "mount": "hatchback_front_strut",
             "qualities": {
+              "jacking": 1,
               "wrenching": 1
             },
             "timeGameMinutes": 4
@@ -2514,6 +2967,7 @@
           "service": {
             "mount": "hatchback_front_strut",
             "qualities": {
+              "jacking": 1,
               "wrenching": 1
             },
             "timeGameMinutes": 4
@@ -2983,9 +3437,10 @@
           "service": {
             "mount": "hatchback_rear_axle",
             "qualities": {
+              "jacking": 1,
               "wrenching": 1
             },
-            "timeGameMinutes": 6
+            "timeGameMinutes": 10
           },
           "site": {
             "key": "rear_axle",
@@ -3013,8 +3468,21 @@
         },
         {
           "at": [0, 0, 0],
+          "behind": "bonnet",
           "id": "engine",
           "part": "hatchback_engine",
+          "service": {
+            "mount": "engine_hatchback",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 30
+          },
+          "site": {
+            "key": "engine",
+            "provider": "hatchback_engine_mount"
+          },
           "supportedBy": ["engine_mount"]
         },
         {
@@ -3054,6 +3522,17 @@
           "at": [0, 0, 0],
           "id": "exhaust",
           "part": "hatchback_exhaust",
+          "service": {
+            "mount": "hatchback_exhaust",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 5
+          },
+          "site": {
+            "key": "exhaust",
+            "provider": "hatchback_engine"
+          },
           "supportedBy": ["engine", "shell"]
         },
         {
@@ -3174,6 +3653,7 @@
           "service": {
             "mount": "hatchback_front_strut",
             "qualities": {
+              "jacking": 1,
               "wrenching": 1
             },
             "timeGameMinutes": 4
@@ -3196,6 +3676,7 @@
           "service": {
             "mount": "hatchback_front_strut",
             "qualities": {
+              "jacking": 1,
               "wrenching": 1
             },
             "timeGameMinutes": 4
@@ -3685,20 +4166,46 @@
         },
         {
           "at": [0, 0.48999999999999999, 1.25],
+          "behind": "bonnet",
           "finish": "paint-sand",
           "id": "engine",
           "part": "classic_4x4_engine",
+          "service": {
+            "mount": "engine_classic_4x4",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 30
+          },
+          "site": {
+            "key": "engine",
+            "provider": "classic_4x4_chassis"
+          },
           "supportedBy": ["chassis"]
         },
         {
           "at": [-0.32000000000000001, 0.626, 1.5549999999999999],
+          "behind": "bonnet",
           "finish": "paint-sand",
           "id": "alternator",
           "part": "alternator_light",
+          "service": {
+            "mount": "alternator_light",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "alternator",
+            "provider": "classic_4x4_engine"
+          },
           "supportedBy": ["engine"]
         },
         {
           "at": [-0.27539999999999998, 0.67100000000000004, 1.0800000000000001],
+          "behind": "bonnet",
           "finish": "paint-sand",
           "id": "starter_motor",
           "part": "starter_motor_light",
@@ -3707,7 +4214,7 @@
             "qualities": {
               "wrenching": 1
             },
-            "timeGameMinutes": 6
+            "timeGameMinutes": 4
           },
           "site": {
             "key": "starter_motor",
@@ -3717,23 +4224,59 @@
         },
         {
           "at": [-0.029999999999999999, 1.05, 1.25],
+          "behind": "bonnet",
           "finish": "paint-sand",
           "id": "air_box",
           "part": "air_box_light",
+          "service": {
+            "mount": "air_box_light",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "air_box",
+            "provider": "classic_4x4_engine"
+          },
           "supportedBy": ["engine"]
         },
         {
           "at": [-0.108, 1.0476000000000001, 0.95860000000000001],
+          "behind": "bonnet",
           "finish": "paint-sand",
           "id": "fuel_pump",
           "part": "fuel_pump_light",
+          "service": {
+            "mount": "fuel_pump_light",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "fuel_pump",
+            "provider": "classic_4x4_engine"
+          },
           "supportedBy": ["engine"]
         },
         {
           "at": [0, 0.626, 1.6300000000000001],
+          "behind": "bonnet",
           "finish": "paint-sand",
           "id": "drive_belt",
           "part": "drive_belt_light",
+          "service": {
+            "mount": "drive_belt_light",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "drive_belt",
+            "provider": "classic_4x4_engine"
+          },
           "supportedBy": ["engine"]
         },
         {
@@ -3788,6 +4331,18 @@
           "finish": "paint-sand",
           "id": "front_axle",
           "part": "classic_4x4_front_axle",
+          "service": {
+            "mount": "classic_4x4_front_axle",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 10
+          },
+          "site": {
+            "key": "front_axle",
+            "provider": "classic_4x4_chassis"
+          },
           "supportedBy": ["chassis"]
         },
         {
@@ -3798,6 +4353,18 @@
           "finish": "paint-sand",
           "id": "rear_axle",
           "part": "classic_4x4_rear_axle",
+          "service": {
+            "mount": "classic_4x4_rear_axle",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 10
+          },
+          "site": {
+            "key": "rear_axle",
+            "provider": "classic_4x4_chassis"
+          },
           "supportedBy": ["chassis"]
         },
         {
@@ -3812,6 +4379,18 @@
           "finish": "paint-sand",
           "id": "a_frame",
           "part": "classic_4x4_a_frame",
+          "service": {
+            "mount": "classic_4x4_a_frame",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 6
+          },
+          "site": {
+            "key": "a_frame",
+            "provider": "classic_4x4_rear_axle"
+          },
           "supportedBy": ["rear_axle", "chassis"]
         },
         {
@@ -3819,6 +4398,18 @@
           "finish": "paint-sand",
           "id": "levelling_unit",
           "part": "classic_4x4_levelling_unit",
+          "service": {
+            "mount": "classic_4x4_levelling_unit",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 6
+          },
+          "site": {
+            "key": "levelling_unit",
+            "provider": "classic_4x4_a_frame"
+          },
           "supportedBy": ["a_frame", "chassis"]
         },
         {
@@ -3826,6 +4417,18 @@
           "finish": "paint-sand",
           "id": "steering",
           "part": "classic_4x4_steering",
+          "service": {
+            "mount": "classic_4x4_steering",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 6
+          },
+          "site": {
+            "key": "steering",
+            "provider": "classic_4x4_front_axle"
+          },
           "supportedBy": ["front_axle", "chassis"]
         },
         {
@@ -3833,6 +4436,18 @@
           "finish": "paint-sand",
           "id": "panhard_rod",
           "part": "classic_4x4_panhard_rod",
+          "service": {
+            "mount": "classic_4x4_panhard_rod",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 6
+          },
+          "site": {
+            "key": "panhard_rod",
+            "provider": "classic_4x4_front_axle"
+          },
           "supportedBy": ["front_axle", "chassis"]
         },
         {
@@ -3840,6 +4455,17 @@
           "finish": "paint-sand",
           "id": "brakes",
           "part": "classic_4x4_brakes",
+          "service": {
+            "mount": "classic_4x4_brakes",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "brakes",
+            "provider": "classic_4x4_shell"
+          },
           "supportedBy": ["shell"]
         },
         {
@@ -3928,6 +4554,17 @@
           "finish": "paint-sand",
           "id": "exhaust",
           "part": "classic_4x4_exhaust",
+          "service": {
+            "mount": "classic_4x4_exhaust",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 5
+          },
+          "site": {
+            "key": "exhaust",
+            "provider": "classic_4x4_engine"
+          },
           "supportedBy": ["engine", "shell"]
         },
         {
@@ -4008,6 +4645,19 @@
           "finish": "paint-sand",
           "id": "front_spring_near",
           "part": "classic_4x4_front_spring",
+          "service": {
+            "mount": "classic_4x4_front_spring",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 6
+          },
+          "site": {
+            "key": "front_spring",
+            "position": "near",
+            "provider": "classic_4x4_front_axle"
+          },
           "supportedBy": ["front_axle"]
         },
         {
@@ -4016,6 +4666,19 @@
           "id": "front_spring_far",
           "mirror": true,
           "part": "classic_4x4_front_spring",
+          "service": {
+            "mount": "classic_4x4_front_spring",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 6
+          },
+          "site": {
+            "key": "front_spring",
+            "position": "far",
+            "provider": "classic_4x4_front_axle"
+          },
           "supportedBy": ["front_axle"]
         },
         {
@@ -4023,6 +4686,19 @@
           "finish": "paint-sand",
           "id": "rear_spring_near",
           "part": "classic_4x4_rear_spring",
+          "service": {
+            "mount": "classic_4x4_rear_spring",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 6
+          },
+          "site": {
+            "key": "rear_spring",
+            "position": "near",
+            "provider": "classic_4x4_rear_axle"
+          },
           "supportedBy": ["rear_axle"]
         },
         {
@@ -4031,6 +4707,19 @@
           "id": "rear_spring_far",
           "mirror": true,
           "part": "classic_4x4_rear_spring",
+          "service": {
+            "mount": "classic_4x4_rear_spring",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 6
+          },
+          "site": {
+            "key": "rear_spring",
+            "position": "far",
+            "provider": "classic_4x4_rear_axle"
+          },
           "supportedBy": ["rear_axle"]
         },
         {
@@ -4038,6 +4727,19 @@
           "finish": "paint-sand",
           "id": "radius_arm_near",
           "part": "classic_4x4_radius_arm",
+          "service": {
+            "mount": "classic_4x4_radius_arm",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 6
+          },
+          "site": {
+            "key": "radius_arm",
+            "position": "near",
+            "provider": "classic_4x4_front_axle"
+          },
           "supportedBy": ["front_axle", "chassis"]
         },
         {
@@ -4046,6 +4748,19 @@
           "id": "radius_arm_far",
           "mirror": true,
           "part": "classic_4x4_radius_arm",
+          "service": {
+            "mount": "classic_4x4_radius_arm",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 6
+          },
+          "site": {
+            "key": "radius_arm",
+            "position": "far",
+            "provider": "classic_4x4_front_axle"
+          },
           "supportedBy": ["front_axle", "chassis"]
         },
         {
@@ -4053,6 +4768,19 @@
           "finish": "paint-sand",
           "id": "trailing_link_near",
           "part": "classic_4x4_trailing_link",
+          "service": {
+            "mount": "classic_4x4_trailing_link",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 6
+          },
+          "site": {
+            "key": "trailing_link",
+            "position": "near",
+            "provider": "classic_4x4_rear_axle"
+          },
           "supportedBy": ["rear_axle", "chassis"]
         },
         {
@@ -4061,6 +4789,19 @@
           "id": "trailing_link_far",
           "mirror": true,
           "part": "classic_4x4_trailing_link",
+          "service": {
+            "mount": "classic_4x4_trailing_link",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 6
+          },
+          "site": {
+            "key": "trailing_link",
+            "position": "far",
+            "provider": "classic_4x4_rear_axle"
+          },
           "supportedBy": ["rear_axle", "chassis"]
         },
         {
@@ -4439,20 +5180,46 @@
         },
         {
           "at": [0, 0.48999999999999999, 1.25],
+          "behind": "bonnet",
           "finish": "paint-sand",
           "id": "engine",
           "part": "classic_4x4_engine",
+          "service": {
+            "mount": "engine_classic_4x4",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 30
+          },
+          "site": {
+            "key": "engine",
+            "provider": "classic_4x4_chassis"
+          },
           "supportedBy": ["chassis"]
         },
         {
           "at": [-0.32000000000000001, 0.626, 1.5549999999999999],
+          "behind": "bonnet",
           "finish": "paint-sand",
           "id": "alternator",
           "part": "alternator_light",
+          "service": {
+            "mount": "alternator_light",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "alternator",
+            "provider": "classic_4x4_engine"
+          },
           "supportedBy": ["engine"]
         },
         {
           "at": [-0.27539999999999998, 0.67100000000000004, 1.0800000000000001],
+          "behind": "bonnet",
           "finish": "paint-sand",
           "id": "starter_motor",
           "part": "starter_motor_light",
@@ -4461,7 +5228,7 @@
             "qualities": {
               "wrenching": 1
             },
-            "timeGameMinutes": 6
+            "timeGameMinutes": 4
           },
           "site": {
             "key": "starter_motor",
@@ -4471,23 +5238,59 @@
         },
         {
           "at": [-0.029999999999999999, 1.05, 1.25],
+          "behind": "bonnet",
           "finish": "paint-sand",
           "id": "air_box",
           "part": "air_box_light",
+          "service": {
+            "mount": "air_box_light",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "air_box",
+            "provider": "classic_4x4_engine"
+          },
           "supportedBy": ["engine"]
         },
         {
           "at": [-0.108, 1.0476000000000001, 0.95860000000000001],
+          "behind": "bonnet",
           "finish": "paint-sand",
           "id": "fuel_pump",
           "part": "fuel_pump_light",
+          "service": {
+            "mount": "fuel_pump_light",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "fuel_pump",
+            "provider": "classic_4x4_engine"
+          },
           "supportedBy": ["engine"]
         },
         {
           "at": [0, 0.626, 1.6300000000000001],
+          "behind": "bonnet",
           "finish": "paint-sand",
           "id": "drive_belt",
           "part": "drive_belt_light",
+          "service": {
+            "mount": "drive_belt_light",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "drive_belt",
+            "provider": "classic_4x4_engine"
+          },
           "supportedBy": ["engine"]
         },
         {
@@ -4539,6 +5342,18 @@
           "finish": "paint-sand",
           "id": "front_axle",
           "part": "classic_4x4_front_axle_crossmember",
+          "service": {
+            "mount": "twin_front_crossmember",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 10
+          },
+          "site": {
+            "key": "front_axle",
+            "provider": "classic_4x4_chassis"
+          },
           "supportedBy": ["chassis"]
         },
         {
@@ -4546,6 +5361,18 @@
           "finish": "paint-sand",
           "id": "rear_axle",
           "part": "classic_4x4_rear_axle_crossmember",
+          "service": {
+            "mount": "twin_rear_crossmember",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 10
+          },
+          "site": {
+            "key": "rear_axle",
+            "provider": "classic_4x4_chassis"
+          },
           "supportedBy": ["chassis"]
         },
         {
@@ -4560,6 +5387,18 @@
           "finish": "paint-sand",
           "id": "a_frame",
           "part": "classic_4x4_a_frame",
+          "service": {
+            "mount": "classic_4x4_a_frame",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 6
+          },
+          "site": {
+            "key": "a_frame",
+            "provider": "classic_4x4_rear_axle_crossmember"
+          },
           "supportedBy": ["rear_axle", "chassis"]
         },
         {
@@ -4567,6 +5406,18 @@
           "finish": "paint-sand",
           "id": "levelling_unit",
           "part": "classic_4x4_levelling_unit",
+          "service": {
+            "mount": "classic_4x4_levelling_unit",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 6
+          },
+          "site": {
+            "key": "levelling_unit",
+            "provider": "classic_4x4_a_frame"
+          },
           "supportedBy": ["a_frame", "chassis"]
         },
         {
@@ -4574,6 +5425,18 @@
           "finish": "paint-sand",
           "id": "steering",
           "part": "classic_4x4_steering",
+          "service": {
+            "mount": "classic_4x4_steering",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 6
+          },
+          "site": {
+            "key": "steering",
+            "provider": "classic_4x4_front_axle_crossmember"
+          },
           "supportedBy": ["front_axle", "chassis"]
         },
         {
@@ -4581,6 +5444,18 @@
           "finish": "paint-sand",
           "id": "panhard_rod",
           "part": "classic_4x4_panhard_rod",
+          "service": {
+            "mount": "classic_4x4_panhard_rod",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 6
+          },
+          "site": {
+            "key": "panhard_rod",
+            "provider": "classic_4x4_front_axle_crossmember"
+          },
           "supportedBy": ["front_axle", "chassis"]
         },
         {
@@ -4588,6 +5463,17 @@
           "finish": "paint-sand",
           "id": "brakes",
           "part": "classic_4x4_brakes",
+          "service": {
+            "mount": "classic_4x4_brakes",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "brakes",
+            "provider": "classic_4x4_shell"
+          },
           "supportedBy": ["shell"]
         },
         {
@@ -4676,6 +5562,17 @@
           "finish": "paint-sand",
           "id": "exhaust",
           "part": "classic_4x4_exhaust",
+          "service": {
+            "mount": "classic_4x4_exhaust",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 5
+          },
+          "site": {
+            "key": "exhaust",
+            "provider": "classic_4x4_engine"
+          },
           "supportedBy": ["engine", "shell"]
         },
         {
@@ -4756,6 +5653,19 @@
           "finish": "paint-sand",
           "id": "front_spring_near",
           "part": "classic_4x4_front_spring",
+          "service": {
+            "mount": "classic_4x4_front_spring",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 6
+          },
+          "site": {
+            "key": "front_spring",
+            "position": "near",
+            "provider": "classic_4x4_front_axle_crossmember"
+          },
           "supportedBy": ["front_axle"]
         },
         {
@@ -4764,6 +5674,19 @@
           "id": "front_spring_far",
           "mirror": true,
           "part": "classic_4x4_front_spring",
+          "service": {
+            "mount": "classic_4x4_front_spring",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 6
+          },
+          "site": {
+            "key": "front_spring",
+            "position": "far",
+            "provider": "classic_4x4_front_axle_crossmember"
+          },
           "supportedBy": ["front_axle"]
         },
         {
@@ -4771,6 +5694,19 @@
           "finish": "paint-sand",
           "id": "rear_spring_near",
           "part": "classic_4x4_rear_spring",
+          "service": {
+            "mount": "classic_4x4_rear_spring",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 6
+          },
+          "site": {
+            "key": "rear_spring",
+            "position": "near",
+            "provider": "classic_4x4_rear_axle_crossmember"
+          },
           "supportedBy": ["rear_axle"]
         },
         {
@@ -4779,6 +5715,19 @@
           "id": "rear_spring_far",
           "mirror": true,
           "part": "classic_4x4_rear_spring",
+          "service": {
+            "mount": "classic_4x4_rear_spring",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 6
+          },
+          "site": {
+            "key": "rear_spring",
+            "position": "far",
+            "provider": "classic_4x4_rear_axle_crossmember"
+          },
           "supportedBy": ["rear_axle"]
         },
         {
@@ -4786,6 +5735,19 @@
           "finish": "paint-sand",
           "id": "radius_arm_near",
           "part": "classic_4x4_radius_arm",
+          "service": {
+            "mount": "classic_4x4_radius_arm",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 6
+          },
+          "site": {
+            "key": "radius_arm",
+            "position": "near",
+            "provider": "classic_4x4_front_axle_crossmember"
+          },
           "supportedBy": ["front_axle", "chassis"]
         },
         {
@@ -4794,6 +5756,19 @@
           "id": "radius_arm_far",
           "mirror": true,
           "part": "classic_4x4_radius_arm",
+          "service": {
+            "mount": "classic_4x4_radius_arm",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 6
+          },
+          "site": {
+            "key": "radius_arm",
+            "position": "far",
+            "provider": "classic_4x4_front_axle_crossmember"
+          },
           "supportedBy": ["front_axle", "chassis"]
         },
         {
@@ -4801,6 +5776,19 @@
           "finish": "paint-sand",
           "id": "trailing_link_near",
           "part": "classic_4x4_trailing_link",
+          "service": {
+            "mount": "classic_4x4_trailing_link",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 6
+          },
+          "site": {
+            "key": "trailing_link",
+            "position": "near",
+            "provider": "classic_4x4_rear_axle_crossmember"
+          },
           "supportedBy": ["rear_axle", "chassis"]
         },
         {
@@ -4809,6 +5797,19 @@
           "id": "trailing_link_far",
           "mirror": true,
           "part": "classic_4x4_trailing_link",
+          "service": {
+            "mount": "classic_4x4_trailing_link",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 6
+          },
+          "site": {
+            "key": "trailing_link",
+            "position": "far",
+            "provider": "classic_4x4_rear_axle_crossmember"
+          },
           "supportedBy": ["rear_axle", "chassis"]
         },
         {
@@ -5082,6 +6083,19 @@
           "finish": "paint-sand",
           "id": "front_strut_near",
           "part": "twin_front_strut",
+          "service": {
+            "mount": "twin_front_strut",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "front_strut",
+            "position": "near",
+            "provider": "classic_4x4_front_axle_crossmember"
+          },
           "supportedBy": ["front_axle"]
         },
         {
@@ -5093,6 +6107,19 @@
           "id": "front_strut_far",
           "mirror": true,
           "part": "twin_front_strut",
+          "service": {
+            "mount": "twin_front_strut",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "front_strut",
+            "position": "far",
+            "provider": "classic_4x4_front_axle_crossmember"
+          },
           "supportedBy": ["front_axle"]
         },
         {
@@ -5103,6 +6130,19 @@
           "finish": "paint-sand",
           "id": "rear_strut_near",
           "part": "rear_strut",
+          "service": {
+            "mount": "twin_rear_strut",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "rear_strut",
+            "position": "near",
+            "provider": "classic_4x4_rear_axle_crossmember"
+          },
           "supportedBy": ["rear_axle"]
         },
         {
@@ -5114,6 +6154,19 @@
           "id": "rear_strut_far",
           "mirror": true,
           "part": "rear_strut",
+          "service": {
+            "mount": "twin_rear_strut",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "rear_strut",
+            "position": "far",
+            "provider": "classic_4x4_rear_axle_crossmember"
+          },
           "supportedBy": ["rear_axle"]
         },
         {
@@ -5249,6 +6302,18 @@
           "finish": "paint-fde",
           "id": "steering_box",
           "part": "light_tactical_vehicle_steering_box",
+          "service": {
+            "mount": "steering_box_tactical",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 6
+          },
+          "site": {
+            "key": "steering_box",
+            "provider": "light_tactical_vehicle_frame"
+          },
           "supportedBy": ["frame"]
         },
         {
@@ -5259,6 +6324,18 @@
           "finish": "paint-fde",
           "id": "front_axle",
           "part": "light_tactical_vehicle_portal_axle",
+          "service": {
+            "mount": "portal_axle",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 10
+          },
+          "site": {
+            "key": "front_axle",
+            "provider": "light_tactical_vehicle_frame"
+          },
           "supportedBy": ["frame"]
         },
         {
@@ -5269,13 +6346,38 @@
           "finish": "paint-fde",
           "id": "rear_axle",
           "part": "light_tactical_vehicle_portal_axle",
+          "service": {
+            "mount": "portal_axle",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 10
+          },
+          "site": {
+            "key": "rear_axle",
+            "provider": "light_tactical_vehicle_frame"
+          },
           "supportedBy": ["frame"]
         },
         {
           "at": [0, 0.5, 1.3799999999999999],
+          "behind": "bonnet",
           "finish": "paint-fde",
           "id": "engine",
           "part": "engine_i6_diesel",
+          "service": {
+            "mount": "engine_tactical",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 30
+          },
+          "site": {
+            "key": "engine",
+            "provider": "light_tactical_vehicle_frame"
+          },
           "supportedBy": ["frame"]
         },
         {
@@ -5365,6 +6467,17 @@
           "finish": "paint-fde",
           "id": "exhaust",
           "part": "exhaust_military",
+          "service": {
+            "mount": "exhaust_military",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 5
+          },
+          "site": {
+            "key": "exhaust",
+            "provider": "light_tactical_vehicle_frame"
+          },
           "supportedBy": ["engine", "frame"]
         },
         {
@@ -5748,6 +6861,18 @@
           "finish": "paint-olive",
           "id": "front_axle",
           "part": "military_truck_front_axle",
+          "service": {
+            "mount": "military_front_axle",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 10
+          },
+          "site": {
+            "key": "front_axle",
+            "provider": "military_truck_chassis"
+          },
           "supportedBy": ["chassis"]
         },
         {
@@ -5758,6 +6883,18 @@
           "finish": "paint-olive",
           "id": "rear_axle_0",
           "part": "military_truck_axle",
+          "service": {
+            "mount": "military_drive_axle",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 10
+          },
+          "site": {
+            "key": "rear_axle_0",
+            "provider": "military_truck_chassis"
+          },
           "supportedBy": ["chassis"]
         },
         {
@@ -5768,13 +6905,38 @@
           "finish": "paint-olive",
           "id": "rear_axle_1",
           "part": "military_truck_axle",
+          "service": {
+            "mount": "military_drive_axle",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 10
+          },
+          "site": {
+            "key": "rear_axle_1",
+            "provider": "military_truck_chassis"
+          },
           "supportedBy": ["chassis"]
         },
         {
           "at": [0, 1.0825, 2.3999999999999999],
+          "behind": "bonnet",
           "finish": "paint-olive",
           "id": "engine",
           "part": "engine_v8_diesel",
+          "service": {
+            "mount": "engine_military",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 30
+          },
+          "site": {
+            "key": "engine",
+            "provider": "military_truck_chassis"
+          },
           "supportedBy": ["chassis"]
         },
         {
@@ -5929,6 +7091,17 @@
           "finish": "paint-olive",
           "id": "exhaust",
           "part": "exhaust_side_high",
+          "service": {
+            "mount": "exhaust_side_high",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 5
+          },
+          "site": {
+            "key": "exhaust",
+            "provider": "military_truck_chassis"
+          },
           "supportedBy": ["engine", "chassis"]
         },
         {
@@ -6493,6 +7666,18 @@
           "finish": "paint-olive",
           "id": "front_axle",
           "part": "military_truck_front_axle",
+          "service": {
+            "mount": "military_front_axle",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 10
+          },
+          "site": {
+            "key": "front_axle",
+            "provider": "military_truck_chassis"
+          },
           "supportedBy": ["chassis"]
         },
         {
@@ -6503,6 +7688,18 @@
           "finish": "paint-olive",
           "id": "rear_axle_0",
           "part": "military_truck_axle",
+          "service": {
+            "mount": "military_drive_axle",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 10
+          },
+          "site": {
+            "key": "rear_axle_0",
+            "provider": "tandem_bogie"
+          },
           "supportedBy": ["bogie"]
         },
         {
@@ -6513,13 +7710,38 @@
           "finish": "paint-olive",
           "id": "rear_axle_1",
           "part": "military_truck_axle",
+          "service": {
+            "mount": "military_drive_axle",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 10
+          },
+          "site": {
+            "key": "rear_axle_1",
+            "provider": "tandem_bogie"
+          },
           "supportedBy": ["bogie"]
         },
         {
           "at": [0, 1.0825, 2.3999999999999999],
+          "behind": "bonnet",
           "finish": "paint-olive",
           "id": "engine",
           "part": "engine_v8_diesel",
+          "service": {
+            "mount": "engine_military",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 30
+          },
+          "site": {
+            "key": "engine",
+            "provider": "military_truck_chassis"
+          },
           "supportedBy": ["chassis"]
         },
         {
@@ -6674,6 +7896,17 @@
           "finish": "paint-olive",
           "id": "exhaust",
           "part": "exhaust_side_high",
+          "service": {
+            "mount": "exhaust_side_high",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 5
+          },
+          "site": {
+            "key": "exhaust",
+            "provider": "military_truck_chassis"
+          },
           "supportedBy": ["engine", "chassis"]
         },
         {
@@ -7061,6 +8294,18 @@
           "at": [0, 0.56999999999999995, -2.125],
           "id": "bogie",
           "part": "tandem_bogie",
+          "service": {
+            "mount": "tandem_bogie",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 6
+          },
+          "site": {
+            "key": "bogie",
+            "provider": "military_truck_chassis"
+          },
           "supportedBy": ["chassis"]
         },
         {
@@ -7318,6 +8563,18 @@
           "finish": "paint-olive",
           "id": "engine",
           "part": "engine_v8_diesel_narrow_core",
+          "service": {
+            "mount": "engine_tracked",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 30
+          },
+          "site": {
+            "key": "engine",
+            "provider": "cv9040_hull_belly"
+          },
           "supportedBy": ["belly"]
         },
         {
@@ -7325,6 +8582,17 @@
           "finish": "paint-olive",
           "id": "alternator",
           "part": "alternator_plant",
+          "service": {
+            "mount": "alternator_plant",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "alternator",
+            "provider": "engine_v8_diesel_narrow_core"
+          },
           "supportedBy": ["engine"]
         },
         {
@@ -7332,6 +8600,17 @@
           "finish": "paint-olive",
           "id": "starter_motor",
           "part": "starter_motor_plant",
+          "service": {
+            "mount": "starter_motor_plant",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "starter_motor",
+            "provider": "engine_v8_diesel_narrow_core"
+          },
           "supportedBy": ["engine"]
         },
         {
@@ -7339,6 +8618,17 @@
           "finish": "paint-olive",
           "id": "air_box",
           "part": "air_box_plant",
+          "service": {
+            "mount": "air_box_plant",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "air_box",
+            "provider": "engine_v8_diesel_narrow_core"
+          },
           "supportedBy": ["engine"]
         },
         {
@@ -7346,6 +8636,17 @@
           "finish": "paint-olive",
           "id": "fuel_pump",
           "part": "fuel_pump_plant",
+          "service": {
+            "mount": "fuel_pump_plant",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "fuel_pump",
+            "provider": "engine_v8_diesel_narrow_core"
+          },
           "supportedBy": ["engine"]
         },
         {
@@ -7353,6 +8654,17 @@
           "finish": "paint-olive",
           "id": "drive_belt",
           "part": "drive_belt_plant",
+          "service": {
+            "mount": "drive_belt_plant",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "drive_belt",
+            "provider": "engine_v8_diesel_narrow_core"
+          },
           "supportedBy": ["engine"]
         },
         {
@@ -7867,6 +9179,19 @@
           "finish": "paint-olive",
           "id": "road_arm_0_near",
           "part": "cv9040_road_arm",
+          "service": {
+            "mount": "road_arm_cv9040",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 6
+          },
+          "site": {
+            "key": "road_arm_0",
+            "position": "near",
+            "provider": "cv9040_hull_belly"
+          },
           "supportedBy": ["belly"]
         },
         {
@@ -7875,6 +9200,19 @@
           "id": "road_arm_0_far",
           "mirror": true,
           "part": "cv9040_road_arm",
+          "service": {
+            "mount": "road_arm_cv9040",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 6
+          },
+          "site": {
+            "key": "road_arm_0",
+            "position": "far",
+            "provider": "cv9040_hull_belly"
+          },
           "supportedBy": ["belly"]
         },
         {
@@ -7882,6 +9220,19 @@
           "finish": "paint-olive",
           "id": "road_arm_1_near",
           "part": "cv9040_road_arm",
+          "service": {
+            "mount": "road_arm_cv9040",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 6
+          },
+          "site": {
+            "key": "road_arm_1",
+            "position": "near",
+            "provider": "cv9040_hull_belly"
+          },
           "supportedBy": ["belly"]
         },
         {
@@ -7890,6 +9241,19 @@
           "id": "road_arm_1_far",
           "mirror": true,
           "part": "cv9040_road_arm",
+          "service": {
+            "mount": "road_arm_cv9040",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 6
+          },
+          "site": {
+            "key": "road_arm_1",
+            "position": "far",
+            "provider": "cv9040_hull_belly"
+          },
           "supportedBy": ["belly"]
         },
         {
@@ -7897,6 +9261,19 @@
           "finish": "paint-olive",
           "id": "road_arm_2_near",
           "part": "cv9040_road_arm",
+          "service": {
+            "mount": "road_arm_cv9040",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 6
+          },
+          "site": {
+            "key": "road_arm_2",
+            "position": "near",
+            "provider": "cv9040_hull_belly"
+          },
           "supportedBy": ["belly"]
         },
         {
@@ -7905,6 +9282,19 @@
           "id": "road_arm_2_far",
           "mirror": true,
           "part": "cv9040_road_arm",
+          "service": {
+            "mount": "road_arm_cv9040",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 6
+          },
+          "site": {
+            "key": "road_arm_2",
+            "position": "far",
+            "provider": "cv9040_hull_belly"
+          },
           "supportedBy": ["belly"]
         },
         {
@@ -7912,6 +9302,19 @@
           "finish": "paint-olive",
           "id": "road_arm_3_near",
           "part": "cv9040_road_arm",
+          "service": {
+            "mount": "road_arm_cv9040",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 6
+          },
+          "site": {
+            "key": "road_arm_3",
+            "position": "near",
+            "provider": "cv9040_hull_belly"
+          },
           "supportedBy": ["belly"]
         },
         {
@@ -7920,6 +9323,19 @@
           "id": "road_arm_3_far",
           "mirror": true,
           "part": "cv9040_road_arm",
+          "service": {
+            "mount": "road_arm_cv9040",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 6
+          },
+          "site": {
+            "key": "road_arm_3",
+            "position": "far",
+            "provider": "cv9040_hull_belly"
+          },
           "supportedBy": ["belly"]
         },
         {
@@ -7927,6 +9343,19 @@
           "finish": "paint-olive",
           "id": "road_arm_4_near",
           "part": "cv9040_road_arm",
+          "service": {
+            "mount": "road_arm_cv9040",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 6
+          },
+          "site": {
+            "key": "road_arm_4",
+            "position": "near",
+            "provider": "cv9040_hull_belly"
+          },
           "supportedBy": ["belly"]
         },
         {
@@ -7935,6 +9364,19 @@
           "id": "road_arm_4_far",
           "mirror": true,
           "part": "cv9040_road_arm",
+          "service": {
+            "mount": "road_arm_cv9040",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 6
+          },
+          "site": {
+            "key": "road_arm_4",
+            "position": "far",
+            "provider": "cv9040_hull_belly"
+          },
           "supportedBy": ["belly"]
         },
         {
@@ -7942,6 +9384,19 @@
           "finish": "paint-olive",
           "id": "road_arm_5_near",
           "part": "cv9040_road_arm",
+          "service": {
+            "mount": "road_arm_cv9040",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 6
+          },
+          "site": {
+            "key": "road_arm_5",
+            "position": "near",
+            "provider": "cv9040_hull_belly"
+          },
           "supportedBy": ["belly"]
         },
         {
@@ -7950,6 +9405,19 @@
           "id": "road_arm_5_far",
           "mirror": true,
           "part": "cv9040_road_arm",
+          "service": {
+            "mount": "road_arm_cv9040",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 6
+          },
+          "site": {
+            "key": "road_arm_5",
+            "position": "far",
+            "provider": "cv9040_hull_belly"
+          },
           "supportedBy": ["belly"]
         },
         {
@@ -7957,6 +9425,19 @@
           "finish": "paint-olive",
           "id": "road_arm_6_near",
           "part": "cv9040_road_arm",
+          "service": {
+            "mount": "road_arm_cv9040",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 6
+          },
+          "site": {
+            "key": "road_arm_6",
+            "position": "near",
+            "provider": "cv9040_hull_belly"
+          },
           "supportedBy": ["belly"]
         },
         {
@@ -7965,6 +9446,19 @@
           "id": "road_arm_6_far",
           "mirror": true,
           "part": "cv9040_road_arm",
+          "service": {
+            "mount": "road_arm_cv9040",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 6
+          },
+          "site": {
+            "key": "road_arm_6",
+            "position": "far",
+            "provider": "cv9040_hull_belly"
+          },
           "supportedBy": ["belly"]
         },
         {
@@ -8286,6 +9780,18 @@
           "finish": "paint-olive",
           "id": "engine",
           "part": "engine_i6_petrol_core",
+          "service": {
+            "mount": "engine_cab_over",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 30
+          },
+          "site": {
+            "key": "engine",
+            "provider": "cab_over_field_car_frame"
+          },
           "supportedBy": ["frame"]
         },
         {
@@ -8293,6 +9799,17 @@
           "finish": "paint-olive",
           "id": "alternator",
           "part": "alternator_light",
+          "service": {
+            "mount": "alternator_light",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "alternator",
+            "provider": "engine_i6_petrol_core"
+          },
           "supportedBy": ["engine"]
         },
         {
@@ -8305,7 +9822,7 @@
             "qualities": {
               "wrenching": 1
             },
-            "timeGameMinutes": 6
+            "timeGameMinutes": 4
           },
           "site": {
             "key": "starter_motor",
@@ -8318,6 +9835,17 @@
           "finish": "paint-olive",
           "id": "fuel_pump",
           "part": "fuel_pump_light",
+          "service": {
+            "mount": "fuel_pump_light",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "fuel_pump",
+            "provider": "engine_i6_petrol_core"
+          },
           "supportedBy": ["engine"]
         },
         {
@@ -8325,6 +9853,17 @@
           "finish": "paint-olive",
           "id": "drive_belt",
           "part": "drive_belt_light",
+          "service": {
+            "mount": "drive_belt_light",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "drive_belt",
+            "provider": "engine_i6_petrol_core"
+          },
           "supportedBy": ["engine"]
         },
         {
@@ -8332,6 +9871,17 @@
           "finish": "paint-olive",
           "id": "forward_air_box",
           "part": "air_box_light",
+          "service": {
+            "mount": "air_box_light",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "air_box",
+            "provider": "cab_over_field_car_frame"
+          },
           "supportedBy": ["frame"]
         },
         {
@@ -8445,6 +9995,18 @@
           "finish": "paint-olive",
           "id": "front_axle",
           "part": "cab_over_field_car_front_axle",
+          "service": {
+            "mount": "cab_over_front_axle",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 10
+          },
+          "site": {
+            "key": "front_axle",
+            "provider": "cab_over_field_car_frame"
+          },
           "supportedBy": ["frame"]
         },
         {
@@ -8455,6 +10017,18 @@
           "finish": "paint-olive",
           "id": "rear_axle",
           "part": "cab_over_field_car_rear_axle",
+          "service": {
+            "mount": "cab_over_rear_axle",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 10
+          },
+          "site": {
+            "key": "rear_axle",
+            "provider": "cab_over_field_car_frame"
+          },
           "supportedBy": ["frame"]
         },
         {
@@ -8566,6 +10140,17 @@
           "finish": "paint-olive",
           "id": "exhaust",
           "part": "exhaust_military",
+          "service": {
+            "mount": "exhaust_military",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 5
+          },
+          "site": {
+            "key": "exhaust",
+            "provider": "cab_over_field_car_downpipe"
+          },
           "supportedBy": ["downpipe", "frame"]
         },
         {
@@ -8573,6 +10158,17 @@
           "finish": "paint-olive",
           "id": "downpipe",
           "part": "cab_over_field_car_downpipe",
+          "service": {
+            "mount": "cab_over_field_car_downpipe",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 5
+          },
+          "site": {
+            "key": "downpipe",
+            "provider": "engine_i6_petrol_core"
+          },
           "supportedBy": ["engine"]
         },
         {
@@ -8889,6 +10485,28 @@
       ],
       "id": "cab_over_field_car_loaded",
       "name": "Cab-over 4×4, loaded"
+    }
+  ],
+  "vehicleMounts": [
+    {
+      "capability": "axle",
+      "id": "twin_front_crossmember",
+      "name": "front crossmember mount"
+    },
+    {
+      "capability": "axle",
+      "id": "twin_rear_crossmember",
+      "name": "rear crossmember mount"
+    },
+    {
+      "capability": "strut",
+      "id": "twin_front_strut",
+      "name": "front strut mount"
+    },
+    {
+      "capability": "strut",
+      "id": "twin_rear_strut",
+      "name": "rear strut mount"
     }
   ]
 }

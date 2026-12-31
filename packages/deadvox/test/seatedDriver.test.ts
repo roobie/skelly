@@ -16,9 +16,11 @@ import {
   vehiclePartSwing,
 } from '@skelly/engine/internal/core/vehicleProjection.ts';
 import { PlayerSeat } from '@skelly/engine/internal/game/playerSeat.ts';
+import { seatRefusalText } from '@skelly/engine/internal/game/seatAdmission.ts';
 import { Inventory } from '@skelly/engine/inventory';
 import { decodeSave, type SaveSnapshot } from '@skelly/engine/save';
 import { createSession, IDLE, type LeaveOutcome } from '@skelly/engine/session';
+import { ActionMenu } from '@skelly/engine/sim';
 import {
   type CarriedVehicle,
   copyVehicleWorkPlacement,
@@ -276,7 +278,11 @@ const fixture = (
   const walk = (forward: boolean): void => {
     steps = forward ? { ...IDLE, forward: 1 } : IDLE;
   };
-  return { session, world, id, parts, run, carry, blocked, near, start, parked, snapshot, pressStance, walk };
+  /** Holds the jump key down. */
+  const holdJump = (): void => {
+    steps = { ...IDLE, jump: true };
+  };
+  return { session, world, id, parts, run, carry, blocked, near, start, parked, snapshot, pressStance, walk, holdJump };
 };
 
 /** A tap on the player's own doorway. */
@@ -822,7 +828,7 @@ describe('a driver who takes the wheel and drives off', () => {
     return registry.items.get(type)!.vehicle!.opening !== undefined;
   });
 
-  it('names getting in for the hold on a refused seat that slides too, so that the hold says why and opens nothing', () => {
+  it('says why a refused seat refuses instead of offering to get in, and the hold still only gets the answer', () => {
     const { f, seat, door } = outsideDoor(slidingSeatBlueprints);
     const { screenText, actionMenu } = claimed(registry.ui, 'interface')!;
     const labels = {
@@ -830,27 +836,30 @@ describe('a driver who takes the wheel and drives off', () => {
       getIn: screenText.vehicle.getIn,
       work: screenText.vehicle.workOn,
       inventory: screenText.vehicle.openInventory,
+      blocked: screenText.interaction.blocked,
     };
     const heldFor = (admission: Parameters<typeof vehicleHeldEntries>[0]['admission']) =>
       vehicleHeldEntries({ admission, kit: false }, labels, actionMenu.directions.vehicle);
-    const hinted = () => {
-      const held = heldFor(f.session.seat.admission(f.id, seat).kind);
-      const { line } = vehiclePartHintLine({
-        kit: false,
-        verbs: { open: 'Forward', close: 'Back' },
-        open: false,
-        held,
-      });
-      return { line, held: held.length > 0 };
+    const verbs = { open: 'Forward', close: 'Back' };
+    const hinted = ({ slides } = { slides: true }) => {
+      const admission = f.session.seat.admission(f.id, seat);
+      const held = heldFor(admission);
+      const opens = slides ? verbs : undefined;
+      const { line, refusal } = vehiclePartHintLine({ kit: false, verbs: opens, open: false, held, admission });
+      return { line, refusal };
     };
 
-    expect(hinted(), 'refused, the door shut').toEqual({ line: 'operateSeat', held: true });
-    expect(f.session.seat.enter(f.id, seat)).toBeDefined();
+    const reason = seatRefusalText(registry, 'doorShut');
+    expect(hinted(), 'refused, the door shut').toEqual({ line: 'operateTap', refusal: reason });
+    expect(hinted({ slides: false }), 'a refused seat that does not slide').toEqual({ line: 'work', refusal: reason });
+    const held = heldFor(f.session.seat.admission(f.id, seat));
+    expect(new ActionMenu().open('vehicle', { uid: f.id }, held)?.id, 'the hold asks to get in').toBe('get_in');
+    expect(f.session.seat.enter(f.id, seat), 'the press answers with the line already shown').toBe(reason);
     expect(f.session.seat.occupied).toBeUndefined();
     expect(f.session.queue.jobs, 'no door is set swinging').toHaveLength(0);
-    expect(heldFor('noWayIn'), 'a seat nothing is authored into').toHaveLength(0);
+    expect(heldFor({ kind: 'noWayIn' }), 'a seat nothing is authored into').toHaveLength(0);
     setDoor(f, door, true);
-    expect(hinted(), 'admitted').toEqual({ line: 'operateSeat', held: true });
+    expect(hinted(), 'admitted').toEqual({ line: 'operateSeat', refusal: undefined });
   });
 
   it('keeps the way in through a refit of the seat, its door and the part that holds the opening', () => {
@@ -2090,5 +2099,23 @@ describe('the doorways of a seat, worked and left by from it', () => {
     expect(openIds(f)).toEqual(before);
     expect(f.session.seat.occupied).toEqual({ vehicleId: f.id, fittingId: wheel });
     expect(f.session.seat.door(own), 'the same press, named rightly').toBe('operating');
+  });
+});
+
+describe('a player on a climb', () => {
+  it('is admitted into no seat until it ends', () => {
+    const f = fixture(undefined, firstSeated, [-10, 1, 8.8]);
+    for (const x of [-12, -11, -10, -9]) {
+      for (const y of [1, 2, 3]) {
+        f.world.setBlock(x, y, 6, SOLID);
+        f.world.setBlock(x, y, 7, SOLID);
+      }
+    }
+    const driver = f.session.seat.driverOf(f.id)!;
+    f.run();
+    f.holdJump();
+    f.run();
+    expect(f.session.ledge.climbing).toBe(true);
+    expect(f.session.seat.admission(f.id, driver)).toMatchObject({ kind: 'refused', cause: 'climbing' });
   });
 });

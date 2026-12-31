@@ -543,27 +543,54 @@ it.each([
   { prompt: 'something else, as at a doorway', hint: 'F: open the door', messages: true, interaction: true },
   { prompt: 'nothing, as rolling', hint: undefined, messages: true, interaction: true },
   { prompt: 'hidden, interaction hints off', hint: 'reason', messages: true, interaction: false },
-])('says a refused press’s reason exactly once, the prompt being $prompt', ({ hint, marked = false, ...options }) => {
-  const reason = 'fixture refusal reason';
-  const prompt = drawn(
-    playPromptText(
-      {
-        now: 1,
-        notice: reason,
-        noticeUntil: 2,
-        interactionHint: hint === 'reason' ? reason : hint,
-        itemActionHint: undefined,
-        interruption: undefined,
-        resting: false,
-      },
-      hudVisibility({ ...DEFAULT_HUD_OPTIONS, shown: true, ...options }),
-      text.prompt,
-      inputBindings,
-    ),
-  );
-  expect(prompt.textContent!.split(reason)).toHaveLength(2);
-  expect(prompt.querySelector('.prompt-answer') !== null).toBe(marked);
-});
+  {
+    prompt: 'the reason on the item line',
+    hint: undefined,
+    item: true,
+    messages: true,
+    interaction: true,
+    marked: true,
+  },
+  {
+    prompt: 'a seat refusal under the tap',
+    hint: 'F: work on the seat',
+    refusal: true,
+    messages: true,
+    interaction: true,
+    marked: true,
+  },
+  {
+    prompt: 'a seat refusal, hints off',
+    hint: 'F: work on the seat',
+    refusal: true,
+    messages: true,
+    interaction: false,
+  },
+])(
+  'says a refused press’s reason exactly once, the prompt being $prompt',
+  ({ hint, item = false, refusal = false, marked = false, ...options }) => {
+    const reason = 'fixture refusal reason';
+    const prompt = drawn(
+      playPromptText(
+        {
+          now: 1,
+          notice: reason,
+          noticeUntil: 2,
+          interactionHint: hint === 'reason' ? reason : hint,
+          itemActionHint: item ? reason : undefined,
+          refusalReason: refusal ? reason : undefined,
+          interruption: undefined,
+          resting: false,
+        },
+        hudVisibility({ ...DEFAULT_HUD_OPTIONS, shown: true, ...options }),
+        text.prompt,
+        inputBindings,
+      ),
+    );
+    expect(prompt.textContent!.split(reason)).toHaveLength(2);
+    expect(prompt.querySelector('.prompt-answer') !== null).toBe(marked);
+  },
+);
 
 it('shows a refusal reason only when the messages option is on', () => {
   const reason = 'fixture refusal reason';
@@ -594,4 +621,26 @@ it('shows a refusal reason only when the messages option is on', () => {
       ),
     ).textContent,
   ).toContain(reason);
+});
+
+it('shows a seat’s standing refusal with the interaction hints, whatever the messages option', () => {
+  const state = Object.freeze({
+    now: 1,
+    notice: '',
+    noticeUntil: 0,
+    interactionHint: undefined,
+    refusalReason: 'fixture seat refusal',
+    itemActionHint: undefined,
+    interruption: undefined,
+    resting: false,
+  });
+  const promptFor = (interaction: boolean) =>
+    playPromptText(
+      state,
+      hudVisibility({ ...DEFAULT_HUD_OPTIONS, shown: true, messages: false, interaction }),
+      text.prompt,
+      inputBindings,
+    );
+  expect(promptFor(false)).toBe('');
+  expect(drawn(promptFor(true)).textContent).toContain(state.refusalReason);
 });

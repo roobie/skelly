@@ -258,20 +258,46 @@
         },
         {
           "at": [0, 0.28000000000000003, 1.3799999999999999],
+          "behind": "bonnet",
           "finish": "paint-silver",
           "id": "engine",
           "part": "engine_i4_petrol_core",
+          "service": {
+            "mount": "engine_car_four",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 30
+          },
+          "site": {
+            "key": "engine",
+            "provider": "saloon_shell"
+          },
           "supportedBy": ["shell"]
         },
         {
           "at": [-0.32000000000000001, 0.39000000000000001, 1.5349999999999999],
+          "behind": "bonnet",
           "finish": "paint-silver",
           "id": "alternator",
           "part": "alternator_light",
+          "service": {
+            "mount": "alternator_light",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "alternator",
+            "provider": "engine_i4_petrol_core"
+          },
           "supportedBy": ["engine"]
         },
         {
           "at": [-0.27500000000000002, 0.43500000000000005, 1.2899999999999998],
+          "behind": "bonnet",
           "finish": "paint-silver",
           "id": "starter_motor",
           "part": "starter_motor_light",
@@ -280,7 +306,7 @@
             "qualities": {
               "wrenching": 1
             },
-            "timeGameMinutes": 6
+            "timeGameMinutes": 4
           },
           "site": {
             "key": "starter_motor",
@@ -290,23 +316,59 @@
         },
         {
           "at": [-0.45280000000000004, 0.5, 1.3799999999999999],
+          "behind": "bonnet",
           "finish": "paint-silver",
           "id": "air_box",
           "part": "air_box_light",
+          "service": {
+            "mount": "air_box_light",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "air_box",
+            "provider": "engine_i4_petrol_core"
+          },
           "supportedBy": ["engine"]
         },
         {
           "at": [-0.069000000000000006, 0.73100000000000009, 1.1637999999999999],
+          "behind": "bonnet",
           "finish": "paint-silver",
           "id": "fuel_pump",
           "part": "fuel_pump_light",
+          "service": {
+            "mount": "fuel_pump_light",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "fuel_pump",
+            "provider": "engine_i4_petrol_core"
+          },
           "supportedBy": ["engine"]
         },
         {
           "at": [0, 0.39000000000000001, 1.6099999999999999],
+          "behind": "bonnet",
           "finish": "paint-silver",
           "id": "drive_belt",
           "part": "drive_belt_light",
+          "service": {
+            "mount": "drive_belt_light",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "drive_belt",
+            "provider": "engine_i4_petrol_core"
+          },
           "supportedBy": ["engine"]
         },
         {
@@ -347,16 +409,40 @@
         },
         {
           "at": [-0.35999999999999999, 0.67999999999999994, 2.0050000000000003],
+          "behind": "bonnet",
           "finish": "paint-silver",
           "id": "radiator_hose_upper",
           "part": "radiator_hose_light",
+          "service": {
+            "mount": "radiator_hose_light",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "radiator_hose_upper",
+            "provider": "engine_i4_petrol_core"
+          },
           "supportedBy": ["radiator", "engine"]
         },
         {
           "at": [0.35999999999999999, 0.38, 2.0050000000000003],
+          "behind": "bonnet",
           "finish": "paint-silver",
           "id": "radiator_hose_lower",
           "part": "radiator_hose_light",
+          "service": {
+            "mount": "radiator_hose_light",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "radiator_hose_lower",
+            "provider": "engine_i4_petrol_core"
+          },
           "supportedBy": ["radiator", "engine"]
         },
         {
@@ -392,6 +478,17 @@
           "finish": "paint-silver",
           "id": "exhaust_front_pipe",
           "part": "exhaust_saloon_front_pipe",
+          "service": {
+            "mount": "exhaust_saloon_front_pipe",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 5
+          },
+          "site": {
+            "key": "exhaust_front_pipe",
+            "provider": "engine_i4_petrol_core"
+          },
           "supportedBy": ["engine"]
         },
         {
@@ -399,6 +496,17 @@
           "finish": "paint-silver",
           "id": "exhaust_mid_pipe",
           "part": "exhaust_saloon_mid_pipe",
+          "service": {
+            "mount": "exhaust_saloon_mid_pipe",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 5
+          },
+          "site": {
+            "key": "exhaust_mid_pipe",
+            "provider": "catalytic_converter_light"
+          },
           "supportedBy": ["catalytic_converter", "shell"]
         },
         {
@@ -406,6 +514,17 @@
           "finish": "paint-silver",
           "id": "exhaust_tailpipe",
           "part": "exhaust_saloon_tailpipe",
+          "service": {
+            "mount": "exhaust_saloon_tailpipe",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 5
+          },
+          "site": {
+            "key": "exhaust_tailpipe",
+            "provider": "muffler_light"
+          },
           "supportedBy": ["muffler"]
         },
         {
@@ -413,6 +532,17 @@
           "finish": "paint-silver",
           "id": "catalytic_converter",
           "part": "catalytic_converter_light",
+          "service": {
+            "mount": "catalytic_converter_light",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 5
+          },
+          "site": {
+            "key": "catalytic_converter",
+            "provider": "exhaust_saloon_front_pipe"
+          },
           "supportedBy": ["exhaust_front_pipe", "shell"]
         },
         {
@@ -420,6 +550,17 @@
           "finish": "paint-silver",
           "id": "muffler",
           "part": "muffler_light",
+          "service": {
+            "mount": "muffler_light",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 5
+          },
+          "site": {
+            "key": "muffler",
+            "provider": "exhaust_saloon_mid_pipe"
+          },
           "supportedBy": ["exhaust_mid_pipe", "shell"]
         },
         {
@@ -427,6 +568,18 @@
           "finish": "paint-silver",
           "id": "rear_axle",
           "part": "twist_beam",
+          "service": {
+            "mount": "twist_beam_car",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 10
+          },
+          "site": {
+            "key": "rear_axle",
+            "provider": "saloon_shell"
+          },
           "supportedBy": ["shell"]
         },
         {
@@ -526,6 +679,19 @@
           "finish": "paint-silver",
           "id": "front_strut_near",
           "part": "front_strut",
+          "service": {
+            "mount": "strut_car_front",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "front_strut",
+            "position": "near",
+            "provider": "saloon_shell"
+          },
           "supportedBy": ["shell"]
         },
         {
@@ -537,6 +703,19 @@
           "id": "front_strut_far",
           "mirror": true,
           "part": "front_strut",
+          "service": {
+            "mount": "strut_car_front",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "front_strut",
+            "position": "far",
+            "provider": "saloon_shell"
+          },
           "supportedBy": ["shell"]
         },
         {
@@ -587,6 +766,18 @@
           "finish": "paint-silver",
           "id": "front_wheel_brake_disc_near",
           "part": "brake_disc_light",
+          "service": {
+            "mount": "brake_disc_light",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "brake_disc",
+            "position": "near",
+            "provider": "front_strut"
+          },
           "spin": true,
           "supportedBy": ["front_strut_near"]
         },
@@ -596,6 +787,18 @@
           "id": "front_wheel_brake_disc_far",
           "mirror": true,
           "part": "brake_disc_light",
+          "service": {
+            "mount": "brake_disc_light",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "brake_disc",
+            "position": "far",
+            "provider": "front_strut"
+          },
           "spin": true,
           "supportedBy": ["front_strut_far"]
         },
@@ -604,6 +807,18 @@
           "finish": "paint-silver",
           "id": "front_wheel_caliper_near",
           "part": "brake_caliper_light",
+          "service": {
+            "mount": "brake_caliper_light",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "brake_caliper",
+            "position": "near",
+            "provider": "front_strut"
+          },
           "supportedBy": ["front_strut_near"]
         },
         {
@@ -612,6 +827,18 @@
           "id": "front_wheel_caliper_far",
           "mirror": true,
           "part": "brake_caliper_light",
+          "service": {
+            "mount": "brake_caliper_light",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "brake_caliper",
+            "position": "far",
+            "provider": "front_strut"
+          },
           "supportedBy": ["front_strut_far"]
         },
         {
@@ -662,6 +889,18 @@
           "finish": "paint-silver",
           "id": "rear_wheel_brake_disc_near",
           "part": "brake_disc_light",
+          "service": {
+            "mount": "brake_disc_light",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "brake_disc",
+            "position": "near",
+            "provider": "twist_beam"
+          },
           "spin": true,
           "supportedBy": ["rear_axle"]
         },
@@ -671,6 +910,18 @@
           "id": "rear_wheel_brake_disc_far",
           "mirror": true,
           "part": "brake_disc_light",
+          "service": {
+            "mount": "brake_disc_light",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "brake_disc",
+            "position": "far",
+            "provider": "twist_beam"
+          },
           "spin": true,
           "supportedBy": ["rear_axle"]
         },
@@ -679,6 +930,18 @@
           "finish": "paint-silver",
           "id": "rear_wheel_caliper_near",
           "part": "brake_caliper_light",
+          "service": {
+            "mount": "brake_caliper_light",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "brake_caliper",
+            "position": "near",
+            "provider": "twist_beam"
+          },
           "supportedBy": ["rear_axle"]
         },
         {
@@ -687,6 +950,18 @@
           "id": "rear_wheel_caliper_far",
           "mirror": true,
           "part": "brake_caliper_light",
+          "service": {
+            "mount": "brake_caliper_light",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "brake_caliper",
+            "position": "far",
+            "provider": "twist_beam"
+          },
           "supportedBy": ["rear_axle"]
         },
         {

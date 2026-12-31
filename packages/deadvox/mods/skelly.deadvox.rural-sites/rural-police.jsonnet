@@ -227,7 +227,7 @@ local lintel = [
   '#...........#............#...#.......#',
   '#...........#............#...#.......#',
   '#...........#............#...#.......#',
-  '######################################',
+  '##############################IIIIII##',
 ];
 local roofDeck = [
   '##################################gggg',
@@ -321,7 +321,9 @@ local roofAir = [
     size: [38, 12, 30],
     lootContext: police,
     palette: {
-      '.': 'air', '#': 'brick', k: 'concrete', '=': 'window_frame', g: { ground: true },
+      // The deck is a reinforced slab, since plain concrete spans less than the rooms under it. The roller door's
+      // opening is wider than brick spans, so it closes under a steel lintel.
+      '.': 'air', '#': 'brick', k: 'slab_deck', I: 'steel_joist', '=': 'window_frame', g: { ground: true },
       D: { furniture: 'wood_door' },
       U: { furniture: 'steel_armoury_door', lock: { id: 'police_armoury', locked: true } },
       O: { furniture: 'wood_door', facing: 'e' },

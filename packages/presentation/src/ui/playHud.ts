@@ -217,7 +217,9 @@ export interface PlayPromptState {
   readonly notice: string;
   readonly noticeUntil: number;
   readonly interactionHint: HintText | undefined;
-  readonly itemActionHint: string | undefined;
+  /** Why the aimed seat refuses the player: part of the aimed prompt, so it follows the interaction hints. */
+  readonly refusalReason?: string | undefined;
+  readonly itemActionHint: HintText | undefined;
   readonly interruption: string | undefined;
   readonly resting: boolean;
 }
@@ -228,16 +230,16 @@ export const playPromptText = (
   text: ScreenText['prompt'],
   keys: KeyLabels,
 ): TemplateResult | '' => {
-  const { now, notice, noticeUntil, interactionHint, itemActionHint, interruption, resting } = state;
+  const { now, notice, noticeUntil, interactionHint, refusalReason, itemActionHint, interruption, resting } = state;
   const noticed = now < noticeUntil;
   // A reason the prompt already says is not said twice: its line is marked instead, as the answer to the press.
-  const answered = noticed && visible.interaction && interactionHint === notice;
+  const hints = visible.interaction
+    ? [interactionHint, refusalReason, itemActionHint].filter((hint) => hint !== undefined)
+    : [];
+  const answered = noticed && hints.includes(notice);
   const lines: HintText[] = visible.messages && noticed && !answered ? [notice] : [];
-  if (visible.interaction && interactionHint !== undefined) {
-    lines.push(answered ? html`<span class="prompt-answer">${interactionHint}</span>` : interactionHint);
-  }
-  if (visible.interaction && itemActionHint !== undefined) {
-    lines.push(itemActionHint);
+  for (const hint of hints) {
+    lines.push(answered && hint === notice ? html`<span class="prompt-answer">${hint}</span>` : hint);
   }
   // Rest has its own Continue/Stop prompt; don't duplicate it in the world prompt.
   if (visible.messages && interruption !== undefined && !resting) {

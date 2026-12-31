@@ -574,7 +574,7 @@ export const craftActionHooks = (
     },
     admit: (plan, repair, judged) => {
       const stowed = plannedItems(plan)
-        .map((item) => inventory.stowedMovingRefusal(item))
+        .map((item) => inventory.loadMovingRefusal(item))
         .find(Boolean);
       if (stowed) {
         return stowed;

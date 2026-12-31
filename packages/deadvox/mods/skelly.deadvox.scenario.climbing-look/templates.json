@@ -1,0 +1,216 @@
+{
+  "templates": [
+    {
+      "id": "climbing_step",
+      "layers": [["bbbbbb", "bbbbbb", "bbbbbb", "bbbbbb"], ["bbbbbb", "bbbbbb", "bbbbbb", "bbbbbb"]],
+      "lootContext": {
+        "tier": "Tier1",
+        "usage": []
+      },
+      "palette": {
+        ".": "air",
+        "b": "brick"
+      },
+      "size": [6, 2, 4]
+    },
+    {
+      "id": "climbing_counter",
+      "layers": [
+        ["bbbbbb", "bbbbbb", "bbbbbb", "bbbbbb"],
+        ["bbbbbb", "bbbbbb", "bbbbbb", "bbbbbb"],
+        ["bbbbbb", "bbbbbb", "bbbbbb", "bbbbbb"]
+      ],
+      "lootContext": {
+        "tier": "Tier1",
+        "usage": []
+      },
+      "palette": {
+        ".": "air",
+        "b": "brick"
+      },
+      "size": [6, 3, 4]
+    },
+    {
+      "id": "climbing_high_wall",
+      "layers": [
+        ["bbbbbb", "bbbbbb", "bbbbbb", "bbbbbb"],
+        ["bbbbbb", "bbbbbb", "bbbbbb", "bbbbbb"],
+        ["bbbbbb", "bbbbbb", "bbbbbb", "bbbbbb"],
+        ["bbbbbb", "bbbbbb", "bbbbbb", "bbbbbb"]
+      ],
+      "lootContext": {
+        "tier": "Tier1",
+        "usage": []
+      },
+      "palette": {
+        ".": "air",
+        "b": "brick"
+      },
+      "size": [6, 4, 4]
+    },
+    {
+      "id": "climbing_too_high",
+      "layers": [
+        ["bbbbbb", "bbbbbb", "bbbbbb", "bbbbbb"],
+        ["bbbbbb", "bbbbbb", "bbbbbb", "bbbbbb"],
+        ["bbbbbb", "bbbbbb", "bbbbbb", "bbbbbb"],
+        ["bbbbbb", "bbbbbb", "bbbbbb", "bbbbbb"],
+        ["bbbbbb", "bbbbbb", "bbbbbb", "bbbbbb"]
+      ],
+      "lootContext": {
+        "tier": "Tier1",
+        "usage": []
+      },
+      "palette": {
+        ".": "air",
+        "b": "brick"
+      },
+      "size": [6, 5, 4]
+    },
+    {
+      "id": "climbing_low_ceiling",
+      "layers": [
+        ["bbbbbb", "bbbbbb", "bbbbbb", "bbbbbb"],
+        ["bbbbbb", "bbbbbb", "bbbbbb", "bbbbbb"],
+        ["bbbbbb", "bbbbbb", "bbbbbb", "bbbbbb"],
+        ["......", "......", "......", "......"],
+        ["......", "......", "......", "......"],
+        ["......", "......", "......", "......"],
+        ["bbbbbb", "bbbbbb", "bbbbbb", "bbbbbb"]
+      ],
+      "lootContext": {
+        "tier": "Tier1",
+        "usage": []
+      },
+      "palette": {
+        ".": "air",
+        "b": "brick"
+      },
+      "size": [6, 7, 4]
+    },
+    {
+      "id": "climbing_blocked",
+      "layers": [
+        ["bbbbbb", "bbbbbb", "bbbbbb", "bbbbbb"],
+        ["bbbbbb", "bbbbbb", "bbbbbb", "bbbbbb"],
+        ["bbbbbb", "bbbbbb", "bbbbbb", "bbbbbb"],
+        ["......", "......", "......", "......"],
+        ["......", "......", "......", "......"],
+        ["bbbbbb", "bbbbbb", "bbbbbb", "bbbbbb"]
+      ],
+      "lootContext": {
+        "tier": "Tier1",
+        "usage": []
+      },
+      "palette": {
+        ".": "air",
+        "b": "brick"
+      },
+      "size": [6, 6, 4]
+    },
+    {
+      "id": "climbing_drop",
+      "layers": [
+        ["bbbbbbbbbbbb", "bbbbbbbbbbbb", "bbbbbbbbbbbb", "bbbbbbbbbbbb", "bbbbbbbbbbbb", "bbbbbbbbbbbb"],
+        ["bbbbbbbbbbbb", "bbbbbbbbbbbb", "bbbbbbbbbbbb", "bbbbbbbbbbbb", "bbbbbbbbbbbb", "bbbbbbbbbbbb"],
+        ["..bbbbbbbbbb", "..bbbbbbbbbb", "..bbbbbbbbbb", "..bbbbbbbbbb", "..bbbbbbbbbb", "..bbbbbbbbbb"],
+        ["....bbbbbbbb", "....bbbbbbbb", "....bbbbbbbb", "....bbbbbbbb", "....bbbbbbbb", "....bbbbbbbb"]
+      ],
+      "lootContext": {
+        "tier": "Tier1",
+        "usage": []
+      },
+      "palette": {
+        ".": "air",
+        "b": "brick"
+      },
+      "size": [12, 4, 6]
+    },
+    {
+      "id": "climbing_high_drop",
+      "layers": [
+        [
+          "bbbbbbbbbbbbbbbbbbbbbb",
+          "bbbbbbbbbbbbbbbbbbbbbb",
+          "bbbbbbbbbbbbbbbbbbbbbb",
+          "bbbbbbbbbbbbbbbbbbbbbb",
+          "bbbbbbbbbbbbbbbbbbbbbb",
+          "bbbbbbbbbbbbbbbbbbbbbb"
+        ],
+        [
+          "bbbbbbbbbbbbbbbbbbbbbb",
+          "bbbbbbbbbbbbbbbbbbbbbb",
+          "bbbbbbbbbbbbbbbbbbbbbb",
+          "bbbbbbbbbbbbbbbbbbbbbb",
+          "bbbbbbbbbbbbbbbbbbbbbb",
+          "bbbbbbbbbbbbbbbbbbbbbb"
+        ],
+        [
+          "..bbbbbbbbbbbbbbbbbbbb",
+          "..bbbbbbbbbbbbbbbbbbbb",
+          "..bbbbbbbbbbbbbbbbbbbb",
+          "..bbbbbbbbbbbbbbbbbbbb",
+          "..bbbbbbbbbbbbbbbbbbbb",
+          "..bbbbbbbbbbbbbbbbbbbb"
+        ],
+        [
+          "....bbbbbbbbbbbbbbbbbb",
+          "....bbbbbbbbbbbbbbbbbb",
+          "....bbbbbbbbbbbbbbbbbb",
+          "....bbbbbbbbbbbbbbbbbb",
+          "....bbbbbbbbbbbbbbbbbb",
+          "....bbbbbbbbbbbbbbbbbb"
+        ],
+        [
+          "......bbbbbbbbbbbbbbbb",
+          "......bbbbbbbbbbbbbbbb",
+          "......bbbbbbbbbbbbbbbb",
+          "......bbbbbbbbbbbbbbbb",
+          "......bbbbbbbbbbbbbbbb",
+          "......bbbbbbbbbbbbbbbb"
+        ],
+        [
+          "........bbbbbbbbbbbbbb",
+          "........bbbbbbbbbbbbbb",
+          "........bbbbbbbbbbbbbb",
+          "........bbbbbbbbbbbbbb",
+          "........bbbbbbbbbbbbbb",
+          "........bbbbbbbbbbbbbb"
+        ],
+        [
+          "..........bbbbbbbbbbbb",
+          "..........bbbbbbbbbbbb",
+          "..........bbbbbbbbbbbb",
+          "..........bbbbbbbbbbbb",
+          "..........bbbbbbbbbbbb",
+          "..........bbbbbbbbbbbb"
+        ],
+        [
+          "............bbbbbbbbbb",
+          "............bbbbbbbbbb",
+          "............bbbbbbbbbb",
+          "............bbbbbbbbbb",
+          "............bbbbbbbbbb",
+          "............bbbbbbbbbb"
+        ],
+        [
+          "..............bbbbbbbb",
+          "..............bbbbbbbb",
+          "..............bbbbbbbb",
+          "..............bbbbbbbb",
+          "..............bbbbbbbb",
+          "..............bbbbbbbb"
+        ]
+      ],
+      "lootContext": {
+        "tier": "Tier1",
+        "usage": []
+      },
+      "palette": {
+        ".": "air",
+        "b": "brick"
+      },
+      "size": [22, 9, 6]
+    }
+  ]
+}

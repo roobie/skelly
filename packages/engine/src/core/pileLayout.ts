@@ -6,7 +6,7 @@ import type { Registry } from './content.ts';
 import type { Vec3 } from './coords.ts';
 import type { Pile } from './inventory.ts';
 import { PILE_GRID } from './inventoryScale.ts';
-import { defOf, footprint, type Placed } from './items.ts';
+import { defOf, footprint, itemSize, type Placed } from './items.ts';
 
 interface PiledModel {
   placed: Placed;
@@ -32,7 +32,7 @@ const PILE_BUNDLE_MAX_HEIGHT_METRES = 0.18;
 
 export const pileBundleHeight = (registry: Registry, bundle: readonly Placed[]): number => {
   const cells = bundle.reduce((sum, { item }) => {
-    const [width, height] = defOf(registry, item.type).size;
+    const [width, height] = itemSize(registry, item);
     return sum + width * height;
   }, 0);
   const capacity = PILE_GRID.w * PILE_GRID.h;
@@ -84,9 +84,10 @@ export const pileLayout = (
       layout.bundle.push(placed);
       continue;
     }
-    const [w, h] = footprint(def, placed.rotated!);
+    const [w, h] = footprint(registry, placed.item, placed.rotated!);
     // A model's ground form lies with its long side on x; the item's long side is its size's longer one.
-    const alongX = def.size[0] >= def.size[1] !== placed.rotated;
+    const [width, height] = itemSize(registry, placed.item);
+    const alongX = width >= height !== placed.rotated;
     const low = [placed.x! / PILE_GRID.w, placed.y! / PILE_GRID.h] as const;
     const high = [(placed.x! + w) / PILE_GRID.w, (placed.y! + h) / PILE_GRID.h] as const;
     layout.models.push({

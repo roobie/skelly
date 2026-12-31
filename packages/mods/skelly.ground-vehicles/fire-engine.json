@@ -18,6 +18,12 @@
           "light": 0.34999999999999998,
           "sight": true,
           "sound": true
+        },
+        "sites": {
+          "engine": "Engine",
+          "exhaust": "Exhaust",
+          "front_axle": "Front axle",
+          "rear_axle": "Rear axle"
         }
       },
       "workInProgress": false
@@ -11886,6 +11892,18 @@
           "finish": "paint-red",
           "id": "front_axle",
           "part": "steered_axle_heavy_bare",
+          "service": {
+            "mount": "steered_axle_heavy",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 10
+          },
+          "site": {
+            "key": "front_axle",
+            "provider": "fire_engine_chassis"
+          },
           "supportedBy": ["chassis"]
         },
         {
@@ -11941,6 +11959,18 @@
           "finish": "paint-red",
           "id": "engine",
           "part": "engine_i6_heavy_diesel",
+          "service": {
+            "mount": "engine_heavy_six",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 30
+          },
+          "site": {
+            "key": "engine",
+            "provider": "fire_engine_chassis"
+          },
           "supportedBy": ["chassis"]
         },
         {
@@ -11984,6 +12014,17 @@
           "finish": "paint-red",
           "id": "exhaust",
           "part": "exhaust_long",
+          "service": {
+            "mount": "exhaust_long",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 5
+          },
+          "site": {
+            "key": "exhaust",
+            "provider": "fire_engine_chassis"
+          },
           "supportedBy": ["engine", "chassis"]
         },
         {
@@ -12015,6 +12056,18 @@
           "finish": "paint-red",
           "id": "rear_axle_0",
           "part": "beam_axle_truck_bare",
+          "service": {
+            "mount": "beam_axle_truck",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 10
+          },
+          "site": {
+            "key": "rear_axle",
+            "provider": "fire_engine_chassis"
+          },
           "supportedBy": ["chassis"]
         },
         {
@@ -12152,6 +12205,18 @@
           "finish": "paint-red",
           "id": "rear_inner_wheel_0_brake_disc_near",
           "part": "brake_disc_heavy",
+          "service": {
+            "mount": "brake_disc_heavy",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "brake_disc",
+            "position": "near",
+            "provider": "beam_axle_truck_bare"
+          },
           "spin": true,
           "supportedBy": ["rear_axle_0"]
         },
@@ -12161,6 +12226,18 @@
           "id": "rear_inner_wheel_0_brake_disc_far",
           "mirror": true,
           "part": "brake_disc_heavy",
+          "service": {
+            "mount": "brake_disc_heavy",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "brake_disc",
+            "position": "far",
+            "provider": "beam_axle_truck_bare"
+          },
           "spin": true,
           "supportedBy": ["rear_axle_0"]
         },
@@ -12169,6 +12246,18 @@
           "finish": "paint-red",
           "id": "rear_inner_wheel_0_caliper_near",
           "part": "brake_caliper_heavy",
+          "service": {
+            "mount": "brake_caliper_heavy",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "brake_caliper",
+            "position": "near",
+            "provider": "beam_axle_truck_bare"
+          },
           "supportedBy": ["rear_axle_0"]
         },
         {
@@ -12177,6 +12266,18 @@
           "id": "rear_inner_wheel_0_caliper_far",
           "mirror": true,
           "part": "brake_caliper_heavy",
+          "service": {
+            "mount": "brake_caliper_heavy",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "brake_caliper",
+            "position": "far",
+            "provider": "beam_axle_truck_bare"
+          },
           "supportedBy": ["rear_axle_0"]
         },
         {
@@ -12227,6 +12328,18 @@
           "finish": "paint-red",
           "id": "front_wheel_brake_disc_near",
           "part": "brake_disc_heavy",
+          "service": {
+            "mount": "brake_disc_heavy",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "brake_disc",
+            "position": "near",
+            "provider": "steered_axle_heavy_bare"
+          },
           "spin": true,
           "supportedBy": ["front_axle"]
         },
@@ -12236,6 +12349,18 @@
           "id": "front_wheel_brake_disc_far",
           "mirror": true,
           "part": "brake_disc_heavy",
+          "service": {
+            "mount": "brake_disc_heavy",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "brake_disc",
+            "position": "far",
+            "provider": "steered_axle_heavy_bare"
+          },
           "spin": true,
           "supportedBy": ["front_axle"]
         },
@@ -12244,6 +12369,18 @@
           "finish": "paint-red",
           "id": "front_wheel_caliper_near",
           "part": "brake_caliper_heavy",
+          "service": {
+            "mount": "brake_caliper_heavy",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "brake_caliper",
+            "position": "near",
+            "provider": "steered_axle_heavy_bare"
+          },
           "supportedBy": ["front_axle"]
         },
         {
@@ -12252,6 +12389,18 @@
           "id": "front_wheel_caliper_far",
           "mirror": true,
           "part": "brake_caliper_heavy",
+          "service": {
+            "mount": "brake_caliper_heavy",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "brake_caliper",
+            "position": "far",
+            "provider": "steered_axle_heavy_bare"
+          },
           "supportedBy": ["front_axle"]
         },
         {

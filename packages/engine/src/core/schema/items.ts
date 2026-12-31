@@ -99,8 +99,20 @@ const VEHICLE_CAPABILITIES = [
   'shaft',
   /** The driven wheel a track runs round. */
   'sprocket',
+  /** A car's sprung leg that carries one wheel. */
+  'strut',
+  /** A beam that carries the wheels of one end. */
+  'axle',
+  /** A part of a wheel's brake. */
+  'brake',
+  /** A link, spring, arm or steering linkage of the suspension. */
+  'suspension',
   /** Makes the drive: an engine. */
   'power',
+  /** What bolts onto an engine and comes off it, such as an alternator or a radiator hose. */
+  'engine_accessory',
+  /** A section of the run that carries an engine's fumes away. */
+  'exhaust',
   'fuel',
   'battery',
   /** A lid over the engine bay, which may hide what lies under it. */
@@ -948,13 +960,26 @@ const VehicleAntiRollSchema = strictObject({
 export type VehicleAntiRoll = InferOutput<typeof VehicleAntiRollSchema>;
 
 /**
+ * Places a part needs filled to do a job: the site `key` of the part itself, or of the part `provider` names. A build
+ * that has no such place needs nothing there (`src/core/vehicleNeeds.ts`, `unfilledPlaces`).
+ */
+const VehiclePlaceNeedsSchema = pipe(
+  array(strictObject({ key: Id, provider: optional(Id) })),
+  nonEmpty('must name a place'),
+);
+
+export type VehiclePlaceNeeds = InferOutput<typeof VehiclePlaceNeedsSchema>;
+
+/**
  * The brakes of the wheels that rest on the part, or of the track that runs round it: the most torque they hold those
  * wheels back with together, with the pedal fully down and, where the part has a handbrake, with that on. A torque,
- * not a deceleration, so the same brakes stop a laden build later.
+ * not a deceleration, so the same brakes stop a laden build later. A wheel whose side lacks a part in a needed place is
+ * not braked.
  */
 const VehicleBrakeSchema = strictObject({
   torqueNewtonMetres: Positive,
   handbrakeNewtonMetres: optional(Positive),
+  needs: optional(VehiclePlaceNeedsSchema),
 });
 
 export type VehicleBrake = InferOutput<typeof VehicleBrakeSchema>;
@@ -1031,6 +1056,17 @@ const VehicleEngineSchema = pipe(
     ),
     /** The power a running engine gives back to them, on the simulation clock. */
     chargingWatts: Positive,
+    /**
+     * The places each job of the engine needs filled: with one empty, that job stops (`src/core/vehicleNeeds.ts`,
+     * `missingForEngine`). A start needs what running does too, so a part both take is named under `run` alone.
+     */
+    needs: optional(
+      strictObject({
+        start: optional(VehiclePlaceNeedsSchema),
+        run: optional(VehiclePlaceNeedsSchema),
+        charge: optional(VehiclePlaceNeedsSchema),
+      }),
+    ),
   }),
   check(({ idleRevs, redlineRevs }) => idleRevs < redlineRevs, 'idle must be below the redline'),
   check(
@@ -1372,6 +1408,8 @@ export const ItemSchema = strictObject({
       springCyclesPerSimSecond: optional(Positive),
       /** How the part brakes what turns on it (`src/core/vehicleBrakes.ts`, `brakesOf`); a wheel on no such part is unbraked. */
       brake: optional(VehicleBrakeSchema),
+      /** The places a `steered` part needs filled to steer what rests on it; with one empty it holds straight. */
+      steeringNeeds: optional(VehiclePlaceNeedsSchema),
       /** How a wheel or a track grips the ground; a `wheel` or `track` part has one, and no other part. */
       tyre: optional(VehicleTyreSchema),
       /** An engine's torque and speed range; only a `power` part has one (`src/core/vehicleDriveline.ts`, `drivePlanOf`). */
@@ -1393,8 +1431,8 @@ export const ItemSchema = strictObject({
        */
       lowRange: optional(pipe(number(), finite(), gtValue(1, 'must gear the drive down, so be above 1'))),
       /**
-       * A cargo space: a block whose footprint is its one pocket (`packages/deadvox/DESIGN.md`, "Vehicles", **Cargo space.**).
-       * Its block is a fitting's `cargo` cells, whatever voxels its model is drawn in.
+       * A cargo space: room whose footprint is its one pocket (`packages/deadvox/DESIGN.md`, "Vehicles", **Cargo space.**).
+       * Its size is a fitting's `cargo` cells, whatever voxels its model is drawn in.
        */
       cargoSpace: optional(
         strictObject({
@@ -1402,11 +1440,20 @@ export const ItemSchema = strictObject({
           handlingSimSeconds: SimSeconds,
           /** Why its pocket may be wider than the inventory width tuning allows. */
           wideReason: optional(pipe(string(), nonEmpty('must not be empty'))),
+          /** The footprint one has off a vehicle while it holds something (`loadBundle`). */
+          loadedSize: Area,
+          /** The most it weighs, holdings included, and still comes off or goes onto a vehicle by hand. */
+          handLimitKg: Positive,
         }),
       ),
     }),
   ),
 });
+
+const VehicleSupportsSchema = pipe(
+  array(Id),
+  check((list) => new Set(list).size === list.length, 'supports must be distinct'),
+);
 
 const VehicleFittingSchema = strictObject({
   id: Id,
@@ -1419,7 +1466,7 @@ const VehicleFittingSchema = strictObject({
   /** Turns about its axle, the model frame's x axis through `at`, as the vehicle travels: a wheel, sprocket or idler. */
   spin: optional(literal(true)),
   /** Every fitting it rests on; an authored structural choice, not inferred from contact. */
-  supportedBy: array(Id),
+  supportedBy: VehicleSupportsSchema,
   /**
    * The fitting that feeds it drive: a wheel is driven when links from the engine through a gearbox reach a part with a
    * final drive that carries it. A strip of the chain, as a missing fitting, ends the drive there.
@@ -1469,13 +1516,31 @@ const VehicleFittingSchema = strictObject({
   ),
 });
 
-/** A factory build, as a vehicle authoring export: parts by item id, placed and supported. */
-export const VehicleBlueprintSchema = strictObject({
+/**
+ * A place a build offers that the factory leaves empty: fitting a part there adds to the build, and its lack is never a
+ * missing part (`packages/deadvox/docs/vehicles.md`, "Places the factory leaves empty").
+ */
+const VehicleEmptySiteSchema = strictObject({
   id: Id,
-  name: Name,
-  fittings: pipe(
-    array(VehicleFittingSchema),
-    nonEmpty('needs at least one fitting'),
-    check((list) => new Set(list.map(({ id }) => id)).size === list.length, 'fitting ids must be distinct'),
-  ),
+  /** Where the fitted part's model origin sits, as a fitting's `at`. */
+  at: ModelPointSchema,
+  mirror: optional(literal(true)),
+  supportedBy: pipe(VehicleSupportsSchema, nonEmpty('an empty place rests on a part')),
+  /** What fitting and removing ask, and the mount that says which parts go here. */
+  service: strictObject(VehicleServiceFields),
+  site: VehicleSiteRefSchema,
 });
+
+/** A factory build, as a vehicle authoring export: parts by item id, placed and supported. */
+export const VehicleBlueprintSchema = pipe(
+  strictObject({
+    id: Id,
+    name: Name,
+    fittings: pipe(array(VehicleFittingSchema), nonEmpty('needs at least one fitting')),
+    emptySites: optional(array(VehicleEmptySiteSchema)),
+  }),
+  check(({ fittings, emptySites = [] }) => {
+    const ids = [...fittings, ...emptySites].map(({ id }) => id);
+    return new Set(ids).size === ids.length;
+  }, 'fitting and empty place ids must be distinct'),
+);

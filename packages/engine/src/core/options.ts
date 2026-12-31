@@ -12,7 +12,7 @@ import { type CoreMessageKey, coreLabel, coreMessage } from './coreText.ts';
 import { HandlingQueue, type MoveJob } from './handling.ts';
 import { usedItem } from './holders.ts';
 import { dropSpots, type HandSide, type Inventory, type Plan, type Target } from './inventory.ts';
-import { defOf, type Item, restoreItem, snapshotItem } from './items.ts';
+import { defOf, type Item, restoreItem, snapshotItem, takesBothHands } from './items.ts';
 import { chargeOf, darkLightReason } from './lights.ts';
 import type { LiquidTransferRefusal } from './liquids.ts';
 import type { ReachSnapshot } from './reach.ts';
@@ -409,7 +409,8 @@ export const consumableSlotRefusal = (view: ReachSnapshot, device: Item, consuma
   if (!(inv.locate(device) && inv.locate(consumable))) {
     return coreMessage(inv.registry, 'gone');
   }
-  const unreached = unreachedRefusal(view, slotRoot(inv, device)) ?? unreachedRefusal(view, consumable);
+  const unreached =
+    unreachedRefusal(view, slotRoot(inv, device)) ?? unreachedRefusal(view, consumable) ?? inv.takesNothing(device);
   if (unreached) {
     return unreached;
   }
@@ -673,6 +674,7 @@ const shareWorldAnswers = (copy: Inventory, inv: Inventory): void => {
     canReach: inv.canReach,
     canReachEntity: inv.canReachEntity,
     canReachVehicle: inv.canReachVehicle,
+    cargoReach: inv.cargoReach,
     canReachFiller: inv.canReachFiller,
     canReachCell: inv.canReachCell,
     canReachFacePoint: inv.canReachFacePoint,
@@ -744,10 +746,11 @@ const queueQuickbarStows = (
 /** Quickbar tap: stow what fits without dropping anything, then take only with free hands. */
 export const quickbarTake = (inv: Inventory, queue: HandlingQueue, item: Item): string | undefined => {
   inv.settlePower();
-  const def = defOf(inv.registry, item.type);
   const side = quickbarHand(inv, item);
-  const needs: HandSide[] = def.twoHanded ? [...SIDES] : [side];
-  if (!def.twoHanded && inv.hands[otherHand(side)] && defOf(inv.registry, inv.hands[otherHand(side)]!.type).twoHanded) {
+  const both = takesBothHands(inv.registry, item);
+  const needs: HandSide[] = both ? [...SIDES] : [side];
+  const beside = inv.hands[otherHand(side)];
+  if (!both && beside && takesBothHands(inv.registry, beside)) {
     needs.push(otherHand(side));
   }
   const displaced = new Set<Item>();
@@ -827,7 +830,7 @@ const stowRoom = (inv: Inventory, held: Item, way: MakeWay): Target | undefined 
   ifPlans(
     inv,
     held,
-    way.offHand && !defOf(inv.registry, held.type).twoHanded ? { kind: 'hand', side: way.offHand } : undefined,
+    way.offHand && !takesBothHands(inv.registry, held) ? { kind: 'hand', side: way.offHand } : undefined,
   ) ??
   ifPlans(inv, held, way.source);
 
@@ -966,7 +969,7 @@ export const wieldOrPocket = (inv: Inventory, queue: HandlingQueue, item: Item, 
 /** Ordinary to-hands behavior, including moving an occupied hand away first. */
 export const toHands = (inv: Inventory, queue: HandlingQueue, item: Item, feet: Vec3): string | undefined => {
   inv.settlePower();
-  if (defOf(inv.registry, item.type).twoHanded) {
+  if (takesBothHands(inv.registry, item)) {
     return wieldTwoHanded(inv, queue, item, feet);
   }
   const preferred = dominantSide(inv.character);

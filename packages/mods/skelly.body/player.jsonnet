@@ -21,6 +21,36 @@ local doll = import 'doll.libsonnet';
     debugBlockTool: { damageKind: 'blunt', ignitionStrength: 100, reachMetres: 8, stepDurabilityFraction: 0.25 },
     stepHeight: 0.5,
     walkableSlopeDegrees: 45,
+    ledge: {
+      maxRiseStanding: 1.75,
+      maxRiseCrouching: 1.2,
+      maxDescent: 1.75,
+      gap: 0.35,
+      lookDownDegrees: 35,
+      holdSimSeconds: 0.16,
+      pushOff: { windowSimSeconds: 0.18, outwardMetresPerSimSecond: 2.2, jumpSpeedShare: 0.75, stamina: 8 },
+      movement: {
+        baseSimSeconds: 0.2,
+        perMetreSimSeconds: 0.6,
+        descentFactor: 0.8,
+        shares: { brace: 0.15, rise: 0.45, cross: 0.3, settle: 0.1 },
+      },
+      effort: { freeRise: 1, staminaPerMetre: 40, loadKg: 25, bodyMassKg: body.bodyMassKg },
+      speedEffects: {
+        attributes: { agility: { exponent: 0.5 } },
+        skills: { athletics: { expert: 1.35, halfLifeLevels: 3 } },
+      },
+      effortEffects: {
+        attributes: { strength: { exponent: -1 } },
+        skills: { athletics: { expert: 0.7, halfLifeLevels: 3 } },
+      },
+      practice: { highRiseMetres: 1.4, spacingMetres: 10, places: 32, sleepFatigue: 10 },
+      footprint: { inset: 0.7, seam: 0.05, corners: 3 },
+      noise: {
+        grip: { sound: 'player_strain', radiusMetres: 6 },
+        settle: { sound: 'player_landing_hard', radiusMetres: 4 },
+      },
+    },
     movement: { sidewaysSpeedScale: 0.7, backwardSpeedScale: 0.5 },
     lean: {
       offsetMetres: 0.1,

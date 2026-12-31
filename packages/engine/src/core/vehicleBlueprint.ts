@@ -8,10 +8,10 @@ import { IDENTITY_RIGID, type Motion, reflection, transformMotion } from '@skell
 import { modelMassKg } from '@skelly/thing-core/mass';
 import type { ModelBox, ModelParts } from '@skelly/thing-core/schema';
 import { claimed } from './capabilities.ts';
-import { type CargoCells, cargoGrid, fitIssue, placementRegion } from './cargoSpace.ts';
+import { type CargoCells, cargoGrid, fitIssue, overlaps, placementRegion, roomBoxes } from './cargoSpace.ts';
 import { batteryCapacityMicrojoules } from './consumable.ts';
 import type { Registry } from './content.ts';
-import { boxSource, type ConvexSource, piecesOf, transformSource } from './convexQuery.ts';
+import { type ConvexSource, piecesOf, transformSource } from './convexQuery.ts';
 import { holdsFactoryLiquid } from './fill.ts';
 import { admitsType } from './holders.ts';
 import type { Item } from './items.ts';
@@ -21,6 +21,7 @@ import type {
   ContentSection,
   ItemDef,
   VehicleAntiRoll,
+  VehicleBlueprintDef,
   VehicleBrake,
   VehicleCapability,
   VehicleDriveLink,
@@ -244,6 +245,47 @@ const partMetadataIssues = (
 };
 
 /** A part's mount is a known one, and the part does what the mount promises. */
+/** Needs that name no place a part provides, and steering needs on a part that steers nothing. */
+const needIssues = ({ items }: Registry, id: string, part: NonNullable<ItemDef['vehicle']>): PathIssue[] => [
+  ...(part.steeringNeeds && !part.capabilities.includes('steered')
+    ? [['.vehicle.steeringNeeds', 'only a steered part steers'] as const]
+    : []),
+  ...(
+    [
+      ['.vehicle.brake.needs', part.brake?.needs],
+      ['.vehicle.steeringNeeds', part.steeringNeeds],
+      ['.vehicle.engine.needs.start', part.engine?.needs?.start],
+      ['.vehicle.engine.needs.run', part.engine?.needs?.run],
+      ['.vehicle.engine.needs.charge', part.engine?.needs?.charge],
+    ] as const
+  ).flatMap(([path, needs = []]) =>
+    needs.flatMap(({ key, provider = id }): PathIssue[] =>
+      Object.hasOwn(items.get(provider)?.vehicle?.sites ?? {}, key)
+        ? []
+        : [[path, `part "${provider}" provides no place "${key}"`]],
+    ),
+  ),
+];
+
+/**
+ * A cargo space's one pocket is its floor. Kit in a slot of its own would block while its reservation is undrawn, and
+ * liquid of its own would weigh as if it lay on that floor.
+ */
+const cargoContainerIssues = ({ vehicle, container, vessel }: ItemDef): PathIssue[] =>
+  vehicle?.cargoSpace
+    ? [
+        ...(container
+          ? [
+              [
+                '.container',
+                "a cargo space's one pocket is its floor, so it has no pockets or slots of its own",
+              ] as const,
+            ]
+          : []),
+        ...(vessel ? [['.vessel', 'a cargo space holds what lies on its floor, so it is no vessel'] as const] : []),
+      ]
+    : [];
+
 const mountIssues = (part: NonNullable<ItemDef['vehicle']>, { vehicleMounts }: Registry): PathIssue[] => {
   if (part.mount === undefined) {
     return [];
@@ -738,10 +780,11 @@ const fuelIssues = (registry: Registry, fittings: readonly VehicleFittingDef[]):
 /** A blueprint's own issues; it is placed only once its references and parts are sound. */
 const blueprintIssues = (
   registry: Registry,
-  { id, fittings }: { readonly id: string; readonly fittings: readonly VehicleFittingDef[] },
+  blueprint: VehicleBlueprintDef,
   unsound: ReadonlySet<string>,
   cellMetres: number | undefined,
 ): PathIssue[] => {
+  const { id, fittings } = blueprint;
   const found = fittingIssues(registry, fittings);
   if (found.length > 0 || fittings.some(({ part }) => unsound.has(part))) {
     return found;
@@ -758,6 +801,8 @@ const blueprintIssues = (
     ...brakeIssues(registry, fittings),
     ...fuelIssues(registry, fittings),
     ...coverIssues(registry, fittings),
+    // Placing a factory cargo space needs the cell size, without which `placementIssues` has no say either.
+    ...(cellMetres === undefined ? [] : emptySiteIssues(registry, blueprint, unsound)),
   ];
 };
 
@@ -793,6 +838,73 @@ const coverIssues = (registry: Registry, fittings: readonly VehicleFittingDef[])
       ? `"${over[0].id}" lies over this battery, so it is behind it`
       : 'no bonnet lies over this battery';
     return [[path, message]];
+  });
+};
+
+/** Whether the boxes of `tops` that lie level with the bottom of `box` cover all of its plan. */
+const bearsOn = (box: ModelBox, tops: readonly ModelBox[]): boolean => {
+  // Exported collision is float metres; this absorbs its rounding.
+  const level = tops.filter(({ max }) => Math.abs(max[1] - box.min[1]) < 1e-6);
+  const cuts = (axis: 0 | 2): number[] =>
+    [...new Set([box.min[axis], box.max[axis], ...level.flatMap(({ min, max }) => [min[axis], max[axis]])])]
+      .filter((value) => value >= box.min[axis] && value <= box.max[axis])
+      .sort((a, b) => a - b);
+  const middles = (edges: number[]) => edges.slice(1).map((edge, i) => (edge + edges[i]!) / 2);
+  return middles(cuts(0)).every((x) =>
+    middles(cuts(2)).every((z) => level.some(({ min, max }) => x > min[0] && x < max[0] && z > min[2] && z < max[2])),
+  );
+};
+
+/**
+ * The places a blueprint leaves empty: each stands on fittings it names, and every part its mount takes would bear
+ * wholly on them there, clear of the factory's parts and of what the other places would hold.
+ */
+const emptySiteIssues = (
+  registry: Registry,
+  { fittings, emptySites = [] }: VehicleBlueprintDef,
+  unsound: ReadonlySet<string>,
+): PathIssue[] => {
+  const parts = new Map(fittings.map(({ id, part }) => [id, part]));
+  const siteProblems = vehicleSitesIssues(registry, [...fittings, ...emptySites], (support) => parts.get(support))
+    .filter(([i]) => i >= fittings.length)
+    .map(([i, path, message]): PathIssue => [`.emptySites[${i - fittings.length}]${path}`, message]);
+  if (siteProblems.length > 0) {
+    return siteProblems;
+  }
+  const factory = fittings.map((fitting) => placeFitting(registry, fitting));
+  const offered: PlacedFitting[] = [];
+  return emptySites.flatMap((site, i): PathIssue[] => {
+    const path = `.emptySites[${i}]`;
+    const absent = site.supportedBy.find((support) => !parts.has(support));
+    if (absent !== undefined) {
+      return [[`${path}.supportedBy`, `no fitting "${absent}"`]];
+    }
+    const { mount } = site.service;
+    const takes = [...registry.items.values()].filter(
+      ({ id, vehicle, model }) =>
+        vehicle?.mount === mount && !unsound.has(id) && registry.models.get(model ?? '')?.parts !== undefined,
+    );
+    if (takes.length === 0) {
+      return [[`${path}.service.mount`, `no part goes on mount "${mount}"`]];
+    }
+    const supports = factory.filter(({ id }) => site.supportedBy.includes(id)).flatMap(({ collision }) => collision);
+    const taken: PlacedFitting[] = [];
+    const found = takes.flatMap(({ id }): PathIssue[] => {
+      const placed = placeFitting(registry, { ...site, part: id });
+      taken.push(placed);
+      const clear = [...factory, ...offered].find((other) =>
+        roomBoxes(other).some((theirs) => roomBoxes(placed).some((mine) => overlaps(mine, theirs))),
+      );
+      if (clear) {
+        return [[path, `"${id}" would overlap "${clear.id}" here`]];
+      }
+      const bottom = Math.min(...placed.collision.map(({ min }) => min[1]));
+      return placed.collision.filter(({ min }) => min[1] === bottom).every((box) => bearsOn(box, supports))
+        ? []
+        : [[path, `"${id}" would not bear wholly on what this place rests on`]];
+    });
+    offered.push(...taken);
+    return found;
   });
 };
 
@@ -877,7 +989,8 @@ const stateRowIssues = ({ items, vehicleStates }: Registry): VehicleIssue[] => {
 /**
  * Parts of a kind some row names whose work is not written, or which something holds down for good: what rests on a
  * part comes off first, and so does a cover over it that doesn't open, so each of those needs work too and none may
- * wait on the part itself. Weight is no matter here: a part too heavy for hands still has its work written.
+ * wait on the part itself. A part of the drive that no row names is refused as well. Weight is no matter here: a part
+ * too heavy for hands still has its work written.
  */
 const partWorkIssues = (registry: Registry, fittings: readonly VehicleFittingDef[]): PathIssue[] => {
   const kinds = new Set([...registry.vehiclePartKinds.values()].flatMap(({ capability }) => capability ?? []));
@@ -909,13 +1022,40 @@ const partWorkIssues = (registry: Registry, fittings: readonly VehicleFittingDef
     }
     return holder;
   };
+  const capabilitiesOf = ({ part }: VehicleFittingDef) => registry.items.get(part)?.vehicle?.capabilities ?? [];
+  // The part that provides a wheel's site is its strut or axle whether or not its item says so, so one that names no
+  // kind is refused too. The one part that rests on nothing is the body itself, which may carry its own wheels.
+  const onlyRoot = fittings.filter(({ supportedBy }) => supportedBy.length === 0).length === 1;
+  const carriesWheel = ({ id, part, supportedBy }: VehicleFittingDef): boolean =>
+    !(onlyRoot && supportedBy.length === 0) &&
+    fittings.some(
+      (other) =>
+        other.supportedBy.includes(id) &&
+        capabilitiesOf(other).includes('wheel') &&
+        other.site !== undefined &&
+        registry.items.get(other.site.provider)?.vehicle !== undefined &&
+        standsIn(registry, other.site, part),
+    );
+  const drives = ({ part, drive }: VehicleFittingDef): boolean => {
+    const vehicle = registry.items.get(part)?.vehicle;
+    return (
+      drive !== undefined ||
+      vehicle?.engine !== undefined ||
+      vehicle?.gearbox !== undefined ||
+      vehicle?.finalDrive !== undefined
+    );
+  };
   return fittings.flatMap((fitting, i): PathIssue[] => {
-    const kind = registry.items.get(fitting.part)?.vehicle?.capabilities.find((capability) => kinds.has(capability));
+    const listed = capabilitiesOf(fitting).find((capability) => kinds.has(capability));
+    const kind = listed ?? (carriesWheel(fitting) ? 'part that provides a wheel’s place' : undefined);
+    if (kind !== undefined && !worked(fitting)) {
+      return [[`.fittings[${i}].service`, `the work that takes this ${kind} off is missing`]];
+    }
+    if (listed === undefined && drives(fitting)) {
+      return [[`.fittings[${i}]`, 'a part of the drive needs a kind of work']];
+    }
     if (kind === undefined) {
       return [];
-    }
-    if (!worked(fitting)) {
-      return [[`.fittings[${i}].service`, `a ${kind} needs the work that takes it off`]];
     }
     const holder = holderOf(fitting, new Set());
     return holder ? [[`.fittings[${i}]`, `this ${kind} can never come off: "${holder.id}" holds it for good`]] : [];
@@ -945,6 +1085,8 @@ export const vehicleContentIssues = (registry: Registry): VehicleIssue[] => {
           ...chargeIssues(registry, item.id),
           ...partMetadataIssues(item.vehicle, registry),
           ...mountIssues(item.vehicle, registry),
+          ...needIssues(registry, item.id, item.vehicle),
+          ...cargoContainerIssues(item),
         ].map(([path, problem]) => ({ section: 'items' as const, id: item.id, path, message: problem })),
       );
     }
@@ -977,6 +1119,11 @@ export interface PlacedFitting {
   readonly massKg: number;
   readonly centreOfMass: Vec3;
   readonly collision: readonly ModelBox[];
+  /**
+   * The room a reservation marks out (`cargoSpace.ts`, `roomBoxes`). Such a fitting has no model to draw and no
+   * collision or pieces, so nothing meets it.
+   */
+  readonly reserved?: ModelBox;
   /** The convex pieces its export bakes inside `collision`, none for a part exported without them. */
   readonly pieces: readonly ConvexSource[];
   /** Which of `collision` and `pieces`, both listed in model part order, each model part gave. */
@@ -1027,15 +1174,15 @@ export interface LoadedVehicle {
   readonly fittings: readonly PlacedFitting[];
 }
 
-/** A mass in the vehicle frame: spread over its boxes, or all at its centre when it has none. */
-export type MassBody = Pick<PlacedFitting, 'massKg' | 'centreOfMass' | 'collision'>;
+/** A mass in the vehicle frame: spread over the room it takes, or all at its centre when it takes none. */
+export type MassBody = Pick<PlacedFitting, 'massKg' | 'centreOfMass' | 'collision' | 'reserved'>;
 
-/** A build as one rigid body at rest: its fittings and the kit stowed in them, in the vehicle frame and metres. */
+/** A build as one rigid body at rest: its fittings and what they hold, in the vehicle frame and metres. */
 export interface AssembledVehicle {
   readonly id: string;
   readonly fittings: readonly PlacedFitting[];
-  /** What its parts hold in their stowage slots, each where it is seated. */
-  readonly stowed: readonly MassBody[];
+  /** What its parts hold and who rides in it, as masses where they lie: `vehicleProjection.ts`, `assembledBuild`. */
+  readonly loads: readonly MassBody[];
   readonly massKg: number;
   readonly centreOfMass: Vec3;
   /** The inertia about the centre of mass, on the vehicle's x, y and z axes. */
@@ -1062,7 +1209,7 @@ const sharedGrain = (parts: readonly { readonly voxelGrain?: number | undefined 
   return rest.every((grain) => grain === first) ? first : undefined;
 };
 
-type Body = Pick<PlacedFitting, 'centreOfMass' | 'collision' | 'pieces' | 'modelParts' | 'lattice'>;
+type Body = Pick<PlacedFitting, 'centreOfMass' | 'collision' | 'reserved' | 'pieces' | 'modelParts' | 'lattice'>;
 
 /** A piece placed on a fitting: moved to where it is built, and wound the other way where mirroring reflects it. */
 const placePiece = (fitting: VehicleFittingDef, source: ConvexSource): ConvexSource =>
@@ -1085,23 +1232,23 @@ const partBody = (fitting: VehicleFittingDef, named: Readonly<ModelParts>): Body
 };
 
 /**
- * A cargo space's body is its cells, standing on `at` and centred over it, so the voxels its one-cell model is
- * drawn in leave its size whole; `cargoSpace.ts` snaps that block onto its load floor's lattice.
+ * A fitted cargo space is a reservation: its cells, standing on `at` and centred over it, and nothing of its one-cell
+ * model, which only a loose one shows. `cargoSpace.ts` snaps that block onto its load floor's lattice.
  */
 const cargoBody = (registry: Registry, fitting: VehicleFittingDef, [x, y, z]: CargoCells): Body => {
   const cell = claimed(registry.inventory, 'player')?.cellMetres;
   if (cell === undefined) {
     throw new Error(`Fitting ${fitting.id} is a cargo space, which needs the inventory cell size`);
   }
-  const volume = placeBox(fitting, {
-    min: [(-x * cell) / 2, 0, (-z * cell) / 2],
-    max: [(x * cell) / 2, y * cell, (z * cell) / 2],
-  });
   return {
     centreOfMass: place(fitting, [0, (y * cell) / 2, 0]),
-    collision: [volume],
-    pieces: [boxSource(volume)],
-    modelParts: [{ part: 'cargo', boxes: 1, pieces: 1 }],
+    collision: [],
+    reserved: placeBox(fitting, {
+      min: [(-x * cell) / 2, 0, (-z * cell) / 2],
+      max: [(x * cell) / 2, y * cell, (z * cell) / 2],
+    }),
+    pieces: [],
+    modelParts: [],
   };
 };
 
@@ -1196,7 +1343,7 @@ export const legalAddonPlacements = (
     supportedBy: [],
     ...(item.cargo ? { cargo: [...item.cargo] } : {}),
   });
-  const min = [0, 1, 2].map((axis) => Math.min(...prototype.collision.map((box) => box.min[axis]!)));
+  const min = [0, 1, 2].map((axis) => Math.min(...roomBoxes(prototype).map((box) => box.min[axis]!)));
   const present = vehicle.fittings
     .filter((fitting) => fitting.item.uid !== item.uid)
     .map((fitting) =>
@@ -1262,16 +1409,17 @@ const offsetFrom = (point: Vec3, centre: Vec3): Vec3 => [
   point[2] - centre[2],
 ];
 
-/** Each body's mass is spread over its own boxes by volume, or sits at its own centre when it has none. */
+/** Each body's mass is spread over its own room by volume, or sits at its own centre when it takes none. */
 const inertiaOf = (bodies: readonly MassBody[], centre: Vec3): Vec3 => {
   const inertia: [number, number, number] = [0, 0, 0];
   for (const body of bodies) {
-    const total = body.collision.reduce((sum, box) => sum + volume(box), 0);
+    const room = roomBoxes(body);
+    const total = room.reduce((sum, box) => sum + volume(box), 0);
     if (total === 0) {
       addInertia(inertia, body.massKg, [0, 0, 0], offsetFrom(body.centreOfMass, centre));
       continue;
     }
-    for (const box of body.collision) {
+    for (const box of room) {
       addInertia(inertia, (body.massKg * volume(box)) / total, boxSize(box), offsetFrom(boxCentre(box), centre));
     }
   }
@@ -1279,20 +1427,20 @@ const inertiaOf = (bodies: readonly MassBody[], centre: Vec3): Vec3 => {
 };
 
 /**
- * A vehicle of these placed fittings, such as a blueprint with some of its fittings taken off, and the kit `stowed` in
- * them, which weighs where it is seated as the fittings do where they stand.
+ * A vehicle of these placed fittings, such as a blueprint with some of its fittings taken off, and the `loads` they
+ * hold, which weigh where they lie as the fittings do where they stand.
  */
 export const assembledVehicle = (
   id: string,
   fittings: readonly PlacedFitting[],
-  stowed: readonly MassBody[],
+  loads: readonly MassBody[],
 ): AssembledVehicle => {
-  const bodies = [...fittings, ...stowed];
+  const bodies = [...fittings, ...loads];
   const centreOfMass = massCentre(bodies);
   return {
     id,
     fittings,
-    stowed,
+    loads,
     massKg: bodies.reduce((sum, { massKg }) => sum + massKg, 0),
     centreOfMass,
     inertiaDiagonal: inertiaOf(bodies, centreOfMass),

@@ -15,6 +15,7 @@ import { dispatchMenuPointerClick, dispatchMenuPointerMove } from './menu-pointe
 import { waitForSimulation } from './simulation-wait.mjs';
 import { browserStageUrl } from './stage-mode.mjs';
 import { createStageServer, listeningPort } from './stageServer.mjs';
+import { waitForWorldLoaded } from './world-loading.mjs';
 
 /**
  * @import { Locator, ViewportSize } from 'playwright'
@@ -186,50 +187,14 @@ try {
       .catch((failure) => ({ evaluationError: String(failure) }));
     throw new Error(`Reading title did not become ready: ${JSON.stringify({ readiness, errors })}`, { cause: error });
   }
-  const ordinaryControlIds = await page.evaluate(
-    "Promise.all([import('/@stage/@skelly/presentation/internal/presentation/controls.ts'), import('/src/product/input.ts')]).then(([{ controlsCardRows }, { inputBindings }]) => controlsCardRows(inputBindings).map(({ id }) => id))",
-  );
-  const renderedControlIds = await page
-    .locator('#controls dt')
-    .evaluateAll((rows) => rows.map((row) => row.getAttribute('data-input-action')));
-  assert.deepEqual(renderedControlIds, ordinaryControlIds, 'ordinary profile renders exactly ordinary-run controls');
-  if (mode === 'consumer') {
-    await page.locator('.input-options > summary').click();
-    await page.locator('[data-binding-id="world.interact"] button').click();
-    // KeyJ is the new chord being captured; world.interact still resolves to the old key until capture commits.
-    await page.keyboard.press('KeyJ');
-    await page.waitForFunction(
-      "import('/src/product/input.ts').then(({ inputBindings }) => inputBindings.chords('world.interact')[0].code === 'KeyJ')",
-    );
-    await page.reload();
-    await page.waitForFunction(
-      () => document.querySelector('#go')?.getAttribute('aria-disabled') === 'false',
-      undefined,
-      { timeout: 60_000 },
-    );
-    assert.equal(
-      await page.evaluate(
-        "import('/src/product/input.ts').then(({ inputBindings }) => inputBindings.chords('world.interact')[0].code)",
-      ),
-      'KeyJ',
-      'settings rebind persists across reload',
-    );
-  }
   await page.locator('#go').click();
   await page.waitForFunction(() => globalThis.readingWitness, undefined, { timeout: 60_000 });
+  await waitForWorldLoaded(page);
   await page.waitForFunction(
-    () => {
-      const loading = document.querySelector('#world-loading');
-      return (
-        loading instanceof HTMLElement &&
-        loading.dataset.state === 'ready' &&
-        globalThis.skellyPlayTest.input.locked &&
-        !globalThis.skellyPlayTest.session.sim.paused &&
-        [...globalThis.skellyPlayTest.engine.entities.all].some((entity) => entity.type === 'crate')
-      );
-    },
-    undefined,
-    { timeout: 60_000 },
+    () =>
+      globalThis.skellyPlayTest.input.locked &&
+      !globalThis.skellyPlayTest.session.sim.paused &&
+      [...globalThis.skellyPlayTest.engine.entities.all].some((entity) => entity.type === 'crate'),
   );
   /** @param {string} label */
   const record = async (label) => {
@@ -355,6 +320,19 @@ try {
       await uiClick(handlingCheckbox);
     }
     assert.equal(await handlingCheckbox.isChecked(), false);
+    // A key changed on the controls page reaches this paused game; the use action below is then worked with it.
+    const [controlsPage] = await Promise.all([page.waitForEvent('popup'), uiClick(page.locator('#open-controls'))]);
+    controlsPage.on('pageerror', (error) => errors.push(error.message));
+    const interactKey = controlsPage.locator('[data-input-action="world.interact"] [data-alternative="0"]');
+    await interactKey.click();
+    await controlsPage.keyboard.press('KeyJ');
+    await page.waitForFunction(
+      "import('/src/product/input.ts').then(({ inputBindings }) => inputBindings.chords('world.interact')[0].code === 'KeyJ')",
+    );
+    await controlsPage.reload();
+    assert.equal(await interactKey.textContent(), 'J', 'the change is stored');
+    await controlsPage.close();
+    await page.bringToFront();
     await pressAction(page, 'ui.main-menu-toggle');
     const otherHudOptions = async () =>
       page.locator('#hud-options input').evaluateAll((inputs) =>
@@ -1482,15 +1460,13 @@ try {
     await page.waitForFunction(() => document.querySelector('#go')?.getAttribute('aria-disabled') === 'false');
     // The forest start mod is its own save namespace, so the house save leaves nothing here to replace.
     await page.locator('#go').click();
-    await page.waitForFunction(() => {
-      const loading = document.querySelector('#world-loading');
-      return (
-        loading instanceof HTMLElement &&
-        loading.dataset.state === 'ready' &&
-        globalThis.skellyPlayTest?.input.locked &&
-        [...globalThis.skellyPlayTest.engine.entities.all].filter((entity) => entity.type === 'crate').length === 2
-      );
-    });
+    await page.waitForFunction(() => Boolean(globalThis.skellyPlayTest));
+    await waitForWorldLoaded(page);
+    await page.waitForFunction(
+      () =>
+        globalThis.skellyPlayTest.input.locked &&
+        [...globalThis.skellyPlayTest.engine.entities.all].filter((entity) => entity.type === 'crate').length === 2,
+    );
     const mapCoverages = [];
     for (const index of [0, 1]) {
       const source = await page.evaluate((which) => {
@@ -1941,18 +1917,12 @@ try {
     await page.locator('#go').click();
     await page.locator('#save-confirmation').waitFor({ state: 'visible' });
     await page.locator('#save-replace-confirm').click();
-    await page.waitForFunction(
-      () => {
-        const loading = document.querySelector('#world-loading');
-        return (
-          loading instanceof HTMLElement &&
-          loading.dataset.state === 'ready' &&
-          globalThis.readingWitness &&
-          globalThis.skellyPlayTest.session.sim.dead === undefined
-        );
-      },
+    await page.waitForFunction(() => globalThis.readingWitness, undefined, { timeout: 60_000 });
+    await waitForWorldLoaded(page);
+    assert.equal(
+      await page.evaluate(() => globalThis.skellyPlayTest.session.sim.dead),
       undefined,
-      { timeout: 60_000 },
+      'the replacement world starts with a living player',
     );
     assert.equal(await page.locator('#save-confirmation').isVisible(), false);
     assert.notEqual(

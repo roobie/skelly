@@ -96,7 +96,7 @@ export class ItemThrows {
     } else if (!flight.modelVisual) {
       // Match PileMeshes' unmodeled-item fallback: a low, neutral bundle sized from item cells.
       const capacity = PILE_GRID.w * PILE_GRID.h;
-      const height = 0.06 + 0.18 * Math.min(1, cellCount(definition) / capacity);
+      const height = 0.06 + 0.18 * Math.min(1, cellCount(this.registry, item) / capacity);
       flight.bundle.scale.set(this.blockSize * 0.7, height, this.blockSize * 0.7);
       flight.group.add(flight.bundle);
     }

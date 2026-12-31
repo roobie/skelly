@@ -13,7 +13,7 @@ import { blockId, createRuntime, fixtureActorColumn, type Runtime, scale } from 
 import { listedVehicle } from './vehicleSitesSupport.ts';
 
 const jobSeconds = 2;
-const plateType = 'mounting_plate';
+const plateType = 'fixture_riser';
 const tankSiteKey = 'fuel_tank';
 
 /** Content with work on two parts content gives none: a plate that goes on as an add-on, and the tank's own site. */
@@ -21,10 +21,15 @@ const fixtureRegistry = (): Registry => {
   const base = baseRegistry();
   const items = new Map(base.items);
   const timeGameMinutes = simToGameSeconds(BASE_CLOCK, simSeconds(jobSeconds));
-  const plate = items.get(plateType)!;
+  const plate = items.get('mounting_plate')!;
   items.set(plateType, {
     ...plate,
-    vehicle: { ...plate.vehicle!, service: { mount: plate.vehicle!.mount!, timeGameMinutes, qualities: {} } },
+    id: plateType,
+    vehicle: {
+      ...plate.vehicle!,
+      addon: { requires: 'load_floor' },
+      service: { mount: plate.vehicle!.mount!, timeGameMinutes, qualities: {} },
+    },
   });
   const tank = items.get('hatchback_fuel_tank')!;
   items.set(tank.id, { ...tank, vehicle: { ...tank.vehicle!, mount: 'fixture_tank' } });
@@ -150,16 +155,19 @@ describe("a vehicle's work sites", () => {
     expect(named).toBeGreaterThan(0);
   });
 
-  it('say why an empty place with no work offers nothing, naming lifting gear for a heavy part', () => {
-    const at = (blueprint: string) => {
-      const { runtime, id } = stage(without(blueprint, 'engine'), blueprint);
-      return siteOf(runtime, id, 'engine');
-    };
-    for (const blueprint of ['saloon', 'cv9040']) {
-      expect(at(blueprint).kept).toBe(true);
-      expect(at(blueprint).services).toEqual([]);
-    }
-    expect(at('cv9040').blocked).toBe(coreMessage(registry, 'partNeedsLifting'));
+  it('say why an empty place with no work offers nothing', () => {
+    // The engine rests on its mount, so a car short of the mount lacks a place no work fills.
+    const { runtime, id } = stage(without('hatchback', 'engine_mount'), 'hatchback');
+    const mount = siteOf(runtime, id, 'engine_mount');
+    expect(mount.kept).toBe(true);
+    expect(mount.services).toEqual([]);
+    expect(mount.blocked).toBeDefined();
+  });
+
+  it('say a missing engine takes lifting gear', () => {
+    const { runtime, id } = stage(without('saloon', 'engine'), 'saloon');
+    const [first] = siteOf(runtime, id, 'engine').services;
+    expect(first!.row.reason).toBe(coreMessage(registry, 'partNeedsLifting'));
   });
 
   it('say a heavy empty place takes lifting gear also when a spare that cannot go there is in reach', () => {

@@ -893,6 +893,65 @@ const stepsDown = (
   return false;
 };
 
+/** What stands around a body: everything a placed or swept body is tested against. */
+export type Surroundings = CollisionContext;
+
+/** Sampling distance of a swept body through blocks, in blocks: far under a block and under the body's width. */
+const SWEEP_SAMPLE = 0.1;
+
+/** Whether a body where it stands overlaps the world or another body. */
+export const bodyBlocked = (body: Body, around: Surroundings): boolean => overlapsSolid(body, around);
+
+/**
+ * Whether a body can move in a straight line to `to` without meeting anything; a body that already overlaps something
+ * is not clear. Vehicle pieces are thinner than a sample step, so they are swept exactly; blocks and bodies are sampled,
+ * so a corner clipped by less than a step can be passed.
+ */
+export const sweptClear = (body: Body, to: Readonly<Vec3>, around: Surroundings): boolean => {
+  const delta: Vec3 = [to[0] - body.pos[0], to[1] - body.pos[1], to[2] - body.pos[2]];
+  if (overlapsSolid(body, around) || around.vehicles?.sweep(boxMin(body), boxMax(body), delta) !== undefined) {
+    return false;
+  }
+  const steps = Math.ceil(Math.max(...delta.map(Math.abs)) / SWEEP_SAMPLE);
+  const probe: Body = { ...body, pos: [...body.pos] };
+  for (let step = 1; step <= steps; step += 1) {
+    probe.pos = body.pos.map((from, axis) => from + (delta[axis]! * step) / steps) as Vec3;
+    if (overlapsSolid(probe, around)) {
+      return false;
+    }
+  }
+  return true;
+};
+
+/**
+ * The height a body that starts clear comes to stand at within `depth` blocks below, by the rule walking stands by:
+ * undefined where nothing is met or what is met is too steep to stand on.
+ */
+export const restingHeight = (body: Body, depth: number, around: Surroundings): number | undefined => {
+  const contact = contactBelow(body, depth, around);
+  return contact && (contact.vehicle === undefined || supports(around.vehicles!, contact.vehicle))
+    ? contact.height
+    : undefined;
+};
+
+/** What a body that starts clear first meets within `depth` blocks below, standable or not. */
+export const contactBelow = (
+  body: Body,
+  depth: number,
+  around: Surroundings,
+): { height: number; vehicle?: VehicleContact | undefined } | undefined => {
+  const probe: Body = { ...body, pos: [...body.pos], vel: [0, 0, 0] };
+  let rest = depth;
+  let outcome: AxisOutcome = { met: false };
+  // In bounded moves, as a drop can span block layers and a contact is found for one.
+  while (!outcome.met && rest > 0) {
+    const drop = Math.min(rest, MAX_STEP);
+    outcome = moveAxisOutcome(probe, 1, -drop, around);
+    rest -= drop;
+  }
+  return outcome.met ? { height: probe.pos[1], vehicle: outcome.vehicle } : undefined;
+};
+
 /** Moves a substep along both horizontal axes; a grounded body stays grounded only where ground still holds it. */
 const walkSubstep = (ctx: MoveContext, shape: BodyShape | undefined, dx: number, dz: number): void => {
   const { body, vehicles } = ctx;

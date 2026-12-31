@@ -1,6 +1,7 @@
 ---
 read_if:
   - you add a vehicle part, capability or vehicle blueprint to content
+  - you change how a cargo space or its load is reached
   - you add a mount, or change which parts fit a vehicle's place or why one is refused
   - you change vehicle exports, the content vehicle loader or saved vehicle state
   - you start the vehicle slice proper, such as driving, wheel roll, moving parts, wear or vehicle rendering
@@ -17,6 +18,7 @@ read_if:
   - you park a vehicle in a layout, change the ground a parked vehicle stands on or park one with parts open
   - you change how a vehicle's stowed kit is drawn, where it sits in its slot, what it blocks or how it is picked
   - you change how the player gets in, rides in or gets out of a vehicle
+  - you change a hull, a roof or what stands on them, where a player climbs and reaches a hatch from above
   - you change the physics of a moving vehicle, or the terrain colliders under it
   - you change what taking a car's wheels off or putting them on does to where it stands
   - you change what a wreck is missing or how worn it is, add a vehicle state or a part group
@@ -175,15 +177,17 @@ reaches kit by its slot reads the same pose (`packages/engine/src/core/stowage.t
 behind a shut closure is drawn too, as a swing keeps the drawing: leaving it out would mean changing the drawing as
 each swing starts and ends. The cost is the draws the closure hides. See `test/stowedKit.test.ts`.
 
-Kit in a slot weighs where it is seated, with everything it holds at its own mass centre, in the build's mass, centre
-of mass and inertia, because a loaded locker or a stowed spare is real weight out on the body
-(`packages/engine/src/core/stowage.ts`, `stowedBodies`). A stowable item must have model parts, since they are what
-place its mass in the slot. Mass is read from a build as it stands, so it follows kit stowed or taken out
-(`packages/engine/src/core/vehicleProjection.ts`, `assembledBuild`); a blueprint claims none, because its load-out is
-filled when it spawns. A moving car keeps the mass it started with and reads it again at its next start, or when a
-save that holds it moving is loaded; see `docs/vehicles.md`, "A moving build". A tank's liquid, what a fitted container holds outside its slots, a cargo space's
-contents and the people aboard do not count until #2436, since none has a seat to place it by. See
-`test/stowedMass.test.ts`.
+What a build carries counts in its mass, centre of mass and inertia, because a loaded locker, a full tank or a full
+bed is real weight out on the body. Each load needs a place: kit in a slot weighs where it is seated, so a stowable
+item must have model parts; a part's own liquid and a fitted container's other pockets weigh at that part's own mass
+centre, the liquid without slosh or fill height; and a cargo space's contents weigh over its floor, low down, since
+loose things do not rise with the roof (`packages/engine/src/core/stowage.ts`, `stowedBodies` and `looseBodies`). A
+driver weighs, with all they hold and wear, at their seat's hips: that is the one point a seat states about its
+occupant, and a seated body's mass centre lies close enough above it that a point of its own would only be one more
+number to tune. A parked build is read with nobody aboard. The loads besides slot kit are mass alone, with nothing to
+meet, draw or aim at. A blueprint claims no mass, because its load-out is filled when it spawns
+(`packages/engine/src/core/vehicleProjection.ts`, `assembledBuild`). See `test/stowedMass.test.ts`,
+`test/cargoSpace.test.ts` and `test/vehicleMotion.test.ts`.
 
 Kit in a slot blocks with what its model bakes, at that same seat, on every channel its holding part blocks and with
 that part's share, because a spare in an open carrier is as solid as the carrier and obstruction is authored per part
@@ -235,9 +239,7 @@ move it with its door. See `packages/mods/skelly.ground-vehicles/vehicles.jsonne
 The parts carry the blueprint's dry weight and its share on each axle, with the mass no part models as ballast inside
 the suspension parts; see `packages/skelly-assets/models/vehicles/kit.libsonnet`, `ballasted`. The weight aimed at is
 that of the car's class and not the followed car's own; see
-`packages/skelly-assets/models/vehicles/hatchback.spec.libsonnet`, `kerb`. Liquids weigh nothing in the drive until
-#2436, so the car drives lighter than its kerb weight: a liquid is contents rather than a part, and the drive has no
-seat to place it by.
+`packages/skelly-assets/models/vehicles/hatchback.spec.libsonnet`, `kerb`.
 
 A body panel is larger than a floor pile, so panels stay capped at the pile's size; see
 `packages/mods/skelly.ground-vehicles/vehicles.libsonnet`, `pileSize`. The cap costs nothing until a carrying design
@@ -342,6 +344,15 @@ needs no battery to go on running, so a battery taken out stops nothing until th
 `packages/engine/src/core/vehicleBattery.ts`, `chargeBatteries`. What a start takes and what a running engine gives are
 content, on the engine (`packages/engine/src/core/schema/items.ts`, `VehicleEngineSchema`).
 
+An engine also asks for parts of its own, to start, to run and to charge. Content names the places, as for brakes, so
+the rule holds only where a build has the place; one built without it works as before. A missing starter refuses a start
+and leaves a running engine alone, as a starter only turns it over. A missing fuel pump refuses the start and stops a
+running engine. A missing alternator or belt stops the charging and nothing else: the batteries are no more drained by
+driving than before. The air box and the radiator hoses do nothing, as engines neither wear from dust nor overheat. A
+start refusal names the missing part ahead of the battery and the fuel, which would not help without it, and "Work on"
+names what is missing even while the engine runs on. See `packages/engine/src/core/vehicleNeeds.ts`, `missingForEngine`.
+Found vehicles don't get single engine accessories stripped off.
+
 A parked vehicle's battery is full unless its placement gives it a share
 (`packages/engine/src/core/schema/parkedVehicle.ts`, `ParkedVehicleFields`) or its wreck's state draws one
 ([Wrecks](#wrecks)).
@@ -352,7 +363,8 @@ A flat or missing battery is made good from another car, so a battery comes off 
 bonnet is a kind of part too, and one with no hinge comes off, so no battery is ever out of reach. A shut bonnet keeps
 the place under it out of reach, the battery in it or out, at the start of a job, on going on and at its end. Which
 bonnet lies over a battery's tray is written on the battery's place and checked against the models' own boxes, so it
-cannot drift from what the player sees. Reach stays the vehicle's, as for every part job. See
+cannot drift from what the player sees. Reach stays the vehicle's, as for every part job but a cargo space's
+([Reaching a cargo space](#reaching-a-cargo-space)). See
 `packages/engine/src/core/vehicleBlueprint.ts`, `coverIssues`, and `packages/engine/src/core/vehiclePartJob.ts`,
 `coverRefusal`.
 
@@ -425,11 +437,14 @@ costs performance, the cost is what gets solved.
 - **Work belongs to the kind of part.** One table holds what every part of a kind asks; a blueprint adds only the mount
   and the place's name. A kind lands on every blueprint of every pack in one change, and content validation keeps it so:
   a part of a listed kind needs its work, and so does whatever rests on it and a cover over it that does not open, none
-  of them waiting on the part itself, or it could never come off. See
-  `packages/mods/skelly.ground-vehicles/vehicles.libsonnet`, `partKinds`, and
+  of them waiting on the part itself, or it could never come off. A part of the drive that no listed kind names is
+  refused too. See `packages/mods/skelly.ground-vehicles/vehicles.libsonnet`, `partKinds`, and
   `packages/engine/src/core/vehicleBlueprint.ts`, `partWorkIssues`.
-- **A hub is a real fit.** Two vehicles share one only where either's wheel would bolt to the other and take the same
-  room there.
+- **A mount is a real fit.** Two vehicles share one only where either's part would bolt to the other and do the same job
+  there, so look-alikes with another output or fuel do not share one.
+- **A lid is the way in only where it works.** What lies under a bonnet that opens is behind it; on a build without one,
+  and for an exhaust, the work is done from below or the side and needs no bonnet open. What rests on a part still comes
+  off before it.
 - **Every place in a build has its own name,** so a player and a refusal can say which of eight wheels is meant.
 - **A part too heavy by hand keeps its work and is refused,** saying it takes lifting gear. The work is true of it
   whoever lifts, so what changes with the gear is the refusal alone. The same limit holds for fitting one. See
@@ -441,12 +456,86 @@ costs performance, the cost is what gets solved.
   `sharesOf`.
 - **A part on the same mount stands in for the one a place is named by,** so exchanging a box keeps the places that rest
   on it. See `packages/engine/src/core/vehicleBlueprint.ts`, `vehicleSitesIssues`.
-- **A bulky part of the drive takes both hands,** as nobody carries a gearbox with one. See
+- **The part that provides a wheel's place is its strut or axle,** so validation asks work of it where the wheel rests
+  on it, even where its item names no kind. The exception is a build's only part that rests on nothing: that is its
+  body, which may carry its own wheels. That is all this check promises: of the other parts a wheel rests on it asks
+  nothing, so a carrier that neither provides the place nor names its kind goes unseen. A strut or axle comes off by
+  what rests on it, never by what drives it.
+- **A part taken off stops doing its job.** A part that brakes or steers through parts of its own names, in content, the
+  places it needs filled, as an engine does ([A car starts on its battery](#a-car-starts-on-its-battery)). A wheel short of a brake part is braked by neither pedal nor handbrake, and the torque of the
+  other wheels stays as it was, so nothing missing on one side strengthens the other. A car short of its steering gear
+  holds its wheels straight. A part that draws no such parts names none. "Work on" names the empty places, as it does for
+  a car that cannot drive. See `packages/engine/src/core/vehicleNeeds.ts`, `unfilledPlaces`.
+- **No effect is invented for a part.** An engine accessory or exhaust section that nothing in the simulation depends on
+  comes off and goes back with no effect, until the simulation gains something that depends on it.
+- **A bulky part takes both hands,** as nobody carries a gearbox or an axle with one. See
   `packages/mods/skelly.ground-vehicles/vehicles.libsonnet`, `bulky`.
-- **Drive work waits for a stopped engine.** A player does not undo a drive that is turning, and the job never stops the
-  engine for them. A running engine whose drive is lost some other way goes on idling. A box taken out takes the chosen
-  gear with it, so another box starts in neutral. See `packages/engine/src/core/vehiclePartJob.ts`,
-  `partServiceRefusal`, and `packages/engine/src/core/vehicleInstances.ts`, `forgetGearState`.
+- **Drive work waits for a stopped engine.** A player does not undo a drive that is turning, nor work on a running
+  engine, what bolts onto it or its exhaust, and the job never stops the engine for them. A running engine whose drive
+  is lost some other way goes on idling. A changed engine starts stopped. A box taken out takes the chosen gear with it,
+  so another box starts in neutral. See `packages/engine/src/core/vehiclePartJob.ts`, `partServiceRefusal`, and
+  `packages/engine/src/core/vehicleInstances.ts`, `forgetEngineState` and `forgetGearState`.
+
+### Places the factory leaves empty
+
+A blueprint can name places no factory part fills, so a player can fit one there: a steel load plate on a deck, to
+mark cargo space out on. Content authors each place, its supports and its work, because a plate goes only where the
+vehicle has something solid to fasten it to, never across a doorway, over a wheel or over the engine, and no rule infers
+that from a shape. See `packages/engine/src/core/schema/items.ts`, `VehicleEmptySiteSchema`.
+
+- **An empty one is nothing missing.** It adds no mass, wreck loss or fault, and "Work on" lists it only while a spare
+  that fits can be used for it or a job is held there, so a whole vehicle never reads as short of parts.
+- **One part to a place, one place to a space.** A plate is no add-on, so none stands on another, and no cargo space
+  stretches across two.
+- **Fitting one refuses what stands there:** a body, another build, the ground, stowed kit or a loose pile.
+- **A place bears wholly on its supports and overlaps no factory part.** Content validation checks it. See
+  `packages/engine/src/core/vehicleBlueprint.ts`, `emptySiteIssues`.
+- **No shut lid may show one.** A boot gets places once its shell's models close the gaps a lid leaves, since a load is
+  never taken through the vehicle's own walls.
+
+A plate is made from sheet steel at the workbench by anyone with a little mechanical practice; no loot table gives
+one.
+
+### A cargo space off the vehicle
+
+Off its vehicle a cargo space is for moving a load, not for storing one, or it would be a bigger bag than any bag.
+
+- **Nothing goes in**, empty or loaded, by any route, and nor into what it holds. The inventory that owns items decides
+  this, so no command or screen can differ (`packages/engine/src/core/inventory.ts`, `takesNothing`).
+- **Empty, it has no size of its own** and is a small item with no pocket, the same as a fresh one.
+- **Loaded, it is one bundle** that keeps its grid and contents as they were. It takes both hands and a large room on
+  the ground, and goes into nothing and nobody's clothing. Its load can be unpacked on the ground, not out of the
+  hands, and the last thing out leaves the small empty item. Size and grip follow from the instance, so every reader
+  asks the same place (`packages/engine/src/core/items.ts`, `loadBundle`).
+- **The hands have a weight limit**, contents and fastenings together, set by content. Over it the space can't come off
+  a vehicle, be picked up or go onto one until it is lightened. Putting it down is never refused.
+- **It comes off clear of the finished vehicle**, never on or under it, and the work is refused before any time is spent
+  when no ground will take it, as is cancelling a fitting. A space that lands under a car could not be got at again.
+
+A save holding a space in a state these rules can't produce is refused.
+
+### Reaching a cargo space
+
+A load lies in the open on its floor, so it is reached only through an opening: judged like a locker, by any part of the
+vehicle, it would be taken through the closed side of a truck. So a cargo space is in reach when the floor it rests on
+is: some point just over that floor, anywhere on the face the fitting rules stand the space on, is within the reach
+limit of the chest, and the line to it from the eyes is clear of this vehicle's own pieces as they stand, of other
+vehicles, of terrain and of furniture.
+
+- **The line starts at the eyes,** as the stance holds them, because a person looks over a lowered tailgate or a low side
+  and reaches across. So a shut side or tailgate too low to hide the floor from them is reached over, while a shut door
+  or a higher one blocks, and an open or missing one or a window hole is an opening. Every other reach keeps its own line.
+- **The floor, not the space,** because a player at the open end of a bed leans and rummages for every space on it,
+  and because a space not yet fitted then asks the same question as a fitted one.
+- **One answer for everything.** Its contents and whatever they hold, moving or drawing them, crafting from them and the
+  work that fits, removes or lightens the space all ask `packages/engine/src/core/reach.ts`, `cargoAccess`.
+- **Every other hold keeps the build's rule.** A locker, rack or seat has its own door or is built to be worked from
+  where it shows.
+- **A few points are aimed at, not every cell,** because reach is rebuilt as the player walks. An opening that shows only
+  floor between those points is missed; see `packages/engine/src/core/reach.ts`, `floorSpots`.
+
+A refusal says the space is shut away when only the vehicle's own pieces stand across a line within reach, and too far
+otherwise.
 
 ### Parked vehicles hold level ground
 
@@ -550,6 +639,17 @@ simpler, but a build that stood around a body when saved would then come back pa
 exactly as the saved one would have; see `docs/decisions/0002-saves.md`, "Decision". The seat is saved, so a load seats
 the player in their build where it stands.
 
+### Climbing onto a build
+
+A build is climbed by the pieces it stands solid with, the same ones walking meets, so no vehicle is named and a
+refit changes where one can climb. A route on or off is checked again every tick, so a build that drives off or loses
+the part gripped drops the climber. A moving build is not solid and is climbed by nobody. Why the rules are these:
+`DESIGN.md`, "Climbing".
+
+A hatch in a roof is reached from the roof: the way in is judged from a standing eye, but reach starts at the chest,
+so a survivor beside a low seat may have to crouch. A gun or turret over a deck can close the way along it, and the
+climb is then from the other side.
+
 ### Openings and the way to a seat
 
 The way between a seat and the outside is authored, not inferred: inferring it from door panels and frame depth had to
@@ -624,18 +724,21 @@ test can script what the car does (`packages/engine/src/core/vehicleMotionPort.t
   are published, and takes one step at a time so a car seated and throttled within one frame waits too. A slow stream
   then slows the game rather than changing where the car goes (`packages/engine/src/game/session.ts`,
   `advanceOnPublishedGround`).
-- **It changes only by a door worked from its seat.** Its parts and slotted kit are its shape and its weight, so
-  changing them waits for rest. A door swung from the seat changes its shape alone, and only where the solver has room
-  for it (`packages/engine/src/game/vehicleMotion.ts`, `VehicleMotion.swingOpening`). Only the seat's own doorway,
-  because that is what a seated body reaches without getting up. The solver takes the door's end shape as its handling
-  ends, while the picture swings to it: a part is shut or open and nothing between, so no swing is held in the solver
-  to be restored, and an open door catches a post from that moment, as a parked one does. The weight stays that of the
-  parts as they are built, not as posed (`packages/engine/src/core/vehicleProjection.ts`, `assembledBuild`), so a door
-  worked on the move changes what the car meets and not how it drives. Pouring, taking and using up
-  anything in that kit wait for rest too. A light burning liquid fuel in a slot is the exception and goes on using it,
-  which is accepted because a start reads the shape and weight once, and the fuel one drive burns weighs too little to
-  change how the car goes. The world around it may change, and what it held up as it stood falls
-  when it leaves.
+- **It changes only by a door worked from its seat.** Its parts, slotted kit and cargo are its shape and its weight,
+  so changing them waits for rest. Lockers, racks and other fitted containers stay open to the hands: the body keeps
+  the weight it set off with, its driver and fuel included, until its next start, whatever is burned or taken and
+  whether or not the driver dies. A save that holds it moving carries that weight, so the drive goes on from it as it
+  would have (`packages/engine/src/core/vehicleMotionPort.ts`, `VehicleMotionState`). A door swung from
+  the seat changes its shape alone, and only where the solver has room for it
+  (`packages/engine/src/game/vehicleMotion.ts`, `VehicleMotion.swingOpening`). Only the seat's own doorway, because
+  that is what a seated body reaches without getting up. The solver takes the door's end shape as its handling ends,
+  while the picture swings to it: a part is shut or open and nothing between, so no swing is held in the solver to be
+  restored, and an open door catches a post from that moment, as a parked one does. The weight stays that of the parts
+  as they are built, not as posed (`packages/engine/src/core/vehicleProjection.ts`, `assembledBuild`), so a door worked
+  on the move changes what the car meets and not how it drives. Pouring, taking and using up anything in that kit or
+  cargo wait for rest too. A light burning liquid fuel in a slot is the exception and goes on using it, which is
+  accepted because a start reads the shape and weight once, and the fuel one drive burns weighs too little to change
+  how the car goes. The world around it may change, and what it held up as it stood falls when it leaves.
 - **It always parks.** A dead driver's car gets a bounded time to come to rest, then parks, falling back to the last pose
   something held it up, so no save carries an endless fall and a new character's arrival is not put off for good. A
   living driver has no limit (`packages/engine/src/game/vehicleMotion.ts`, `DEAD_DRIVER_SIM_SECONDS`).

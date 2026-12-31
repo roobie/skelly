@@ -1,11 +1,10 @@
-export { mountControlsCard } from './presentation/controls.ts';
+export { controlsPageHref } from './presentation/controls.ts';
 export { comboBox } from './ui/comboBox.ts';
 export { mountCredits } from './ui/credits.ts';
 export { appendError, installErrorLogCopy, setError } from './ui/errorLog.ts';
 export { feedbackUrl, installErrorReportHandler, PLAYTEST_FEEDBACK_FIELD_IDS } from './ui/errorReport.ts';
 export { mountFullscreenOptions } from './ui/fullscreenOptions.ts';
 export { positionLookedAtReadout } from './ui/hud.ts';
-export { mountInputOptions } from './ui/inputOptions.ts';
 export { chooseMods } from './ui/modsPanel.ts';
 export { openPage, reloadForHashChange, reloadPage, replacePage } from './ui/pageLoad.ts';
 export { contentLookup, SaveController } from './ui/saveController.ts';

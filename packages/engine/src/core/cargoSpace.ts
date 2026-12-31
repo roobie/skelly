@@ -1,7 +1,7 @@
 /**
- * Cargo spaces (`packages/deadvox/DESIGN.md`, "Vehicles", **Cargo space.**): a block resting on a load floor, whose footprint on
- * the inventory cell lattice is its one pocket. The free floor bounds where a player can drag one out; fitting
- * refuses a block outside it, above its clearance, or a part placed into a fitted cargo space.
+ * Cargo spaces (`packages/deadvox/DESIGN.md`, "Vehicles", **Cargo space.**): room marked out on a load floor, whose
+ * footprint on the inventory cell lattice is its one pocket. The free floor bounds where a player can drag one out;
+ * fitting refuses room outside it or above its clearance, and a part placed into a fitted cargo space.
  */
 import type { ModelBox } from '@skelly/thing-core/schema';
 import type { Registry } from './content.ts';
@@ -86,6 +86,19 @@ const planCells = (cells: FaceCells, { min, max }: ModelBox, inside: boolean): s
 };
 
 /**
+ * The face of a support's collision, in its own frame, that an add-on requiring `word` stands on: the plane furthest
+ * along the face's normal, and the boxes that reach it.
+ */
+export const supportFace = (
+  collision: readonly ModelBox[],
+  word: keyof typeof VEHICLE_ADDON_FACES,
+): { readonly plane: number; readonly boxes: readonly ModelBox[] } => {
+  const { normal } = VEHICLE_ADDON_FACES[word];
+  const plane = Math.max(...collision.map(({ max }) => max[normal]));
+  return { plane, boxes: collision.filter(({ max }) => Math.abs(max[normal] - plane) < EPSILON) };
+};
+
+/**
  * A word opens its face; all regions share lattice and fitted-collision subtraction.
  */
 export const placementRegion = (
@@ -99,17 +112,17 @@ export const placementRegion = (
     return undefined;
   }
   const face = VEHICLE_ADDON_FACES[addon.requires];
-  const plane = Math.max(...floor.collision.map(({ max }) => max[face.normal]));
+  const { plane, boxes } = supportFace(floor.collision, addon.requires);
   const { lattice } = floor;
   const cells: FaceCells = { metres: cellMetres, lattice, face };
   const clearance = new Map<string, number>();
-  for (const faceBox of floor.collision.filter(({ max }) => Math.abs(max[face.normal] - plane) < EPSILON)) {
+  for (const faceBox of boxes) {
     for (const key of planCells(cells, faceBox, true)) {
       clearance.set(key, addon.openClearanceCells ? addon.openClearanceCells * cellMetres : Number.POSITIVE_INFINITY);
     }
   }
   for (const fitting of fittings) {
-    for (const box of fitting === floor ? [] : drawnCollision(fittings, fitting)) {
+    for (const box of fitting === floor ? [] : drawnRoom(fittings, fitting)) {
       narrow(clearance, box, plane, cells);
     }
   }
@@ -143,18 +156,28 @@ const bounds = (boxes: readonly ModelBox[]): ModelBox => ({
   max: [0, 1, 2].map((axis) => Math.max(...boxes.map(({ max }) => max[axis]!))) as [number, number, number],
 });
 
-const overlaps = (a: ModelBox, b: ModelBox): boolean =>
+/** Whether two boxes share room, touching excluded. */
+export const overlaps = (a: ModelBox, b: ModelBox): boolean =>
   [0, 1, 2].every((axis) => a.min[axis]! < b.max[axis]! - EPSILON && b.min[axis]! < a.max[axis]! - EPSILON);
 
-/** A fitting's collision as drawn: a cargo space's cell block snapped onto the load floor it rests on. */
-const drawnCollision = (fittings: readonly PlacedFitting[], fitting: PlacedFitting): readonly ModelBox[] => {
+/**
+ * The room a fitting takes up in the build: what fit checks and inertia read. It is the part's collision, except for a
+ * reservation, which takes room and has nothing to meet.
+ */
+export const roomBoxes = ({
+  collision,
+  reserved,
+}: Pick<PlacedFitting, 'collision' | 'reserved'>): readonly ModelBox[] => (reserved ? [reserved] : collision);
+
+/** A fitting's room as drawn: a cargo space's cell block snapped onto the load floor it rests on. */
+const drawnRoom = (fittings: readonly PlacedFitting[], fitting: PlacedFitting): readonly ModelBox[] => {
   if (!fitting.cargo) {
-    return fitting.collision;
+    return roomBoxes(fitting);
   }
   const floor = fittings.find(
     ({ id, capabilities }) => fitting.supportedBy.includes(id) && capabilities.includes('load_floor'),
   );
-  return fitting.collision.map((box) => snapBox(floor?.lattice, box));
+  return roomBoxes(fitting).map((box) => snapBox(floor?.lattice, box));
 };
 
 const addonIssue = (
@@ -162,7 +185,7 @@ const addonIssue = (
   candidate: PlacedFitting,
   cellMetres: number,
 ): string | undefined => {
-  const block = bounds(candidate.collision);
+  const block = bounds(roomBoxes(candidate));
   const addon = candidate.addon!;
   const subject = candidate.cargo ? 'a cargo space' : 'an add-on';
   const floors = candidate.supportedBy.flatMap((id) => placementRegion(present, id, cellMetres, addon) ?? []);
@@ -220,7 +243,7 @@ export const fitIssue = (
   const hold = present.find(
     (fitting) =>
       fitting.cargo &&
-      drawnCollision(all, fitting).some((box) => candidate.collision.some((other) => overlaps(box, other))),
+      drawnRoom(all, fitting).some((box) => roomBoxes(candidate).some((other) => overlaps(box, other))),
   );
   return hold && `${candidate.id} would stand inside cargo space ${hold.id}`;
 };

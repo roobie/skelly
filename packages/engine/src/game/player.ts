@@ -77,7 +77,13 @@ export interface MoveIntent {
   lean?: number;
   forward: number; // -1..1
   right: number; // -1..1
+  /** The jump binding is held; `steer` takes it as a request to launch. */
   jump: boolean;
+  /** Edges of the jump binding since the last tick; absent, `jump` alone tells them. */
+  jumpPressed?: boolean;
+  jumpReleased?: boolean;
+  /** The held jump ended because its owner changed, not because the player let go. */
+  jumpCancelled?: boolean;
   sprint: boolean;
   /** Walk instead of jog. Sprinting wins over walking. */
   walk: boolean;
@@ -100,11 +106,14 @@ export interface MoveIntent {
   inWater?: boolean;
 }
 
-const paceFactor = (grams: number, handling: boolean, tuning: PlayerDef['load']): number => {
+/** How much a carried weight alone slows the player. */
+export const loadPace = (grams: number, tuning: PlayerDef['load']): number => {
   const over = Math.max(0, grams - tuning.light) / (tuning.heavy - tuning.light);
-  const load = Math.max(tuning.slowest, 1 - (1 - tuning.slowest) * over);
-  return handling ? load * tuning.handlingScale : load;
+  return Math.max(tuning.slowest, 1 - (1 - tuning.slowest) * over);
 };
+
+const paceFactor = (grams: number, handling: boolean, tuning: PlayerDef['load']): number =>
+  loadPace(grams, tuning) * (handling ? tuning.handlingScale : 1);
 
 export const movementPace = (
   intent: MoveIntent,

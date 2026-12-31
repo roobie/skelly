@@ -104,7 +104,7 @@ local fireEngineStowed = {
     import 'packages/skelly-assets/built/skelly.ground-vehicles/things/fire_engine_locker_shutter_aft.model.json',
   ] + [stowageModels[locker] for locker in lockers],
   items: [
-    part('fire_engine_chassis', 'Fire engine chassis', pileSize, ['structure']),
+    part('fire_engine_chassis', 'Fire engine chassis', pileSize, ['structure']) + { vehicle+: { sites+: { front_axle: 'Front axle', rear_axle: 'Rear axle', engine: 'Engine', exhaust: 'Exhaust' } } },
     part('fire_engine_cab', 'Fire engine crew cab', pileSize, ['structure', 'protection']),
     part('fire_engine_windscreen', 'Fire engine windscreen', pileSize, ['glazing']),
     part('fire_engine_dashboard', 'Fire engine dashboard', pileSize, ['structure']),
@@ -143,6 +143,12 @@ local fireEngineStowed = {
       seat_far: vehicles.through('cab', 'door_far'),
       crew_bench: vehicles.through('cab', 'crew_door_near'),
     }, work={
+      front_axle: vehicles.kindWork('axle', 'steered_axle_heavy', 'fire_engine_chassis', 'front_axle'),
+      rear_axle_0: vehicles.kindWork('axle', 'beam_axle_truck', 'fire_engine_chassis', 'rear_axle'),
+      front_wheel_brake_disc: vehicles.kindWork('brake', 'brake_disc_heavy', 'steered_axle_heavy_bare', 'brake_disc'),
+      front_wheel_caliper: vehicles.kindWork('brake', 'brake_caliper_heavy', 'steered_axle_heavy_bare', 'brake_caliper'),
+      rear_inner_wheel_0_brake_disc: vehicles.kindWork('brake', 'brake_disc_heavy', 'beam_axle_truck_bare', 'brake_disc'),
+      rear_inner_wheel_0_caliper: vehicles.kindWork('brake', 'brake_caliper_heavy', 'beam_axle_truck_bare', 'brake_caliper'),
       front_wheel: { service: vehicles.wheelService(vehicles.truckRimHub), site: { provider: 'steered_axle_heavy_bare', key: 'wheel' } },
       rear_wheel: { service: vehicles.wheelService(vehicles.truckRimHub), site: { provider: 'beam_axle_truck_bare', key: 'rear_wheel' } },
       rear_inner_wheel: { service: vehicles.wheelService(vehicles.truckRimHub), site: { provider: 'beam_axle_truck_bare', key: 'rear_inner_wheel' } },
@@ -150,6 +156,8 @@ local fireEngineStowed = {
       gearbox: vehicles.kindWork('transmission', 'gearbox_heavy', 'engine_i6_heavy_diesel', 'gearbox'),
       prop_shaft_0: vehicles.kindWork('shaft', 'prop_shaft_long', 'gearbox_heavy_automatic', 'front_prop_shaft'),
       prop_shaft_1: vehicles.kindWork('shaft', 'prop_shaft_long', 'gearbox_heavy_automatic', 'rear_prop_shaft'),
+      engine: vehicles.kindWork('power', 'engine_heavy_six', 'fire_engine_chassis', 'engine'),
+      exhaust: vehicles.kindWork('exhaust', 'exhaust_long', 'fire_engine_chassis', 'exhaust'),
     }) },
   ],
 }))

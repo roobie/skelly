@@ -32,6 +32,10 @@ export class PlayerControls {
   private offUsePressed = false;
   private offUseDown = false;
   private stanceTogglePressed: StanceToggle | undefined;
+  private jumpDown = false;
+  private jumpPressed = false;
+  private jumpReleased = false;
+  private jumpCancelled = false;
   private readonly ports: PlayerControlPorts;
   constructor(ports: PlayerControlPorts) {
     this.ports = ports;
@@ -50,6 +54,31 @@ export class PlayerControls {
     this.offUsePressed = false;
     this.offUseDown = false;
     this.stanceTogglePressed = undefined;
+    // A binding the cancellation kept is still held by the same owner.
+    if (this.jumpDown && !this.ports.held('movement.jump')) {
+      this.jumpDown = false;
+      this.jumpPressed = false;
+      this.jumpReleased = false;
+      this.jumpCancelled = true;
+    }
+  }
+  /** The jump binding went down or up; a second binding for it changes nothing while the first is held. */
+  pressJump(): void {
+    if (!this.jumpDown) {
+      this.jumpDown = true;
+      this.jumpPressed = true;
+    }
+  }
+  releaseJump(): void {
+    if (this.jumpDown && !this.ports.held('movement.jump')) {
+      this.jumpDown = false;
+      this.jumpReleased = true;
+    }
+  }
+  consumeJumpEdges(): void {
+    this.jumpPressed = false;
+    this.jumpReleased = false;
+    this.jumpCancelled = false;
   }
   pressRightMouse(): void {
     this.rightMousePressed = true;
@@ -163,6 +192,9 @@ export class PlayerControls {
       right: on('movement.right') - on('movement.left'),
       lean: on('player.lean-right') - on('player.lean-left'),
       jump: this.ports.held('movement.jump') || this.ports.held('noclip.ascend'),
+      jumpPressed: this.jumpPressed,
+      jumpReleased: this.jumpReleased,
+      jumpCancelled: this.jumpCancelled,
       sprint: this.ports.held('movement.sprint'),
       walk: this.walking,
       useDominant: this.dominantUsePressed,

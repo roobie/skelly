@@ -2483,6 +2483,43 @@ velocity. Ground, a ladder or water gives the body purchase. Even a sinking play
 turn back before reaching the bed; see `DESIGN.md`, "Water". See
 `packages/engine/src/game/player.ts`, `steer`, and `packages/engine/src/game/session.ts`, `advancePlayerBody`.
 
+### Climbing
+
+A ledge is whatever walking's collision says it is: a wall, a counter, a car's bonnet or a fighting vehicle's hull
+are one question to one query, so no vehicle or furniture kind is named and a modded one needs no climbing data. The
+query looks only at the obstruction or drop right in front, so a climb never skips a fence to reach a roof behind it,
+and it checks the whole body's way there. Vehicles are swept, so nothing thin on a build is passed through; blocks and
+other bodies are sampled along the way, so a corner clipped by less than one sample's step can be passed. A landing must
+hold the body on one walkable plane, so neither a corner nor a narrow rail above a deck is one. What the hand grips is
+checked for as long as the climb or a push off it needs it, apart from the landing, and something standing in front is
+never read as a drop. See `packages/engine/src/core/ledge.ts`, `findLedge`; the figures are in
+`packages/mods/skelly.body/player.jsonnet`, `player`.
+
+Jump and climb share one press. Where nothing can be climbed, the jump starts at once, because waiting there would tax
+every jump for a feature it does not use. Where something can, the press waits long enough to tell a tap from a hold.
+A held press does not chain jumps: a player holding on through a climb must not be launched off the top. Letting go
+drops, and pressing again straight away pushes off the face, so leaving a climb is a choice rather than an accident.
+See `packages/engine/src/game/ledgeInput.ts`, `LedgeInput`.
+
+A climb costs a hand and, above a comfortable height, stamina that grows with the load. There is no separate weight
+limit: the load limit is where that cost passes what the survivor's stamina can ever hold, so it depends on the height
+and the survivor. It is paid once at the start and not refunded, stamina does not recover while climbing, and a
+descent is free. See `packages/engine/src/core/ledgeEffort.ts`, `ledgeQuote`.
+
+Speed and price also depend on the climber, through the same modifiers and curves that other abilities use, and
+movement code names no skill; see `packages/mods/skelly.body/player.jsonnet`, `player`. Neither changes reach. Only
+a climb up that costs something and arrives gives practice, and each place gives it once until the survivor has
+slept, so one box cannot be climbed for experience. The lower climbs stop teaching early. See
+`packages/engine/src/core/climbPractice.ts`, `practiseClimb`.
+
+The hands finish what they are doing first, so a swing in the air refuses the climb. Taking the grip ends every gesture
+still held, since its release would otherwise act in the middle of the climb. A climb sets the player down as walking
+would, so what lies there is trodden on, though nothing is landed on hard.
+
+A climb is not saved, and a recording that starts drops one in the live game. A save taken part way holds the body
+where it is, so a load is an ordinary stand or fall; a saved half-climb would have to be checked against a world that
+may have changed under it. See `packages/presentation/src/presentation/play.ts`, `startInputRecorder`.
+
 ### Landing injuries
 
 A fall loads the body at terrain contact, not at its highest point: catching a
@@ -4250,10 +4287,11 @@ resting on a thin plate must not invalidate the plate below it.
 
 Every named support must carry the add-on's required word: adding that word is enough
 to make a part a support, without giving `structure` a second meaning. See
-`packages/engine/src/core/inventory.ts`, `Inventory.vehiclePlacementRefusal`. A player-fitted plate
-belongs with add-ons because it proves support chains without bringing scratch-building
-forward. See `packages/mods/skelly.ground-vehicles/vehicles.jsonnet`, `mounting_plate`, and
-`packages/skelly-assets/models/kits/vehicle-parts.libsonnet`, `mounting_plate`.
+`packages/engine/src/core/inventory.ts`, `Inventory.vehiclePlacementRefusal`.
+
+**A load floor the player fits** is a plate at a place a blueprint leaves empty, not an add-on:
+placing floors freely belongs to scratch-building. See `packages/deadvox/docs/vehicles.md`,
+"Places the factory leaves empty".
 
 A stopped or refused job must not orphan or duplicate the selected part, so vehicle work is the
 part job a housing has, held by the vehicle: a fit takes its spare at Start, one job runs per
@@ -4385,7 +4423,14 @@ when a column unloads. Parked vehicles retain their derived world collision.
 **Cargo space.** Storage travels with its part so losing a wall does not lose the
 load. Its shape owns its capacity rather than a second authored size; floor area alone
 counts so open beds and enclosed boxes hold cargo alike. See `packages/engine/src/core/cargoSpace.ts`,
-`cargoGrid` and `cargoSpaceItem`.
+`cargoGrid` and `cargoSpaceItem`. What one can do off its vehicle is in
+`packages/deadvox/docs/vehicles.md`, "A cargo space off the vehicle", and how a fitted one is reached in
+`packages/deadvox/docs/vehicles.md`, "Reaching a cargo space".
+
+A fitted space is reserved room, not matter (#1124): what bodies, shots and aim meet is the
+floor and parts around it, so an open bed stays open. Fit checks and the vehicle's inertia
+still read its room, so nothing is built into it and its mass keeps its spread. See
+`packages/engine/src/core/cargoSpace.ts`, `roomBoxes`.
 
 Creation and drag sizing follow #1124: a rectangle bounded by the free region is the
 complete form of choosing a size, leaving a suggested size additive. Rectangles match
