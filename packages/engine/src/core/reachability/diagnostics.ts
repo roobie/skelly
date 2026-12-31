@@ -5,7 +5,7 @@ import type { RecipeDef, Registry } from '../content.ts';
 import { ONE_RAT } from '../exactLinear.ts';
 import { isMachine } from '../machineWork.ts';
 import { recipeSkillRequirements } from '../recipeSkills.ts';
-import type { ClosureInput, ClosureResult } from './closure.ts';
+import { type ClosureInput, type ClosureResult, usableFirestarter } from './closure.ts';
 import {
   type BalanceDemand,
   type BalanceGoal,
@@ -249,11 +249,7 @@ const recipeProcessDiagnostics = (
       message: `processor "${processor}" is neither placed nor craftable in this world`,
     });
   }
-  const lit = [...closure.presentItems].some((id) => {
-    const igniter = registry.items.get(id)?.igniter;
-    return igniter !== undefined && (closure.itemCharge.get(id) ?? 0) >= igniter.perIgnition;
-  });
-  if (!lit) {
+  if (!usableFirestarter(registry, closure.presentItems, closure.itemCharge)) {
     issues.push({
       recipe: recipe.id,
       path: '.processor',

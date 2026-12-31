@@ -279,6 +279,17 @@ const seedItemCharges = (
   return map;
 };
 
+/** Whether anything obtainable strikes a light: an igniter with the charge for one ignition. */
+export const usableFirestarter = (
+  registry: Registry,
+  present: Iterable<string>,
+  charge: ReadonlyMap<string, number>,
+): boolean =>
+  [...present].some((id) => {
+    const igniter = registry.items.get(id)?.igniter;
+    return igniter !== undefined && (charge.get(id) ?? 0) >= igniter.perIgnition;
+  });
+
 const demandKey = (d: BalanceDemand): string =>
   `${stockKey(d.stock)}:${d.amount.num}/${d.amount.den}:${d.requireEmpty ? '1' : '0'}`;
 
@@ -887,7 +898,7 @@ class ClosureState {
       case 'litLight':
         return this.litLights.has(req.item);
       case 'firestarter':
-        return this.hasUsableFirestarter();
+        return usableFirestarter(this.registry, this.presentItems, this.itemCharge);
       case 'heat':
         return [...this.registry.furniture.values()].some(
           ({ id, heatSource }) =>
@@ -937,16 +948,6 @@ class ClosureState {
     return requires.every((req) =>
       'anyOf' in req ? req.anyOf.some((atom) => this.atomicRequirementMet(atom)) : this.atomicRequirementMet(req),
     );
-  }
-
-  private hasUsableFirestarter(): boolean {
-    for (const id of this.presentItems) {
-      const ig = this.registry.items.get(id)?.igniter;
-      if (ig && (this.itemCharge.get(id) ?? 0) >= ig.perIgnition) {
-        return true;
-      }
-    }
-    return false;
   }
 
   private canTurnOnLight(itemId: string, hasFirestarter: boolean): boolean {
@@ -1082,7 +1083,7 @@ class ClosureState {
 
   refreshDerivedFacts(): boolean {
     let changed = this.refreshPowerFacts();
-    const hasFirestarter = this.hasUsableFirestarter();
+    const hasFirestarter = usableFirestarter(this.registry, this.presentItems, this.itemCharge);
     const hasMeleeTarget = this.hasAttainableMeleeTarget();
     for (const item of this.registry.items.values()) {
       if (!this.litLights.has(item.id) && this.canTurnOnLight(item.id, hasFirestarter)) {
