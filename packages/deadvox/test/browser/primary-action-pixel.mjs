@@ -15,6 +15,7 @@ import { inventorySelectionChanged } from './inventory-selection.ts';
 import { lookTo } from './lookInput.mjs';
 import { observationPlugin, timePhase } from './primary-action-observation.mjs';
 import { enterLoadedWorld, loadStartScreen, openStagePage, playTestUrl } from './primaryActionPage.mjs';
+import { auditSamplers } from './sampler-budget.mjs';
 import {
   downedActorFlow,
   savedBodyEvictionFlow,
@@ -774,6 +775,9 @@ const visorRatios = (page) =>
 // (`packages/deadvox/package.json`, "test:ui-browser"). `timePhase` logs each phase's start and
 // `enterLoadedWorld` each readiness change, so the last lines before a kill name the stuck phase and the part that
 // stayed false.
+/** @type {Awaited<ReturnType<typeof auditSamplers>>[]} */
+const samplerAudits = [];
+
 /**
  * @param {Browser} chromium
  * @param {ViewportSize} viewport
@@ -781,6 +785,7 @@ const visorRatios = (page) =>
 const newStagePage = async (chromium, viewport) => {
   const stagePage = await openStagePage(chromium, viewport);
   stagePage.page.setDefaultTimeout(0);
+  samplerAudits.push(await auditSamplers(stagePage.page));
   return stagePage;
 };
 
@@ -1942,6 +1947,10 @@ try {
     lake: lakeChecks,
   };
   await checks[group](browser, port);
+  assert.ok(samplerAudits.length > 0, 'the group opened no audited page');
+  for (const samplerAudit of samplerAudits) {
+    await samplerAudit.verify();
+  }
 } finally {
   const launched = browser;
   if (launched) {

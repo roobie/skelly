@@ -10,6 +10,7 @@ read_if:
   - you're interpreting or changing debug draw submission counters
   - you're changing crowd pose texture transfers
   - you're changing shader warm-up, first-frame GPU readiness or the point-light shader loop
+  - you're adding a material map, a shadow slot or a lighting data texture to lit shaders, or a world fails to load over texture units
   - you're changing fabric shader sharing or rubber bump shading
   - you're changing held or worn model invalidation or material lifetime
   - you're changing how vehicle bodies reflect the sky, their clear coats or the option that switches them
@@ -156,6 +157,12 @@ The sky reflection every model takes is spread by the paint's own roughness, so 
 - Reflections dim per fragment by the same sky visibility that dims ambient light, so a car in a garage does not mirror a sky it cannot see.
 - A coat is finish content because how glossy a paint is belongs with the paint. A coat carries its own metalness: the older finishes raised metalness to stand in for gloss, and under a real coat that stand-in would tint the highlight. Glass carries a coat too, so that windows reflect.
 - The finished programs compile in the scene's warm-up even with the option off, so switching it during play does not stall.
+
+## Fragment sampler budget
+
+No fragment shader may read more samplers than WebGL 2 guarantees every device (`packages/deadvox/test/browser/sampler-budget.mjs`, `GUARANTEED_FRAGMENT_SAMPLERS`), counting array sizes. A desktop or software renderer usually offers more, so a program over the guarantee works on the runner and then fails to link on a narrower device, where no world loads (#2820). The browser guard therefore counts every linked program's samplers instead of trusting a successful link; see `packages/deadvox/test/browser/sampler-budget.mjs`, `auditSamplers`.
+
+Lit materials sit closest to the budget, because every lamp's shadow cube, both beams, the sun, the sky environment and the material's own maps add to the lighting data. So lighting data that shares a format, a filter and an upload rhythm shares one texture: see `packages/presentation/src/render/capsuleShadows.ts`, `capsuleLayout`, and `packages/presentation/src/render/skylight.ts`, `regionIndex`. Roof heights, the sky volume and the reach grid stay apart, because packing them would couple unrelated uploads or change how they interpolate. A new map, shadow slot or lighting texture has to fit the same budget, on every GPU alike: a second layout for weak devices would be another rendering path to keep tested.
 
 ## Performance diagnostics
 

@@ -1,7 +1,7 @@
 // biome-ignore lint/performance/noNamespaceImport: module namespace is required to spy on the synchronous build.
 import * as skyTransport from '@skelly/engine/internal/core/skyTransport.ts';
 import { graphicsTuningOf } from '@skelly/engine/look';
-import type { Vec3 } from '@skelly/engine/world';
+import { CHUNK, type Vec3 } from '@skelly/engine/world';
 import { BoxGeometry, Mesh, MeshLambertMaterial, ShaderLib } from 'three';
 import { expect, it, vi } from 'vitest';
 import { skyFixture } from './fixtures/sky.ts';
@@ -48,7 +48,7 @@ it('draws dimmed sky, at or below the cap, for a field the cache has not built, 
   expect(fixture.sky.at(inside)).toBeGreaterThan(0);
   expect(fixture.sky.at(inside)).toBeLessThanOrEqual(fixture.unbuiltSkyCap);
   const { uniforms } = fixture.shader();
-  const { data } = uniforms.uSkyRegions!.value.image;
+  const { data } = uniforms.uSkyTable!.value.image;
   expect(data[3]).toBe(0);
   fixture.complete();
   fixture.update();
@@ -96,6 +96,47 @@ it('prebuilds a loaded margin field before it enters view without expanding GPU 
   expect(withMargin.sky.inspect()[0]!.resident).toBe(true);
 });
 
+it('packs each grid cell’s candidate fields behind the region records, four to a texel, across rows', () => {
+  // Stacked boxes share chunks, so cells list several candidates and the references cross texel boundaries.
+  const boxes = Array.from({ length: 6 }, (_, i) => ({
+    min: [4 + i * 20, 1, 4] as Vec3,
+    max: [4 + i * 20 + 30, 10, 13] as Vec3,
+  }));
+  const fixture = skyFixture(boxes);
+  fixture.update();
+  const { uniforms } = fixture.shader();
+  const { data, width } = uniforms.uSkyTable!.value.image;
+  const { x: gridStart, y: referenceStart } = uniforms.uSkySections!.value;
+  const origin = uniforms.uSkyGridOrigin!.value;
+  const size = uniforms.uSkyGridSize!.value;
+  expect(referenceStart).toBeGreaterThan(width);
+  let longest = 0;
+  for (let z = 0; z < size.y; z++) {
+    for (let x = 0; x < size.x; x++) {
+      const [start, count] = data.slice((gridStart + x + size.x * z) * 4);
+      const listed = Array.from({ length: count }, (_, i) => data[referenceStart * 4 + start + i]);
+      const low = [(origin.x + x) * CHUNK, (origin.y + z) * CHUNK];
+      const overlapping = fixture.fields.fields.flatMap(({ bounds: { min, max } }, index) =>
+        min[0] < low[0]! + CHUNK && max[0] > low[0]! && min[2] < low[1]! + CHUNK && max[2] > low[1]! ? [index] : [],
+      );
+      expect(listed).toEqual(overlapping);
+      longest = Math.max(longest, count);
+    }
+  }
+  expect(longest).toBeGreaterThan(1);
+  fixture.fields.fields.forEach(({ bounds: { min } }, index) => {
+    expect(Array.from(data.slice(index * 12, index * 12 + 3))).toEqual(min);
+  });
+});
+
+it('allocates a table and compiles with no fields at all', () => {
+  const fixture = skyFixture([]);
+  fixture.update();
+  const { data } = fixture.shader().uniforms.uSkyTable!.value.image;
+  expect(data.length).toBeGreaterThan(0);
+  expect(fixture.sky.at(inside)).toBe(1);
+});
+
 it('does not request unavailable lighting dependencies in a partial recorded world', () => {
   const fixture = skyFixture();
   fixture.world.removeChunk(0, 0, 0);
@@ -119,7 +160,7 @@ it('patches a late lit mesh without a geometry or entity revision', () => {
     fragmentShader: ShaderLib.lambert.fragmentShader,
   };
   material.onBeforeCompile(shader as never, null as never);
-  expect(shader.uniforms.uSkyRegions!.value).toBe(fixture.shader().uniforms.uSkyRegions!.value);
+  expect(shader.uniforms.uSkyTable!.value).toBe(fixture.shader().uniforms.uSkyTable!.value);
 });
 
 it('discards a worker completion after a roof edit instead of publishing stale full sky', () => {

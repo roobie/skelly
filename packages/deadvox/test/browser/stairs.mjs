@@ -10,10 +10,12 @@ import process from 'node:process';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 
+import senses from '../../../mods/skelly.senses/senses.json' with { type: 'json' };
 import { launchChromium } from './chromium.mjs';
 import { gameUrl, inlineStartMod, stageLookBaseline } from './gameUrl.mjs';
 import { holdAction, pressAction, tapAction } from './input-actions.mjs';
 import { lookTo } from './lookInput.mjs';
+import { auditSamplers } from './sampler-budget.mjs';
 import { waitForSimulation } from './simulation-wait.mjs';
 import { skySelectionProof } from './sky-selection.mjs';
 import { initializeSkyTiming, skyTimingPlugin, summarizeSkyTiming } from './sky-timing.mjs';
@@ -258,6 +260,8 @@ try {
     : { width: 640, height: 400 };
   const page = await browser.newPage({ viewport });
   openedPage = page;
+  // The render-free mode draws nothing, so it links no program to audit.
+  const samplerAudit = browserStageMode(stageName) === 'pixel' ? await auditSamplers(page) : undefined;
   /** @type {Record<string, unknown>[]} */
   const states = [];
   /** @type {string[]} */
@@ -2042,6 +2046,25 @@ try {
   } else if (mode === 'lighting-atlas') {
     ({ secondSlotProof } = await lightingAtlasProofs());
   }
+  if (mode === 'lighting-cellar') {
+    // Shows the audit saw the fullest lit program: a mapped, sky-lit receiver with every lamp's and beam's shadow.
+    const lamp = senses.senses.find((sense) => sense.id === 'player')?.light;
+    assert.ok(lamp, 'the player sense owns the lamp slots');
+    await samplerAudit?.witness({
+      map: 1,
+      envMap: 1,
+      dfgLUT: 1,
+      uReachGrid: 1,
+      uCapsules: 1,
+      uSkyVolume: 1,
+      uSkyTable: 1,
+      uSkyHeights: 1,
+      directionalShadowMap: 1,
+      spotShadowMap: lamp.renderedBeamLimit,
+      pointShadowMap: lamp.heldLamps + lamp.droppedLamps,
+    });
+  }
+  await samplerAudit?.verify();
   assert.deepEqual(errors, []);
   const resultFile = isLightingMode ? `result-${mode}.json` : 'result.json';
   await writeFile(
