@@ -102,7 +102,7 @@ import {
   getGeneratorsByLiquid,
   isEssentialShelterPiece,
 } from './staticIndex.ts';
-import { extractVehicleSources } from './vehicleSources.ts';
+import { extractVehicleSources, type VehicleRuntimeDescriptor } from './vehicleSources.ts';
 
 export interface SiteFoldOptions {
   readonly withoutSources?: ReadonlySet<string> | undefined;
@@ -1852,6 +1852,7 @@ export interface BuildWorldClosureParams {
   readonly memo?: RegistryReadMemo | undefined;
   readonly destructibleMode?: 'all' | 'nonEssentialRemovable' | undefined;
   readonly expandedBounds?: ((bounds: WorldBounds) => void) | undefined;
+  readonly vehicleDescriptors?: ((descriptors: readonly VehicleRuntimeDescriptor[]) => void) | undefined;
 }
 
 const augmentHousingCraftMints = (
@@ -2134,6 +2135,7 @@ export const buildWorldClosureInput = (params: BuildWorldClosureParams): Closure
   }
   addInitialRepairOpportunities(registry, workingBounds, sink);
   params.expandedBounds?.(workingBounds);
+  params.vehicleDescriptors?.(vehicleOut.vehicleDescriptors);
 
   const initialItemFilledLiquids = new Map<string, Set<string>>();
   for (const [itemId, entry] of workingBounds.items) {

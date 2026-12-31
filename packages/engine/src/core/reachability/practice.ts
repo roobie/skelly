@@ -110,6 +110,7 @@ export interface PracticeModifierState {
   readonly registry: Registry;
   readonly startAttributes?: Readonly<Record<string, number>> | undefined;
   readonly presentItems: ReadonlySet<string>;
+  readonly presentModifierItems?: ReadonlySet<string> | undefined;
   readonly mayHaveTwo: (itemType: string) => boolean;
   readonly extraHeldItems?: readonly { readonly type: string; readonly count: number }[] | undefined;
 }
@@ -212,12 +213,19 @@ const collectModifierChoices = (
   targetKind: 'effect' | 'attribute',
   targetName: string,
 ): CollectedModifiers | 'unrecognised' => {
+  const baseItems = state.presentModifierItems ?? state.presentItems;
+  const collected: CollectedModifiers = { byWearSlot: new Map(), heldChoices: [] };
+  if (baseItems.size === 0 && !(state.extraHeldItems && state.extraHeldItems.length > 0)) {
+    return collected;
+  }
   const extraCounts = new Map<string, number>();
   for (const extra of state.extraHeldItems ?? []) {
-    extraCounts.set(extra.type, (extraCounts.get(extra.type) ?? 0) + extra.count);
+    if (state.registry.items.get(extra.type)?.modifiers?.length) {
+      extraCounts.set(extra.type, (extraCounts.get(extra.type) ?? 0) + extra.count);
+    }
   }
-  const collected: CollectedModifiers = { byWearSlot: new Map(), heldChoices: [] };
-  for (const itemId of new Set<string>([...state.presentItems, ...extraCounts.keys()])) {
+  const candidates = extraCounts.size === 0 ? baseItems : new Set<string>([...baseItems, ...extraCounts.keys()]);
+  for (const itemId of candidates) {
     const def = state.registry.items.get(itemId);
     if (
       def &&

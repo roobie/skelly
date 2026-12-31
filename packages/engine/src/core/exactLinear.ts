@@ -29,7 +29,11 @@ export const lcm = (left: bigint, right: bigint): bigint => {
 
 export const bitLength = (value: bigint): number => {
   const abs = value < 0n ? -value : value;
-  return abs === 0n ? 0 : abs.toString(2).length;
+  if (abs < 0x1_0000_0000n) {
+    return abs === 0n ? 0 : 32 - Math.clz32(Number(abs));
+  }
+  const hex = abs.toString(16);
+  return (hex.length - 1) * 4 + (32 - Math.clz32(Number.parseInt(hex[0]!, 16)));
 };
 
 export const rat = (num: bigint, den = 1n): Rational => {

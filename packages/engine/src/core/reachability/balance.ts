@@ -52,7 +52,6 @@ export interface BalanceProducerIndex {
 
 export interface BalanceContext {
   readonly admittedOps: readonly Operation[];
-  readonly getAdmittedOps?: (() => readonly Operation[]) | undefined;
   readonly excludeOpId?: string | undefined;
   readonly producerIndex?: BalanceProducerIndex | undefined;
   readonly getProducerIndex?: (() => BalanceProducerIndex) | undefined;
@@ -1134,24 +1133,6 @@ const verifyFeasibleResult = (
   return { kind: 'internal', reason: verdict === 'magnitude' ? 'magnitude-limit' : 'invalid-certificate' };
 };
 
-const opTouchesActiveSkill = (op: Operation, activeSkillLevels: ReadonlySet<string>): boolean => {
-  for (const award of op.awards) {
-    if (award.gain !== 'unbounded' && award.gain.num <= 0n) {
-      continue;
-    }
-    const prefix = `${award.skill}:`;
-    for (const slKey of activeSkillLevels) {
-      if (slKey.startsWith(prefix)) {
-        const lvl = Number(slKey.slice(prefix.length));
-        if (lvl >= award.from && lvl < award.tier) {
-          return true;
-        }
-      }
-    }
-  }
-  return false;
-};
-
 interface ActiveDualTargets {
   readonly activeStockDuals: ReadonlyMap<string, Rational>;
   readonly activeSkillDuals: ReadonlyMap<string, Rational>;
@@ -1176,21 +1157,6 @@ const collectActiveDualTargets = (verifyModel: RationalModel, dual: readonly Rat
     }
   }
   return { activeStockDuals, activeSkillDuals };
-};
-
-const opHasPositiveDualBenefit = (ctx: BalanceContext, op: Operation, targets: ActiveDualTargets): boolean => {
-  if (targets.activeStockDuals.size > 0) {
-    let touches = false;
-    emitOpStockOutputs(ctx, op, (key) => {
-      if (targets.activeStockDuals.has(key)) {
-        touches = true;
-      }
-    });
-    if (touches) {
-      return true;
-    }
-  }
-  return targets.activeSkillDuals.size > 0 && opTouchesActiveSkill(op, new Set(targets.activeSkillDuals.keys()));
 };
 
 const addBoundedProduct = (acc: Rational, y: Rational, mult: Rational, maxBits: number): Rational | undefined => {
@@ -1386,9 +1352,6 @@ const omittedOpSatisfiesDual = (
   targets: ActiveDualTargets,
   maxBits: number,
 ): boolean => {
-  if (!opHasPositiveDualBenefit(ctx, op, targets)) {
-    return true;
-  }
   const benefit = dualOpBenefit(ctx, op, targets, maxBits);
   if (!benefit) {
     return false;
@@ -1408,41 +1371,60 @@ const omittedOpSatisfiesDual = (
   return ratCompare(minCost, benefit) >= 0n;
 };
 
-const omittedOpsSatisfyDual = (params: {
+const addUnseenOps = (
+  out: Map<string, Operation>,
+  ops: readonly Operation[] | undefined,
+  excludeOpId: string | undefined,
+  includedOpIds: ReadonlySet<string>,
+): void => {
+  for (const op of ops ?? []) {
+    if (op.id !== excludeOpId && !includedOpIds.has(op.id)) {
+      out.set(op.id, op);
+    }
+  }
+};
+
+interface ShortfallCheck {
   readonly ctx: BalanceContext;
+  readonly index: BalanceProducerIndex;
   readonly verifyModel: RationalModel;
-  readonly dual: readonly Rational[];
   readonly includedOpIds: ReadonlySet<string>;
-  readonly maxBits: number;
-}): boolean => {
-  const { ctx, verifyModel, dual, includedOpIds, maxBits } = params;
+}
+
+const omittedOpsSatisfyDual = (check: ShortfallCheck, dual: readonly Rational[], maxBits: number): boolean => {
+  const { ctx, index, verifyModel, includedOpIds } = check;
   const targets = collectActiveDualTargets(verifyModel, dual);
   if (targets.activeStockDuals.size === 0 && targets.activeSkillDuals.size === 0) {
     return true;
   }
-  const ops = ctx.getAdmittedOps?.() ?? ctx.admittedOps;
-  for (const op of ops) {
-    if (op.id !== ctx.excludeOpId && !includedOpIds.has(op.id) && !omittedOpSatisfiesDual(ctx, op, targets, maxBits)) {
+  const candidates = new Map<string, Operation>();
+  for (const key of targets.activeStockDuals.keys()) {
+    addUnseenOps(candidates, index.byStockKey.get(key), ctx.excludeOpId, includedOpIds);
+  }
+  for (const slKey of targets.activeSkillDuals.keys()) {
+    const skill = slKey.slice(0, slKey.lastIndexOf(':'));
+    addUnseenOps(candidates, index.finiteAwardsBySkill.get(skill), ctx.excludeOpId, includedOpIds);
+    addUnseenOps(candidates, index.unboundedAwardsBySkill.get(skill), ctx.excludeOpId, includedOpIds);
+  }
+  for (const op of candidates.values()) {
+    if (!omittedOpSatisfiesDual(ctx, op, targets, maxBits)) {
       return false;
     }
   }
   return true;
 };
 
-const verifyShortfallResult = (params: {
-  ctx: BalanceContext;
-  verifyModel: RationalModel;
-  includedOpIds: ReadonlySet<string>;
-  tableau: SparseTableau;
-  rowScales: readonly bigint[];
-  finalMult: bigint;
-  limits: BalanceLimits;
-}): BalanceResult => {
-  const { ctx, verifyModel, includedOpIds, tableau, rowScales, finalMult, limits } = params;
+const verifyShortfallResult = (
+  check: ShortfallCheck,
+  built: { readonly tableau: SparseTableau; readonly rowScales: readonly bigint[] },
+  finalMult: bigint,
+  limits: BalanceLimits,
+): BalanceResult => {
+  const { verifyModel } = check;
   const dual: Rational[] = [];
   for (let r = 0; r < verifyModel.rows.length; r += 1) {
-    const objSlack = tableau.objective.get(verifyModel.numVars + r) ?? 0n;
-    const scale = limits.testTamper === 'rowScale' && objSlack > 0n ? rowScales[r]! + 1n : rowScales[r]!;
+    const objSlack = built.tableau.objective.get(verifyModel.numVars + r) ?? 0n;
+    const scale = limits.testTamper === 'rowScale' && objSlack > 0n ? built.rowScales[r]! + 1n : built.rowScales[r]!;
     dual.push(rat(scale * objSlack, finalMult));
   }
   if (limits.testTamper === 'dual' && dual.length > 0) {
@@ -1455,7 +1437,7 @@ const verifyShortfallResult = (params: {
   }
   const verdict = verifyDual(verifyModel, dual, limits.maxBigIntBits);
   if (verdict === 'ok') {
-    if (!omittedOpsSatisfyDual({ ctx, verifyModel, dual, includedOpIds, maxBits: limits.maxBigIntBits })) {
+    if (!omittedOpsSatisfyDual(check, dual, limits.maxBigIntBits)) {
       return { kind: 'internal', reason: 'invalid-certificate' };
     }
     return { kind: 'shortfall', scarce: extractScarceStocks(verifyModel, dual) };
@@ -1472,7 +1454,8 @@ export const solveBalanceTracked = (ctx: BalanceContext, goal: BalanceGoal): Tra
   }
   const index = ctx.getProducerIndex?.() ?? ctx.producerIndex ?? buildBalanceProducerIndex(ctx);
   const slice = collectRelevantSlice(ctx, goal, index);
-  const built = buildScaledTableau(buildRationalModelFromSlice(ctx, goal, slice), limits);
+  const verifyModel = buildRationalModelFromSlice(ctx, goal, slice);
+  const built = buildScaledTableau(verifyModel, limits);
   if (!built) {
     return { result: { kind: 'internal', reason: 'magnitude-limit' }, touchedOpIds: slice.touchedOpIds };
   }
@@ -1480,19 +1463,15 @@ export const solveBalanceTracked = (ctx: BalanceContext, goal: BalanceGoal): Tra
   if (outcome.kind === 'internal') {
     return { result: outcome, touchedOpIds: slice.touchedOpIds };
   }
-  const verifyModel = buildRationalModelFromSlice(ctx, goal, slice);
   const result =
     outcome.kind === 'reachedOne'
       ? verifyFeasibleResult(verifyModel, built.tableau, limits)
-      : verifyShortfallResult({
-          ctx,
-          verifyModel,
-          includedOpIds: slice.opIds,
-          tableau: built.tableau,
-          rowScales: built.rowScales,
-          finalMult: outcome.finalMult,
+      : verifyShortfallResult(
+          { ctx, index, verifyModel, includedOpIds: slice.opIds },
+          built,
+          outcome.finalMult,
           limits,
-        });
+        );
   return { result, touchedOpIds: slice.touchedOpIds };
 };
 

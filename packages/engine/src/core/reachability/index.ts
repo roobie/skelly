@@ -21,6 +21,7 @@ import {
   resolveStartBlockAtCell,
 } from './siteFold.ts';
 import { attachSourceSinkLintInput } from './sourceSinks.ts';
+import type { VehicleRuntimeDescriptor } from './vehicleSources.ts';
 
 export type {
   CapabilityDiagnostic,
@@ -215,6 +216,7 @@ const runReachabilityCore = (
   const { bounds, defaultOutfitMixes } = foldScopeBounds(registry, starts, scope);
   const allowBooks = scope.allowBooks !== false;
   let expandedBounds = bounds;
+  let vehicleDescriptors: readonly VehicleRuntimeDescriptor[] | undefined;
   const closureInput = buildWorldClosureInput({
     registry,
     bounds,
@@ -229,6 +231,9 @@ const runReachabilityCore = (
     memo: scope.memo,
     expandedBounds: (expanded) => {
       expandedBounds = expanded;
+    },
+    vehicleDescriptors: (descriptors) => {
+      vehicleDescriptors = descriptors;
     },
   });
   const closure = computeClosure(closureInput);
@@ -289,7 +294,7 @@ const runReachabilityCore = (
     issues,
     internalErrors,
   };
-  attachSourceSinkLintInput(result, { bounds, closure, withoutSources: scope.withoutSources });
+  attachSourceSinkLintInput(result, { bounds, closure, vehicleDescriptors, withoutSources: scope.withoutSources });
   return result;
 };
 

@@ -1213,23 +1213,27 @@ const validateEverySelection = async (args: readonly string[]): Promise<number> 
   if (args.includes('--pack') || stack === '') {
     return validate(args);
   }
-  let ids: string[];
+  let selections: PackSelection[];
   try {
-    ids = readPackSelections(process.cwd(), stack).flatMap(({ optIn }) => (optIn === undefined ? [] : [optIn]));
+    selections = readPackSelections(process.cwd(), stack);
   } catch {
     // The defaults' run reports why the packs cannot be read.
     return validate(args);
   }
-  if (ids.length === 0) {
+  const [defaults, ...optIns] = selections;
+  const ids = optIns.flatMap(({ optIn }) => (optIn === undefined ? [] : [optIn]));
+  const defaultPack = defaults?.packs[0]?.manifest.id;
+  if (ids.length === 0 || !defaultPack) {
     return validate(args);
   }
   const count = Math.min(availableParallelism(), MAX_OPT_IN_SHARDS, ids.length);
   const size = Math.ceil(ids.length / count);
-  const running = Array.from({ length: count }, (_, shard) =>
-    runShard([...args, ...ids.slice(shard * size, (shard + 1) * size).flatMap((id) => ['--pack', id])]),
-  );
-  // The defaults' own check runs here while the shards run, so it adds no wait after them.
-  const status = validate(args);
+  const shardGroups = Array.from({ length: count }, (_, shard) => ids.slice(shard * size, (shard + 1) * size));
+  const running = shardGroups
+    .slice(1)
+    .map((shardIds) => runShard([...args, ...shardIds.flatMap((id) => ['--pack', id])]));
+  // Shard 0 runs in this process beside defaults so defaults is not checked a fifth time on an extra process.
+  const status = validate([...args, '--pack', defaultPack, ...shardGroups[0]!.flatMap((id) => ['--pack', id])]);
   const shards = await Promise.all(running);
   for (const { output } of shards) {
     process.stdout.write(output);

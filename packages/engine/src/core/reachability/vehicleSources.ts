@@ -290,6 +290,8 @@ interface VehicleEvalContext {
   readonly removalMemo: Map<string, RemovalPlan>;
   readonly restorable: Map<string, RestorableState>;
   readonly fittedIndex: FittedItemIndex;
+  readonly mountItems: ReadonlyMap<string, readonly ItemDef[]>;
+  readonly needsLift: (partId: string) => boolean;
 }
 
 const analyzeFittingRemoval = (ctx: VehicleEvalContext, fittingId: string, visiting: Set<string>): RemovalPlan => {
@@ -304,7 +306,7 @@ const analyzeFittingRemoval = (ctx: VehicleEvalContext, fittingId: string, visit
   const fitting = analysis.byId.get(fittingId);
   if (
     !(fitting && fittingServiceOf(registry, fitting) && canAbsenceCoexistWithKept(analysis, [], [fittingId])) ||
-    partNeedsLiftingGear(registry, fitting.part)
+    ctx.needsLift(fitting.part)
   ) {
     const fail = { removable: false, qualities: {} };
     removalMemo.set(fittingId, fail);
@@ -746,7 +748,7 @@ const removalAfterFitInfo = (
   cover: { readonly clearable: boolean; readonly qualities: Record<string, number> },
 ): { readonly reusableAfterFit: boolean; readonly removeQualities: Record<string, number> } => {
   const { registry, analysis } = ctx;
-  const noLiftingGear = !partNeedsLiftingGear(registry, part);
+  const noLiftingGear = !ctx.needsLift(part);
   const baseService = fitting.service?.qualities ?? registry.items.get(part)?.vehicle?.service?.qualities ?? {};
   const removeQualities: Record<string, number> = { ...baseService, ...cover.qualities };
   const depsClearable = [...transitiveDependents(analysis.dependentsById, fitting.id)].every((depId) => {
@@ -811,30 +813,12 @@ const addonSupportsMatch = (
     return Boolean(rest?.parts.some((p) => ctx.registry.items.get(p)?.vehicle?.capabilities.includes(requiredCap)));
   });
 
-const isCompatibleMountItem = (params: {
-  readonly ctx: VehicleEvalContext;
-  readonly fitting: VehicleFittingDef;
-  readonly mount: string;
-  readonly candId: string;
-  readonly withoutSources: ReadonlySet<string> | undefined;
-}): ItemDef | undefined => {
-  const { ctx, fitting, mount, candId, withoutSources } = params;
-  const { registry } = ctx;
-  if (isAblated(withoutSources, 'item', candId) || partNeedsLiftingGear(registry, candId)) {
-    return undefined;
+const isCompatibleMountItem = (ctx: VehicleEvalContext, fitting: VehicleFittingDef, candDef: ItemDef): boolean => {
+  const veh = candDef.vehicle;
+  if (!(veh && (fitting.service || (veh.addon && veh.service)))) {
+    return false;
   }
-  const candDef = registry.items.get(candId);
-  const veh = candDef?.vehicle;
-  if (!(candDef && veh && veh.mount === mount)) {
-    return undefined;
-  }
-  if (!(fitting.service || (veh.addon && veh.service))) {
-    return undefined;
-  }
-  if (veh.addon && !addonSupportsMatch(ctx, fitting, veh.addon.requires)) {
-    return undefined;
-  }
-  return candDef;
+  return !(veh.addon && !addonSupportsMatch(ctx, fitting, veh.addon.requires));
 };
 
 const collectRestoredSiteParts = (
@@ -949,12 +933,7 @@ const resolveSupportRestoration = (
   };
 };
 
-const tryRestoreMissingFitting = (
-  ctx: VehicleEvalContext,
-  fitting: VehicleFittingDef,
-  sortedItemIds: readonly string[],
-  withoutSources: ReadonlySet<string> | undefined,
-): RestorableState | undefined => {
+const tryRestoreMissingFitting = (ctx: VehicleEvalContext, fitting: VehicleFittingDef): RestorableState | undefined => {
   const service = fittingServiceOf(ctx.registry, fitting);
   if (!service?.mount) {
     return undefined;
@@ -967,9 +946,9 @@ const tryRestoreMissingFitting = (
   if (!cover.clearable) {
     return undefined;
   }
-  const parts = sortedItemIds.filter(
-    (candId) => isCompatibleMountItem({ ctx, fitting, mount: service.mount!, candId, withoutSources }) !== undefined,
-  );
+  const parts = (ctx.mountItems.get(service.mount) ?? [])
+    .filter((candDef) => isCompatibleMountItem(ctx, fitting, candDef))
+    .map((candDef) => candDef.id);
   if (parts.length === 0) {
     return undefined;
   }
@@ -986,8 +965,8 @@ const tryRestoreMissingFitting = (
   };
 };
 
-const computeRestorableFittings = (ctx: VehicleEvalContext, withoutSources: ReadonlySet<string> | undefined): void => {
-  const { registry, analysis, restorable } = ctx;
+const computeRestorableFittings = (ctx: VehicleEvalContext): void => {
+  const { analysis, restorable } = ctx;
   for (const fitting of analysis.fittings) {
     if (canAbsenceCoexistWithKept(analysis, [], [fitting.id])) {
       restorable.set(fitting.id, {
@@ -999,7 +978,6 @@ const computeRestorableFittings = (ctx: VehicleEvalContext, withoutSources: Read
       });
     }
   }
-  const sortedItemIds = [...registry.items.keys()].sort(compareCodeUnits);
   let changed = true;
   while (changed) {
     changed = false;
@@ -1007,7 +985,7 @@ const computeRestorableFittings = (ctx: VehicleEvalContext, withoutSources: Read
       if (restorable.has(fitting.id)) {
         continue;
       }
-      const next = tryRestoreMissingFitting(ctx, fitting, sortedItemIds, withoutSources);
+      const next = tryRestoreMissingFitting(ctx, fitting);
       if (next) {
         restorable.set(fitting.id, next);
         changed = true;
@@ -1016,22 +994,25 @@ const computeRestorableFittings = (ctx: VehicleEvalContext, withoutSources: Read
   }
 };
 
-const buildCandidateFitQualities = (params: {
-  readonly fitting: VehicleFittingDef;
-  readonly candDef: ItemDef;
-  readonly mountCover: { readonly qualities: Record<string, number> };
+interface FittingAccess {
   readonly removal: RemovalPlan;
-  readonly canBeAbsentWithSupports: boolean;
-  readonly supportQualities: Readonly<Record<string, number>>;
-}): Record<string, number> => {
-  const { fitting, candDef, mountCover, removal, canBeAbsentWithSupports, supportQualities } = params;
+  readonly cover: { readonly clearable: boolean; readonly qualities: Record<string, number> };
+  readonly sup: ReturnType<typeof resolveSupportRestoration>;
+}
+
+const buildCandidateFitQualities = (
+  fitting: VehicleFittingDef,
+  candDef: ItemDef,
+  access: FittingAccess,
+  canBeAbsentWithSupports: boolean,
+): Record<string, number> => {
   const fitQualities: Record<string, number> = {
     ...(fitting.service ? fitting.service.qualities : (candDef.vehicle?.service?.qualities ?? {})),
   };
-  mergeQualities(fitQualities, mountCover.qualities);
-  mergeQualities(fitQualities, supportQualities);
+  mergeQualities(fitQualities, access.cover.qualities);
+  mergeQualities(fitQualities, access.sup.qualities);
   if (!canBeAbsentWithSupports) {
-    mergeQualities(fitQualities, removal.qualities);
+    mergeQualities(fitQualities, access.removal.qualities);
   }
   return fitQualities;
 };
@@ -1060,49 +1041,32 @@ const canMountBeAbsent = (
   analysis.handRemoved.has(fitting.id) ||
   canAbsenceCoexistWithKept(analysis, [fitting.id], fitting.supportedBy);
 
-const collectCompatibleFitCandidates = (params: {
-  readonly ctx: VehicleEvalContext;
-  readonly acc: VehicleAccumulator;
-  readonly fitting: VehicleFittingDef;
-  readonly removal: RemovalPlan;
-  readonly mountCover: { readonly clearable: boolean; readonly qualities: Record<string, number> };
-  readonly sup: ReturnType<typeof resolveSupportRestoration>;
-}): FitCandidate[] => {
-  const { ctx, acc, fitting, removal, mountCover, sup } = params;
-  const { registry, analysis } = ctx;
-  const service = fittingServiceOf(registry, fitting);
-  if (!(service?.mount && mountCover.clearable && sup.available)) {
+const collectCompatibleFitCandidates = (
+  ctx: VehicleEvalContext,
+  fitting: VehicleFittingDef,
+  access: FittingAccess,
+): FitCandidate[] => {
+  const service = fittingServiceOf(ctx.registry, fitting);
+  if (!(service?.mount && access.cover.clearable && access.sup.available)) {
     return [];
   }
-  const canBeAbsentWithSupports = canMountBeAbsent(analysis, fitting, sup);
-  if (!(canBeAbsentWithSupports || removal.removable)) {
+  const canBeAbsentWithSupports = canMountBeAbsent(ctx.analysis, fitting, access.sup);
+  if (!(canBeAbsentWithSupports || access.removal.removable)) {
     return [];
   }
   const out: FitCandidate[] = [];
-  for (const candId of [...registry.items.keys()].sort(compareCodeUnits)) {
-    const candDef = isCompatibleMountItem({
-      ctx,
-      fitting,
-      mount: service.mount,
-      candId,
-      withoutSources: acc.withoutSources,
-    });
-    if (!candDef) {
+  for (const candDef of ctx.mountItems.get(service.mount) ?? []) {
+    if (!isCompatibleMountItem(ctx, fitting, candDef)) {
       continue;
     }
-    const fitQualities = buildCandidateFitQualities({
-      fitting,
-      candDef,
-      mountCover,
-      removal,
-      canBeAbsentWithSupports,
-      supportQualities: sup.qualities,
-    });
+    const fitQualities = buildCandidateFitQualities(fitting, candDef, access, canBeAbsentWithSupports);
     out.push({
-      id: candId,
+      id: candDef.id,
       def: candDef,
       fitQualities,
-      ...(sup.requiredSupportGroups.length > 0 ? { requiredSupportGroups: sup.requiredSupportGroups } : {}),
+      ...(access.sup.requiredSupportGroups.length > 0
+        ? { requiredSupportGroups: access.sup.requiredSupportGroups }
+        : {}),
     });
   }
   return out;
@@ -1287,27 +1251,23 @@ const maybeEmitPartRemoveOp = (
   return op.id;
 };
 
-const buildMountSinkDescriptor = (params: {
-  readonly ctx: VehicleEvalContext;
-  readonly fitting: VehicleFittingDef;
-  readonly removal: { readonly removable: boolean; readonly qualities: Record<string, number> };
-  readonly cover: { readonly clearable: boolean; readonly qualities: Record<string, number> };
-  readonly sup: ReturnType<typeof resolveSupportRestoration>;
-  readonly withoutSources: ReadonlySet<string> | undefined;
-}): VehicleMountSinkDescriptor | undefined => {
-  const { ctx, fitting, removal, cover, sup, withoutSources } = params;
-  const { analysis, registry } = ctx;
+const buildMountSinkDescriptor = (
+  ctx: VehicleEvalContext,
+  fitting: VehicleFittingDef,
+  access: FittingAccess,
+): VehicleMountSinkDescriptor | undefined => {
+  const { removal, cover, sup } = access;
   if (!fitting.service?.mount) {
     return undefined;
   }
-  const canBeAbsentWithSupports = canMountBeAbsent(analysis, fitting, sup);
+  const canBeAbsentWithSupports = canMountBeAbsent(ctx.analysis, fitting, sup);
   const fitQualities: Record<string, number> = { ...fitting.service.qualities };
   mergeQualities(fitQualities, cover.qualities);
   mergeQualities(fitQualities, sup.qualities);
   const compatibleItems = new Set<string>();
-  for (const candId of registry.items.keys()) {
-    if (isCompatibleMountItem({ ctx, fitting, mount: fitting.service.mount, candId, withoutSources }) !== undefined) {
-      compatibleItems.add(candId);
+  for (const candDef of ctx.mountItems.get(fitting.service.mount) ?? []) {
+    if (isCompatibleMountItem(ctx, fitting, candDef)) {
+      compatibleItems.add(candDef.id);
     }
   }
   const directSupportGroups = sup.staying
@@ -1331,15 +1291,16 @@ const buildMountSinkDescriptor = (params: {
   };
 };
 
-const recordSingleReplacementCandidate = (params: {
+interface ReplacementEnv {
   readonly ctx: VehicleEvalContext;
   readonly acc: VehicleAccumulator;
   readonly fitting: VehicleFittingDef;
-  readonly cand: FitCandidate;
   readonly mountCover: { readonly clearable: boolean; readonly qualities: Record<string, number> };
   readonly filler: FillerAccessInfo;
-}): void => {
-  const { ctx, acc, fitting, cand, mountCover, filler } = params;
+}
+
+const recordSingleReplacementCandidate = (env: ReplacementEnv, cand: FitCandidate): void => {
+  const { ctx, acc, fitting, mountCover, filler } = env;
   const veh = cand.def.vehicle;
   if (!veh) {
     return;
@@ -1397,15 +1358,8 @@ const recordSingleReplacementCandidate = (params: {
   }
 };
 
-const recordReplacementCandidates = (params: {
-  readonly ctx: VehicleEvalContext;
-  readonly acc: VehicleAccumulator;
-  readonly fitting: VehicleFittingDef;
-  readonly candidates: readonly FitCandidate[];
-  readonly mountCover: { readonly clearable: boolean; readonly qualities: Record<string, number> };
-  readonly filler: FillerAccessInfo;
-}): void => {
-  const { ctx, acc, fitting, candidates, mountCover, filler } = params;
+const recordReplacementCandidates = (env: ReplacementEnv, candidates: readonly FitCandidate[]): void => {
+  const { ctx, acc, fitting, mountCover, filler } = env;
   for (const cand of candidates) {
     const isOrig = cand.id === fitting.part;
     const isCandTank = Boolean(cand.def.vessel && cand.def.vehicle?.capabilities.includes('fuel'));
@@ -1417,7 +1371,7 @@ const recordReplacementCandidates = (params: {
       }
     }
     if (!isOrig) {
-      recordSingleReplacementCandidate({ ctx, acc, fitting, cand, mountCover, filler });
+      recordSingleReplacementCandidate(env, cand);
     }
   }
 };
@@ -1558,7 +1512,8 @@ const extractVehicleFitting = (ctx: VehicleEvalContext, acc: VehicleAccumulator,
   const presentCover = coverClearanceForAccess(ctx, fitting.id);
   const sup = resolveSupportRestoration(ctx, fitting);
   const mountCover = coverClearanceForAccess(ctx, fitting.id, sup.staying ? fitting.supportedBy : []);
-  const fitCandidates = collectCompatibleFitCandidates({ ctx, acc, fitting, removal, mountCover, sup });
+  const access: FittingAccess = { removal, cover: mountCover, sup };
+  const fitCandidates = collectCompatibleFitCandidates(ctx, fitting, access);
   const filler = tankFillerAccess(ctx, fitting.id);
 
   if (canStayPresent && presentCover.clearable) {
@@ -1578,14 +1533,7 @@ const extractVehicleFitting = (ctx: VehicleEvalContext, acc: VehicleAccumulator,
   const batteryInit = isBattery ? chargeInit : undefined;
   const removableOpId = maybeEmitPartRemoveOp(ctx, acc, fitting, { def, removal, isTank, tankFuel, chargeInit });
 
-  const mountDesc = buildMountSinkDescriptor({
-    ctx,
-    fitting,
-    removal,
-    cover: mountCover,
-    sup,
-    withoutSources: acc.withoutSources,
-  });
+  const mountDesc = buildMountSinkDescriptor(ctx, fitting, access);
   if (mountDesc) {
     acc.mounts.push(mountDesc);
   }
@@ -1603,7 +1551,7 @@ const extractVehicleFitting = (ctx: VehicleEvalContext, acc: VehicleAccumulator,
     tankFuel,
     batteryInit,
   });
-  recordReplacementCandidates({ ctx, acc, fitting, candidates: fitCandidates, mountCover, filler });
+  recordReplacementCandidates({ ctx, acc, fitting, mountCover, filler }, fitCandidates);
 };
 
 const NO_REMOVAL: RemovalPlan = { removable: false, qualities: {} };
@@ -1614,8 +1562,8 @@ const extractEmptySites = (ctx: VehicleEvalContext, acc: VehicleAccumulator): vo
   for (const site of acc.blueprint.emptySites ?? []) {
     const fitting = { ...site, part: '' } as VehicleFittingDef;
     const sup = resolveSupportRestoration(ctx, fitting);
-    const base = { ctx, fitting, removal: NO_REMOVAL, sup };
-    const candidates = collectCompatibleFitCandidates({ ...base, acc, mountCover: OPEN_COVER });
+    const access: FittingAccess = { removal: NO_REMOVAL, cover: OPEN_COVER, sup };
+    const candidates = collectCompatibleFitCandidates(ctx, fitting, access);
     if (sup.available && candidates.length > 0) {
       ctx.restorable.set(site.id, {
         canStayPresent: false,
@@ -1626,24 +1574,51 @@ const extractEmptySites = (ctx: VehicleEvalContext, acc: VehicleAccumulator): vo
         qualities: mergeQualities({ ...site.service.qualities }, sup.qualities),
       });
     }
-    const mountDesc = buildMountSinkDescriptor({ ...base, cover: OPEN_COVER, withoutSources: acc.withoutSources });
+    const mountDesc = buildMountSinkDescriptor(ctx, fitting, access);
     if (mountDesc) {
       acc.mounts.push(mountDesc);
     }
-    recordReplacementCandidates({ ctx, acc, fitting, candidates, mountCover: OPEN_COVER, filler: EMPTY_FILLER });
+    recordReplacementCandidates({ ctx, acc, fitting, mountCover: OPEN_COVER, filler: EMPTY_FILLER }, candidates);
   }
 };
 
-const extractOneVehicle = (params: {
+const buildMountItemsIndex = (
+  registry: Registry,
+  withoutSources: ReadonlySet<string> | undefined,
+  needsLift: (partId: string) => boolean,
+): Map<string, ItemDef[]> => {
+  const byMount = new Map<string, ItemDef[]>();
+  for (const def of registry.items.values()) {
+    const mount = def.vehicle?.mount;
+    if (!mount || isAblated(withoutSources, 'item', def.id) || needsLift(def.id)) {
+      continue;
+    }
+    const list = byMount.get(mount) ?? [];
+    list.push(def);
+    byMount.set(mount, list);
+  }
+  for (const list of byMount.values()) {
+    list.sort((a, b) => compareCodeUnits(a.id, b.id));
+  }
+  return byMount;
+};
+
+interface VehicleExtractShared {
   readonly registry: Registry;
   readonly bounds: WorldBounds;
-  readonly specKey: string;
-  readonly entry: { readonly spec: VehiclePlacementSpec; readonly count: CountBound };
   readonly out: VehicleExtractionOutput;
   readonly fittedIndex: FittedItemIndex;
+  readonly mountItems: ReadonlyMap<string, readonly ItemDef[]>;
+  readonly needsLift: (partId: string) => boolean;
   readonly withoutSources?: ReadonlySet<string> | undefined;
-}): void => {
-  const { registry, bounds, specKey, entry, out, fittedIndex, withoutSources } = params;
+}
+
+const extractOneVehicle = (
+  shared: VehicleExtractShared,
+  specKey: string,
+  entry: { readonly spec: VehiclePlacementSpec; readonly count: CountBound },
+): void => {
+  const { registry, bounds, out, fittedIndex, mountItems, needsLift, withoutSources } = shared;
   const { spec, count } = entry;
   if (count === 0) {
     return;
@@ -1666,6 +1641,8 @@ const extractOneVehicle = (params: {
     removalMemo: new Map(),
     restorable: new Map(),
     fittedIndex,
+    mountItems,
+    needsLift,
     analysis: {
       fittings: blueprint.fittings,
       byId: new Map(blueprint.fittings.map((f) => [f.id, f])),
@@ -1679,7 +1656,7 @@ const extractOneVehicle = (params: {
       surelyGoneSet: state ? surelyGone(registry, state, blueprint, spec) : handRemoved,
     },
   };
-  computeRestorableFittings(ctx, withoutSources);
+  computeRestorableFittings(ctx);
   const engineFuel = blueprint.fittings
     .map(({ part }) => registry.items.get(part)?.vehicle?.engine?.fuel)
     .find((fuel) => fuel !== undefined);
@@ -1740,8 +1717,30 @@ export const extractVehicleSources = (
     vesselsNeedingEmptyRow: new Set(),
     vehicleDescriptors: [],
   };
+  if (bounds.vehicles.size === 0) {
+    return out;
+  }
+  const liftMemo = new Map<string, boolean>();
+  const needsLift = (partId: string): boolean => {
+    let cached = liftMemo.get(partId);
+    if (cached === undefined) {
+      cached = partNeedsLiftingGear(registry, partId);
+      liftMemo.set(partId, cached);
+    }
+    return cached;
+  };
+  const mountItems = buildMountItemsIndex(registry, withoutSources, needsLift);
+  const shared: VehicleExtractShared = {
+    registry,
+    bounds,
+    out,
+    fittedIndex: index,
+    mountItems,
+    needsLift,
+    withoutSources,
+  };
   for (const [specKey, entry] of bounds.vehicles) {
-    extractOneVehicle({ registry, bounds, specKey, entry, out, fittedIndex: index, withoutSources });
+    extractOneVehicle(shared, specKey, entry);
   }
   return out;
 };

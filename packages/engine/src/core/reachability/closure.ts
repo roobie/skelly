@@ -419,6 +419,7 @@ class ClosureState {
   private readonly rawOpsById = new Map<string, Operation>();
   readonly admittedRecipes = new Set<string>();
   readonly presentItems: Set<string>;
+  private readonly presentModifierItems = new Set<string>();
   readonly usableItems: Set<string>;
   readonly placedTypes: Set<string>;
   readonly litLights: Set<string>;
@@ -451,6 +452,7 @@ class ClosureState {
   private derivedVersion = 0;
   private cacheAdmittedVersion = -1;
   private cacheDamageableVersion = -1;
+  private cacheVesselsEmptyCount = 0;
   private cachedBoundsVersion = -1;
   private cachedBounds: ReadonlyMap<string, Rational> | undefined;
   private cachedIndexVersion = -1;
@@ -490,6 +492,9 @@ class ClosureState {
   private seedInitialState(input: ClosureInput): void {
     for (const id of this.presentItems) {
       this.itemMaxCondition.set(id, input.initialItemMaxCondition?.get(id) ?? (this.usableItems.has(id) ? 1 : 0));
+      if (input.registry.items.get(id)?.modifiers?.length) {
+        this.presentModifierItems.add(id);
+      }
     }
     for (const op of input.operations) {
       this.rawOpsById.set(op.id, op);
@@ -566,16 +571,38 @@ class ClosureState {
     this.admittedVersion += 1;
   }
 
+  private pruneCache<V>(map: Map<string, V>, keep: (v: V) => boolean): void {
+    for (const [k, v] of map) {
+      if (!keep(v)) {
+        map.delete(k);
+      }
+    }
+  }
+
   private ensureCacheCurrent(): void {
-    if (this.cacheAdmittedVersion !== this.admittedVersion || this.cacheDamageableVersion !== this.damageableVersion) {
+    const emptyChanged = this.cacheVesselsEmptyCount !== this.vesselsNeedingEmptyRow.size;
+    if (
+      !emptyChanged &&
+      this.cacheAdmittedVersion === this.admittedVersion &&
+      this.cacheDamageableVersion === this.damageableVersion
+    ) {
+      return;
+    }
+    this.distinctLooseCache.clear();
+    if (emptyChanged) {
       this.mayHaveTwoCache.clear();
       this.mayHaveTwoPlacedCache.clear();
-      this.distinctLooseCache.clear();
       this.goalCache.clear();
       this.excludedGoalCache.clear();
-      this.cacheAdmittedVersion = this.admittedVersion;
-      this.cacheDamageableVersion = this.damageableVersion;
+      this.cacheVesselsEmptyCount = this.vesselsNeedingEmptyRow.size;
+    } else {
+      this.pruneCache(this.mayHaveTwoCache, (ok) => ok);
+      this.pruneCache(this.mayHaveTwoPlacedCache, (ok) => ok);
+      this.pruneCache(this.goalCache, (entry) => entry.result.kind === 'feasible');
+      this.pruneCache(this.excludedGoalCache, (res) => res.kind === 'feasible');
     }
+    this.cacheAdmittedVersion = this.admittedVersion;
+    this.cacheDamageableVersion = this.damageableVersion;
   }
 
   private effectiveFiniteStockBounds(): ReadonlyMap<string, Rational> {
@@ -645,10 +672,6 @@ class ClosureState {
   balanceContext(excludeOpId?: string): BalanceContext {
     return {
       admittedOps: this.cachedAdmittedList,
-      getAdmittedOps: () => {
-        this.ensureProducerIndex();
-        return this.cachedAdmittedList;
-      },
       excludeOpId,
       getProducerIndex: () => this.ensureProducerIndex(),
       finiteStockBounds: this.effectiveFiniteStockBounds(),
@@ -732,66 +755,44 @@ class ClosureState {
     return res;
   }
 
-  mayHaveTwo(type: string): boolean {
-    if (!this.presentItems.has(type)) {
-      return false;
-    }
+  private mayHaveTwoStock(cache: Map<string, boolean>, type: string, stock: Stock, goalId: string): boolean {
     this.ensureCacheCurrent();
-    const cached = this.mayHaveTwoCache.get(type);
+    const cached = cache.get(type);
     if (cached !== undefined) {
       return cached;
     }
-    const bound = this.input.finiteStockBounds.get(stockKey(itemStock(type, ZERO_INCLUSIVE)));
-    const hasPolicy = (this.input.retainedPolicy?.length ?? 0) > 0;
-    if (!hasPolicy && (bound === undefined || ratCompare(bound, { num: 2n, den: 1n }) >= 0n)) {
-      this.mayHaveTwoCache.set(type, true);
+    const bound = this.input.finiteStockBounds.get(stockKey(stock));
+    if (
+      (this.input.retainedPolicy?.length ?? 0) === 0 &&
+      (bound === undefined || ratCompare(bound, { num: 2n, den: 1n }) >= 0n)
+    ) {
+      cache.set(type, true);
       return true;
     }
-    const res = this.queryGoal(
-      {
-        directDemands: [{ stock: itemStock(type, ZERO_INCLUSIVE), amount: { num: 2n, den: 1n } }],
-        groups: [],
-        requiredLevels: {},
-      },
-      undefined,
-      `mayHaveTwo:${type}`,
-    );
-    const ok = res.kind === 'feasible';
+    const ok =
+      this.queryGoal(
+        { directDemands: [{ stock, amount: { num: 2n, den: 1n } }], groups: [], requiredLevels: {} },
+        undefined,
+        goalId,
+      ).kind === 'feasible';
     if (!this.internalError) {
-      this.mayHaveTwoCache.set(type, ok);
+      cache.set(type, ok);
     }
     return ok;
   }
 
-  mayHaveTwoPlaced(type: string): boolean {
-    if (!this.placedTypes.has(type)) {
-      return false;
-    }
-    this.ensureCacheCurrent();
-    const cached = this.mayHaveTwoPlacedCache.get(type);
-    if (cached !== undefined) {
-      return cached;
-    }
-    const bound = this.input.finiteStockBounds.get(stockKey(placedStock(type)));
-    const hasPolicy = (this.input.retainedPolicy?.length ?? 0) > 0;
-    if (!hasPolicy && (bound === undefined || ratCompare(bound, { num: 2n, den: 1n }) >= 0n)) {
-      this.mayHaveTwoPlacedCache.set(type, true);
-      return true;
-    }
-    const res = this.queryGoal(
-      {
-        directDemands: [{ stock: placedStock(type), amount: { num: 2n, den: 1n } }],
-        groups: [],
-        requiredLevels: {},
-      },
-      undefined,
-      `mayHaveTwoPlaced:${type}`,
+  mayHaveTwo(type: string): boolean {
+    return (
+      this.presentItems.has(type) &&
+      this.mayHaveTwoStock(this.mayHaveTwoCache, type, itemStock(type, ZERO_INCLUSIVE), `mayHaveTwo:${type}`)
     );
-    const ok = res.kind === 'feasible';
-    if (!this.internalError) {
-      this.mayHaveTwoPlacedCache.set(type, ok);
-    }
-    return ok;
+  }
+
+  mayHaveTwoPlaced(type: string): boolean {
+    return (
+      this.placedTypes.has(type) &&
+      this.mayHaveTwoStock(this.mayHaveTwoPlacedCache, type, placedStock(type), `mayHaveTwoPlaced:${type}`)
+    );
   }
 
   distinctLooseCopy(type: string, excludeRemovalOp?: string): boolean {
@@ -1223,6 +1224,7 @@ class ClosureState {
       registry: this.registry,
       startAttributes: this.input.startAttributes,
       presentItems: this.presentItems,
+      presentModifierItems: this.presentModifierItems,
       mayHaveTwo: (t: string) => this.mayHaveTwo(t),
       extraHeldItems:
         includeOwnOutputsInGains && op.outputItems ? op.outputItems.map((type) => ({ type, count: 1 })) : undefined,
@@ -1509,6 +1511,17 @@ class ClosureState {
     return false;
   }
 
+  private recordFilledVesselMint(type: string, liquid: string, volumeMicrolitres: number): void {
+    this.vesselsNeedingEmptyRow.add(type);
+    this.recordItemFilledLiquid(type, liquid);
+    const key = vesselLiquidKey(type, liquid);
+    const vol: Rational = { num: BigInt(Math.round(volumeMicrolitres)), den: 1n };
+    const prev = this.minVesselFill.get(key);
+    if (!prev || ratCompare(vol, prev) < 0n) {
+      this.minVesselFill.set(key, vol);
+    }
+  }
+
   private applyItemMintEffect(
     op: Operation,
     mint: OperationMint & { readonly stock: Extract<Stock, { dim: 'item' }> },
@@ -1523,6 +1536,9 @@ class ClosureState {
       this.usableItems.add(type);
     }
     const def = this.registry.items.get(type);
+    if (def?.modifiers?.length) {
+      this.presentModifierItems.add(type);
+    }
     if (def?.light?.burnTimeGameHours !== undefined) {
       this.burnableLights.add(type);
     }
@@ -1534,14 +1550,7 @@ class ClosureState {
     const isVehicleTankRemove =
       op.kind === 'partRemove' && op.source.startsWith('vehicle:') && def?.vehicle?.capabilities.includes('fuel');
     if (mint.mayBeEmpty !== true && !isVehicleTankRemove && init?.kind === 'filled' && init.volumeMicrolitres > 0) {
-      this.vesselsNeedingEmptyRow.add(type);
-      this.recordItemFilledLiquid(type, init.liquid);
-      const key = vesselLiquidKey(type, init.liquid);
-      const vol: Rational = { num: BigInt(Math.round(init.volumeMicrolitres)), den: 1n };
-      const prev = this.minVesselFill.get(key);
-      if (!prev || ratCompare(vol, prev) < 0n) {
-        this.minVesselFill.set(key, vol);
-      }
+      this.recordFilledVesselMint(type, init.liquid, init.volumeMicrolitres);
     }
   }
 
