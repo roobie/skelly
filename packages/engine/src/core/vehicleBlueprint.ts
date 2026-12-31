@@ -266,10 +266,23 @@ const needIssues = ({ items }: Registry, id: string, part: NonNullable<ItemDef['
   ),
 ];
 
-/** A cargo space's one pocket is its floor. Kit in a slot of its own would block while its reservation is undrawn. */
-const cargoContainerIssues = ({ vehicle, container }: ItemDef): PathIssue[] =>
-  vehicle?.cargoSpace && container
-    ? [['.container', "a cargo space's one pocket is its floor, so it has no pockets or slots of its own"]]
+/**
+ * A cargo space's one pocket is its floor. Kit in a slot of its own would block while its reservation is undrawn, and
+ * liquid of its own would weigh as if it lay on that floor.
+ */
+const cargoContainerIssues = ({ vehicle, container, vessel }: ItemDef): PathIssue[] =>
+  vehicle?.cargoSpace
+    ? [
+        ...(container
+          ? [
+              [
+                '.container',
+                "a cargo space's one pocket is its floor, so it has no pockets or slots of its own",
+              ] as const,
+            ]
+          : []),
+        ...(vessel ? [['.vessel', 'a cargo space holds what lies on its floor, so it is no vessel'] as const] : []),
+      ]
     : [];
 
 const mountIssues = (part: NonNullable<ItemDef['vehicle']>, { vehicleMounts }: Registry): PathIssue[] => {
@@ -1097,7 +1110,7 @@ export type MassBody = Pick<PlacedFitting, 'massKg' | 'centreOfMass' | 'collisio
 export interface AssembledVehicle {
   readonly id: string;
   readonly fittings: readonly PlacedFitting[];
-  /** What its parts hold, as masses where they lie: `stowage.ts`, `stowedBodies` and `looseBodies`. */
+  /** What its parts hold and who rides in it, as masses where they lie: `vehicleProjection.ts`, `assembledBuild`. */
   readonly loads: readonly MassBody[];
   readonly massKg: number;
   readonly centreOfMass: Vec3;

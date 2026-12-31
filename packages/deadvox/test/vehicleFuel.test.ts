@@ -337,8 +337,7 @@ describe('a running engine burns its car’s fuel', () => {
         cap.pour();
       }
       game.until(() => game.session.sim.time >= until - 1e-9, 3600);
-      sit(game);
-      pullAway(game, 240);
+      // No drive after the pour: the fuel poured in weighs, so a second pull-away would burn differently.
       return { start, end: inTanks(game), poured: canBefore - cap.held(), remainder: driven(game)!.fuelRemainder };
     };
     const dry = drive(false);

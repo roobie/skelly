@@ -4,7 +4,7 @@ import type { ModelBox } from '@skelly/thing-core/schema';
 import type { Registry } from './content.ts';
 import { type ConvexSource, piecesOf, transformSource } from './convexQuery.ts';
 import type { Vec3 } from './coords.ts';
-import { type Item, weightOf } from './items.ts';
+import { type Item, liquidWeightGrams, weightOf } from './items.ts';
 import { type ModelPartShape, massCentre, modelBodyParts, modelPartShapes } from './modelMass.ts';
 import { cross } from './spatial.ts';
 import type { MassBody } from './vehicleBlueprint.ts';
@@ -188,8 +188,9 @@ export const stowedBodies = (registry: Registry, fitting: SeatingFitting): Stowe
 const CARGO_LOAD_METRES = 0.1;
 
 /**
- * What a fitting holds in pockets that are no stowage slot, as one mass with nothing to meet, draw or aim at, since no
- * seat places any of it: over a cargo space's floor, low down, and otherwise at its part's own mass centre.
+ * What a fitting holds that no seat places, as one mass with nothing to meet, draw or aim at: its own liquid, and what
+ * lies in pockets that are no stowage slot. Over a cargo space's floor, low down, and otherwise at its part's own mass
+ * centre.
  */
 export const looseBodies = (
   registry: Registry,
@@ -199,7 +200,7 @@ export const looseBodies = (
   const pockets = registry.items.get(item.type)?.container?.pockets;
   const grams = (item.pockets ?? [])
     .flatMap((held, pocket) => (pockets?.[pocket]?.slot === undefined ? held : []))
-    .reduce((sum, held) => sum + weightOf(registry, held.item), 0);
+    .reduce((sum, held) => sum + weightOf(registry, held.item), liquidWeightGrams(registry, item));
   if (grams === 0) {
     return [];
   }
