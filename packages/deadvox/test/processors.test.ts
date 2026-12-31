@@ -45,7 +45,8 @@ const bench = {
 const { registry, issues } = processorContent({
   base: true,
   items: [plain(LOG, { disassembly: bench })],
-  furniture: [kiln(KILN, { takeApart: { yield: bench } })],
+  // Its ruin leaves something of its own, so it needs room even with nothing in the chamber.
+  furniture: [kiln(KILN, { takeApart: { yield: bench }, ruin: { debris: [{ item: PITH, count: 1 }] } })],
   recipes: [
     handRecipe(HALVE, { components: [[{ item: LOG, count: 2 }]] }),
     handRecipe(MEND, {
@@ -433,26 +434,56 @@ describe('a command planned on a copy of the world', () => {
 });
 
 describe('a piece ruined with no room for its contents', () => {
-  it('stands, keeps its charge and cannot be fired', () => {
-    const { first, load, fire, chamber, wall, session } = scene();
-    load(first, LOG, 5);
-    /** Every cell a drop could go to, solid or clear again. */
-    const fill = (solid: boolean) => {
-      for (let x = 0; x < 16; x++) {
-        for (let z = 0; z < 16; z++) {
-          for (let y = 1; y < 4; y++) {
-            wall([x, y, z], solid);
-          }
+  /** Every cell a drop could go to, solid or clear again. */
+  const fill = (wall: ReturnType<typeof scene>['wall'], solid: boolean) => {
+    for (let x = 0; x < 16; x++) {
+      for (let z = 0; z < 16; z++) {
+        for (let y = 1; y < 4; y++) {
+          wall([x, y, z], solid);
         }
       }
-    };
-    fill(true);
+    }
+  };
+  const ruin = ({ session, first }: ReturnType<typeof scene>) => {
     const { durability } = registry.furniture.get(KILN)!.breach;
-    session.bashFurniture(first, bluntBlowLanding(registry, KILN, durability));
+    return session.bashFurniture(first, bluntBlowLanding(registry, KILN, durability));
+  };
+
+  it('stands, keeps its charge and cannot be fired', () => {
+    const made = scene();
+    const { first, load, fire, chamber, wall, session } = made;
+    load(first, LOG, 5);
+    fill(wall, true);
+    ruin(made);
     expect(session.entities.stands(first)).toBe(true);
-    fill(false);
+    fill(wall, false);
     expect(fire(first)).toBe('ruined');
     expect(chamber(first)).toEqual([{ type: LOG, count: 5 }]);
+  });
+
+  it('goes on firing, and once there is room drops the result exactly once', () => {
+    const made = fired();
+    const { inventory, first, wall, jump, session } = made;
+    const charge = () =>
+      [...inventory.items()].filter(({ location }) => location.kind === 'process').map(({ item }) => item.uid);
+    const owned = charge();
+    expect(owned).not.toEqual([]);
+    fill(wall, true);
+    ruin(made);
+    expect(session.entities.stands(first)).toBe(true);
+    expect(first.process).toBeDefined();
+    expect(charge()).toEqual(owned);
+    fill(wall, false);
+    jump(BURN_SECONDS);
+    ruin(made);
+    expect(session.entities.stands(first)).toBe(false);
+    inventory.settleStanding();
+    const count = (type: string) =>
+      [...inventory.items()].filter(({ item }) => item.type === type).reduce((sum, { item }) => sum + item.count, 0);
+    expect(count(CHAR)).toBe(2);
+    // The two logs that were never loaded.
+    expect(count(LOG)).toBe(2);
+    expect(charge()).toEqual([]);
   });
 });
 
