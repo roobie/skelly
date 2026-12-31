@@ -312,7 +312,8 @@ local basics = shape.colliding({
           skill: 'crafting',
           yields: [
             { item: 'rubble_stone', count: 12, fractions: recovered, rounding: 'floor' },
-            { item: 'stick', count: 4, fractions: recovered, rounding: 'floor' },
+            // Fewer than go in: stones come out as they went, the sticks in a used pit are partly burnt.
+            { item: 'stick', count: 2, fractions: recovered, rounding: 'floor' },
           ],
         },
       },
