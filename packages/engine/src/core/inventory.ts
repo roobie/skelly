@@ -4935,8 +4935,8 @@ const assertLooseCargo = (
     return;
   }
   const loaded = loadBundle(registry, item) !== undefined;
-  if (loaded !== (item.cargo !== undefined)) {
-    throw new Error('A cargo space off its vehicle has a size only while it holds something');
+  if ([item.cargo, item.pockets].some((kept) => loaded !== (kept !== undefined))) {
+    throw new Error('A cargo space off its vehicle has a size and a pocket only while it holds something');
   }
   if (!loaded) {
     return;

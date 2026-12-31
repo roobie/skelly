@@ -534,18 +534,15 @@ describe('what a save holds of a vehicle', () => {
     expect(() => createRuntime(decoded)).toThrow('Duplicate item id');
   });
 
-  it.each([false, true])('refuses at the load a buried cargo space it can’t be in, in a bag: %s', async (bagged) => {
+  it.each<{ bagged: boolean; kept: Pick<ItemState, 'cargo' | 'pockets'> }>([
+    { bagged: false, kept: { cargo: [2, 2, 2], pockets: [[]] } },
+    { bagged: true, kept: { cargo: [2, 2, 2], pockets: [[]] } },
+    { bagged: false, kept: { pockets: [[]] } },
+  ])('refuses at the load a buried empty cargo space that kept $kept, in a bag: $bagged', async ({ bagged, kept }) => {
     const { runtime } = parked();
     const { nextItemUid } = capture(runtime).character.inventory;
-    // Empty, yet keeping the size and grid only a loaded one has.
-    const space: ItemState = {
-      uid: nextItemUid,
-      type: 'cargo_space',
-      count: 1,
-      condition: 1,
-      cargo: [2, 2, 2],
-      pockets: [[]],
-    };
+    // Empty, yet keeping what only a loaded one has.
+    const space: ItemState = { uid: nextItemUid, type: 'cargo_space', count: 1, condition: 1, ...kept };
     const holder = [...registry.items.values()].find(({ container }) => container?.rigid)!;
     const bag: ItemState = {
       uid: nextItemUid + 1,
