@@ -332,7 +332,7 @@ describe('vehicle export contract', () => {
       (() => {
         // A part is a vessel exactly when it has the fuel capability, so without it another rule would refuse this.
         const space = modPart('fixture_cell', ['storage', 'fuel'], undefined, {
-          cargoSpace: { handlingSimSeconds: 1 },
+          cargoSpace,
           addon: { requires: 'load_floor' },
         });
         const vessel = { capacityMicrolitres: 1, accepts: 'any', initialContents: { kind: 'empty' } };
