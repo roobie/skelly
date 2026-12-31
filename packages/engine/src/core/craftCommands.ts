@@ -256,6 +256,8 @@ export class CraftCommands {
       : undefined;
   }
   start(recipeId: string, prefer?: CraftPreference, sources?: CraftSources): ActionRefusal | undefined {
+    // What a due batch made may be among the sources the plan chooses.
+    this.inventory.settleProcesses();
     const reason = this.startReason();
     if (reason) {
       return reason;

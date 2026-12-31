@@ -1049,6 +1049,7 @@ export const releaseFaceSupports = (mover: FurnitureMover, loss: FaceSupportLoss
     return true;
   }
   mover.inventory.settlePower();
+  mover.inventory.settleProcesses();
   const plan = planRuin(mover, [], [], { supportLosses: [loss] });
   if (!plan) {
     return false;
@@ -1182,6 +1183,7 @@ export const slideFurniture = (
 ): string | undefined => {
   const { inventory } = mover;
   const messages = messagesOf(inventory);
+  inventory.settleProcesses();
   const refusal = slideRefusal(mover, entity);
   if (refusal) {
     return refusal;
@@ -1299,6 +1301,8 @@ export const shoveFurniture = (
   striker: Pick<Body, 'pos'>,
 ): boolean => {
   const { inventory } = mover;
+  // A finished batch weighs what it made, and no longer holds the piece where it is.
+  inventory.settleProcesses();
   const massKg = inventory.entities.massKg(entity);
   const { minimumSpeedMetresPerSimSecond } = reachTuning(inventory.registry).furnitureMove.shove;
   if (!(massKg !== undefined && massKg > 0 && blow.strength / massKg >= minimumSpeedMetresPerSimSecond)) {

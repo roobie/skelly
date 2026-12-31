@@ -1,0 +1,334 @@
+import type { BlockEntity } from '@skelly/engine/internal/core/blockEntities.ts';
+import { createColumnSupply } from '@skelly/engine/internal/core/columnSupply.ts';
+import type { WorkPlan } from '@skelly/engine/internal/core/crafting.ts';
+import { abortProcessor, fireProcessor } from '@skelly/engine/internal/core/processors.ts';
+import { gameMinutes } from '@skelly/engine/internal/core/time.ts';
+import { Inventory } from '@skelly/engine/inventory';
+import type { SaveSnapshot } from '@skelly/engine/save';
+import type { Vec3 } from '@skelly/engine/world';
+import { describe, expect, it } from 'vitest';
+import {
+  BURN,
+  BURN_MINUTES,
+  CHAR,
+  KILN,
+  LOG,
+  PITH,
+  processorContent,
+  SHORT,
+  SHORT_MINUTES,
+  SPLIT,
+  STARTER,
+} from './fixtures/processorFixture.ts';
+import { bluntBlowLanding } from './pieceBlows.ts';
+import { arrange, blockSize, fixture } from './powerCableFixture.ts';
+
+const { registry } = processorContent({ base: true });
+const FEET: Vec3 = [5, 1, 5];
+/** The first stands first, so it has the lower uid. */
+const KILNS: Vec3[] = [
+  [4, 1, 5],
+  [4, 1, 4],
+];
+const START = 43_200;
+const BURN_SECONDS = BURN_MINUTES * 60;
+const SHORT_SECONDS = SHORT_MINUTES * 60;
+
+/** Two kilns beside a player who knows the recipes, holds a lighter and has stock at the feet. */
+const scene = (
+  restore?: SaveSnapshot,
+  { lighter = true, recipes = [BURN, SHORT, SPLIT] }: { lighter?: boolean; recipes?: readonly string[] } = {},
+) => {
+  const start = {
+    ...[...registry.starts.values()][0]!,
+    recipes,
+    skills: {},
+    kit: [
+      { id: 'logs', item: LOG, count: 7, destination: { kind: 'pile' as const, pos: FEET } },
+      { id: 'pith', item: PITH, count: 2, destination: { kind: 'pile' as const, pos: FEET } },
+      ...(lighter
+        ? [
+            {
+              id: 'lighter',
+              item: STARTER,
+              count: 1,
+              destination: { kind: 'hand' as const, role: 'dominant' as const },
+            },
+          ]
+        : []),
+    ],
+  };
+  const made = fixture(restore, start as unknown as Parameters<typeof fixture>[1], [], {
+    content: registry,
+    furniture: KILNS.map((pos) => ({ type: KILN, pos, size: [1, 1, 1] as Vec3, facing: 'n' as const })),
+  });
+  const { session } = made;
+  const { inventory, entities } = session;
+  const [first, second] = KILNS.map((pos) => entities.atOrigin(pos)!) as [BlockEntity, BlockEntity];
+  const stack = (type: string) =>
+    [...inventory.items()].find(({ item, location }) => item.type === type && location.kind === 'pile')!.item;
+  const load = (kiln: BlockEntity, type: string, count: number) => {
+    entities.markSearched(kiln);
+    return inventory.move(stack(type), { kind: 'furniture', entity: kiln, pocket: 0 }, count);
+  };
+  const fire = (kiln: BlockEntity) => fireProcessor(inventory, kiln, session.character);
+  const chamber = (kiln: BlockEntity) => kiln.pockets![0]!.map(({ item }) => ({ type: item.type, count: item.count }));
+  const uids = (kiln: BlockEntity) => kiln.pockets![0]!.map(({ item }) => item.uid);
+  /** The calendar moves with no tick run, so nothing has noticed yet. */
+  const jump = (seconds: number) => session.sim.setDebugCalendarTime(START + seconds);
+  const step = (seconds: number) => session.sim.scheduler.advance(seconds / session.sim.clock.ratio);
+  const save = () => session.snapshot({ worldId: 'w', characterId: 'c' });
+  return { ...made, inventory, entities, first, second, stack, load, fire, chamber, uids, jump, step, save };
+};
+
+const fired = () => {
+  const made = scene();
+  made.load(made.first, LOG, 5);
+  arrange(made.fire(made.first), 'fire the first kiln');
+  return made;
+};
+
+/** What a second owner of one identity is refused with. */
+const DUPLICATE_IDENTITY = /uid|id/i;
+
+interface Saved {
+  character: {
+    inventory: {
+      entities: { entities: { process?: { doneAtGameMilliseconds: number; inputs: { uid: number }[] } }[] };
+    };
+  };
+}
+
+describe('firing', () => {
+  it.each([
+    ['more than a charge', {}, 6, 'notACharge'],
+    ['a charge nobody taught', { recipes: [SHORT] }, 5, 'recipeUnknown'],
+    ['a charge with no lighter in hand', { lighter: false }, 5, 'needsFirestarter'],
+  ] as const)('refuses %s and leaves the chamber as it was', (_, setup, count, refusal) => {
+    const { first, load, fire, chamber } = scene(undefined, setup);
+    load(first, LOG, count);
+    expect(fire(first)).toBe(refusal);
+    expect(chamber(first)).toEqual([{ type: LOG, count }]);
+    expect(first.process).toBeUndefined();
+  });
+
+  it('keeps the charge where no hand or plan reaches it, and the piece where it stands', () => {
+    const made = scene();
+    const { inventory, first, chamber, load, session } = made;
+    load(first, LOG, 5);
+    const { item: charge, location } = [...inventory.items()].find((entry) => entry.location.kind === 'furniture')!;
+    /** A plan made while the chamber was still open, for some of what is in it. */
+    const stale: WorkPlan = {
+      kind: 'craft',
+      recipe: SPLIT,
+      selectedAlternatives: {},
+      liquids: [],
+      components: [{ item: charge, count: 2, from: location }],
+      tools: [],
+      gather: 0,
+      work: gameMinutes(BURN_MINUTES),
+    };
+    expect(made.fire(first)).toBeUndefined();
+    expect(chamber(first)).toEqual([]);
+    expect(inventory.beginWork(stale)).toBeUndefined();
+    expect(charge.count).toBe(5);
+    expect(load(first, PITH, 2)).not.toBe(true);
+    expect(chamber(first)).toEqual([]);
+    expect(session.removeFurniture(first)).toBeDefined();
+    expect(session.liftFurniture(first.uid)).toBeDefined();
+    expect(session.entities.stands(first)).toBe(true);
+    expect(made.fire(first)).toBe('firing');
+  });
+
+  it('gives nothing back when the firing is given up', () => {
+    const { inventory, first, chamber, jump } = fired();
+    expect(abortProcessor(inventory, first)).toBeUndefined();
+    jump(BURN_SECONDS);
+    inventory.settleStanding();
+    expect(chamber(first)).toEqual([]);
+    expect([...inventory.items()].map(({ item }) => item.type)).not.toContain(CHAR);
+    expect(abortProcessor(inventory, first)).toBe('notFiring');
+  });
+});
+
+describe('a firing finishes', () => {
+  it('at its instant and not before, once', () => {
+    const { inventory, first, chamber, jump } = fired();
+    jump(BURN_SECONDS - 1);
+    inventory.settleStanding();
+    expect(chamber(first)).toEqual([]);
+    jump(BURN_SECONDS);
+    inventory.settleStanding();
+    inventory.settleStanding();
+    expect(chamber(first)).toEqual([{ type: CHAR, count: 2 }]);
+    expect(first.process).toBeUndefined();
+  });
+
+  /** The kiln with the higher uid is done first. */
+  const staggered = () => {
+    const made = scene();
+    made.load(made.first, LOG, 5);
+    made.load(made.second, PITH, 2);
+    arrange(made.fire(made.first), 'fire the first kiln');
+    arrange(made.fire(made.second), 'fire the second kiln');
+    return made;
+  };
+
+  it('in the order the batches were done, however late that is noticed', () => {
+    const stepped = staggered();
+    stepped.step(BURN_SECONDS + 1);
+    const late = staggered();
+    late.jump(BURN_SECONDS + 1);
+    late.inventory.settleStanding();
+    for (const made of [stepped, late]) {
+      expect(made.uids(made.second)[0]).toBeLessThan(made.uids(made.first)[0]!);
+    }
+    expect([late.uids(late.first), late.uids(late.second)]).toEqual([
+      stepped.uids(stepped.first),
+      stepped.uids(stepped.second),
+    ]);
+  });
+
+  it('before anything made after it takes an identity', () => {
+    const { inventory, first, second, stack, uids, jump } = staggered();
+    jump(SHORT_SECONDS + 1);
+    const rest = inventory.factory.split(stack(LOG), 1);
+    expect(uids(second)[0]).toBeLessThan(rest.uid);
+    expect(uids(first)).toEqual([]);
+  });
+
+  it('with the lower uid first when two are done together', () => {
+    const made = scene();
+    made.load(made.first, LOG, 5);
+    made.fire(made.first);
+    made.jump(SHORT_SECONDS);
+    made.load(made.second, PITH, 2);
+    made.fire(made.second);
+    made.jump(BURN_SECONDS + SHORT_SECONDS);
+    made.inventory.settleStanding();
+    expect(made.uids(made.first).at(-1)!).toBeLessThan(made.uids(made.second)[0]!);
+  });
+
+  it('before a command asks whether its piece may be moved', () => {
+    const { first, jump, session } = fired();
+    const reserved = session.entities.firingRefusal(first);
+    jump(BURN_SECONDS);
+    expect(session.liftFurniture(first.uid)).not.toBe(reserved);
+    expect(first.process).toBeUndefined();
+  });
+
+  it('after a save and a load as it would have without', () => {
+    const through = fired();
+    through.step(BURN_SECONDS + 1);
+    const before = fired();
+    before.step(BURN_SECONDS / 2);
+    const loaded = scene(before.save());
+    expect(loaded.first.process).toEqual(before.first.process);
+    loaded.step(BURN_SECONDS / 2 + 1);
+    expect(loaded.chamber(loaded.first)).toEqual(through.chamber(through.first));
+    expect(loaded.uids(loaded.first)).toEqual(through.uids(through.first));
+  });
+
+  it('before a save is written', () => {
+    const { first, jump, save } = fired();
+    jump(BURN_SECONDS);
+    const saved = save();
+    expect(saved.character.inventory.entities.entities.filter(({ process }) => process)).toEqual([]);
+    expect(first.process).toBeUndefined();
+  });
+});
+
+describe('a command planned on a copy of the world', () => {
+  const nothing = { furnitureIn: () => [], lootPointsIn: () => [], supplySourcesIn: () => [], actorsIn: () => [] };
+
+  it('leaves a due batch to the live world and is refused once that has finished it', () => {
+    const { inventory, first, jump } = fired();
+    jump(BURN_SECONDS);
+    const supply = createColumnSupply({
+      inventory,
+      consumed: new Set(),
+      seed: 7,
+      blockSize,
+      kind: 'live',
+    });
+    const planned = supply.project(nothing);
+    planned.inventory.settleStanding();
+    expect(first.process).toBeDefined();
+    inventory.settleStanding();
+    expect(() => planned.publish(planned.revision, () => undefined)).toThrow();
+    expect(first.process).toBeUndefined();
+  });
+});
+
+describe('a piece ruined with no room for its contents', () => {
+  it('stands, keeps its charge and cannot be fired', () => {
+    const { first, load, fire, chamber, wall, session } = scene();
+    load(first, LOG, 5);
+    /** Every cell a drop could go to, solid or clear again. */
+    const fill = (solid: boolean) => {
+      for (let x = 0; x < 16; x++) {
+        for (let z = 0; z < 16; z++) {
+          for (let y = 1; y < 4; y++) {
+            wall([x, y, z], solid);
+          }
+        }
+      }
+    };
+    fill(true);
+    const { durability } = registry.furniture.get(KILN)!.breach;
+    session.bashFurniture(first, bluntBlowLanding(registry, KILN, durability));
+    expect(session.entities.stands(first)).toBe(true);
+    fill(false);
+    expect(fire(first)).toBe('ruined');
+    expect(chamber(first)).toEqual([{ type: LOG, count: 5 }]);
+  });
+});
+
+describe('a destroyed processor', () => {
+  it.each([
+    ['before its firing is done takes the charge with it', BURN_SECONDS - 1, false],
+    ['once it is done drops what the firing made', BURN_SECONDS, true],
+  ])('%s', (_, seconds, dropped) => {
+    const { inventory, first, jump, session } = fired();
+    jump(seconds);
+    const { durability } = registry.furniture.get(KILN)!.breach;
+    expect(session.bashFurniture(first, bluntBlowLanding(registry, KILN, durability))).toBe('ruined');
+    expect(session.entities.stands(first)).toBe(false);
+    const items = [...inventory.items()];
+    expect(items.some(({ item }) => item.type === CHAR)).toBe(dropped);
+    // The two logs that were never loaded, and none of the five that were.
+    const logs = items.filter(({ item }) => item.type === LOG).reduce((sum, { item }) => sum + item.count, 0);
+    expect(logs).toBe(2);
+    expect(items.filter(({ location }) => location.kind === 'process')).toEqual([]);
+  });
+});
+
+describe('a saved firing is refused', () => {
+  const forged = (
+    change: (
+      process: NonNullable<Saved['character']['inventory']['entities']['entities'][0]['process']>,
+      saved: SaveSnapshot,
+    ) => void,
+  ) => {
+    const saved = structuredClone(fired().save()) as SaveSnapshot & Saved;
+    change(saved.character.inventory.entities.entities.find(({ process }) => process)!.process!, saved);
+    return saved;
+  };
+
+  it('whose charge is also somewhere else', () => {
+    const saved = forged((process, snapshot) => {
+      process.inputs[0]!.uid = snapshot.character.inventory.piles[0]!.items[0]!.item.uid;
+    });
+    expect(() => Inventory.restoreState(registry, saved.character.inventory)).toThrow(DUPLICATE_IDENTITY);
+  });
+
+  it.each([
+    ['already done', 0],
+    ['longer off than its recipe takes', 1000 * BURN_SECONDS + 1],
+  ])('that is %s', (_, ahead) => {
+    const saved = forged((process) => {
+      process.doneAtGameMilliseconds = 1000 * START + ahead;
+    });
+    expect(() => scene(saved)).toThrow();
+  });
+});

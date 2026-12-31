@@ -678,6 +678,8 @@ export const craftActionHooks = (
       };
     },
     finish: (uid): ActionRefusal | undefined => {
+      // What a due batch made may be among the tools and fuel the finish chooses.
+      inventory.settleProcesses();
       const item = inventory.itemByUid(uid);
       const work = item?.work;
       if (!(item && work)) {

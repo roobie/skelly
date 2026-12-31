@@ -8,7 +8,8 @@ read_if:
 # Processors
 
 A processor is furniture that takes an exact charge, is fired, and finishes the batch by itself. Its
-rules live in `packages/engine/src/core/processRules.ts`; content validation enforces them.
+rules live in `packages/engine/src/core/processRules.ts`, which content validation enforces, and its
+live transitions in `packages/engine/src/core/processors.ts`.
 
 ## Content
 
@@ -22,3 +23,24 @@ rules live in `packages/engine/src/core/processRules.ts`; content validation enf
 - **No hands.** A process takes no tool, workstation, heat or practice, and no hand-crafting path starts
   one. The validator reaches it only through the placed processor and a charged lighter
   (`packages/deadvox/docs/decisions/0017-static-capability-contract.md`, "Decision").
+
+## Firing
+
+- **The charge leaves the world, not the save.** Firing moves it into the piece's own keeping
+  (`packages/engine/src/core/itemTree.ts`, `processRoots`): it still weighs and still owns its identities,
+  but no plan, reach or container can name it. So no walker needs a rule for a fired chamber, only the
+  common ownership checks.
+- **The piece stays put.** Lifting, sliding, taking apart and putting things in are refused until the
+  batch is done. A ruin that finds no room for its drops leaves the piece standing and still firing;
+  once ruined it cannot be fired anew. Destroying it takes an unfinished charge with it.
+- **Stopping gives nothing back**, so firing is a commitment.
+
+## Finishing
+
+- **One instant.** The finish is a calendar instant fixed at Fire, so ticks, sleep, clock jumps and
+  loading all reach the same result.
+- **Settled before it matters.** Due batches finish before anything allocates an identity, writes a save,
+  or asks a question whose answer the finished batch changes. They finish in order of their instants,
+  so uids do not depend on when anybody looked. A copy of the world made to plan a command never finishes
+  one.
+- **A save holds no due batch**, and no finish further off than its recipe takes.
