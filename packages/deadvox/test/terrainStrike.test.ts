@@ -562,6 +562,38 @@ describe('removing several terrain cells at once', () => {
     deepStrictEqual(logical(unarrived), logical(arrived));
   });
 
+  it('drops what is mounted on each cell once, clear of every cell that goes', () => {
+    const f = fixture({ resident: true, arrived: true });
+    const chargeType = 'terrain_fixture_charge';
+    const grenade = f.registry.items.get(grenadeType)!;
+    f.registry.items.set(chargeType, {
+      ...grenade,
+      id: chargeType,
+      explosive: { ...grenade.explosive!, blast: { ...grenade.explosive!.blast, materialTargets: 'face-neighbours' } },
+    });
+    const mount = (on: Vec3, point: Vec3, normal: Vec3) => {
+      const charge = f.inventory.create(chargeType);
+      expect(f.inventory.add(charge, { kind: 'face', anchor: { kind: 'cell', cell: on, point, normal } })).toBe(true);
+      return charge;
+    };
+    /** Two blocks of the west wall, the second right under the first, whose top face holds a charge. */
+    const upper: Vec3 = [CHUNK - 3, 7, 3];
+    const lower: Vec3 = [CHUNK - 3, 6, 3];
+    const charges = [mount(cell, [0.5, 0, 0.5], [0, -1, 0]), mount(upper, [0.5, 1, 0.5], [0, 1, 0])];
+
+    const drops = [cell, upper, lower].map((pos) => ({ pos, yields: [] }));
+    expect(removeTerrain(f.context(), drops, 'work')).toBeDefined();
+    expect([cell, upper, lower].map((at) => f.world.getBlock(...at))).toEqual([0, 0, 0]);
+    expect(f.inventory.mounted).toEqual([]);
+    for (const charge of charges) {
+      expect([...f.inventory.items()].filter(({ item }) => item.uid === charge.uid)).toHaveLength(1);
+      const at = f.inventory.locate(charge)!;
+      expect(at.kind).toBe('pile');
+      const [x, y, z] = (at as Extract<typeof at, { kind: 'pile' }>).pile.pos;
+      expect(f.world.getBlock(x, y - 1, z)).toBe(f.floor);
+    }
+  });
+
   it('changes nothing when the drops of a later cell have no room', () => {
     /** The top of the west wall, whose drop has somewhere to lie. */
     const roomy: Vec3 = [CHUNK - 3, 7, 3];

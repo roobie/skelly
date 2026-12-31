@@ -270,7 +270,8 @@ export const strikeTerrain = (
 /**
  * Clears distinct solid cells as one change: each drops its `yields`, and what only they held up is ruined. Drops and
  * ruin are planned with every cell already gone, so cell by cell room cannot run out half way through. Undefined,
- * with nothing changed, when not all of it can happen. It does not release what is buried in a rubble cell.
+ * with nothing changed, when not all of it can happen. The cells lie near each other, as one structure's do. It does
+ * not release what is buried in a rubble cell.
  */
 export const removeTerrain = (
   context: TerrainEventContext,
@@ -308,7 +309,12 @@ export const removeTerrain = (
         for (const cell of cells) {
           // A placed block stood in a cell that was open before it, so breaking it digs no ground.
           const digs = origin === 'work' && !world.support.isPlaced(cell);
-          edited.push(...(digs ? world.dig(...cell) : world.setBlock(...cell, 0)));
+          const stale = digs ? world.dig(...cell) : world.setBlock(...cell, 0);
+          // The plan already released what was mounted here, and the ruin is committed, so there is no refusing now.
+          if (stale.length === 0) {
+            throw new Error(`Refused replacement after admitted terrain removal: ${cell.join(',')}`);
+          }
+          edited.push(...stale);
         }
       });
       world.support.lostTogether(mover.inventory.registry, cells, terrain.terrain.scale.blockSize);
