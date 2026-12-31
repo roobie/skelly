@@ -248,6 +248,10 @@ export const ActionTextSchema = strictObject({
     lightOnDetail: Template('charge'),
     lightOffDetail: Template('charge'),
     igniterDetail: Line,
+    stoveNeedsFirestarter: Line,
+    firestarterSpent: Line,
+    noFuel: Line,
+    alreadyLit: Line,
   }),
   /** Labels in the held-item action menu whose wording does not depend on the item or wound. */
   itemActions: strictObject({ stripRound: Line, swing: Line, use: Line, openCan: Line, place: Line }),

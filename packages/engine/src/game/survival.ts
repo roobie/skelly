@@ -5,12 +5,14 @@
 // The needs themselves are in the simulation (core/needs.ts).
 
 import { type ActionText, actionText, fillText } from '../core/actionText.ts';
+import type { BlockEntity } from '../core/blockEntities.ts';
 import { canonicalJson } from '../core/canonicalJson.ts';
 import { CONSUMABLE_SLOT } from '../core/consumable.ts';
 import { deviceInHands, keptConsumable, swapConsumable, unloadConsumable } from '../core/consumableSlot.ts';
 import { coreLabel, coreMessage } from '../core/coreText.ts';
 import { freshnessWord, isRotten, servingDef } from '../core/food.ts';
 import type { HandlingQueue, JobParams, JobValue } from '../core/handling.ts';
+import { igniterRefusal, lightFire, lightRefusal, putOutFire, spendIgnition } from '../core/heat.ts';
 import { usedItem } from '../core/holders.ts';
 import type { HandSide, Inventory, Target, TargetState } from '../core/inventory.ts';
 import { defOf, type Item } from '../core/items.ts';
@@ -531,6 +533,41 @@ export class Survival {
     return undefined;
   }
 
+  /** Lights a heat source with an igniter in either hand, or puts it out. A refusal spends nothing. */
+  setFire(entity: BlockEntity, lit: boolean): string | undefined {
+    const { inventory } = this;
+    const { registry } = inventory;
+    const text = this.text.survival;
+    const refusal =
+      this.sim.body.actionRefusal ??
+      inventory.entities.useRefusal(entity) ??
+      (inventory.canReachEntity(entity) ? undefined : coreMessage(registry, 'tooFar'));
+    if (refusal) {
+      return refusal;
+    }
+    inventory.settleStanding();
+    if (!lit) {
+      putOutFire(inventory, entity);
+      return undefined;
+    }
+    const unlightable = lightRefusal(inventory, entity);
+    if (unlightable) {
+      return text[unlightable];
+    }
+    const held = [inventory.hands.right, inventory.hands.left];
+    const igniter = held.find((item) => igniterRefusal(registry, item) === undefined);
+    if (!igniter) {
+      return held.some((item) => igniterRefusal(registry, item) === 'spent')
+        ? text.firestarterSpent
+        : text.stoveNeedsFirestarter;
+    }
+    if (lightFire(inventory, entity)) {
+      spendIgnition(registry, igniter);
+      inventory.version += 1;
+    }
+    return undefined;
+  }
+
   private heldFirestarterFor(light: Item): Item | string {
     const text = this.text.survival;
     const hand = this.handOf(light);
@@ -541,12 +578,9 @@ export class Survival {
     if (!igniter) {
       return text.needFirestarter;
     }
-    const spec = defOf(this.inventory.registry, igniter.type).igniter;
-    if (!spec) {
-      return text.needFirestarter;
-    }
-    if ((chargeOf(this.inventory.registry, igniter) ?? 0) < spec.perIgnition) {
-      return text.outOfFuel;
+    const refusal = igniterRefusal(this.inventory.registry, igniter);
+    if (refusal) {
+      return refusal === 'spent' ? text.outOfFuel : text.needFirestarter;
     }
     return igniter;
   }
@@ -605,8 +639,7 @@ export class Survival {
     const reason = toggleLight(registry, light, this.sim.calendar);
     if (reason === undefined) {
       if (igniter) {
-        const cost = defOf(registry, igniter.type).igniter!.perIgnition;
-        igniter.charges = (chargeOf(registry, igniter) ?? 0) - cost;
+        spendIgnition(registry, igniter);
       }
       this.lit = light.on && defOf(registry, light.type).light!.beam !== undefined ? light : undefined;
       this.fallBackToWornBeam();

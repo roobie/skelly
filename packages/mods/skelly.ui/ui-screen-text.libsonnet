@@ -3,6 +3,15 @@
 {
   powerControl: { on: 'Switch on', off: 'Switch off' },
   fence: { live: 'Live', dead: 'Dead' },
+  fire: {
+    light: 'Light',
+    putOut: 'Put out',
+    lit: 'Lit, about {minutes} min left',
+    out: 'Out',
+    outFuelled: 'Out, about {minutes} min of fuel',
+    litExact: 'Lit, {minutes} min {seconds} s left',
+    outExact: 'Out, {minutes} min {seconds} s of fuel',
+  },
   coldStore: { detail: 'Food inside ages at {percent}% of the usual speed while this has power.' },
   consumerSupply: {
     powered: 'Powered', off: 'Off', unwired: 'Not wired in', idle: 'Idle', overloaded: 'Overloaded',

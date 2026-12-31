@@ -23,6 +23,7 @@
             "board_up": 315,
             "continue": 135,
             "drag": 180,
+            "fire": 45,
             "lift": 225,
             "lift_bar": 45,
             "push": 0,
@@ -275,11 +276,13 @@
           "pull": "Trigger pull"
         },
         "survival": {
+          "alreadyLit": "It's already lit",
           "burnedOut": "It has burned out",
           "cantUseFromHere": "I can't use the {item} from here",
           "fillDetail": "{percent}% left",
+          "firestarterSpent": "The firestarter is used up",
           "freshnessDetail": "It's {freshness}",
-          "igniterDetail": "Fuel for lighting a light held in the other hand",
+          "igniterDetail": "Lights a stove, or a light held in the other hand",
           "itemGone": "The {item} isn't there any more",
           "itemMoved": "The {item} moved before I could use it",
           "itemNotInHands": "The {item} isn't in my hands",
@@ -289,11 +292,13 @@
           "lightOffDetail": "{charge} · off",
           "lightOnDetail": "{charge} · on",
           "needFirestarter": "I need a firestarter in my other hand",
+          "noFuel": "There is no fuel in it",
           "noWound": "No wound needs the {item}",
           "notInHands": "It isn't in my hands",
           "nothingLeft": "There's nothing left",
           "outOfFuel": "It's out of fuel",
-          "rotten": "The {item} was rotten"
+          "rotten": "The {item} was rotten",
+          "stoveNeedsFirestarter": "I need a firestarter in my hand"
         },
         "trap": {
           "noGround": "There's no ground to set it on",
@@ -588,6 +593,7 @@
         "trapSet": "It's set",
         "trapShut": "It's shut on a leg",
         "trunkHoldsCanopy": "The trunk is too thick to break",
+        "unsuitableFuel": "That doesn't burn in here",
         "wearingOther": "I'm already wearing the {item} there",
         "windowLatchInside": "The latch is inside",
         "windowLatched": "It's latched",
@@ -859,6 +865,15 @@
         "fence": {
           "dead": "Dead",
           "live": "Live"
+        },
+        "fire": {
+          "light": "Light",
+          "lit": "Lit, about {minutes} min left",
+          "litExact": "Lit, {minutes} min {seconds} s left",
+          "out": "Out",
+          "outExact": "Out, {minutes} min {seconds} s of fuel",
+          "outFuelled": "Out, about {minutes} min of fuel",
+          "putOut": "Put out"
         },
         "handling": {
           "castPreparing": "Preparing {spell}",
