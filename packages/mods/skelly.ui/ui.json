@@ -868,11 +868,11 @@
         },
         "fire": {
           "light": "Light",
-          "lit": "Lit, about {minutes} min left",
-          "litExact": "Lit, {minutes} min {seconds} s left",
+          "lit": "Lit, about {gameMinutes} min left",
+          "litExact": "Lit, {gameMinutes} min {gameSeconds} s left",
           "out": "Out",
-          "outExact": "Out, {minutes} min {seconds} s of fuel",
-          "outFuelled": "Out, about {minutes} min of fuel",
+          "outExact": "Out, {gameMinutes} min {gameSeconds} s of fuel",
+          "outFuelled": "Out, about {gameMinutes} min of fuel",
           "putOut": "Put out"
         },
         "handling": {

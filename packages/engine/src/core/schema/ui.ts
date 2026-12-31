@@ -43,11 +43,11 @@ const UiScreenTextSchema = strictObject({
   fire: slottedTable({
     light: [],
     putOut: [],
-    lit: ['minutes'],
+    lit: ['gameMinutes'],
     out: [],
-    outFuelled: ['minutes'],
-    litExact: ['minutes', 'seconds'],
-    outExact: ['minutes', 'seconds'],
+    outFuelled: ['gameMinutes'],
+    litExact: ['gameMinutes', 'gameSeconds'],
+    outExact: ['gameMinutes', 'gameSeconds'],
   }),
   /** A cold store's status detail, with its food rate as a share of the usual one. */
   coldStore: slottedTable({ detail: ['percent'] }),

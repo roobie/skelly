@@ -6,11 +6,11 @@
   fire: {
     light: 'Light',
     putOut: 'Put out',
-    lit: 'Lit, about {minutes} min left',
+    lit: 'Lit, about {gameMinutes} min left',
     out: 'Out',
-    outFuelled: 'Out, about {minutes} min of fuel',
-    litExact: 'Lit, {minutes} min {seconds} s left',
-    outExact: 'Out, {minutes} min {seconds} s of fuel',
+    outFuelled: 'Out, about {gameMinutes} min of fuel',
+    litExact: 'Lit, {gameMinutes} min {gameSeconds} s left',
+    outExact: 'Out, {gameMinutes} min {gameSeconds} s of fuel',
   },
   coldStore: { detail: 'Food inside ages at {percent}% of the usual speed while this has power.' },
   consumerSupply: {

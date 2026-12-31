@@ -16,11 +16,11 @@ export const fireHint = (entity: BlockEntity, inventory: Inventory): string | un
     return undefined;
   }
   const text = fireText(inventory);
-  const minutes = countText(Math.ceil(fuelLeft(entity, inventory) / 60_000));
+  const gameMinutes = countText(Math.ceil(fuelLeft(entity, inventory) / 60_000));
   if (entity.fire?.lit) {
-    return fillText(text.lit, { minutes });
+    return fillText(text.lit, { gameMinutes });
   }
-  return minutes === countText(0) ? text.out : fillText(text.outFuelled, { minutes });
+  return gameMinutes === countText(0) ? text.out : fillText(text.outFuelled, { gameMinutes });
 };
 
 /** An opened heat source's state, timed exactly, and its Light or Put out. */
@@ -31,8 +31,11 @@ export const fireControlPanel = (entity: BlockEntity, inventory: Inventory): Pow
   const text = fireText(inventory);
   const lit = entity.fire?.lit === true;
   const left = fuelLeft(entity, inventory);
-  const seconds = Math.ceil(left / 1000);
-  const time = { minutes: countText(Math.floor(seconds / 60)), seconds: countText(seconds % 60) };
+  const wholeGameSeconds = Math.ceil(left / 1000);
+  const time = {
+    gameMinutes: countText(Math.floor(wholeGameSeconds / 60)),
+    gameSeconds: countText(wholeGameSeconds % 60),
+  };
   const out = left === 0 ? text.out : fillText(text.outExact, time);
   return {
     kind: 'meta',
