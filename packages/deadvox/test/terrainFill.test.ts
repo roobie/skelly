@@ -2,6 +2,7 @@ import { type LiquidSurfaceHit, liquidSurfaceLoss } from '@skelly/engine/interna
 import { raycast } from '@skelly/engine/internal/core/raycast.ts';
 import { simTimestamp } from '@skelly/engine/internal/core/time.ts';
 import { createPourJobs } from '@skelly/engine/internal/game/pourJobs.ts';
+import { selectPrimaryAction } from '@skelly/engine/internal/game/primaryAction.ts';
 import { HandlingQueue, Inventory, type Item } from '@skelly/engine/inventory';
 import { bindReach } from '@skelly/engine/sim';
 import { coreMessage } from '@skelly/engine/text';
@@ -19,7 +20,8 @@ const STEP = 2;
 const CAPACITY = 5;
 const STEP_SECONDS = STEP / RATE;
 
-const vessel = (id: string, accepts = 'fixture_brew', initial = 0) => ({
+/** A vessel accepting `accepts`, holding `initial` of the first of them. */
+const vessel = (id: string, accepts = ['fixture_brew'], initial = 0) => ({
   id,
   name: id,
   category: 'tool',
@@ -27,8 +29,8 @@ const vessel = (id: string, accepts = 'fixture_brew', initial = 0) => ({
   weight: 10,
   vessel: {
     capacityMicrolitres: CAPACITY,
-    accepts: [accepts],
-    initialContents: initial ? { kind: 'filled', liquid: accepts, volumeMicrolitres: initial } : { kind: 'empty' },
+    accepts,
+    initialContents: initial ? { kind: 'filled', liquid: accepts[0], volumeMicrolitres: initial } : { kind: 'empty' },
     pour: { incrementMicrolitres: STEP, microlitresPerSimSecond: RATE },
   },
 });
@@ -42,19 +44,18 @@ const items = buildFixtureRegistry([
       ],
       items: [
         vessel('fixture_flask'),
-        vessel('fixture_supply', 'fixture_brew', CAPACITY),
-        vessel('fixture_oil_flask', 'fixture_oil'),
-        vessel('fixture_both', 'fixture_oil', 1),
+        vessel('fixture_supply', ['fixture_brew'], CAPACITY),
+        vessel('fixture_oil_flask', ['fixture_oil']),
+        vessel('fixture_both', ['fixture_oil', 'fixture_brew'], 1),
+        // A vessel that also opens tins, and a tin for it to open.
+        { ...vessel('fixture_opener'), tool: { qualities: { opening: 1 } } },
         {
-          ...vessel('fixture_lamp'),
-          light: {
-            radius: 2,
-            seenFrom: 10,
-            color: '#ffffff',
-            intensity: 1,
-            liquidFuel: { accepts: ['fixture_brew'], microlitresPerGameSecond: 1 },
-            burning: { ignition: 'manual', douse: true, sprint: 'douse', stow: 'douse', drop: 'stay', relight: true },
-          },
+          id: 'fixture_tin',
+          name: 'fixture_tin',
+          category: 'tool',
+          size: [1, 1],
+          weight: 10,
+          unpack: { item: 'fixture_flask', count: 1, simSeconds: 1, qualities: { opening: 1 } },
         },
       ],
     },
@@ -66,9 +67,15 @@ if (issues.length > 0) {
   throw new Error(JSON.stringify(issues));
 }
 const base = baseRegistry();
+/** A vessel that is also a melee weapon, with a base weapon's authored blow. */
+const blade = {
+  ...items.registry.items.get('fixture_flask')!,
+  id: 'fixture_blade',
+  weapon: [...base.items.values()].find((def) => def.weapon?.melee)!.weapon,
+};
 const registry = {
   ...base,
-  items: new Map([...base.items, ...items.registry.items]),
+  items: new Map([...base.items, ...items.registry.items, [blade.id, blade]]),
   liquids: new Map([...base.liquids, ...items.registry.liquids]),
 };
 const POOL = terrain.registry.blockIds.get('fixture_pool')!;
@@ -117,8 +124,8 @@ const fixture = () => {
     },
   });
   jobs.bind(queue);
-  const hold = (type: string, side: 'left' | 'right' = 'right') => {
-    const item = inventory.create(type);
+  const hold = (type: string, side: 'left' | 'right' = 'right', condition = 1) => {
+    const item = inventory.create(type, 1, condition);
     if (!inventory.add(item, { kind: 'hand', side })) {
       throw new Error('Fixture admission failed');
     }
@@ -223,19 +230,27 @@ describe('filling a held vessel from the terrain', () => {
     ['is broken', 'fixture_flask', 'broken'],
   ] as const)('refuses, writing and queueing nothing, a vessel that %s', (_, type, message) => {
     const f = fixture();
-    const item = f.hold(type);
-    if (message === 'broken') {
-      item.condition = 0;
-    }
+    f.hold(type, 'right', message === 'broken' ? 0 : 1);
     const before = f.inventory.snapshotState();
     expect(f.press()).toBe(coreMessage(registry, message, { liquid: 'fixture brew' }));
     expect(f.queue.busy).toBe(false);
     expect(f.inventory.snapshotState()).toEqual(before);
   });
 
-  it('leaves the press to a vessel whose own use comes first', () => {
+  it('leaves the press to a broken melee vessel, though no use of it remains', () => {
     const f = fixture();
-    f.hold('fixture_lamp');
+    f.hold('fixture_blade', 'right', 0);
+    expect(selectPrimaryAction(f.inventory, 'right').kind).toBe('none');
+    expect(f.jobs.fillAdmission('right', SURFACE)).toBeUndefined();
+    expect(f.press()).toBeUndefined();
+    expect(f.queue.busy).toBe(false);
+  });
+
+  it('leaves the press to the paired action of a vessel that would otherwise fill', () => {
+    const f = fixture();
+    f.hold('fixture_opener');
+    expect(f.jobs.fillAdmission('right', SURFACE)).toEqual({ refusal: undefined });
+    f.hold('fixture_tin', 'left');
     expect(f.jobs.fillAdmission('right', SURFACE)).toBeUndefined();
     expect(f.press()).toBeUndefined();
     expect(f.queue.busy).toBe(false);
