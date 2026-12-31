@@ -303,6 +303,17 @@ const placementRow = (
   return { placement, reason: preview.crafting.previewPlacement(id, preview.destination, prefer, sources).refusal };
 };
 
+/** What the recipe needs from the player's surroundings. */
+const placeNeeds = (
+  registry: Registry,
+  recipe: RecipeDef,
+  station: string | undefined,
+  reach: ReachSnapshot,
+): Pick<CraftRow, 'workstation' | 'heat'> => ({
+  workstation: stationPiece(registry, recipe.workstation, station, reach),
+  ...(recipe.heat ? { heat: recipe.heat.level } : {}),
+});
+
 export const craftRows = ({
   registry,
   character,
@@ -441,13 +452,7 @@ export const craftRows = ({
           required,
           available,
         })),
-        workstation: stationPiece(
-          registry,
-          recipe.workstation,
-          'plan' in result ? result.plan.workstation?.type : undefined,
-          reach,
-        ),
-        ...(recipe.heat ? { heat: recipe.heat.level } : {}),
+        ...placeNeeds(registry, recipe, 'plan' in result ? result.plan.workstation?.type : undefined, reach),
       };
     });
 };
