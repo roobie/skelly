@@ -486,8 +486,8 @@ A loaded space goes onto another floor at its own size: its footprint, orientati
 packed in, so they stay, and only its height is worked out again for the new roof. Where a floor has several places for
 it, the work list offers the one that keeps the most height, the first in lattice order among equals, so a load is not
 squeezed under a low edge while the rest of the bed has room. A floor with no place says so before any time is spent.
-The list makes no offer for an empty space, which has no size until one is marked out; see
-`packages/engine/src/core/inventory.ts`, `cargoPlaces`.
+An empty space has no size until one is marked out, so the list offers it a plan and no place; see
+`packages/deadvox/docs/vehicles.md`, "Marking out a space".
 
 A screen lays out a space's grid from the space itself, not from its item's definition, which has none
 (`packages/engine/src/core/cargoSpace.ts`, `itemContainer`).
@@ -507,6 +507,13 @@ holds for all of it. While fitted it is named for the room it makes, and off the
 - **Nobody may be in the room it marks out, or sit aboard,** at Start, resume and completion: it has no collision to
   keep it off a body, and a seated body is left out of those it would meet. See
   `packages/engine/src/core/vehicleSettling.ts`, `somebodyInRoom`.
+- **It is marked out on a plan of the floor in "Work on",** not in the world: the floor of a truck is mostly out of
+  sight from where a player stands to reach it. The plan is nose up, shows what takes each cell, and works by drag or
+  by setting two corners with the keys. A loaded space shows the same plan and only moves its outline. A rectangle is
+  judged by the command once it is drawn, and nothing drawn is saved. See `packages/presentation/src/ui/floorPlan.ts`
+  and `packages/presentation/src/ui/vehicleSites.ts`, `floorPlan`.
+- **An empty set has one row on each floor,** listed only while a set is within reach, so a floor offers marking
+  whatever rectangle will be drawn.
 
 ### Places the factory leaves empty
 
