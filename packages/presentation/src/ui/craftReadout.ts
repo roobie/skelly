@@ -40,6 +40,11 @@ export const craftTime = (seconds: number, text: ScreenText['crafting']): string
   seconds >= 60
     ? fillText(text.mins, { value: decimalText(seconds / 60) })
     : fillText(text.secs, { value: decimalText(seconds) });
+/** A recipe's name as the crafting list shows it. */
+export const recipeListName = (registry: Registry, recipe: RecipeDef): string => {
+  const item = repairTargetName(registry, recipe);
+  return recipe.kind === 'repair' ? fillText(craftingText(registry).repairName, { item }) : item;
+};
 export const workName = (registry: Registry, item: Item): string => {
   const { work } = item;
   const text = craftingText(registry);
@@ -380,7 +385,7 @@ export const craftRows = ({
       };
       return {
         id,
-        name: recipe.kind === 'repair' ? fillText(text.repairName, { item: itemName }) : itemName,
+        name: recipeListName(registry, recipe),
         itemName,
         kind: recipe.kind === 'repair' ? 'repair' : 'craft',
         // Without a plan the gather time is unknown, so the work alone is shown.

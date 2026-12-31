@@ -42,6 +42,7 @@ import { afterAll, describe, expect, it, vi } from 'vitest';
 import { INPUT_BINDINGS } from '../src/product/controls.ts';
 import { baseRegistry, baseRegistryWith } from './baseRegistry.ts';
 import { BASE_CLOCK } from './dayPhaseFixture.ts';
+import { fixtureSources } from './economyFixtures.ts';
 import {
   firearmCertifying,
   firearmCertifyingItem,
@@ -440,6 +441,47 @@ function setup(
     },
   };
 }
+
+it.each(['craft', 'repair'])('names the product of inspected paused %s work, never the recipe id', (kind) => {
+  const id = 'fixture_paused_recipe';
+  const product = 'fixture_paused_product';
+  const content = baseRegistryWith(
+    fixtureSources([
+      {
+        source: 'paused-work',
+        data: {
+          items: [{ id: product, name: 'Fixture thing', category: 'material', size: [1, 1], weight: 1 }],
+          recipes: [
+            {
+              id,
+              ...(kind === 'repair' ? { kind, repair: { skill: 'crafting', amount: 0.2, perSkill: 0 } } : {}),
+              result: { item: product, count: 1 },
+              timeGameMinutes: 1,
+              skills: {},
+              qualities: {},
+              components: [[{ item: product, count: 1 }]],
+            },
+          ],
+        },
+      },
+    ]),
+  );
+  const { screen, inv, root } = setup(content);
+  const work = inv.create('work_in_progress');
+  work.work = { kind: 'craft', recipe: id, elapsed: 1, duration: 120, components: [] };
+  if (!inv.add(work, { kind: 'pile', pos: [0, 0, 0] })) {
+    throw new Error('Fixture work could not be placed on the ground');
+  }
+
+  screen.selected = work;
+  screen.update();
+
+  const details = root.querySelector('.inv-details')!.textContent;
+  const text = claimed(content.ui, 'interface')!.screenText;
+  const name = kind === 'repair' ? fillText(text.crafting.repairName, { item: 'Fixture thing' }) : 'Fixture thing';
+  expect(details).not.toContain(id);
+  expect(details).toContain(fillText(text.inventory.recipe, { recipe: name }));
+});
 
 it('derives wear slot labels, visibility and code-unit tie order from registry metadata', () => {
   const slots = [
