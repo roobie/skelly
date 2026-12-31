@@ -25,7 +25,10 @@ export interface PlacementRegion {
   readonly face: (typeof VEHICLE_ADDON_FACES)[keyof typeof VEHICLE_ADDON_FACES];
   /** Free cells by `cellKey`, each with the metres clear above it. */
   readonly clearance: ReadonlyMap<string, number>;
-  /** The fitting that takes a cell, or leaves it less than a cell of room, by `cellKey`; none where the floor ends. */
+  /**
+   * The fitting that takes a cell, or leaves it less than a cell's nominal height, by `cellKey`; none where the floor
+   * ends. Such a cell may still take a space whose drawn top clears, so ask `heightOver`'s callers whether it does.
+   */
   readonly blockers: ReadonlyMap<string, string>;
   /** The lattice the load floor is drawn on, which cargo standing on it snaps to. */
   readonly lattice: Lattice;
@@ -187,7 +190,8 @@ type Addon = NonNullable<PlacedFitting['addon']>;
 
 /**
  * The whole cells of height clear over every cell of the footprint of `cells` laid from floor cell (`i0`, `k0`), up to
- * the addon's open clearance: none where any of it is off the floor or has less than a cell of room.
+ * the addon's open clearance, by where each level's top is drawn: none where any of it is off the floor or its first
+ * level does not clear.
  */
 const heightOver = (
   { face, clearance, lattice, plane }: PlacementRegion,
@@ -200,7 +204,8 @@ const heightOver = (
   for (let i = 0; i < cells[a]!; i += 1) {
     for (let k = 0; k < cells[b]!; k += 1) {
       clear = Math.min(clear, clearance.get(cellKey(i0 + i, k0 + k)) ?? 0);
-      if (clear < cellMetres - EPSILON) {
+      // Off the floor or under a part that leaves nothing, whatever a block there would be drawn as.
+      if (clear <= EPSILON) {
         return 0;
       }
     }
@@ -233,7 +238,7 @@ const spotAt = (
 
 /**
  * Where on `floor` a cargo space with the footprint of `cells` could stand, as the `at` of its fitting: every cell of
- * the footprint has at least one cell of room over it. The spots with most height come first, in lattice order among
+ * the footprint has room for a first level (`heightOver`). The spots with most height come first, in lattice order among
  * equals. Whether it fits at one is `fitIssue`'s.
  */
 export const footprintSpots = (

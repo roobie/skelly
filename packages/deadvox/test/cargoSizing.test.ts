@@ -103,6 +103,15 @@ describe('marking out a cargo space', () => {
     expect(sizeCargo(coarse, [0, 0], [0, 0]).cells[1]).toBe(CLEARANCE);
   });
 
+  it('lets the drawn top decide the first cell of height too, and none where there is no floor', () => {
+    // One cell's nominal top is 0.5 and its drawn top 0.45, under a roof 0.45 up.
+    const low = floorOf([1, 1], { under: [[[0, 0], 0.9]], grain: 0.15 });
+    expect(sizeCargo(low, [0, 0], [0, 0]).cells[1]).toBe(1);
+    // Planes so coarse that a block is drawn with no height, which must not put one off the floor.
+    const coarse = floorOf([1, 1], { grain: 4 * CELL });
+    expect(sizeCargo(coarse, [1, 0], [1, 0]).placement).toBeUndefined();
+  });
+
   it('refuses a fixed footprint wider than the floor, however wide it is', () => {
     const huge = [Number.MAX_SAFE_INTEGER, 1] as const;
     expect(sizeCargo(notched, [0, 0], [0, 0], huge).placement).toBeUndefined();
