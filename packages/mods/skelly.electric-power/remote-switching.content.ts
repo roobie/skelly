@@ -126,7 +126,7 @@ export default itemPack({
     {
       id: 'make_remote_control',
       category: 'tools',
-      tags: ['electrical'],
+      tags: ['electrical', 'electronics'],
       searchTerms: ['remote', 'switch'],
       result: { item: 'remote_control', count: 1 },
       timeGameMinutes: 20,

@@ -215,7 +215,7 @@
       "skills": {
         "mechanics": 1
       },
-      "tags": ["electrical"],
+      "tags": ["electrical", "electronics"],
       "timeGameMinutes": 20
     }
   ],

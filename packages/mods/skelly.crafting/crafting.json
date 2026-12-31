@@ -89,6 +89,56 @@
       "id": "edge",
       "label": "Sharpening",
       "searchTerms": ["blade", "edge"]
+    },
+    {
+      "id": "carpentry",
+      "label": "Carpentry",
+      "searchTerms": ["joinery", "woodwork"]
+    },
+    {
+      "id": "masonry",
+      "label": "Masonry",
+      "searchTerms": ["brickwork", "stonework"]
+    },
+    {
+      "id": "tailoring",
+      "label": "Tailoring",
+      "searchTerms": ["sewing", "needlework"]
+    },
+    {
+      "id": "cooking",
+      "label": "Cooking",
+      "searchTerms": ["food", "kitchen"]
+    },
+    {
+      "id": "smithing",
+      "label": "Smithing",
+      "searchTerms": ["blacksmith", "forging"]
+    },
+    {
+      "id": "casting",
+      "label": "Casting",
+      "searchTerms": ["foundry", "moulding"]
+    },
+    {
+      "id": "welding",
+      "label": "Welding",
+      "searchTerms": ["welder"]
+    },
+    {
+      "id": "machining",
+      "label": "Machining",
+      "searchTerms": ["lathe", "milling"]
+    },
+    {
+      "id": "reloading",
+      "label": "Reloading",
+      "searchTerms": ["ammunition", "handloading"]
+    },
+    {
+      "id": "electronics",
+      "label": "Electronics",
+      "searchTerms": ["circuits"]
     }
   ],
   "skills": [

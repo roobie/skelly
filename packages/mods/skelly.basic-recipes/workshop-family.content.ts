@@ -60,7 +60,7 @@ const sawhorse = reversibleFurniture({
   recipe: {
     id: 'build_sawhorse',
     category: 'fixtures',
-    tags: ['wood'],
+    tags: ['wood', 'carpentry'],
     searchTerms: ['build', 'workshop'],
     placementReviewOrder: 'review-first',
     timeGameMinutes: 15,

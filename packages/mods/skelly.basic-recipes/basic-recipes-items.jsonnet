@@ -45,12 +45,12 @@ local mendClothing(item, minutes, patch=[{ item: 'sewing_thread', count: 1 }]) =
   ],
   recipes: [
     recipe('rag_to_cloth_strip', 'materials', ['textile'], 'cloth_strip', 2, 4, crafting, { cutting: 1 }, [[{ item: 'rag', count: 1 }]]) + core(0),
-    recipe('sew_cloth_strip', 'materials', ['textile'], 'rag', 1, 10, crafting, { sewing: 1 }, [
+    recipe('sew_cloth_strip', 'materials', ['textile', 'tailoring'],'rag', 1, 10, crafting, { sewing: 1 }, [
       [{ item: 'cloth_strip', count: 3 }],
       [{ item: 'sewing_thread', count: 1 }],
     ]),
     recipe('make_rope', 'materials', ['textile'], 'rope', 1, 4, crafting, {}, [[{ item: 'cloth_strip', count: 4 }]]) + core(0),
-    recipe('trim_wood_offcut', 'materials', ['wood'], 'wood_offcut', 2, 5, crafting, { sawing: 1 }, [[{ item: 'wooden_plank', count: 1 }]]) + bench + core(2),
+    recipe('trim_wood_offcut', 'materials', ['wood', 'carpentry'],'wood_offcut', 2, 5, crafting, { sawing: 1 }, [[{ item: 'wooden_plank', count: 1 }]]) + bench + core(2),
     recipe('make_sewing_kit', 'tools', ['textile'], 'sewing_kit', 1, 12, crafting, { cutting: 1 }, [
       [{ item: 'sewing_thread', count: 1 }],
       [{ item: 'cloth_strip', count: 1 }],

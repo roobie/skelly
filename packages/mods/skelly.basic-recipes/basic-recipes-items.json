@@ -84,7 +84,7 @@
       "skills": {
         "crafting": 0
       },
-      "tags": ["textile"],
+      "tags": ["textile", "tailoring"],
       "timeGameMinutes": 10
     },
     {
@@ -142,7 +142,7 @@
       "skills": {
         "crafting": 0
       },
-      "tags": ["wood"],
+      "tags": ["wood", "carpentry"],
       "timeGameMinutes": 5,
       "workstation": "workbench"
     },
