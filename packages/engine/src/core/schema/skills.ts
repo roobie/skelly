@@ -52,7 +52,8 @@ export const SkillSchema = pipe(
     const activity = (activityId: string, field: 'practice' | 'practicePerSimSecond') =>
       training?.activities?.[activityId]?.[field] !== undefined;
     return (
-      (!['crafting', 'mechanics'].includes(capability ?? '') || training?.craftingTierOffset !== undefined) &&
+      (!['crafting', 'mechanics', 'metalworking'].includes(capability ?? '') ||
+        training?.craftingTierOffset !== undefined) &&
       (capability !== 'firearmsCombat' ||
         (activity('readying', 'practicePerSimSecond') &&
           activity('handling', 'practice') &&
