@@ -139,17 +139,38 @@ describe('reaching a cargo space', () => {
     expect(refusal()).toBe(shutAway);
   });
 
-  it('is shut away behind a closed tailgate and reached over it once lowered', () => {
-    const truck = park('light_tactical_vehicle');
-    fitCargo(truck.inventory, truck.id, [6, 4, 6]);
-    const gate = truck.partOf('tailgate').boxes;
-    truck.stand(Math.min(...gate.map(({ min }) => min[0])) - GAP, 0);
-    expect(truck.listed()).not.toContain('fixture_cargo');
+  it('reaches a floor higher than the chest over its open end, and not past its shut tailgate', () => {
+    /** The truck with a space at its tail, the player on the ground behind the floor's end. */
+    const atTail = (absent: readonly string[]) => {
+      const truck = park('military_cargo_truck', absent);
+      fitCargo(truck.inventory, truck.id, [6, 4, 6]);
+      const [floor] = truck.partOf('bed_floor').boxes;
+      // Right up against the floor's end, where its own edge hides what lies just over it.
+      truck.stand(floor!.min[0] - truck.runtime.player.body.halfWidth * s, (floor!.min[2] + floor!.max[2]) / 2);
+      expect(floor!.max[1] - truck.ground).toBeGreaterThan(truck.runtime.session.reach().player.chestHeightMetres);
+      return truck;
+    };
 
-    truck.inventory.vehicles.setOpen(registry, truck.id, 'tailgate', true);
-    expect(truck.listed()).toContain('fixture_cargo');
-    truck.inventory.vehicles.setOpen(registry, truck.id, 'tailgate', false);
-    expect(truck.listed()).not.toContain('fixture_cargo');
+    expect(atTail(['tailgate']).listed()).toContain('fixture_cargo');
+    const shut = atTail([]);
+    expect(shut.listed()).not.toContain('fixture_cargo');
+    expect(shut.inventory.cargoReach(shut.id, ['bed_floor'])).toBe('shut');
+  });
+
+  it('reaches every space on a floor from its open end, one past the reach limit too, but not through a side', () => {
+    const van = park('box_van', ['box_cargo']);
+    fitCargo(van.inventory, van.id, [4, 4, 4], { fittingId: 'near' });
+    fitCargo(van.inventory, van.id, [4, 4, 4], { fittingId: 'far', last: true });
+    const [floor] = van.partOf('box_floor').boxes;
+    const far = van.partOf('far').reserved!;
+    const middle = (floor!.min[2] + floor!.max[2]) / 2;
+
+    van.stand(floor!.min[0] - GAP, middle);
+    expect(far.min[0] - van.runtime.player.body.pos[0] * s).toBeGreaterThan(limit);
+    expect(van.listed()).toEqual(expect.arrayContaining(['near', 'far']));
+
+    van.stand((far.min[0] + far.max[0]) / 2, floor!.max[2] + GAP);
+    expect(van.listed()).not.toContain('far');
   });
 
   it('is reached by a player standing on its floor', () => {

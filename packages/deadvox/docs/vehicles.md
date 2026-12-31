@@ -497,21 +497,22 @@ A save holding a space in a state these rules can't produce is refused.
 ### Reaching a cargo space
 
 A load lies in the open on its floor, so it is reached only through an opening: judged like a locker, by any part of the
-vehicle, it would be taken through the closed side of a truck. So a cargo space is in reach when some point just over
-its floor, inside its reserved room, is within the reach limit along a line clear of this vehicle's own pieces as they
-stand, of other vehicles, of terrain and of furniture. A shut door or tailgate therefore blocks, while an open one, a
-missing one or a window hole is an opening, and a low side can be reached over.
+vehicle, it would be taken through the closed side of a truck. So a cargo space is in reach when the floor it rests on
+is: some point over that floor, anywhere on the face the fitting rules stand the space on, is within the reach limit
+along a line clear of this vehicle's own pieces as they stand, of other vehicles, of terrain and of furniture. A shut
+door or a high tailgate therefore blocks, while an open or missing one or a window hole is an opening.
 
+- **The floor, not the space,** because a player at the open end of a bed leans and rummages for every space on it,
+  and because a space not yet fitted then asks the same question as a fitted one.
+- **An arm goes over an edge,** so the points stand a forearm over the floor, held under a roof: a floor higher than the
+  chest is reached from the ground, and a low side or tailgate is reached over. From a chest above the floor, points
+  just over it are aimed at too.
 - **One answer for everything.** Its contents and whatever they hold, moving or drawing them, crafting from them and the
-  work that fits, removes or lightens the space all ask `packages/engine/src/core/reach.ts`, `cargoAccess`. A space not
-  yet fitted has no room to ask about, so fitting it asks the floor it goes on.
-- **Part of a long floor is enough** for the whole space on it, because the player leans and rummages.
+  work that fits, removes or lightens the space all ask `packages/engine/src/core/reach.ts`, `cargoAccess`.
 - **Every other hold keeps the build's rule.** A locker, rack or seat has its own door or is built to be worked from
   where it shows.
 - **A few points are aimed at, not every cell,** because reach is rebuilt as the player walks. An opening that shows only
-  floor between those points is missed; see `packages/engine/src/core/reach.ts`, `aimPoints`.
-- **The line starts at the chest,** so a floor higher than the chest hides its own surface from the ground, and that space
-  is reached only from the bed or from higher ground.
+  floor between those points is missed; see `packages/engine/src/core/reach.ts`, `floorSpots`.
 
 A refusal says the space is shut away when only the vehicle's own pieces stand across a line within reach, and too far
 otherwise.

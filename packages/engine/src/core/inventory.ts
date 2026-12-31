@@ -119,7 +119,7 @@ import { countText, volumeText } from './numberText.ts';
 import { type PartHosts, type PartServicePlan, savedSite } from './partService.ts';
 import { Rng } from './random.ts';
 import type { SolidAt } from './raycast.ts';
-import type { CargoReach, CargoSpot } from './reach.ts';
+import type { CargoReach } from './reach.ts';
 import { type CellDisassemblyPlan, type RubbleClearing, rubbleClearWork, type SavedRubble } from './rubble.ts';
 import type { VehicleFittingDef, WearSlot } from './schema.ts';
 import type { FurnitureSpawn } from './site.ts';
@@ -675,8 +675,8 @@ export class Inventory {
    * player's position and the vehicle's parts.
    */
   canReachVehicle: (vehicleId: number, fittingId?: string) => boolean = () => true;
-  /** Whether a cargo space, fitted or to be fitted, is within reach (`reach.ts`, `cargoAccess`). */
-  cargoReach: (vehicleId: number, spot: CargoSpot) => CargoReach = () => 'reached';
+  /** Whether the cargo spaces on these floors, fitted or to be, are within reach (`reach.ts`, `cargoAccess`). */
+  cargoReach: (vehicleId: number, floorIds: readonly string[]) => CargoReach = () => 'reached';
   /** Whether a cap that fills the fitted tank `tankId` is within reach; a fitted tank is reached only there. */
   canReachFiller: (vehicleId: number, tankId: string) => boolean = () => true;
   /** Whether a piece of furniture is within reach. */
@@ -3696,8 +3696,9 @@ export class Inventory {
       return this.vehicleWorkReach(vehicleId);
     }
     const fitted = this.vehicles.get(vehicleId)?.fittings.find(({ id }) => id === fittingId);
-    if (fitted?.item.cargo) {
-      return this.cargoReach(vehicleId, { fittingId });
+    // A moving build lets nothing in or out, and that refusal is the one to give, wherever its walls stand.
+    if (fitted?.item.cargo && this.vehicles.stands(vehicleId)) {
+      return this.cargoReach(vehicleId, fitted.supportedBy);
     }
     return this.canReachVehicle(vehicleId) ? 'reached' : 'far';
   }
@@ -3710,15 +3711,16 @@ export class Inventory {
     const fittings = this.vehicles.get(vehicleId)?.fittings ?? [];
     const at = (fittingId: string) => fittings.find(({ id }) => id === fittingId);
     const fitted = at(target.id);
-    if (fitted?.item.cargo) {
-      return this.cargoReach(vehicleId, { fittingId: target.id });
+    // A site filled by something else, or a floor that is gone, has no space to reach: the build's answer lets the
+    // refusal that says so through.
+    let floors: readonly string[] | undefined = target.supportedBy;
+    if (fitted) {
+      floors = fitted.item.cargo ? fitted.supportedBy : undefined;
     }
-    // A site already filled, or a floor that is gone, has no space to reach: the build's answer lets the refusal that
-    // says so through.
-    if (fitted || !target.supportedBy.every(at)) {
+    if (!floors?.every(at)) {
       return this.canReachVehicle(vehicleId) ? 'reached' : 'far';
     }
-    return this.cargoReach(vehicleId, { floorIds: target.supportedBy });
+    return this.cargoReach(vehicleId, floors);
   }
 
   /** `jobSiteReach` of the work a vehicle holds. */

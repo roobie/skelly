@@ -182,15 +182,23 @@ export class VehicleParts {
   }
 
   /**
-   * Whether a piece of one build, standing or not, stands across the segment from `origin` to `reach` lengths of
-   * `direction` on, in world metres. A piece holding the origin, as the seat under a rider does, is not across it.
+   * How far along the segment from `origin` to `reach` lengths of `direction` on, in world metres, the first piece of
+   * one build stands across it, standing or not. A piece holding the origin, as the seat under a rider does, is not
+   * across it.
    */
-  crosses(vehicleId: number, origin: Readonly<Vec3>, direction: Readonly<Vec3>, reach: number): boolean {
-    return (this.buildOf(vehicleId)?.runs() ?? []).some(
-      (run) =>
-        crosses(run.bounds, origin, direction, reach) &&
-        run.placed().some(({ piece }) => (rayConvex(origin, direction, piece, reach)?.distance ?? 0) > 0),
-    );
+  pieceAlong(vehicleId: number, origin: Readonly<Vec3>, direction: Readonly<Vec3>, reach: number): number | undefined {
+    let nearest: number | undefined;
+    for (const run of this.buildOf(vehicleId)?.runs() ?? []) {
+      if (crosses(run.bounds, origin, direction, nearest ?? reach)) {
+        for (const { piece } of run.placed()) {
+          const distance = rayConvex(origin, direction, piece, nearest ?? reach)?.distance;
+          if (distance !== undefined && distance > 0) {
+            nearest = distance;
+          }
+        }
+      }
+    }
+    return nearest;
   }
 
   /** The builds whose bounds meet a box in world metres, by ascending id. */

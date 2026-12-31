@@ -5,6 +5,7 @@ import type { ModelBox } from '@skelly/thing-core/schema';
 import type { Actor } from './actorState.ts';
 import type { BlockEntity } from './blockEntities.ts';
 import { claimed } from './capabilities.ts';
+import { supportFace } from './cargoSpace.ts';
 import { dominantSide } from './character.ts';
 import type { ClockSettings } from './clock.ts';
 import type { Registry } from './content.ts';
@@ -23,6 +24,7 @@ import type { InventoryTuningDef } from './schema.ts';
 import { fillerBounds, vehicleFillers } from './vehicleFillers.ts';
 import { shutAway, underRemoval } from './vehicleInstances.ts';
 import { VehicleParts } from './vehicleParts.ts';
+import { applyPose, invertPose, type RigidPose } from './vehiclePose.ts';
 
 /** The reach distances, in metres; required core content guarantees the row. */
 export const reachTuning = (registry: Registry): InventoryTuningDef => claimed(registry.inventory, 'player')!;
@@ -284,79 +286,90 @@ export const vehicleInReach = (player: ReachGeometry, vehicleId: number, boxes: 
   );
 };
 
-/** A cargo space: a fitted one by its fitting, one still to be fitted by the floors its site rests on. */
-export type CargoSpot = { readonly fittingId: string } | { readonly floorIds: readonly string[] };
-
 /** `shut` when the line is in range and only the vehicle's own pieces stand across it. */
 export type CargoReach = 'reached' | 'shut' | 'far';
 
-/** How far over a floor a cargo space is aimed at, and in from its edges, in metres. */
+/** How far over a floor, and in from its edges, it is aimed at, in metres. */
 const CARGO_AIM_METRES = 0.05;
-
-/** A part's top faces as one flat box at their height. */
-const topOf = ({ boxes }: { readonly boxes: readonly ModelBox[] }): ModelBox[] => {
-  const top = Math.max(...boxes.map(({ max }) => max[1]));
-  const faces = boxes.filter(({ max }) => max[1] > top - FACE_GAP_BLOCKS);
-  return faces.length === 0
-    ? []
-    : [
-        {
-          min: [Math.min(...faces.map(({ min }) => min[0])), top, Math.min(...faces.map(({ min }) => min[2]))],
-          max: [Math.max(...faces.map(({ max }) => max[0])), top, Math.max(...faces.map(({ max }) => max[2]))],
-        },
-      ];
-};
+/** A forearm and hand: an arm goes over an edge this high above a floor, the chest under it or not. */
+const FOREARM_METRES = 0.45;
+const UP: Vec3 = [0, 1, 0];
 
 /**
- * Points just over a floor to aim at, in world metres: along each level axis, the point nearest the chest, the middle
- * and both ends, in every combination. The nearest keeps a long floor reached at the part beside the player; the rest
- * look past a post or wall that hides it.
+ * Where on a floor's face to aim, seen from above in its vehicle's frame: along each level axis the spot nearest the
+ * chest, then both ends and the middle, in every combination, each moved onto the face. The nearest keeps a long floor
+ * reached at the part beside the player and comes first; the rest look past a post or wall that hides it.
  */
-const aimPoints = ({ min, max }: ModelBox, chest: Readonly<Vec3>): Vec3[] => {
+const floorSpots = (faces: readonly ModelBox[], chest: Readonly<Vec3>): [x: number, z: number][] => {
+  /** `value` held in from the ends of a span, or its middle where the span is too narrow to. */
+  const within = (value: number, low: number, high: number): number =>
+    high - low > 2 * CARGO_AIM_METRES
+      ? Math.min(Math.max(value, low + CARGO_AIM_METRES), high - CARGO_AIM_METRES)
+      : (low + high) / 2;
   const along = (axis: 0 | 2): number[] => {
-    const [low, high] = [min[axis] + CARGO_AIM_METRES, max[axis] - CARGO_AIM_METRES];
-    const middle = (min[axis] + max[axis]) / 2;
-    return low < high ? [...new Set([Math.min(Math.max(chest[axis], low), high), low, middle, high])] : [middle];
+    const low = Math.min(...faces.map(({ min }) => min[axis]));
+    const high = Math.max(...faces.map(({ max }) => max[axis]));
+    return [...new Set([chest[axis], low, (low + high) / 2, high].map((value) => within(value, low, high)))];
   };
-  return along(0).flatMap((x) => along(2).map((z): Vec3 => [x, min[1] + CARGO_AIM_METRES, z]));
+  const onFace = (x: number, z: number): [number, number] => {
+    const spots = faces.map(({ min, max }): [number, number] => [within(x, min[0], max[0]), within(z, min[2], max[2])]);
+    const off = ([a, b]: [number, number]) => Math.hypot(a - x, b - z);
+    return spots.reduce((best, spot) => (off(spot) < off(best) ? spot : best));
+  };
+  return along(0).flatMap((x) => along(2).map((z) => onFace(x, z)));
 };
 
 /**
- * Whether a cargo space is reached: some point just over its floor is within the limit and along a line clear of the
- * world, other vehicles and this vehicle's own pieces as they stand. The one answer for its contents and its fitting
- * (`packages/deadvox/docs/vehicles.md`, "Reaching a cargo space").
+ * Whether the cargo spaces on these floors are reached: some point over one is within the limit and along a line clear
+ * of the world, other vehicles and this vehicle's own pieces as they stand. The one answer for a space's contents and
+ * its fitting (`packages/deadvox/docs/vehicles.md`, "Reaching a cargo space").
  */
-export const cargoAccess = (player: ReachGeometry, vehicleId: number, spot: CargoSpot): CargoReach => {
+export const cargoAccess = (player: ReachGeometry, vehicleId: number, floorIds: readonly string[]): CargoReach => {
   const { obstacles, blockSize } = player;
   const parts = vehiclePartsOf(player);
-  const built = parts.partsOf(vehicleId);
-  const find = (fittingId: string) => built.find((part) => part.fittingId === fittingId);
-  const reserved = 'fittingId' in spot ? find(spot.fittingId)?.reserved : undefined;
-  const surfaces =
-    'fittingId' in spot
-      ? [reserved].filter((box) => box !== undefined)
-      : spot.floorIds.flatMap((id) => {
-          const floor = find(id);
-          return floor ? topOf(floor) : [];
-        });
   const chest = reachOrigin(player).map((value) => value * blockSize) as Vec3;
   const limit = reachTuning(player.inventory.registry).reachMetres;
   const outside = obstacles && { ...obstacles, hulls: obstacles.hullsExcept?.(vehicleId) ?? obstacles.hulls };
+  const floors = parts
+    .partsOf(vehicleId)
+    .filter(({ fittingId }) => floorIds.includes(fittingId))
+    .map(({ boxFrame, ownBoxes }) => {
+      const face = supportFace(ownBoxes, 'load_floor');
+      const own = applyPose(invertPose(boxFrame), chest);
+      return { boxFrame, plane: face.plane, spots: floorSpots(face.boxes, own), over: own[1] > face.plane };
+    });
+  /** A point of a floor's own frame in world metres. */
+  const inWorld = (boxFrame: RigidPose, point: Vec3): Vec3 => [...applyPose(boxFrame, point)];
   let shut = false;
-  for (const point of surfaces.flatMap((surface) => aimPoints(surface, chest))) {
+  const reaches = (point: Vec3): boolean => {
     const offset = point.map((value, axis) => value - chest[axis]!) as Vec3;
     const length = Math.hypot(...offset);
     if (
       length > limit ||
       (outside && !armReaches(player, outside, undefined, point.map((value) => value / blockSize) as Vec3))
     ) {
-      continue;
+      return false;
     }
     const direction = offset.map((value) => value / length) as Vec3;
-    if (length === 0 || !parts.crosses(vehicleId, chest, direction, length)) {
-      return 'reached';
-    }
-    shut = true;
+    const hidden = length > 0 && parts.pieceAlong(vehicleId, chest, direction, length) !== undefined;
+    shut ||= hidden;
+    return !hidden;
+  };
+  /** A forearm over the floor, held under whatever of the build roofs that spot. */
+  const raised = ({ boxFrame, plane }: (typeof floors)[number], [x, z]: [number, number]): Vec3 => {
+    const low = inWorld(boxFrame, [x, plane + CARGO_AIM_METRES, z]);
+    const roof = parts.pieceAlong(vehicleId, low, UP, FOREARM_METRES);
+    return inWorld(boxFrame, [x, plane + Math.max(CARGO_AIM_METRES, roof ?? FOREARM_METRES), z]);
+  };
+  const reached =
+    floors.some((floor) => floor.spots.some((spot) => reaches(raised(floor, spot)))) ||
+    // From under a floor its own edge hides what lies just over it, so only a chest above it looks there.
+    floors.some(
+      ({ boxFrame, plane, spots, over }) =>
+        over && spots.some(([x, z]) => reaches(inWorld(boxFrame, [x, plane + CARGO_AIM_METRES, z]))),
+    );
+  if (reached) {
+    return 'reached';
   }
   return shut ? 'shut' : 'far';
 };
@@ -409,7 +422,7 @@ export const bindReach = (player: ReachPlayer): (() => ReachSnapshot) => {
   player.inventory.canReachVehicle = (vehicleId, fittingId) =>
     fittingId === undefined ? buildInReach(player, vehicleId) : partInReach(player, vehicleId, fittingId);
   player.inventory.canReachFiller = (vehicleId, tankId) => fillerInReach(player, vehicleId, tankId);
-  player.inventory.cargoReach = (vehicleId, spot) => cargoAccess(player, vehicleId, spot);
+  player.inventory.cargoReach = (vehicleId, floorIds) => cargoAccess(player, vehicleId, floorIds);
   player.inventory.actorPosition = () => player.position;
   return () => reach(player);
 };
@@ -423,21 +436,21 @@ const reachableVehicleContainers = (player: ReachPlayer): ReachVehicleContainer[
   const parts = vehiclePartsOf(player);
   const chest = reachOrigin(player).map((value) => value * blockSize);
   const limit = reachTuning(inventory.registry).reachMetres;
-  return parts
-    .near(chest.map((value) => value - limit) as Vec3, chest.map((value) => value + limit) as Vec3)
-    .flatMap((vehicleId) => {
-      const vehicle = inventory.vehicles.get(vehicleId)!;
-      const holds = vehicle.fittings.filter(
-        ({ id, item }) => item.pockets !== undefined && !shutAway(vehicle, id) && !underRemoval(vehicle, id),
-      );
-      // A cargo space answers for itself; every other hold goes by the build.
-      const built = holds.some(({ item }) => !item.cargo) && buildInReach(player, vehicleId);
-      return holds
-        .filter(({ id, item }) =>
-          item.cargo ? cargoAccess(player, vehicleId, { fittingId: id }) === 'reached' : built,
-        )
-        .map(({ id, item }) => ({ vehicleId, fittingId: id, item }));
-    });
+  // A cargo space is aimed at over its floor, so a build reaching only that far below the limit still counts.
+  const low: Vec3 = [chest[0]! - limit, chest[1]! - limit - FOREARM_METRES, chest[2]! - limit];
+  return parts.near(low, chest.map((value) => value + limit) as Vec3).flatMap((vehicleId) => {
+    const vehicle = inventory.vehicles.get(vehicleId)!;
+    const holds = vehicle.fittings.filter(
+      ({ id, item }) => item.pockets !== undefined && !shutAway(vehicle, id) && !underRemoval(vehicle, id),
+    );
+    // A cargo space answers for itself; every other hold goes by the build.
+    const built = holds.some(({ item }) => !item.cargo) && buildInReach(player, vehicleId);
+    return holds
+      .filter(({ item, supportedBy }) =>
+        item.cargo ? cargoAccess(player, vehicleId, supportedBy) === 'reached' : built,
+      )
+      .map(({ id, item }) => ({ vehicleId, fittingId: id, item }));
+  });
 };
 
 interface Cached {
