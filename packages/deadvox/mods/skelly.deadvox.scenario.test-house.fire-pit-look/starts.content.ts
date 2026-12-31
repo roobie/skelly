@@ -19,12 +19,12 @@ export default {
       kit: [
         ...fixtureBase.kit,
         // One loose log beside the pile, for scale.
-        pile('log', 1, [-3, -7]),
+        pile('log', 1, [2, 6]),
         // Another fire pit's worth of stones and sticks, with sticks left over to burn, off to the player's right so
         // the line to the pit stays clear.
-        pile('rubble_stone', 6, [4, -3], 'stones'),
-        pile('rubble_stone', 6, [4, -4], 'more_stones'),
-        pile('stick', 6, [4, -5]),
+        pile('rubble_stone', 6, [-5, 2], 'stones'),
+        pile('rubble_stone', 6, [-5, 3], 'more_stones'),
+        pile('stick', 6, [-5, 4]),
       ],
     }),
   ],

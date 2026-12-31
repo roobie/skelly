@@ -1,5 +1,5 @@
 // A bare yard of the look's own: flat open ground under the sky, so nothing shades what is judged.
-local piece(furniture, position) = { furniture: furniture, placement: { position: position, facing: 's' } };
+local piece(furniture, position) = { furniture: furniture, placement: { position: position, facing: 'n' } };
 {
   layouts: [{
     id: 'firePitLookYard',
@@ -9,19 +9,19 @@ local piece(furniture, position) = { furniture: furniture, placement: { position
     bounds: { x0: -40, z0: -40, x1: 40, z1: 40 },
     ground: 20.5,
     terrain: [],
-    buildings: [{ template: 'fire_pit_look_ground', position: [-8, 20.5, -12], rotation: 0 }],
-    // South of the pieces, looking north at their fronts. The fire pit is the newest slot, so spawn faces it, with the
-    // log pile to its left and the stove to its right.
-    player: { position: [0, 21, 0], bearing: 0 },
+    buildings: [{ template: 'fire_pit_look_ground', position: [-8, 20.5, -4], rotation: 0 }],
+    // Looking towards positive z at the pieces' fronts, with the noon sun behind. The fire pit is the newest slot, so spawn
+    // faces it, with the log pile to its left and the stove to its right.
+    player: { position: [0, 21, 0], bearing: 180 },
     showroom: {
-      row: [0, 21, -4],
-      facing: 's',
+      row: [0, 21, 4],
+      facing: 'n',
       spacing: 1,
       capacity: 3,
       slots: [
-        piece('log_pile', [-2.5, 21, -4.5]),
-        piece('wood_stove', [1, 21, -4.5]),
-        piece('fire_pit', [-0.5, 21, -4.5]),
+        piece('log_pile', [1, 21, 3.5]),
+        piece('wood_stove', [-2, 21, 3.5]),
+        piece('fire_pit', [-0.5, 21, 3.5]),
       ],
       focusDistance: 1,
     },
