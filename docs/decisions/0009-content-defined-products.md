@@ -294,8 +294,7 @@ A consumer that runs without an npm install names an entry's file instead of the
 Tiled's script runtime has no package resolution, and the site-launcher CI job runs
 `test/site-launcher.test.mjs` uninstalled. Such a consumer gets an entry that loads no npm
 dependency, because a re-export loads its whole module even when the consumer takes one
-name, so the mod catalogue and the tutorial URL have their own entries; see
-`packages/engine/src/modCatalogue.ts` and `packages/presentation/src/tutorialUrl.ts`.
+name, so the mod catalogue has its own entry; see `packages/engine/src/modCatalogue.ts`.
 
 A test that uses only fixtures lives in the package it tests. Tests that use shipped
 content or deadvox code stay in deadvox, yet need internals no entry carries. They import

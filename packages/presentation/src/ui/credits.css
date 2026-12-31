@@ -1,0 +1,22 @@
+/* The credits page. It scrolls as a document and shares the game's style sheet for its controls. */
+html,
+body {
+  min-height: 100%;
+  height: auto;
+}
+html {
+  overflow: auto;
+}
+body {
+  overflow: visible;
+  background: #101317;
+}
+#credits-page {
+  width: min(48rem, calc(100% - 2rem));
+  margin: 0 auto;
+  padding: 1.25rem 0 3rem;
+}
+#credits-page li {
+  margin: 0 0 0.75rem;
+  overflow-wrap: anywhere;
+}

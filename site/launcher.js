@@ -161,6 +161,7 @@ const view = (state, page) => {
         <a class="tool" href="deadvox/sounds.html"><b>Sounds</b><span>Every sound in the game.</span></a>
         <a class="tool" href="benchmarks.html"><b>Benchmarks</b><span>Measure how the game runs on this computer.</span></a>
         <a class="tool" href="https://roobie.github.io/skelly-assets/"><b>Asset library</b><span>Guns, things and vehicles, with their authoring tools.</span></a>
+        <a class="tool" href="deadvox/credits.html"><b>Credits</b><span>Whose work the game uses, and under which licences.</span></a>
         <a class="tool" href="debug.html"><b>Debug launcher</b><span>Development tools, other sites and look fixtures.</span></a>
       </div>
       <h3>Playtests</h3>

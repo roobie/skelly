@@ -10,6 +10,7 @@ import { resolve as resolvePath } from 'node:path';
 import process from 'node:process';
 import test from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { linkDefaults, makeDeadvox } from '../../../../site/deadvoxLink.js';
 import { readHash, writeHash } from '../../src/hashState.ts';
 import { launchChromium } from './chromium.mjs';
 import { observeFailures } from './failure-diagnostics.mjs';
@@ -95,8 +96,6 @@ const WEATHERING_TEST_START = inlineStartMod('fixture.save-controller-regression
   wounds: [],
 });
 const QUOTA_ERROR = /quota regression/i;
-const BEST_EFFORT = /best.effort/i;
-const PERSISTENCE_GRANTED = /Persistent storage granted/;
 const CURRENT_EXPORT = /^skelly-current-.*\.bin$/;
 const REPLAY_REJECTED = /^Replay rejected:/;
 const LOADING_WORKER_FAILURE = /Controlled loading worker failure/;
@@ -256,11 +255,14 @@ try {
           }
           return { namespace, generation: record.generation, payload: Array.from(record.payload) };
         });
-        // Practice is its own link, which a page that names its start does not offer; the plain page does.
-        const plainUrl = new URL(url);
-        plainUrl.searchParams.delete('start-mod');
-        await page.goto(plainUrl.href);
-        await page.click('#tutorial-start');
+        // Practice is the launcher's link: the packs it names, in place of the page's own start.
+        const link = makeDeadvox({ ...linkDefaults(), site: 'tutorial' }, url);
+        const practiceMods = link.searchParams.get('mods');
+        assert.ok(practiceMods, 'the launcher starts practice from a pack');
+        const practiceUrl = new URL(url);
+        practiceUrl.searchParams.delete('start-mod');
+        practiceUrl.searchParams.set('mods', practiceMods);
+        await page.goto(practiceUrl.href);
         await page.waitForFunction(() => globalThis.skellyPlayTest?.engine.site?.guidance !== undefined);
         assert.equal(
           await page.evaluate(() => globalThis.skellyPlayTest.engine.site?.practiceExitMark),
@@ -784,9 +786,6 @@ try {
           await dialog.accept();
         });
         await Promise.all([page.goBack(), confirmation]);
-        await page.locator('#tutorial-start').waitFor({ state: 'visible' });
-        assert.equal(page.url(), plainUrl.href, 'Back leaves practice for the page that linked it');
-        await page.goBack();
         await page.waitForFunction(
           () => globalThis.skellySaveTest?.saveState().ready && document.getElementById('startup-screen')?.hidden,
         );
@@ -795,11 +794,6 @@ try {
           await page.locator('#title-prompt').isHidden(),
           true,
           'saved-world choice hides the centre prompt',
-        );
-        assert.equal(
-          await page.locator('#tutorial-start').isHidden(),
-          true,
-          'a page with start-mod offers no practice',
         );
       } finally {
         await modelAudit.close();
@@ -850,17 +844,22 @@ try {
         const page = await context.newPage();
         await page.goto(url);
         await page.waitForFunction(() => globalThis.skellySaveTest?.saveState().ready, undefined, { timeout: 30_000 });
+        await page.click('[data-menu-open="storage"]');
         const button = page.locator('#save-persist');
         assert.equal(await button.isVisible(), true, 'request remains reachable when state is unknown and API exists');
-        assert.match((await page.locator('#save-status').textContent()) ?? '', BEST_EFFORT);
+        const state = page.locator('#save-storage-state');
+        const warning = page.locator('#save-eviction-warning');
+        assert.notEqual(await state.getAttribute('data-persistent'), 'true');
+        assert.equal(await warning.getAttribute('hidden'), null, 'the eviction warning is up until a grant');
         assert.equal(await page.evaluate(() => globalThis.persistenceRequests), 0);
         await button.focus();
         const detail = button.locator('[role="tooltip"]');
         assert.equal(await detail.isVisible(), true, 'focus exposes the persistence rule on its action');
         await button.click();
         await page.waitForFunction(
-          () => document.querySelector('#save-status')?.textContent.includes('Persistent storage granted') === true,
+          () => document.querySelector('#save-storage-state')?.getAttribute('data-persistent') === 'true',
         );
+        assert.notEqual(await warning.getAttribute('hidden'), null, 'a grant takes the warning down');
         assert.equal(
           await page.evaluate(() => globalThis.persistenceRequests),
           1,
@@ -939,16 +938,17 @@ try {
         true,
         'discovery status is visible under the bar',
       );
+      // The action sits on the storage page, so during discovery the way there is what must be out of reach.
+      const storageLink = page.locator('[data-menu-open="storage"]');
       const button = page.locator('#save-persist');
-      assert.equal(await button.isVisible(), true, 'the controller still renders its action while state is unknown');
       assert.equal(await button.isEnabled(), true);
       assert.equal(
         await page.evaluate(() => {
-          const action = document.querySelector('#save-persist');
-          if (!action) {
-            throw new Error('The persistence action is absent');
+          const link = document.querySelector('[data-menu-open="storage"]');
+          if (!link) {
+            throw new Error('The storage link is absent');
           }
-          const rect = action.getBoundingClientRect();
+          const rect = link.getBoundingClientRect();
           return (
             document
               .elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2)
@@ -956,15 +956,15 @@ try {
           );
         }),
         true,
-        'startup screen covers the action until discovery finishes',
+        'startup screen covers the way to the action until discovery finishes',
       );
       assert.equal(
-        await button.evaluate((action) => {
+        await storageLink.evaluate((action) => {
           action.focus();
           return document.activeElement === action;
         }),
         false,
-        'keyboard focus cannot reach the action during discovery',
+        'keyboard focus cannot reach the way to the action during discovery',
       );
       assert.equal(await page.evaluate(() => globalThis.persistenceQueries), 0, 'advisory status has not started');
       assert.equal(await page.evaluate(() => globalThis.persistenceRequests), 0);
@@ -974,15 +974,15 @@ try {
         undefined,
         { timeout: 30_000 },
       );
-      assert.equal(await button.isVisible(), true, 'action is available after discovery finishes');
       assert.equal(await page.locator('#save-status').isVisible(), true, 'final discovery status is on the title card');
       assert.equal(await page.evaluate(() => globalThis.persistenceQueries), 1);
+      await storageLink.click();
+      assert.equal(await button.isVisible(), true, 'action is available after discovery finishes');
       await button.click();
       await page.waitForFunction(
-        () => document.querySelector('#save-status')?.textContent.includes('Persistent storage granted') === true,
+        () => document.querySelector('#save-storage-state')?.getAttribute('data-persistent') === 'true',
       );
       assert.equal(await page.evaluate(() => globalThis.persistenceRequests), 1);
-      assert.match((await page.locator('#save-status').textContent()) ?? '', PERSISTENCE_GRANTED);
       assert.equal(await button.isVisible(), false, 'explicit grant removes the request action');
       assert.equal(await page.evaluate(() => globalThis.skellySaveTest.controller.storageStatus?.persistent), true);
       assert.equal(
@@ -1029,12 +1029,6 @@ try {
       });
       assert(radiusLinks.length > 0, 'view-distance links are present');
       assert(radiusLinks.every(Boolean), 'each view-distance link preserves the current URL parameters');
-      await page.click('#show-credits');
-      assert.equal(await page.locator('#about').isVisible(), false, 'the About card is replaced by credits');
-      assert.equal(await page.locator('#credits').isVisible(), true, 'credits open from the title screen');
-      await page.locator('#credits a[href="#"]').click();
-      assert.equal(await page.locator('#about').isVisible(), true, 'Back returns to the About card');
-      assert.equal(await page.locator('#credits').isVisible(), false);
       assert.equal(
         await page.locator('#startup-screen').isVisible(),
         false,
@@ -1261,6 +1255,7 @@ try {
       assert.ok((await stat(await download.path())).size > 0);
 
       // Testers hand back metrics and a replay from the F9 card; this page runs without debug.
+      await page.click('[data-menu-open="feedback"]');
       assert.equal(
         await page.locator('#playtest-export').isVisible(),
         true,
@@ -1279,6 +1274,7 @@ try {
         metrics: await handBack('#playtest-metrics-export'),
         replay: await handBack('#playtest-replay-export'),
       };
+      await page.click('[data-menu-back]');
       const pageModules = {
         tools: '/@stage/@skelly/presentation/internal/presentation/playtestTools.ts',
         replays: '/@stage/@skelly/engine/input',
@@ -1704,17 +1700,23 @@ try {
         true,
         'the centre hint paints above the refused-save overlay',
       );
-      const hintPosition = await refusalHint.evaluate((hint) => {
-        const bounds = hint.getBoundingClientRect();
-        return {
-          x: bounds.left + bounds.width / 2,
-          y: bounds.top + bounds.height / 2,
-          viewportWidth: innerWidth,
-          viewportHeight: innerHeight,
-        };
-      });
-      assert.ok(Math.abs(hintPosition.x - hintPosition.viewportWidth / 2) < hintPosition.viewportWidth / 4);
-      assert.ok(Math.abs(hintPosition.y - hintPosition.viewportHeight / 2) < hintPosition.viewportHeight / 4);
+      for (const [width, height, scale, shown] of /** @type {const} */ ([
+        [1280, 720, 1, true],
+        [960, 540, 1, true],
+        [960, 540, 1.6, false],
+        [480, 300, 1, false],
+      ])) {
+        await refusedPage.setViewportSize({ width, height });
+        const hint = await refusalHint.locator('p').evaluate((text, uiScale) => {
+          document.documentElement.style.setProperty('--ui-scale', String(uiScale));
+          const bounds = text.getBoundingClientRect();
+          const card = document.querySelector('#overlay .card')?.getBoundingClientRect();
+          return { shown: bounds.width > 0, clear: card !== undefined && bounds.right <= card.left };
+        }, scale);
+        const at = `${width}x${height}, text at ${scale}`;
+        assert.equal(hint.shown, shown, `the hint shows only where it has room (${at})`);
+        assert.equal(hint.clear, true, `the hint leaves the recovery choices clear (${at})`);
+      }
       await refusedPage.close();
 
       const reloaded = await context.newPage();
@@ -1725,6 +1727,35 @@ try {
       });
       assert.equal(await reloaded.evaluate(() => skellySaveTest.controller.restored === undefined), true);
       assert.equal(await reloaded.locator('#continue').isHidden(), true);
+      const statusInCard = await reloaded.evaluate(() => {
+        const card = document.querySelector('#overlay .card');
+        const choices = document.getElementById('title-choice');
+        const status = document.getElementById('save-status');
+        const storage = document.querySelector('[data-menu-open="storage"]');
+        if (!(card && choices && status && storage instanceof HTMLElement)) {
+          throw new Error('The title card is incomplete');
+        }
+        // Stands in for a world list longer than the card.
+        choices.style.minHeight = '200vh';
+        const inCard = () => {
+          const [text, view] = [status.getBoundingClientRect(), card.getBoundingClientRect()];
+          return text.height > 0 && text.top >= view.top && text.bottom <= view.bottom;
+        };
+        card.scrollTop = 0;
+        const before = inCard();
+        storage.click();
+        // This page shows the status too, and focusing it again would not scroll.
+        status.focus();
+        document.getElementById('overlay')?.dispatchEvent(new Event('menu-problem'));
+        const after = inCard();
+        choices.style.minHeight = '';
+        return { before, after };
+      });
+      assert.deepEqual(
+        statusInCard,
+        { before: false, after: true },
+        'a problem that closes a page is on screen under a long list',
+      );
       const disabled = await reloaded.evaluate(async () => {
         const { storage, saveState } = skellySaveTest;
         const status = document.getElementById('save-status');

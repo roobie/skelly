@@ -23,6 +23,7 @@
     tutorialHeading: 'Tutorial',
     tutorialLink: 'Practice tutorial (unsaved)',
     tutorialHint: 'Learn the controls without changing your saved world.',
+    creditsLink: 'Credits and licences',
   },
   sv: {
     round: 'Runda',
@@ -48,5 +49,6 @@
     tutorialHeading: 'Introduktion',
     tutorialLink: 'Öva i introduktionen (sparas inte)',
     tutorialHint: 'Lär dig kontrollerna utan att ändra din sparade värld.',
+    creditsLink: 'Upphovspersoner och licenser',
   },
 }

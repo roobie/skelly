@@ -30,7 +30,7 @@ import {
 } from '@skelly/engine/save';
 import { shouldConfirmPageLeave } from '@skelly/presentation/internal/ui/leaveConfirmation.ts';
 import { showWin } from '@skelly/presentation/internal/ui/win.ts';
-import { contentLookup, SaveController } from '@skelly/presentation/ui';
+import { contentLookup, mountMenuPages, SaveController } from '@skelly/presentation/ui';
 import {
   capture,
   createRuntime,
@@ -947,7 +947,9 @@ it('preserves an older simulation save without appending decoder diagnostics', a
   await controller.prepare();
   await controller.validateContent(saveFixtureRegistry);
   const status = document.getElementById('save-status')!.textContent!;
-  expect(status).toContain(saved.digest.slice(0, 12));
+  // Which build wrote it is for looking up, on the storage page.
+  expect(document.getElementById('save-version')!.textContent).toContain(saved.digest.slice(0, 12));
+  expect(status).not.toContain(saved.digest.slice(0, 12));
   expect(status).not.toMatch(FULL_HASH);
   expect(status).not.toContain(decoderDiagnostic);
 });
@@ -1507,4 +1509,136 @@ it.each([false, true])('preserves refused evidence on fresh saves (marked dead %
   await reopened.prepare();
   expect(await reopened.validateContent(saveFixtureRegistry)).toBeUndefined();
   expect(document.getElementById('continue')!.hidden).toBe(true);
+});
+
+/** A read that answers only when the case says so. */
+const lateRead = () => {
+  let release!: (record: SaveLoadResult) => void;
+  const pending = new Promise<SaveLoadResult>((resolve) => {
+    release = resolve;
+  });
+  return { pending, release };
+};
+
+const openPage = (page: string) => {
+  mountMenuPages(document.getElementById('overlay')!, screenText.menu);
+  document.querySelector<HTMLElement>(`[data-menu-open="${page}"]`)!.click();
+};
+
+const onScreen = (id: string): boolean => document.getElementById(id)!.closest('[hidden]') === null;
+
+it.each(['validation', 'Continue'] as const)(
+  'brings the card back to its first view when a late %s refuses the saved world',
+  async (read) => {
+    enableSaveEnvironment();
+    const record = await recordFor('late-refusal', await currentSaveVersionIdentity());
+    const controller = title();
+    stubLiveRecord(controller, record);
+    await controller.prepare();
+    if (read === 'Continue') {
+      await controller.validateContent(saveFixtureRegistry);
+    }
+    const late = lateRead();
+    vi.mocked(controller.storage.load).mockReturnValue(late.pending);
+    const validating = read === 'validation' ? controller.validateContent(saveFixtureRegistry) : undefined;
+    if (read === 'Continue') {
+      document.getElementById('continue')!.click();
+    }
+    openPage('settings');
+    expect(document.getElementById('overlay')!.dataset.page).toBe('settings');
+    // Another session committed meanwhile, so the world this title offered is gone.
+    late.release({ ...record, generation: record.generation + 1 });
+    await validating;
+    await vi.waitFor(() => expect(document.getElementById('overlay')!.dataset.page).toBeUndefined());
+    expect(onScreen('save-status')).toBe(true);
+    expect(document.getElementById('save-status')!.classList).toContain('save-problem');
+    expect(document.activeElement).toBe(document.getElementById('save-status'));
+    if (read === 'validation') {
+      expect(onScreen('save-fresh')).toBe(true);
+      expect(onScreen('save-export')).toBe(true);
+    }
+  },
+);
+
+it('brings the card back again when a second Continue fails with the same words, and stays put otherwise', async () => {
+  enableSaveEnvironment();
+  const controller = title();
+  stubLiveRecord(controller, await recordFor('failing-read', await currentSaveVersionIdentity()));
+  await controller.prepare();
+  await controller.validateContent(saveFixtureRegistry);
+  const overlay = document.getElementById('overlay')!;
+  const failContinueBehind = async (page: string) => {
+    let fail!: (error: Error) => void;
+    vi.mocked(controller.storage.load).mockReturnValue(
+      new Promise((_, reject) => {
+        fail = reject;
+      }),
+    );
+    document.getElementById('continue')!.click();
+    openPage(page);
+    fail(new Error('fixture read failed'));
+    await vi.waitFor(() => expect(overlay.dataset.page).toBeUndefined());
+    return document.getElementById('save-status')!.textContent;
+  };
+  const first = await failContinueBehind('settings');
+  expect(await failContinueBehind('settings')).toBe(first);
+
+  // The standing failure is no news to a player who then opens a page.
+  openPage('storage');
+  controller.setNewWorldLauncher(async () => ({ enter: () => undefined }));
+  expect(overlay.dataset.page).toBe('storage');
+});
+
+it('replaces the eviction warning and storage state on a grant, apart from the save state', async () => {
+  enableSaveEnvironment();
+  const controller = title();
+  stubLiveRecord(controller, await recordFor('persisted', await currentSaveVersionIdentity()));
+  await controller.prepare();
+  await controller.validateContent(saveFixtureRegistry);
+  const state = document.getElementById('save-storage-state')!;
+  const warning = document.getElementById('save-eviction-warning')!;
+  const saveState = document.getElementById('save-status')!.textContent;
+  expect([state.dataset.persistent, warning.hidden]).toEqual(['false', false]);
+  const before = state.textContent!;
+  expect(before).not.toBe('');
+  expect(saveState).not.toContain(before);
+  vi.spyOn(controller.storage, 'requestPersistence').mockResolvedValue(true);
+  vi.mocked(controller.storage.status).mockResolvedValue({
+    backend: 'indexeddb',
+    persistent: true,
+    quota: { supported: false },
+  });
+  document.getElementById('save-persist')!.click();
+  await vi.waitFor(() => expect(state.dataset.persistent).toBe('true'));
+  expect(warning.hidden).toBe(true);
+  expect(state.textContent).not.toBe(before);
+  expect(document.getElementById('save-status')!.textContent).toBe(saveState);
+  // Moving between the card's views must not bring the warning back.
+  openPage('storage');
+  document.querySelector<HTMLElement>('[data-menu-back]')!.click();
+  expect(onScreen('save-eviction-warning')).toBe(false);
+});
+
+it('names the only saved world before the replace button, and leaves naming to the list when there are two', async () => {
+  enableSaveEnvironment();
+  const identity = await currentSaveVersionIdentity();
+  const saved = await Promise.all(
+    ['lone-name', 'second-name'].map((id, index) => {
+      const base = snapshotForWorld(id);
+      return recordOf({ ...base, world: { ...base.world, name: `Camp ${id}` } }, identity, 1, index + 1);
+    }),
+  );
+  const name = () => document.getElementById('save-world-name')!;
+  const lone = title();
+  stubWorlds(lone, saved.slice(0, 1));
+  await lone.prepare();
+  await lone.validateContent(saveFixtureRegistry);
+  expect([name().hidden, name().textContent]).toEqual([false, 'Camp lone-name']);
+  expect(name().compareDocumentPosition(document.getElementById('go')!)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+
+  const two = title();
+  stubWorlds(two, saved);
+  await two.prepare();
+  await two.validateContent(saveFixtureRegistry);
+  expect(name().hidden).toBe(true);
 });

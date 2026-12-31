@@ -59,12 +59,11 @@ from the link's choice. A replay can restore practice because it binds no save. 
 `packages/engine/src/game/startSelection.ts`, `isPracticeStart`, and
 `packages/engine/src/game/config.ts`, `restoreConfig`.
 
-Practice is a page, not a mode inside a run. Its own link names the practice pack and
-never carries `start-mod`, and the player leaves it with the browser, by Back or by
-closing the tab. One link names one start, so start order needs no practice exception,
-and the browser already owns leaving a page. A page whose link carries `start-mod`
-names its own start, so it does not offer practice. See
-`packages/presentation/src/presentation/tutorialUrl.ts`, `tutorialUrl`.
+Practice is a page, not a mode inside a run. The site launcher offers it, not the game,
+whose card stays short. Its link names the practice pack and never carries `start-mod`,
+and the player leaves it as any page of the game: by the card's Launcher link, by Back
+or by closing the tab. One link names one start, so start order needs no practice
+exception. See `site/launcher.js`, `STARTS`.
 
 Death and completion stay on the practice page, whose one end control restarts
 practice; nothing creates a world or transfers equipment. Finishing the essentials

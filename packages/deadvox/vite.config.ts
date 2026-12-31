@@ -262,7 +262,7 @@ export default defineConfig({
   },
   build: {
     chunkSizeWarningLimit: 1000, // three.js
-    rollupOptions: { input: ['index.html', 'controls.html', 'sounds.html', 'map.html'] },
+    rollupOptions: { input: ['index.html', 'controls.html', 'credits.html', 'sounds.html', 'map.html'] },
   },
   worker: { format: 'es' },
   test: {

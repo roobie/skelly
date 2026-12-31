@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 
 const icon = /<link rel="icon" type="image\/svg\+xml" href="\.\/favicon\.svg" \/>/;
 const manifestLink = /<link rel="manifest" href="\.\/manifest\.webmanifest" \/>/;
-for (const page of ['index.html', 'sounds.html', 'controls.html']) {
+for (const page of ['index.html', 'sounds.html', 'controls.html', 'credits.html']) {
   if (!icon.test(readFileSync(page, 'utf8'))) {
     throw new Error(`${page} must link the SVG favicon`);
   }

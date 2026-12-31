@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
 
 import { mergeManifests, validateManifest } from '@skelly/engine/content';
+import { mountCreditsPage } from '@skelly/presentation/creditsPage';
 import { creditsViewModel } from '@skelly/presentation/internal/ui/credits.ts';
-import { mountCredits } from '@skelly/presentation/ui';
 import { describe, expect, it } from 'vitest';
 import { baseScreenText } from './baseRegistry.ts';
 
@@ -56,11 +56,7 @@ describe('creditsViewModel', () => {
     });
     expect(issues).toEqual([]);
     const box = document.createElement('div');
-    mountCredits(
-      { about: document.createElement('div'), box, show: document.createElement('a') },
-      manifest,
-      baseScreenText().credits,
-    );
+    mountCreditsPage(box, manifest, baseScreenText().credits);
     const hrefs = [...box.querySelectorAll('.credits a')].map((link) => link.getAttribute('href'));
     expect(hrefs).toEqual(expect.arrayContaining(pages));
   });
@@ -132,11 +128,7 @@ describe('creditsViewModel', () => {
     expect(linked.entries.map(({ links }) => links.map(({ url }) => url))).toEqual([[source.url, otherUrl]]);
 
     const box = document.createElement('div');
-    mountCredits(
-      { about: document.createElement('div'), box, show: document.createElement('a') },
-      packed({ url: otherUrl }),
-      baseScreenText().credits,
-    );
+    mountCreditsPage(box, packed({ url: otherUrl }), baseScreenText().credits);
     const hrefs = [...box.querySelectorAll('.credits a')].map((link) => link.getAttribute('href'));
     expect(hrefs).toEqual(expect.arrayContaining([source.url, otherUrl]));
   });

@@ -309,6 +309,8 @@ try {
   let proof;
   if (mode === 'consumer') {
     await pressAction(page, 'ui.main-menu-toggle');
+    await uiClick(page.locator('[data-menu-open="settings"]'));
+    await uiClick(page.locator('#hud-options summary'));
     const interactionCheckbox = page.locator('#hud-options [data-hud-option="interaction"] input');
     // The prompt oracle requires player-enabled hints, not a particular HUD default.
     if (!(await interactionCheckbox.isChecked())) {
@@ -320,6 +322,7 @@ try {
       await uiClick(handlingCheckbox);
     }
     assert.equal(await handlingCheckbox.isChecked(), false);
+    await uiClick(page.locator('[data-menu-back]'));
     // A key changed on the controls page reaches this paused game; the use action below is then worked with it.
     const [controlsPage] = await Promise.all([page.waitForEvent('popup'), uiClick(page.locator('#open-controls'))]);
     controlsPage.on('pageerror', (error) => errors.push(error.message));

@@ -1,5 +1,6 @@
 :root {
   --debug-panel-side: min(27.5rem, calc(100vw - 1.5rem));
+  --title-card-width: 22.5rem;
   --ui-layer-startup-content: 1;
   --ui-layer-card-scroll-cue: 2;
   --ui-layer-perception-labels: 4;
@@ -50,6 +51,7 @@
   --control-selected-edge: #ffffff;
   --control-refusal-edge: #bbbbbb;
   --control-refusal-ink: #ffffff;
+  --refusal-text: #efb78b;
   --control-disabled-ink: #bbbbbb;
   --control-accent: #ffffff;
   --control-corner-rem: 0.25rem;
@@ -508,7 +510,7 @@ body.unconscious::after {
 
 /* The line that answers a refused press, with a refusal's own edge (`packages/deadvox/INTERFACE.md`, "Action admission"). */
 .prompt-answer {
-  color: #efb78b;
+  color: var(--refusal-text);
   outline: var(--control-edge-width-px) dashed var(--control-refusal-edge);
   outline-offset: 2px;
 }
@@ -687,7 +689,7 @@ body.unconscious::after {
 }
 #overlay .card-scroll-shell {
   position: relative;
-  width: min(22.5rem, calc(100vw - 2rem));
+  width: min(var(--title-card-width), calc(100vw - 2rem));
   max-height: calc(100vh - 2rem);
   margin-right: calc(var(--ui-spacing) * 1rem);
 }
@@ -737,9 +739,14 @@ body.unconscious::after {
   margin: 0 0 calc(var(--ui-spacing) * 0.75rem);
   color: var(--muted);
 }
+/* The card's main button, "Continue" while paused: as wide as the others and clear of the state under it. */
 #overlay .go {
+  width: 100%;
+  margin: 0 0 1rem;
   font-weight: 600;
-  margin: 0;
+}
+#overlay:not(.saved-choice) .go {
+  border-color: var(--accent);
 }
 #overlay.startup-ready {
   background: #000;
@@ -762,24 +769,34 @@ body.unconscious::after {
 #save-refusal-hint {
   position: fixed;
   z-index: var(--ui-layer-save-recovery);
-  left: 50%;
+  /* The space the docked card leaves, so the text in it never covers a recovery choice. */
+  left: 1rem;
+  right: calc(var(--title-card-width) + var(--ui-spacing) * 1rem + 1rem);
   top: 50%;
-  max-width: min(32rem, calc(100vw - 2rem));
-  transform: translate(-50%, -50%);
+  transform: translateY(-50%);
+  container-type: inline-size;
+  pointer-events: none;
+}
+#save-refusal-hint p {
+  width: fit-content;
+  max-width: 32rem;
+  margin: 0 auto;
+  overflow-wrap: anywhere;
   padding: calc(var(--ui-spacing) * 0.5rem) calc(var(--ui-spacing) * 0.75rem);
   border: 1px solid var(--line);
   border-radius: 0.375rem;
   background: var(--panel);
   color: var(--text);
   text-align: center;
-  pointer-events: none;
+}
+/* Too narrow to read beside the card, which gives the reason itself. Unlike a media query's, this rem follows the UI scale. */
+@container (max-width: 14rem) {
+  #save-refusal-hint p {
+    display: none;
+  }
 }
 #save-refusal-hint[hidden] {
   display: none;
-}
-#overlay.startup-ready .go {
-  width: 100%;
-  margin-bottom: 1rem;
 }
 #overlay.startup-ready.saved-choice {
   place-items: center;
@@ -789,27 +806,120 @@ body.unconscious::after {
   width: min(32rem, calc(100vw - 2rem));
   margin-right: 0;
 }
-#overlay.startup-ready.saved-choice #about > :not(#title-choice, #save-status, #save-note) {
-  display: none;
-}
 #overlay.startup-ready.saved-choice #title-choice-heading {
-  margin: 0 0 1rem;
-}
-#overlay.startup-ready.saved-choice #new-character-options {
   margin: 0 0 0.75rem;
 }
-:where(#overlay.startup-ready.saved-choice) #continue {
-  width: 100%;
+#new-character-options {
+  margin: 0 0 0.75rem;
 }
 #overlay.startup-ready.saved-choice #save-status {
   font-size: 0.75rem;
 }
-#continue,
+/* Continue is the card's first choice: as wide as the others, heavier, and clear of the state under it. */
+#continue {
+  width: 100%;
+  margin: 0 0 calc(var(--ui-spacing) * 1rem);
+  border-color: var(--accent);
+  font-weight: 600;
+}
+/* Beside a saved world, "Continue" leads and the replacing button follows. */
+#overlay.saved-choice .go {
+  font-weight: 400;
+}
+#overlay #save-status.save-problem {
+  color: var(--refusal-text);
+}
+#save-world-name {
+  overflow-wrap: anywhere;
+}
+#overlay #save-world-name {
+  color: var(--text);
+}
+#save-eviction-warning {
+  font-size: 0.8125rem;
+}
 #save-persist,
 #save-export,
 #save-replace-confirm,
 #save-replace-cancel {
   margin: 0 0 calc(var(--ui-spacing) * 0.75rem);
+}
+
+/* ---- the card's views and pages ---- */
+/* The attribute must win over any display an element's own rule gives it. */
+#overlay [data-menu-view][hidden] {
+  display: none;
+}
+#overlay[data-page] {
+  cursor: default;
+}
+/* The centre prompts answer the first view's choices, which a page covers. */
+#overlay[data-page] ~ #title-prompt,
+#overlay[data-page] ~ #save-refusal-hint {
+  display: none;
+}
+#menu-page-head {
+  position: sticky;
+  top: calc(var(--ui-spacing) * -1.5rem);
+  z-index: var(--ui-layer-card-scroll-cue);
+  display: flex;
+  align-items: center;
+  gap: calc(var(--ui-spacing) * 0.75rem);
+  margin: calc(var(--ui-spacing) * -0.5rem) 0 calc(var(--ui-spacing) * 0.75rem);
+  padding: calc(var(--ui-spacing) * 0.5rem) 0;
+  background: rgb(18 20 24);
+}
+#menu-page-title {
+  margin: 0;
+  font-size: 1.125rem;
+}
+#overlay #menu-title {
+  margin-bottom: calc(var(--ui-spacing) * 0.75rem);
+}
+:where(#save-status, #save-result) {
+  font-size: 0.8125rem;
+}
+#save-result:empty {
+  display: none;
+}
+.menu-actions {
+  display: grid;
+  gap: calc(var(--ui-spacing) * 0.5rem);
+  text-align: center;
+}
+.menu-links {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: calc(var(--ui-spacing) * 0.25rem) calc(var(--ui-spacing) * 1rem);
+  margin-top: calc(var(--ui-spacing) * 0.25rem);
+  font-size: 0.8125rem;
+}
+/* The small links read as links, whether they open a page of the card or leave it. */
+.menu-links button {
+  padding: 0;
+  border: 0;
+  background: none;
+  font-size: inherit;
+  color: var(--link);
+  text-decoration: underline;
+}
+.menu-group {
+  margin-bottom: calc(var(--ui-spacing) * 0.5rem);
+}
+.menu-group > summary {
+  padding: calc(var(--ui-spacing) * 0.375rem) 0;
+  font-weight: 600;
+}
+#playtest-export button {
+  margin: 0 0.5rem 0.5rem 0;
+}
+/* The title with a saved world fits a short window: one heading, and nothing said twice. */
+#overlay.startup-ready.saved-choice #menu-title,
+#save-worlds > [data-world-id]:only-child > .save-world-choice,
+#save-worlds > [data-world-id]:has(> [aria-pressed="true"]) > .save-world-status {
+  display: none;
 }
 
 /* ---- death screen ---- */
@@ -1725,26 +1835,13 @@ body.resting #handling {
     0.6875rem / 1.3 ui-monospace,
     monospace;
 }
-.hud-options {
-  margin-top: calc(var(--ui-spacing) * 0.875rem);
-  padding-top: calc(var(--ui-spacing) * 0.625rem);
-  border-top: 1px solid var(--line);
-}
-.hud-options h2 {
-  margin: 0 0 calc(var(--ui-spacing) * 0.375rem);
-  font-size: 0.9375rem;
-}
 .hud-options label {
   display: block;
   margin: calc(var(--ui-spacing) * 0.1875rem) 0;
   cursor: pointer;
 }
 .graphics-options {
-  margin-top: 1rem;
   text-align: left;
-}
-.graphics-options h2 {
-  font-size: 1rem;
 }
 .graphics-options__row {
   display: flex;
@@ -1761,15 +1858,6 @@ body.resting #handling {
 }
 .graphics-options__row output {
   min-width: 3rem;
-}
-.audio-options {
-  margin-top: calc(var(--ui-spacing) * 0.875rem);
-  padding-top: calc(var(--ui-spacing) * 0.625rem);
-  border-top: 1px solid var(--line);
-}
-.audio-options h2 {
-  margin: 0 0 calc(var(--ui-spacing) * 0.375rem);
-  font-size: 0.9375rem;
 }
 .audio-options__row {
   display: grid;
@@ -1794,20 +1882,6 @@ body.resting #handling {
   margin: calc(var(--ui-spacing) * 0.75rem) 0 0;
   font-size: 0.8125rem;
 }
-#credits {
-  max-height: calc(100vh - 5rem);
-  overflow: auto;
-  cursor: default;
-}
-#overlay .credits {
-  margin: 0 0 calc(var(--ui-spacing) * 0.75rem);
-  padding-left: calc(var(--ui-spacing) * 1.125rem);
-}
-#overlay .credits li {
-  margin: 0 0 calc(var(--ui-spacing) * 0.5rem);
-  overflow-wrap: anywhere;
-}
-
 /* ---- spawn menu (debug) ---- */
 #spawn {
   position: fixed;
@@ -2161,7 +2235,7 @@ body.inventory-open:is(.inventory-tab-crafting, .inventory-tab-repair) #crafting
   overflow-wrap: anywhere;
 }
 .craft-gap {
-  color: #efb78b;
+  color: var(--refusal-text);
 }
 .craft-reason {
   margin: calc(var(--ui-spacing) * 0.5rem) 0 0;
@@ -2764,13 +2838,16 @@ body.inventory-open #debug-ui-root #debug-center-x {
   display: flex;
   flex-direction: column;
 }
+#overlay.startup-ready.save-refused #menu-title {
+  order: -4;
+}
 #overlay.startup-ready.save-refused #save-status {
   order: -3;
 }
 #overlay.startup-ready.save-refused #title-choice {
   order: -2;
 }
-#overlay.startup-ready.save-refused #save-export {
+#overlay.startup-ready.save-refused #save-problem-actions {
   order: -1;
 }
 #overlay.startup-ready.save-refused #about > :not(p, dl, section, div, fieldset) {

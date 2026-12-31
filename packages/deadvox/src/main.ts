@@ -3,13 +3,7 @@
 
 import { clearPendingInputReplay, decodeInputReplay, pendingInputReplay } from '@skelly/engine/input';
 import { claimed } from '@skelly/engine/inventory';
-import {
-  bundledModIdsFromUrl,
-  getBuildRevision,
-  practiceModId,
-  selectBundledMods,
-  startModFromUrl,
-} from '@skelly/engine/packs';
+import { bundledModIdsFromUrl, getBuildRevision, selectBundledMods, startModFromUrl } from '@skelly/engine/packs';
 import type { SaveBackendPreference } from '@skelly/engine/save';
 import {
   defaultViewRadiusM,
@@ -32,7 +26,6 @@ import {
   startPlay,
   WorldLoading,
 } from '@skelly/presentation/play';
-import { logPracticeWarnings, stagePracticeLink, tutorialUrl } from '@skelly/presentation/tutorialUrl';
 import {
   appendError,
   applyUiTokens,
@@ -42,10 +35,9 @@ import {
   feedbackUrl,
   installErrorLogCopy,
   installErrorReportHandler,
-  mountCredits,
   mountFullscreenOptions,
+  mountMenuPages,
   mountWorldLoading,
-  openPage,
   PLAYTEST_FEEDBACK_FIELD_IDS,
   reloadForHashChange,
   SaveController,
@@ -62,14 +54,13 @@ import {
   startBench,
 } from './bench/run.ts';
 import { shamblerRefusalText, shamblerRunFromUrl, startShamblerBench } from './bench/shamblers.ts';
-import { bundledCredits } from './bundledCredits.ts';
 import { writeHash } from './hashState.ts';
 import { LoadTiming, markLoad, measureLoad } from './loadTiming.ts';
 import { pageUrl } from './pageUrl.ts';
 import { productAssets as assets } from './product/assets.ts';
 import { inputBindings, keyboardInput } from './product/input.ts';
 import { productModIntake } from './product/mods.ts';
-import { playPage, tutorialHash } from './product/page.ts';
+import { playPage } from './product/page.ts';
 import { ragdollConfig, ragdollSweepViewer } from './product/ragdoll.ts';
 import { saveTestHandle } from './saveTestHandle.ts';
 import { loadVehiclePhysics } from './vehicleMotion/vehiclePhysics.ts';
@@ -79,7 +70,6 @@ performance.measure('deadvox load: document to entry module', { start: 0, end: e
 
 document.getElementById('build-revision')!.textContent = `Build: ${getBuildRevision()}`;
 
-logPracticeWarnings(location.href, () => sessionStorage);
 const { query: params, hash, refused } = pageUrl();
 // A link or an edit that changes only the hash does not load the page again, and the game reads its hash once at
 // startup, so it reloads. The debug write-back replaces the address, which fires no `hashchange`.
@@ -204,31 +194,11 @@ if (menuCard && scrollUpCue && scrollDownCue) {
   new MutationObserver(updateScrollCues).observe(menuCard, { attributes: true, childList: true, subtree: true });
   updateScrollCues();
 }
-const menuKeyLabel = document.querySelector<HTMLElement>('[data-key-binding="mainMenu"]');
-const drawMenuLabel = () => {
-  if (menuKeyLabel) {
-    menuKeyLabel.textContent = inputBindings.label('ui.main-menu-toggle');
-    menuKeyLabel.dataset.code = inputBindings.chords('ui.main-menu-toggle')[0]!.code;
-  }
-};
-inputBindings.subscribe(drawMenuLabel);
-drawMenuLabel();
 const bench = params.get('bench');
 const renderFree = renderFreeFromUrl(params, import.meta.env.DEV);
 if (bench === null) {
-  const credits = bundledCredits();
-  for (const issue of credits.issues) {
-    appendError(`${issue.source} ${issue.path}: ${issue.message}`);
-  }
-  mountCredits(
-    {
-      about: document.getElementById('about')!,
-      box: document.getElementById('credits')!,
-      show: document.getElementById('show-credits')!,
-    },
-    credits.manifest,
-    screenText.credits,
-  );
+  // Ahead of the game's keyboard input, so Escape on a page is the page's.
+  mountMenuPages(overlay, screenText.menu);
   for (const link of document.querySelectorAll<HTMLAnchorElement>('[data-view-distance]')) {
     const radius = link.dataset.viewDistance;
     if (radius) {
@@ -237,7 +207,6 @@ if (bench === null) {
       link.href = target.href;
     }
   }
-  (document.getElementById('bench-link') as HTMLAnchorElement).href = benchHref(content, 'world');
 }
 
 if (bench !== null) {
@@ -293,7 +262,6 @@ if (bench === 'report') {
   openControls.textContent = screenText.controlsPage.heading;
   const debugModule = config.debug ? await import('./debug/index.ts') : undefined;
   const skyRoute = params.get('skyRoute') === '1' ? await debugModule?.loadSkyRoute() : undefined;
-  const practiceMod = practiceModId(productModIntake, content.registry);
   const page = playPage();
   const loadPhysics = async () => {
     const start = loadTiming.mark('physics load start');
@@ -354,35 +322,12 @@ if (bench === 'report') {
         }),
       );
       document.getElementById('new-character-options')!.hidden = true;
-      document.getElementById('tutorial-start')!.hidden = true;
       document.getElementById('save-status')!.textContent = 'Unsaved practice';
       hideStartupScreen();
     } catch (error) {
       showStartupFailure(`Practice failed to load: ${error instanceof Error ? error.message : String(error)}`);
     }
   } else {
-    const practiceStart = document.getElementById('tutorial-start')!;
-    // A page that names its start does not offer practice; why: `docs/tutorial.md`, "Disposable practice".
-    practiceStart.hidden = practiceMod === undefined || params.has('start-mod');
-    if (!practiceStart.hidden) {
-      practiceStart.addEventListener('click', (event) => {
-        event.stopPropagation();
-        openPage(
-          stagePracticeLink(
-            tutorialUrl(
-              location.href,
-              practiceMod!,
-              [
-                ...productModIntake.content.availablePackInputs.map(({ manifest }) => manifest),
-                ...productModIntake.bundledMods.map(({ id, data }) => ({ id, defaultStart: data.defaultStart })),
-              ],
-              tutorialHash(hash),
-            ),
-            () => sessionStorage,
-          ),
-        );
-      });
-    }
     const saveBackend = params.get('save-backend');
     const backend: SaveBackendPreference = saveBackend === 'opfs' || saveBackend === 'indexeddb' ? saveBackend : 'auto';
     const saveController = new SaveController(

@@ -65,6 +65,8 @@ const READER_FIXTURE_HELPERS = [
   'tools/content/lib/used-models.ts',
   'tools/content/lib/item-policy.ts',
 ];
+// Practice starts only from the launcher, so its browser stage follows the launcher's real link, not a copy of it.
+const LAUNCHER_LINKS = 'site/deadvoxLink.js';
 
 /** Whether a relative specifier names shared root tooling available to this file. */
 const sharedRootTool = (file: string, specifier: string): boolean => {
@@ -76,6 +78,9 @@ const sharedRootTool = (file: string, specifier: string): boolean => {
     .join('/');
   // Reader fixtures build manifests and content with the same helpers as authored packs. The game reads only compiled JSON.
   if (file.startsWith(`test${sep}`) && READER_FIXTURE_HELPERS.includes(fromRepository)) {
+    return true;
+  }
+  if (file.startsWith(join('test', 'browser', sep)) && fromRepository === LAUNCHER_LINKS) {
     return true;
   }
   // A content module runs only in the content compile, which writes the JSON the game reads, so it shares the content

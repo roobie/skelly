@@ -1,16 +1,8 @@
-import {
-  bundledModIdsFromUrl,
-  type ModIntake,
-  type PackInput,
-  practiceModId,
-  selectBundledMods,
-  startModFromUrl,
-} from '@skelly/engine/packs';
+import { type ModIntake, type PackInput, selectBundledMods, startModFromUrl } from '@skelly/engine/packs';
 import { currentSaveVersionIdentity } from '@skelly/engine/save';
 import { configFromUrl, isPracticeStart } from '@skelly/engine/session';
 import { parseTimeOfDay } from '@skelly/engine/sim';
-import { logPracticeWarnings, stagePracticeLink, tutorialUrl } from '@skelly/presentation/tutorialUrl';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { readPageUrl } from '../src/pageUrl.ts';
 import { productModIntake } from '../src/product/mods.ts';
 import { PRODUCT_ENTRY_PACK } from '../src/product/packSelection.ts';
@@ -116,7 +108,7 @@ reuseBundledBuilds(startupContent());
 const scenarios = productModIntake.content.availablePackInputs.flatMap(({ manifest: { id, optIn, defaultStart } }) =>
   optIn && defaultStart !== undefined ? [[id, defaultStart] as const] : [],
 );
-const practice = practiceModId(intake, startupContent().registry);
+const practice = scenarios.find(([, start]) => isPracticeStart(startupContent().registry, start))?.[0];
 const folder = scenarios.find(([id]) => id !== practice)?.[0];
 const withTime = (time: string) => mod(startMod.id, [row('fixture_start_mod_start', time)]);
 
@@ -306,47 +298,6 @@ describe('committed scenario mods', () => {
     };
     expect(practiceRun([practice!])).toBe(true);
     expect(practiceRun([])).toBe(false);
-  });
-
-  it('replaces another start pack and warns on the loaded practice page, not the departing page', () => {
-    const other = scenarios.find(([id]) => id !== practice)?.[0];
-    expect(practice).toBeDefined();
-    expect(other).toBeDefined();
-    const runOn = (href: string) => {
-      const url = new URL(href);
-      const read = readPageUrl(url.search, url.hash);
-      expect(read.refused).toBeUndefined();
-      const { content, issues } = selectBundledMods(productModIntake, bundledModIdsFromUrl(read.query));
-      expect(issues).toEqual([]);
-      return isPracticeStart(content.registry, configFromUrl(read.query, {}, content, ragdollSweepViewer).startId);
-    };
-    const page = `https://example.test/deadvox/?mods=${practice},${other}`;
-    const warning = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
-    try {
-      const link = tutorialUrl(
-        page,
-        practice!,
-        productModIntake.content.availablePackInputs.map(({ manifest }) => manifest),
-      );
-      const data = new Map<string, string>();
-      const stash = () => ({
-        getItem: (key: string) => data.get(key) ?? null,
-        setItem: (key: string, value: string) => data.set(key, value),
-        removeItem: (key: string) => data.delete(key),
-      });
-      const href = stagePracticeLink(link, stash);
-      expect(warning).not.toHaveBeenCalled();
-      expect(new URL(href).searchParams.get('mods')?.split(',')).not.toContain(other);
-      expect(runOn(href)).toBe(true);
-      logPracticeWarnings(href, stash);
-      expect(warning).toHaveBeenCalledTimes(1);
-      expect(warning.mock.calls.flat().some((value) => String(value).includes(other!))).toBe(true);
-      warning.mockClear();
-      logPracticeWarnings(href, stash);
-      expect(warning).not.toHaveBeenCalled();
-    } finally {
-      warning.mockRestore();
-    }
   });
 
   it('gives a stack of single-file mods and folder packs a save identity that follows its load order', async () => {

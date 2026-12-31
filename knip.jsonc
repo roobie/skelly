@@ -43,11 +43,13 @@
         "index.html!",
         "playtests/**/*.js!",
         "controls.html!",
+        "credits.html!",
         "sounds.html!",
         "map.html!",
         // Vite dev-only pages are deliberately outside the production build inputs.
         "src/siteMapPage.ts!",
         "src/controlsPage.ts!",
+        "src/creditsPage.ts!",
         "src/soundsPage.ts!",
         // Tiled loads the map extension, which takes the authored terrain evaluator from its runtime entry.
         "maps/extensions/*.mjs",

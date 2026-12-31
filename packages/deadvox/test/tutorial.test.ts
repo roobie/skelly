@@ -12,7 +12,6 @@ import {
   GuidedSteps as Tutorial,
   type GuidanceObservation as TutorialObservation,
 } from '@skelly/presentation/internal/presentation/guidedSteps.ts';
-import { logPracticeWarnings, stagePracticeLink, tutorialUrl } from '@skelly/presentation/tutorialUrl';
 import { FIXTURE_CHEST_METRES } from './fixtures/reacher.ts';
 import { Simulation } from './simulationFixture.ts';
 
@@ -234,90 +233,5 @@ describe('practice objectives', () => {
     state.looted = true;
     observe();
     expect(tutorial.stage).toBe('escape');
-  });
-
-  it('keeps non-start mods and reports each replaced start pack once', () => {
-    const packs = [
-      { id: 'scenario', defaultStart: 'fixture_start' },
-      { id: 'other', defaultStart: 'fixture_other' },
-      { id: 'beginner' },
-    ];
-    for (const mods of [null, 'beginner', 'scenario,other,scenario,beginner,practice']) {
-      const page = `https://example.org/deadvox/${mods === null ? '' : `?mods=${mods}`}`;
-      const link = tutorialUrl(page, 'practice', packs);
-      const entered = new URL(link.href);
-      expect(entered.searchParams.get('mods')).toBe(mods === null ? 'practice' : 'beginner,practice');
-      const listed = mods?.split(',') ?? [];
-      expect(link.droppedPacks).toEqual(
-        packs.filter(({ defaultStart, id }) => defaultStart !== undefined && listed.includes(id)).map(({ id }) => id),
-      );
-    }
-  });
-
-  it('keeps the practice href and warns on departure when staging storage throws', () => {
-    const link = tutorialUrl('https://example.org/deadvox/?mods=scenario', 'practice', [
-      { id: 'scenario', defaultStart: 'fixture_start' },
-    ]);
-    const stash = () => ({
-      getItem: () => null,
-      setItem: () => {
-        throw new DOMException('Storage unavailable', 'SecurityError');
-      },
-      removeItem: () => undefined,
-    });
-    const warning = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
-    try {
-      expect(stagePracticeLink(link, stash)).toBe(link.href);
-      expect(warning).toHaveBeenCalledTimes(link.droppedPacks.length);
-      for (const id of link.droppedPacks) {
-        expect(warning.mock.calls.flat().some((value) => String(value).includes(id))).toBe(true);
-      }
-    } finally {
-      warning.mockRestore();
-    }
-  });
-
-  it('discards a warning handoff loaded at a different destination', () => {
-    const data = new Map<string, string>();
-    const stash = () => ({
-      getItem: (key: string) => data.get(key) ?? null,
-      setItem: (key: string, value: string) => data.set(key, value),
-      removeItem: (key: string) => data.delete(key),
-    });
-    const link = tutorialUrl('https://example.org/deadvox/?mods=scenario', 'practice', [
-      { id: 'scenario', defaultStart: 'fixture_start' },
-    ]);
-    const warning = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
-    try {
-      const href = stagePracticeLink(link, stash);
-      logPracticeWarnings('https://example.org/deadvox/', stash);
-      logPracticeWarnings(href, stash);
-      expect(warning).not.toHaveBeenCalled();
-    } finally {
-      warning.mockRestore();
-    }
-  });
-
-  it('links practice keeping render and the stage switches, without start mod, storage, continuation or debug', () => {
-    const entered = new URL(
-      tutorialUrl(
-        'https://example.org/deadvox/?start-mod=fixture.start&skyRoute=1&save-backend=indexeddb&render=webgl&play-test=1&save-test=1#{debug:true}',
-        'practice',
-        [],
-      ).href,
-    );
-    expect(entered.pathname).toBe('/deadvox/');
-    expect(Object.fromEntries(entered.searchParams)).toEqual({
-      render: 'webgl',
-      'play-test': '1',
-      'save-test': '1',
-      mods: 'practice',
-    });
-    expect(entered.hash).toBe('');
-  });
-
-  it('adds no stage switch the linking page lacks', () => {
-    const entered = new URL(tutorialUrl('https://example.org/deadvox/?render=webgl', 'practice', []).href);
-    expect([...entered.searchParams.keys()]).toEqual(['render', 'mods']);
   });
 });
