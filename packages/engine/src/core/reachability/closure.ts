@@ -34,6 +34,7 @@ import {
   type BalanceResult,
   type DamageSource,
   type EmptyingCredit,
+  fuelBurnOpId,
   itemStock,
   meetsThreshold,
   type Operation,
@@ -886,6 +887,11 @@ class ClosureState {
         return this.litLights.has(req.item);
       case 'firestarter':
         return this.hasUsableFirestarter();
+      case 'heat':
+        return [...this.registry.furniture.values()].some(
+          ({ id, heatSource }) =>
+            heatSource !== undefined && heatSource.level >= req.level && this.admittedOps.has(fuelBurnOpId(id)),
+        );
       case 'vehicleEngine':
         return req.fuel
           ? this.runnableVehicleFuels.has(`${req.vehicle}:${req.fuel}`)

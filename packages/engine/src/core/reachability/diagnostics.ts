@@ -9,6 +9,7 @@ import type { ClosureInput, ClosureResult } from './closure.ts';
 import {
   type BalanceDemand,
   type BalanceGoal,
+  fuelBurnOpId,
   itemStock,
   liquidStock,
   type Operation,
@@ -276,6 +277,27 @@ const recipeStationDiagnostics = (
       message: sawUnservedMachine
         ? `powered workstation "${stationId}" has no operational power supply`
         : `workstation "${stationId}" is neither placed nor craftable in this world`,
+    },
+  ];
+};
+
+const recipeHeatDiagnostics = (registry: Registry, recipe: RecipeDef, closure: ClosureResult): RecipeDiagnostic[] => {
+  const level = recipe.heat?.level;
+  if (
+    level === undefined ||
+    [...registry.furniture.values()].some(
+      ({ id, heatSource }) =>
+        heatSource !== undefined && heatSource.level >= level && closure.admittedOps.has(fuelBurnOpId(id)),
+    )
+  ) {
+    return [];
+  }
+  return [
+    {
+      recipe: recipe.id,
+      path: '.heat',
+      code: 'heat-unavailable',
+      message: `no heat source of level ${level} can be placed, fuelled and lit in this world`,
     },
   ];
 };
@@ -556,6 +578,7 @@ const diagnoseSingleRecipe = (
     ...recipeSkillDiagnostics(registry, recipe, closure),
     ...recipeQualityDiagnostics(registry, recipe, closureInput, closure),
     ...recipeStationDiagnostics(registry, recipe, closure),
+    ...recipeHeatDiagnostics(registry, recipe, closure),
     ...repairTargetDiagnostics(recipe, closureInput, closure, ctx.mintedBy),
   );
   if (perRecipe.length === 0 && mode === 'any-alternative' && !closure.admittedRecipes.has(recipe.id)) {

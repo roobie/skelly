@@ -1,6 +1,13 @@
 // Recipes that need heat, alone and beside a powered machine (`docs/heat.md`, "Heat for recipes").
 
 import type { Registry } from '@skelly/engine/content';
+import {
+  addItemToBounds,
+  addPlacedToBounds,
+  createWorldBounds,
+} from '@skelly/engine/internal/core/reachability/bounds.ts';
+import { computeClosure } from '@skelly/engine/internal/core/reachability/closure.ts';
+import { buildWorldClosureInput } from '@skelly/engine/internal/core/reachability/siteFold.ts';
 import type { PlacedPowerDevice } from '@skelly/engine/internal/core/sitePower.ts';
 import { gameSeconds, simSeconds } from '@skelly/engine/internal/core/time.ts';
 import type { SaveSnapshot } from '@skelly/engine/save';
@@ -17,6 +24,7 @@ const STOVE = 'heat_fixture_stove';
 const KILN = 'heat_fixture_kiln';
 const WOOD = 'heat_fixture_wood';
 const STARTER = 'heat_fixture_starter';
+const CHARCOAL = 'heat_fixture_charcoal';
 /** A consumer the generator cannot carry beside the machine, admitted after it. */
 const LATE = 'heat_fixture_late';
 /** Heat alone, by hand. */
@@ -77,6 +85,15 @@ const content: Registry = overlayContent(
             stack: 99,
             workInProgress: false,
             fuel: { kind: 'wood', burnTimeGameMinutes: UNIT / 60 },
+          },
+          {
+            id: CHARCOAL,
+            name: CHARCOAL,
+            category: 'material',
+            size: [1, 1],
+            weight: 1,
+            workInProgress: false,
+            fuel: { kind: 'charcoal', burnTimeGameMinutes: UNIT / 60 },
           },
           {
             id: STARTER,
@@ -298,6 +315,40 @@ describe('what a refusal for heat says', () => {
     f.light(5);
     f.press(generator, false);
     expect(f.session.crafting.start(FIRE_MILL)).toMatchObject({ key: 'machineNoPower' });
+  });
+});
+
+describe('the content check on a recipe that needs heat', () => {
+  /** The same kiln, taking only a fuel the hotter cases can leave out of the world. */
+  const kiln = content.furniture.get(KILN)!;
+  const checked: Registry = {
+    ...content,
+    furniture: new Map(content.furniture).set(KILN, {
+      ...kiln,
+      heatSource: { ...kiln.heatSource!, fuels: ['charcoal'] },
+    }),
+    recipes: new Map([[SMELT, content.recipes.get(SMELT)!]]),
+  };
+  const makes = (furniture: string[], items: string[]) => {
+    const bounds = createWorldBounds();
+    for (const id of furniture) {
+      addPlacedToBounds(bounds, { furniture: id, count: 1, removable: false, nonEssential: true, origin: 't' });
+    }
+    for (const type of ['stick', ...items]) {
+      addItemToBounds(bounds, { type, count: 9, minCondition: 1, maxCondition: 1, origin: 't' });
+    }
+    const input = buildWorldClosureInput({ registry: checked, bounds, startingKnownRecipes: new Set([SMELT]) });
+    return computeClosure(input).admittedRecipes.has(SMELT);
+  };
+
+  it.each([
+    { world: 'a hot enough source with its fuel and an igniter', sources: [KILN], has: [CHARCOAL, STARTER], met: true },
+    { world: 'no fuel the hot source takes, beside a low fire', sources: [KILN, STOVE], has: [WOOD, STARTER] },
+    { world: 'nothing to light it with', sources: [KILN], has: [CHARCOAL] },
+    { world: 'only a low source', sources: [STOVE], has: [WOOD, CHARCOAL, STARTER] },
+    { world: 'no source at all', sources: [], has: [CHARCOAL, STARTER] },
+  ])('is met or not by $world', ({ sources, has, met = false }) => {
+    expect(makes(sources, has)).toBe(met);
   });
 });
 

@@ -402,7 +402,7 @@ export class SitePower {
       until: (job) => {
         const level = registry.recipes.get(job.recipe)!.heat?.level;
         if (level === undefined) {
-          return undefined;
+          return;
         }
         const out = inventory && heatInReach(inventory, level).until;
         return out === undefined ? Number.NEGATIVE_INFINITY : out - startFood;

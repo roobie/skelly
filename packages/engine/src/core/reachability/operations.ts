@@ -44,6 +44,7 @@ import { gapRepairOpportunityEffects, type RepairOppEffects, safeRepairCeiling }
 import {
   type AtomicRequirement,
   type EmptyingCredit,
+  fuelBurnOpId,
   housingPartStock,
   itemStock,
   liquidStock,
@@ -251,6 +252,9 @@ const recipeRequirements = (recipe: RecipeDef): Requirement[] => {
   }));
   if (recipe.workstation) {
     requires.push({ kind: 'station', stationId: recipe.workstation, requireService: true });
+  }
+  if (recipe.heat) {
+    requires.push({ kind: 'heat', level: recipe.heat.level });
   }
   if (recipe.repair?.entity) {
     requires.push({ kind: 'placed', type: recipe.repair.entity });
@@ -1055,7 +1059,7 @@ const buildFuelBurnOps = (registry: Registry): Operation[] =>
       ? []
       : [
           makeOp({
-            id: `fuelBurn:${furniture.id}`,
+            id: fuelBurnOpId(furniture.id),
             kind: 'fuelBurn',
             origin: originOf('furniture', furniture.id),
             source: `furniture:${furniture.id}`,
