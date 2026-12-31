@@ -730,12 +730,13 @@ export class Inventory {
    */
   settlePower: () => void = () => undefined;
   /**
-   * What a command calls before it takes, moves or puts anything: brings power and then fires to now
-   * (`src/core/heat.ts`, `settleFires`), so that fuel burnt by now is gone before anything is planned over it. A
-   * removal in flight calls only `settlePower`, so a fire can't take the item it is moving.
+   * What a command calls before it takes, moves or puts anything: brings fires and then power to now, so that what is
+   * planned over is as it stands, and work moved by now is credited with every piece where it was. A removal in flight
+   * calls only `settlePower`, so a fire can't take the item it is moving.
    */
   settleStanding(): void {
     settleFires(this);
+    this.settlePower();
   }
   /**
    * Exposure rate, in parts of `FOOD_EXPOSURE_DENOMINATOR`, for food in the tree rooted at a location; the whole
