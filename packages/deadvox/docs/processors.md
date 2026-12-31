@@ -31,8 +31,8 @@ live transitions in `packages/engine/src/core/processors.ts`.
   (`packages/engine/src/core/itemTree.ts`, `processRoots`): it still weighs and still owns its identities,
   but no plan, reach or container can name it. So no walker needs a rule for a fired chamber, only the
   common ownership checks.
-- **The piece stays put.** Lifting, sliding, taking apart and putting things in are refused until the
-  batch is done. A ruin that finds no room for its drops leaves the piece standing and still firing;
+- **The piece stays put.** Lifting, sliding, putting things in and every world job on the piece are refused
+  until the batch is done: a save holds no piece with both a job and a firing. A ruin that finds no room for its drops leaves the piece standing and still firing;
   once ruined it cannot be fired anew. Destroying it takes an unfinished charge with it.
 - **Stopping gives nothing back**, so firing is a commitment.
 

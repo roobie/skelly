@@ -2669,16 +2669,21 @@ export class BlockEntities {
     this.version += 1;
   }
 
-  /**
-   * Why a piece can't be used now: a world job on it, running or paused, holds it, so another use can't take the
-   * target from under the job (`packages/deadvox/DESIGN.md`, "Edits persist"). Only that job's own work item may still
-   * use it. Every use path that refuses a missing piece asks.
-   */
   /** A fired processor stays where it stands, whole, until its batch is over. */
   firingRefusal(entity: BlockEntity): string | undefined {
     return entity.process ? claimed(this.registry.ui, 'interface')!.furnitureMoveMessages.firing : undefined;
   }
 
+  /** Why no world job may lie on this piece: a save holds no piece with both a job and a firing. */
+  jobRefusal(entity: BlockEntity, asking?: Item): string | undefined {
+    return this.firingRefusal(entity) ?? this.useRefusal(entity, asking);
+  }
+
+  /**
+   * Why a piece can't be used now: a world job on it, running or paused, holds it, so another use can't take the
+   * target from under the job (`packages/deadvox/DESIGN.md`, "Edits persist"). Only that job's own work item may still
+   * use it. Every use path that refuses a missing piece asks.
+   */
   useRefusal(entity: BlockEntity, asking?: Item): string | undefined {
     return entity.work !== undefined && entity.work !== asking
       ? claimed(this.registry.ui, 'interface')!.furnitureMoveMessages.reserved

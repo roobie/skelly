@@ -2828,7 +2828,7 @@ export class Inventory {
       return Boolean(
         entity &&
           entity.type === recipe.repair?.entity &&
-          !this.entities.useRefusal(entity) &&
+          !this.entities.jobRefusal(entity) &&
           this.canReachEntity(entity) &&
           this.entities.canRepair(entity, repair.amount, repairCeiling(this.registry, recipe)),
       );
@@ -2882,7 +2882,7 @@ export class Inventory {
     return (
       this.entities.byUid(entity.uid) === entity &&
       !entity.carried &&
-      !this.entities.useRefusal(entity) &&
+      !this.entities.jobRefusal(entity) &&
       this.canReachEntity(entity)
     );
   }

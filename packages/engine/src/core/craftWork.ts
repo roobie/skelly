@@ -71,7 +71,7 @@ export const entityRepairRefusal = (
     return coreMessage(inventory.registry, 'repairTargetGone');
   }
   return (
-    inventory.entities.useRefusal(entity, work) ??
+    inventory.entities.jobRefusal(entity, work) ??
     (inventory.canReachEntity(entity) ? undefined : coreMessage(inventory.registry, 'outOfReach'))
   );
 };
@@ -249,7 +249,7 @@ export const pieceJobRefusal = (
     return messages.handsFull;
   }
   return (
-    inventory.entities.useRefusal(entity, work) ?? (inventory.canReachEntity(entity) ? undefined : messages.outOfReach)
+    inventory.entities.jobRefusal(entity, work) ?? (inventory.canReachEntity(entity) ? undefined : messages.outOfReach)
   );
 };
 

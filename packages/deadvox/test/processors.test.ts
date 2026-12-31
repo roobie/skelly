@@ -1,6 +1,7 @@
 import type { BlockEntity } from '@skelly/engine/internal/core/blockEntities.ts';
 import { createColumnSupply } from '@skelly/engine/internal/core/columnSupply.ts';
 import type { WorkPlan } from '@skelly/engine/internal/core/crafting.ts';
+import { planDisassembly } from '@skelly/engine/internal/core/disassembly.ts';
 import { abortProcessor, fireProcessor } from '@skelly/engine/internal/core/processors.ts';
 import { gameMinutes } from '@skelly/engine/internal/core/time.ts';
 import { createCommandRouter } from '@skelly/engine/internal/game/commandRouter.ts';
@@ -14,9 +15,12 @@ import {
   BURN,
   BURN_MINUTES,
   CHAR,
+  handRecipe,
   KILN,
+  kiln,
   LOG,
   PITH,
+  plain,
   processorContent,
   SHORT,
   SHORT_MINUTES,
@@ -26,7 +30,31 @@ import {
 import { bluntBlowLanding } from './pieceBlows.ts';
 import { arrange, blockSize, fixture } from './powerCableFixture.ts';
 
-const { registry } = processorContent({ base: true });
+/** An ordinary recipe for part of a stack of logs. */
+const HALVE = 'process_fixture_halve';
+/** A world repair of the kiln itself. */
+const MEND = 'process_fixture_mend';
+const bench = {
+  skill: 'crafting',
+  timeGameMinutes: 1,
+  yields: [{ item: PITH, count: 1, fractions: [0.5, 1], rounding: 'floor' }],
+};
+const { registry, issues } = processorContent({
+  base: true,
+  items: [plain(LOG, { disassembly: bench })],
+  furniture: [kiln(KILN, { takeApart: { yield: bench } })],
+  recipes: [
+    handRecipe(HALVE, { components: [[{ item: LOG, count: 2 }]] }),
+    handRecipe(MEND, {
+      kind: 'repair',
+      repair: { entity: KILN, skill: 'crafting', amount: 1, perSkill: 0 },
+      components: [[{ item: PITH, count: 1 }]],
+    }),
+  ],
+});
+if (issues.length > 0) {
+  throw new Error(JSON.stringify(issues));
+}
 const FEET: Vec3 = [5, 1, 5];
 /** The first stands first, so it has the lower uid. */
 const KILNS: Vec3[] = [
@@ -40,7 +68,10 @@ const SHORT_SECONDS = SHORT_MINUTES * 60;
 /** Two kilns beside a player who knows the recipes, holds a lighter and has stock at the feet. */
 const scene = (
   restore?: SaveSnapshot,
-  { lighter = true, recipes = [BURN, SHORT, SPLIT] }: { lighter?: boolean; recipes?: readonly string[] } = {},
+  {
+    lighter = true,
+    recipes = [BURN, SHORT, SPLIT, HALVE, MEND],
+  }: { lighter?: boolean; recipes?: readonly string[] } = {},
 ) => {
   const start = {
     ...[...registry.starts.values()][0]!,
@@ -81,7 +112,27 @@ const scene = (
   const jump = (seconds: number) => session.sim.setDebugCalendarTime(START + seconds);
   const step = (seconds: number) => session.sim.scheduler.advance(seconds / session.sim.clock.ratio);
   const save = () => session.snapshot({ worldId: 'w', characterId: 'c' });
-  return { ...made, inventory, entities, first, second, stack, load, fire, chamber, uids, jump, step, save };
+  /** Work by hand wants both hands, so the lighter goes to the feet. */
+  const putLighterDown = () => {
+    const held = (inventory.hands.right ?? inventory.hands.left)!;
+    arrange(inventory.move(held, { kind: 'pile', pos: FEET }).ok ? undefined : 'no', 'put the lighter down');
+  };
+  return {
+    ...made,
+    inventory,
+    entities,
+    first,
+    second,
+    stack,
+    load,
+    fire,
+    chamber,
+    uids,
+    jump,
+    step,
+    save,
+    putLighterDown,
+  };
 };
 
 const fired = () => {
@@ -115,32 +166,89 @@ describe('firing', () => {
     expect(first.process).toBeUndefined();
   });
 
-  it('keeps the charge where no hand or plan reaches it, and the piece where it stands', () => {
+  it('keeps the piece where it stands and its chamber shut', () => {
     const made = scene();
-    const { inventory, first, chamber, load, session } = made;
+    const { first, chamber, load, session } = made;
     load(first, LOG, 5);
-    const { item: charge, location } = [...inventory.items()].find((entry) => entry.location.kind === 'furniture')!;
-    /** A plan made while the chamber was still open, for some of what is in it. */
-    const stale: WorkPlan = {
-      kind: 'craft',
-      recipe: SPLIT,
-      selectedAlternatives: {},
-      liquids: [],
-      components: [{ item: charge, count: 2, from: location }],
-      tools: [],
-      gather: 0,
-      work: gameMinutes(BURN_MINUTES),
-    };
     expect(made.fire(first)).toBeUndefined();
-    expect(chamber(first)).toEqual([]);
-    expect(inventory.beginWork(stale)).toBeUndefined();
-    expect(charge.count).toBe(5);
-    expect(load(first, PITH, 2)).not.toBe(true);
+    expect(load(first, PITH, 2).ok).toBe(false);
     expect(chamber(first)).toEqual([]);
     expect(session.removeFurniture(first)).toBeDefined();
     expect(session.liftFurniture(first.uid)).toBeDefined();
     expect(session.entities.stands(first)).toBe(true);
     expect(made.fire(first)).toBe('firing');
+  });
+
+  /** A loaded kiln, with plans made of its charge while the chamber was still open. */
+  const planned = () => {
+    const made = scene();
+    made.load(made.first, LOG, 5);
+    const { item: charge, location } = [...made.inventory.items()].find((entry) => entry.location.kind === 'furniture')!;
+    const craft: WorkPlan = {
+      kind: 'craft',
+      recipe: HALVE,
+      selectedAlternatives: {},
+      liquids: [],
+      components: [{ item: charge, count: 2, from: location }],
+      tools: [],
+      gather: 0,
+      work: gameMinutes(1),
+    };
+    const apart = planDisassembly(charge, made.session.reach(), made.session.character);
+    if (!apart) {
+      throw new Error('Fixture charge did not plan');
+    }
+    return { ...made, charge, plans: { 'part of the stack': craft, 'taking it apart': apart } };
+  };
+
+  it.each(['part of the stack', 'taking it apart'] as const)(
+    'keeps the charge from a plan for %s that its chamber would have allowed',
+    (kind) => {
+      const open = planned();
+      open.putLighterDown();
+      expect(open.inventory.beginWork(open.plans[kind])).toBeDefined();
+      const lit = planned();
+      expect(lit.fire(lit.first)).toBeUndefined();
+      lit.putLighterDown();
+      expect(lit.inventory.beginWork(lit.plans[kind])).toBeUndefined();
+      expect(lit.charge.count).toBe(5);
+    },
+  );
+
+  /** A kiln damaged but standing, burning its charge. */
+  const damagedAndFiring = () => {
+    const made = scene();
+    made.load(made.first, LOG, 5);
+    const { durability } = registry.furniture.get(KILN)!.breach;
+    made.session.bashFurniture(made.first, bluntBlowLanding(registry, KILN, durability / 2));
+    arrange(made.fire(made.first), 'fire the damaged kiln');
+    made.putLighterDown();
+    return made;
+  };
+
+  it('takes no repair, so it still saves and loads', () => {
+    const made = damagedAndFiring();
+    const { session, first } = made;
+    expect(session.crafting.repairEntity(MEND, first.uid)).toBe(session.entities.firingRefusal(first));
+    expect(first.work).toBeUndefined();
+    expect(() => scene(made.save())).not.toThrow();
+    // Out, the same repair starts.
+    abortProcessor(made.inventory, first);
+    expect(session.crafting.repairEntity(MEND, first.uid)).toBeUndefined();
+    expect(first.work).toBeDefined();
+  });
+
+  it('takes no take-apart planned before it was fired', () => {
+    const made = scene();
+    const { session, inventory, first, load } = made;
+    const { plan } = session.crafting.previewTakeApartEntity(first.uid);
+    load(first, LOG, 5);
+    expect(made.fire(first)).toBeUndefined();
+    made.putLighterDown();
+    expect(inventory.beginWork(plan!)).toBeUndefined();
+    expect(first.work).toBeUndefined();
+    abortProcessor(inventory, first);
+    expect(inventory.beginWork(plan!)).toBeDefined();
   });
 
   it('gives nothing back when the firing is given up', () => {
