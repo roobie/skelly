@@ -169,6 +169,11 @@ describe('factory cargo spaces', () => {
     expect(atOffered).not.toContain(legal(1)[0]);
     expect(legal(offered + 1)).toEqual([]);
 
+    const marked = () =>
+      listedVehicle(inventory, id, { crafting: runtime.session.crafting }).sites.find((site) => site.id === offer.id)!
+        .anchor;
+    const atOffer = marked();
+    expect(atOffer).toBeDefined();
     expect(
       runtime.session.crafting.servicePart({
         target: { kind: 'vehicle', vehicleId: id, site: { id: offer.id, ...offer.placement! } },
@@ -176,6 +181,8 @@ describe('factory cargo spaces', () => {
         itemUid: load.uid,
       }),
     ).toBeUndefined();
+    // The held job's mark keeps the size the offer drew, which the escrowed spare does not have yet.
+    expect(marked()).toEqual(atOffer);
     const { work } = inventory.vehicles.get(id)!.work!;
     runtime.sim.scheduler.advance(work!.duration / runtime.sim.clock.ratio + 1);
     const fitted = inventory.vehicles.get(id)!.fittings.find(({ item }) => item.uid === load.uid)!;

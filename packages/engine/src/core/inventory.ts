@@ -1592,6 +1592,13 @@ export class Inventory {
     });
   }
 
+  /** The size the cargo space `itemUid` takes at `target` on the build; none for another part. */
+  cargoSizeAt(vehicleId: number, target: VehicleWorkTarget, itemUid: number): [number, number, number] | undefined {
+    const vehicle = this.vehicles.get(vehicleId);
+    const item = this.itemByUid(itemUid);
+    return vehicle && item && this.sizedCargo(this.placedBeside(vehicle, itemUid), target, item);
+  }
+
   /** `rest` says where the build comes to stand, once it is known what it is made of. */
   registerVehicle(
     spec: FactoryVehicleSpec,

@@ -77,6 +77,12 @@ export interface VehicleSiteSource {
       | { readonly type: string }
       | { readonly mount: string },
   ) => { readonly position: Triple; readonly size: Triple } | undefined;
+  /** The size the cargo space `itemUid` takes at a place; none for another part. */
+  readonly cargoSize: (
+    vehicleId: number,
+    target: Parameters<Session['inventory']['cargoSizeAt']>[1],
+    itemUid: number,
+  ) => [number, number, number] | undefined;
   /** Why the starter would be refused; a running engine never is. */
   readonly refusal: (vehicleId: number) => StarterRefusal | undefined;
   /** What the build lacks to drive, running or not. */
@@ -252,6 +258,7 @@ export const vehicleSiteSource = (
         { build: vehicle, built: inventory.vehicles.builtRevision },
       );
     },
+    cargoSize: (vehicleId, target, itemUid) => inventory.cargoSizeAt(vehicleId, target, itemUid),
     refusal: (vehicleId) => {
       const running = inventory.vehicles.driven(vehicleId)?.powertrain?.running;
       return running ? undefined : starterRefusal(registry, inventory.vehicles.get(vehicleId)!);
@@ -670,6 +677,16 @@ const sitesOf = (context: Context): WorkSite[] => {
   const { registry } = source;
   const job = vehicle.work?.work;
   const held = job?.kind === 'partService' && job.site.kind === 'vehicle' ? { ...job, target: job.site.target } : null;
+  /** A held fit's escrowed spare, at the size it will have once in; else the part leaving, by its type. */
+  const heldPart = () => {
+    const [spare] = held!.components;
+    if (!spare) {
+      return { type: held!.part };
+    }
+    const target = { id: held!.target.id, ...copyVehicleWorkPlacement(held!.target) };
+    const cargo = source.cargoSize(vehicleId, target, spare.uid);
+    return { itemUid: spare.uid, ...(cargo ? { cargo } : {}) };
+  };
   const fittings = new Map(vehicle.fittings.map((fitting) => [fitting.id, fitting]));
   const start = startOf(registry, vehicle);
   const faultAt = partFaults(context);
@@ -689,10 +706,8 @@ const sitesOf = (context: Context): WorkSite[] => {
     }
     if (isHeld) {
       return [
-        readLater(
-          { id: site.id, name, ...faultAt(site.id), kept: true },
-          anchorAt(context, site, () => ({ type: held.part })),
-          () => heldServices(context),
+        readLater({ id: site.id, name, ...faultAt(site.id), kept: true }, anchorAt(context, site, heldPart), () =>
+          heldServices(context),
         ),
       ];
     }
@@ -726,13 +741,7 @@ const sitesOf = (context: Context): WorkSite[] => {
       ...faultAt(held.target.id),
       kept: true,
     };
-    sites.push(
-      readLater(
-        site,
-        anchorAt(context, held.target, () => ({ type: held.part })),
-        () => heldServices(context),
-      ),
-    );
+    sites.push(readLater(site, anchorAt(context, held.target, heldPart), () => heldServices(context)));
   }
   return sites.sort((a, b) => Number(b.id === held?.target.id) - Number(a.id === held?.target.id));
 };
