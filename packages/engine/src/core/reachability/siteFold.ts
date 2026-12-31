@@ -2063,12 +2063,11 @@ export const buildWorldClosureInput = (params: BuildWorldClosureParams): Closure
       placedFurnitureIds.add(id);
     }
   }
-  const hasStrikablePiece =
-    placedFurnitureIds.size > 0 || [...registry.recipes.values()].some((r) => 'entity' in r.result);
+  const hasStrikablePiece = placedFurnitureIds.size > 0;
   const hasBashableTerrain = [...workingBounds.blocks.entries()].some(([id, cnt]) => {
     const idx = registry.blockIds.get(id);
     const block = idx === undefined ? undefined : registry.blocks[idx];
-    return cnt !== 0 && Boolean(block && registry.blockMaterials.get(block.material)?.breakable);
+    return !isZeroCount(cnt) && Boolean(block?.solid && registry.blockMaterials.get(block.material)?.breakable);
   });
 
   const operations = augmentHousingCraftMints(

@@ -253,38 +253,28 @@ const addDefaultAndAuthoredFittings = (
   return merged;
 };
 
-const addPackagedItemBounds = (
+const addPackageHolderBounds = (
   ctx: LootExtractionContext,
   target: WorldBounds,
-  opts: {
-    readonly type: string;
-    readonly holder: string;
-    readonly count: number;
-    readonly units: number;
-    readonly minCondition: number;
-    readonly maxCondition: number;
-    readonly origin: string;
-  },
+  spec: { readonly holder: string; readonly count: number; readonly origin: string },
 ): void => {
-  if (!isAblated(ctx.withoutSources, 'item', opts.holder)) {
-    addItemToBounds(target, {
-      type: opts.holder,
-      count: opts.count,
-      minCondition: 1,
-      maxCondition: 1,
-      origin: opts.origin,
-    });
-    addFactoryFittedDescendantsToBounds(ctx, target, { itemId: opts.holder, count: opts.count, origin: opts.origin });
+  const { holder, count, origin } = spec;
+  if (isAblated(ctx.withoutSources, 'item', holder)) {
+    return;
   }
-  const totalUnits = mulCount(opts.count, opts.units);
+  const holderDef = ctx.registry.items.get(holder);
+  const holderLiquid = holderDef ? vesselInitialLiquid(holderDef) : { mayBeEmpty: true };
   addItemToBounds(target, {
-    type: opts.type,
-    count: totalUnits,
-    minCondition: opts.minCondition,
-    maxCondition: opts.maxCondition,
-    origin: opts.origin,
+    type: holder,
+    count,
+    minCondition: 1,
+    maxCondition: 1,
+    mayBeEmpty: holderLiquid.mayBeEmpty,
+    filledLiquid: holderLiquid.filledLiquid,
+    maxCharge: holderDef ? defaultChargeOf(ctx.registry, holderDef) : undefined,
+    origin,
   });
-  addFactoryFittedDescendantsToBounds(ctx, target, { itemId: opts.type, count: totalUnits, origin: opts.origin });
+  addFactoryFittedDescendantsToBounds(ctx, target, { itemId: holder, count, origin });
 };
 
 export const addFixedLootItemBounds = (
@@ -310,26 +300,19 @@ export const addFixedLootItemBounds = (
   const count = row.count ?? 1;
   const condition = row.condition ?? 1;
   const holder = spawnHolder(ctx.registry, row.item, row.loose);
+  let itemCount: CountBound = count;
   if (holder !== undefined) {
     const full = def.packaging!.count;
     const units = row.fill === undefined ? full : Math.max(1, Math.round(row.fill * full));
-    addPackagedItemBounds(ctx, target, {
-      type: row.item,
-      holder,
-      count,
-      units,
-      minCondition: condition,
-      maxCondition: condition,
-      origin: opts.origin,
-    });
-    return;
+    addPackageHolderBounds(ctx, target, { holder, count, origin: opts.origin });
+    itemCount = mulCount(count, units);
   }
   const liquid = vesselInitialLiquid(def, row.liquidContents);
   const maxCharge =
     row.charge === undefined ? defaultChargeOf(ctx.registry, def) : chargeFromShare(ctx.registry, def, row.charge);
   addItemToBounds(target, {
     type: row.item,
-    count,
+    count: itemCount,
     minCondition: condition,
     maxCondition: condition,
     mayBeEmpty: liquid.mayBeEmpty,
@@ -397,24 +380,17 @@ const extractRolledEntryBounds = (
   const minCond = entry.condition ? roundHundredth(entry.condition[0]) : 1;
   const maxCond = entry.condition ? roundHundredth(entry.condition[1]) : 1;
   const holder = spawnHolder(ctx.registry, entry.item, entry.loose);
+  let itemCount: CountBound = maxCount;
   if (holder !== undefined) {
     const full = def.packaging!.count;
     const units = entry.fill ? Math.max(1, Math.round(entry.fill[1] * full)) : full;
-    addPackagedItemBounds(ctx, branch, {
-      type: entry.item,
-      holder,
-      count: maxCount,
-      units,
-      minCondition: minCond,
-      maxCondition: maxCond,
-      origin: opts.origin,
-    });
-    return branch;
+    addPackageHolderBounds(ctx, branch, { holder, count: maxCount, origin: opts.origin });
+    itemCount = mulCount(maxCount, units);
   }
   const liquid = vesselInitialLiquid(def);
   addItemToBounds(branch, {
     type: entry.item,
-    count: maxCount,
+    count: itemCount,
     minCondition: minCond,
     maxCondition: maxCond,
     mayBeEmpty: liquid.mayBeEmpty,

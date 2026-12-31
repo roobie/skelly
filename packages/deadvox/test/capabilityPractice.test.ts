@@ -3,10 +3,12 @@ import { claimed } from '@skelly/engine/internal/core/capabilities.ts';
 import { Character } from '@skelly/engine/internal/core/character.ts';
 import { ONE_RAT, type Rational, ratFromNumber } from '@skelly/engine/internal/core/exactLinear.ts';
 import { ATTRIBUTE_AVERAGE, modified } from '@skelly/engine/internal/core/modifiers.ts';
+import { createWorldBounds } from '@skelly/engine/internal/core/reachability/bounds.ts';
 import { computeClosure } from '@skelly/engine/internal/core/reachability/closure.ts';
 import { itemStock, type Stock, stockKey } from '@skelly/engine/internal/core/reachability/contract.ts';
 import { buildOperations } from '@skelly/engine/internal/core/reachability/operations.ts';
 import { boundPracticeGain, ceilBinary64 } from '@skelly/engine/internal/core/reachability/practice.ts';
+import { buildWorldClosureInput } from '@skelly/engine/internal/core/reachability/siteFold.ts';
 import { gameMinutes } from '@skelly/engine/internal/core/time.ts';
 import { describe, expect, it } from 'vitest';
 import { baseRegistry } from './baseRegistry.ts';
@@ -393,11 +395,13 @@ describe('capability practice bounds and triggers', () => {
     expect(noHostileOps.some((op) => op.id === 'trigger:meleeBlock')).toBe(false);
     expect(noHostileOps.some((op) => op.id === 'trigger:meleeContact')).toBe(true);
 
+    const emptyWorld = buildWorldClosureInput({ registry: reg, bounds: createWorldBounds() });
+
     const noHostileClosure = computeClosure({
       registry: reg,
       operations: noHostileOps,
-      finiteStockBounds: new Map(),
-      finiteStocks: new Map(),
+      finiteStockBounds: emptyWorld.finiteStockBounds,
+      finiteStocks: emptyWorld.finiteStocks,
       initialPresentItems: new Set(),
       initialUsableItems: new Set(),
       initialPlacedTypes: new Set(),
@@ -416,8 +420,8 @@ describe('capability practice bounds and triggers', () => {
     const hostileClosure = computeClosure({
       registry: reg,
       operations: hostileOps,
-      finiteStockBounds: new Map(),
-      finiteStocks: new Map(),
+      finiteStockBounds: emptyWorld.finiteStockBounds,
+      finiteStocks: emptyWorld.finiteStocks,
       initialPresentItems: new Set(),
       initialUsableItems: new Set(),
       initialPlacedTypes: new Set(),

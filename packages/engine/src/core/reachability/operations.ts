@@ -839,15 +839,21 @@ const resolveFurnitureRuinAccess = (
   return access;
 };
 
+const breakableBlockPlacedReqs = (registry: Registry): AtomicRequirement[] =>
+  registry.blocks
+    .filter((b) => Boolean(b?.solid && registry.blockMaterials.get(b.material)?.breakable))
+    .map((b): AtomicRequirement => ({ kind: 'placed', type: `block:${b.id}` }));
+
 const appendCascadeRuinOps = (params: {
   readonly def: FurnitureDef;
   readonly mints: OperationMint[];
   readonly placedFurnitureIds: ReadonlySet<string> | undefined;
   readonly craftableSolid: readonly string[];
+  readonly breakableBlockReqs: readonly AtomicRequirement[];
   readonly directByFurn: ReadonlyMap<string, DirectRuinAccess>;
   readonly ops: Operation[];
 }): void => {
-  const { def, mints, placedFurnitureIds, craftableSolid, directByFurn, ops } = params;
+  const { def, mints, placedFurnitureIds, craftableSolid, breakableBlockReqs, directByFurn, ops } = params;
   const selfStock = placedStock(def.id);
   for (const supId of craftableSolid) {
     if (supId === def.id || placedFurnitureIds?.has(supId)) {
@@ -870,6 +876,20 @@ const appendCascadeRuinOps = (params: {
       }),
     );
   }
+  if (breakableBlockReqs.length > 0) {
+    ops.push(
+      makeOp({
+        id: `furnitureRuin:${def.id}:cascade:terrain`,
+        kind: 'furnitureRuin',
+        origin: originOf('furniture', def.id),
+        source: `furniture:${def.id}`,
+        requires: [{ anyOf: breakableBlockReqs }],
+        consumes: [{ alternatives: [{ stock: selfStock, amount: ONE_RAT }] }],
+        mints,
+        selfSource: selfStock,
+      }),
+    );
+  }
 };
 
 const collectCraftableEntities = (registry: Registry): Set<string> =>
@@ -881,10 +901,11 @@ const appendRuinOpsForFurniture = (params: {
   readonly fittedIndex: FittedItemIndex;
   readonly craftableEntities: ReadonlySet<string>;
   readonly craftableSolid: readonly string[];
+  readonly breakableBlockReqs: readonly AtomicRequirement[];
   readonly directByFurn: ReadonlyMap<string, DirectRuinAccess>;
   readonly ops: Operation[];
 }): void => {
-  const { input, def, fittedIndex, craftableEntities, craftableSolid, directByFurn, ops } = params;
+  const { input, def, fittedIndex, craftableEntities, craftableSolid, breakableBlockReqs, directByFurn, ops } = params;
   const breachableDoor = isBreachableDoor(def);
   const bp = def.takeApart?.parts ? input.registry.partBlueprints.get(def.takeApart.parts) : undefined;
   const debris = breachableDoor ? [] : (def.ruin?.debris ?? []);
@@ -917,6 +938,7 @@ const appendRuinOpsForFurniture = (params: {
       mints,
       placedFurnitureIds: input.placedFurnitureIds,
       craftableSolid,
+      breakableBlockReqs,
       directByFurn,
       ops,
     });
@@ -937,9 +959,19 @@ const buildFurnitureRuinOps = (input: OperationBuildInput, fittedIndex: FittedIt
       return Boolean(f && f.solid !== false && !isBreachableDoor(f));
     })
     .sort(compareCodeUnits);
+  const breakableBlockReqs = input.hasBashableTerrain ? [] : breakableBlockPlacedReqs(registry);
   const ops: Operation[] = [];
   for (const def of registry.furniture.values()) {
-    appendRuinOpsForFurniture({ input, def, fittedIndex, craftableEntities, craftableSolid, directByFurn, ops });
+    appendRuinOpsForFurniture({
+      input,
+      def,
+      fittedIndex,
+      craftableEntities,
+      craftableSolid,
+      breakableBlockReqs,
+      directByFurn,
+      ops,
+    });
   }
   return ops;
 };
@@ -1554,6 +1586,43 @@ const buildGunShotTriggers = (
   return ops;
 };
 
+const buildMeleeContactTriggerOp = (input: OperationBuildInput, meleeSkillId: string): Operation | undefined => {
+  const { registry } = input;
+  const contactAct = safeActivity(registry, meleeSkillId, 'hit') ?? safeActivity(registry, meleeSkillId, 'contact');
+  if (!contactAct || contactAct.practice <= 0) {
+    return undefined;
+  }
+  const hasInitialTarget = Boolean(input.hasActorTarget || input.hasStrikablePiece || input.hasBashableTerrain);
+  const dynamicTargetReqs = hasInitialTarget
+    ? []
+    : [
+        ...breakableBlockPlacedReqs(registry),
+        ...[...registry.furniture.keys()].map((type): AtomicRequirement => ({ kind: 'placed', type })),
+      ];
+  if (!hasInitialTarget && dynamicTargetReqs.length === 0) {
+    return undefined;
+  }
+  const hasUnarmed = claimed(registry.meleeClasses, 'unarmed') !== undefined;
+  const weapons: AtomicRequirement[] = [...registry.items.values()]
+    .filter((i) => i.weapon?.melee !== undefined)
+    .map((i) => ({ kind: 'usable', type: i.id }));
+  if (!hasUnarmed && weapons.length === 0) {
+    return undefined;
+  }
+  const id = 'trigger:meleeContact';
+  return makeOp({
+    id,
+    kind: 'trigger',
+    origin: originOf('skills', id),
+    source: `trigger:${id}`,
+    requires: [
+      ...(hasUnarmed ? [] : [{ anyOf: weapons }]),
+      ...(hasInitialTarget ? [] : [{ anyOf: dynamicTargetReqs }]),
+    ],
+    awards: [triggerAward({ registry, skillId: meleeSkillId, rawAmount: contactAct.practice, tier: contactAct.tier })],
+  });
+};
+
 const buildMeleeTriggerOps = (input: OperationBuildInput): Operation[] => {
   const { registry } = input;
   const meleeSkill = claimed(registry.skills, 'meleeCombat');
@@ -1561,28 +1630,9 @@ const buildMeleeTriggerOps = (input: OperationBuildInput): Operation[] => {
     return [];
   }
   const ops: Operation[] = [];
-  const hasTarget = Boolean(input.hasActorTarget || input.hasStrikablePiece || input.hasBashableTerrain);
-  const contactAct = safeActivity(registry, meleeSkill.id, 'hit') ?? safeActivity(registry, meleeSkill.id, 'contact');
-  if (hasTarget && contactAct && contactAct.practice > 0) {
-    const hasUnarmed = claimed(registry.meleeClasses, 'unarmed') !== undefined;
-    const weapons: AtomicRequirement[] = [...registry.items.values()]
-      .filter((i) => i.weapon?.melee !== undefined)
-      .map((i) => ({ kind: 'usable', type: i.id }));
-    if (hasUnarmed || weapons.length > 0) {
-      const id = 'trigger:meleeContact';
-      ops.push(
-        makeOp({
-          id,
-          kind: 'trigger',
-          origin: originOf('skills', id),
-          source: `trigger:${id}`,
-          requires: hasUnarmed ? [] : [{ anyOf: weapons }],
-          awards: [
-            triggerAward({ registry, skillId: meleeSkill.id, rawAmount: contactAct.practice, tier: contactAct.tier }),
-          ],
-        }),
-      );
-    }
+  const contactOp = buildMeleeContactTriggerOp(input, meleeSkill.id);
+  if (contactOp) {
+    ops.push(contactOp);
   }
   const blockAct = safeActivity(registry, meleeSkill.id, 'block');
   if (input.hasHostileGuardableStrike && blockAct && blockAct.practice > 0 && (input.maxGuardableDamage ?? 1) > 0) {

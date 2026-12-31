@@ -1,5 +1,7 @@
-import type { FurnitureDef, ItemDef, Registry } from '@skelly/engine/content';
+import { buildRegistry, type FurnitureDef, type ItemDef, type Registry } from '@skelly/engine/content';
+import { bashBlock, worldCellRepair } from '@skelly/engine/internal/core/blockDamage.ts';
 import { claimed } from '@skelly/engine/internal/core/capabilities.ts';
+import { parsedFiles } from '@skelly/engine/internal/core/content.ts';
 import { ONE_RAT, type Rational } from '@skelly/engine/internal/core/exactLinear.ts';
 import { damageAtCondition } from '@skelly/engine/internal/core/items.ts';
 import { solveBalance } from '@skelly/engine/internal/core/reachability/balance.ts';
@@ -29,10 +31,149 @@ import { diagnoseRecipes } from '@skelly/engine/internal/core/reachability/diagn
 import { buildOperations, compatibleAttachmentsForGun } from '@skelly/engine/internal/core/reachability/operations.ts';
 import { buildWorldClosureInput } from '@skelly/engine/internal/core/reachability/siteFold.ts';
 import { gameMinutes } from '@skelly/engine/internal/core/time.ts';
+import { Chunk, World } from '@skelly/engine/world';
 import { describe, expect, it } from 'vitest';
+import { baseSources } from '../src/product/content.ts';
 import { baseRegistry } from './baseRegistry.ts';
 
+const SHARED_PARSED = parsedFiles();
 const int = (n: number): Rational => ({ num: BigInt(n), den: 1n });
+
+const buildCraftedTerrainRepairFixture = (base: Registry) => {
+  const sampleBlock = structuredClone(base.blocks.find((b) => b.solid && !b.loadPath)!);
+  const sampleMat = structuredClone(base.blockMaterials.values().next().value!);
+  const recipeCat = base.recipeCategories.keys().next().value!;
+  const meleeDamageKind = base.damageKinds.keys().next().value!;
+  const zeroResistance = Object.fromEntries([...base.damageKinds.keys()].map((k) => [k, 0]));
+  const fullBandWord = claimed(base.inventory, 'player')!.conditionBands.at(-1)!.word;
+  const data = {
+    blockMaterials: [
+      {
+        ...sampleMat,
+        id: 'fx_r6_mat_unbreak',
+        breakable: false,
+        crumblesUnderLoad: false,
+        durability: 100,
+        resistance: zeroResistance,
+        flammability: undefined,
+        fallsTo: { yields: [{ item: 'fx_r6_mat_build', count: 1 }] },
+        rubble: [],
+      },
+      {
+        ...sampleMat,
+        id: 'fx_r6_mat_break',
+        breakable: true,
+        crumblesUnderLoad: false,
+        durability: 20,
+        minimumStrength: 1,
+        resistance: zeroResistance,
+        flammability: undefined,
+        fallsTo: { yields: [{ item: 'fx_r6_mat_build', count: 1 }] },
+        rubble: [{ item: 'fx_r6_mat_build', count: 1 }],
+      },
+    ],
+    blocks: [
+      {
+        ...sampleBlock,
+        id: 'fx_r6_blk_unbreak',
+        name: 'R6 Unbreakable',
+        material: 'fx_r6_mat_unbreak',
+        solid: true,
+        footsteps: undefined,
+      },
+      {
+        ...sampleBlock,
+        id: 'fx_r6_blk_unbreak2',
+        name: 'R6 Unbreakable B',
+        material: 'fx_r6_mat_unbreak',
+        solid: true,
+        footsteps: undefined,
+      },
+      {
+        ...sampleBlock,
+        id: 'fx_r6_blk_break',
+        name: 'R6 Breakable',
+        material: 'fx_r6_mat_break',
+        solid: true,
+        footsteps: undefined,
+      },
+    ],
+    items: [
+      {
+        id: 'fx_r6_mat_build',
+        name: 'R6 Build',
+        category: 'material',
+        weight: 50,
+        size: [1, 1],
+        workInProgress: false,
+      },
+      {
+        id: 'fx_r6_mat_patch',
+        name: 'R6 Patch',
+        category: 'material',
+        weight: 20,
+        size: [1, 1],
+        workInProgress: false,
+      },
+    ],
+    recipes: [
+      {
+        id: 'fx_r6_place_break',
+        category: recipeCat,
+        tags: [],
+        searchTerms: [],
+        result: { block: 'fx_r6_blk_break', count: 1 },
+        placementReviewOrder: 'spot-first',
+        timeGameMinutes: gameMinutes(1),
+        skills: {},
+        qualities: {},
+        components: [[{ item: 'fx_r6_mat_build', count: 1 }]],
+      },
+      {
+        id: 'fx_r6_repair_break',
+        category: recipeCat,
+        tags: [],
+        searchTerms: [],
+        result: { item: 'fx_r6_mat_patch', count: 1 },
+        kind: 'repair',
+        repair: { skill: 'crafting', amount: 5, perSkill: 0, block: 'fx_r6_blk_break', ceiling: fullBandWord },
+        timeGameMinutes: gameMinutes(1),
+        skills: {},
+        qualities: {},
+        components: [[{ item: 'fx_r6_mat_patch', count: 1 }]],
+      },
+      {
+        id: 'fx_r6_place_unbreak2',
+        category: recipeCat,
+        tags: [],
+        searchTerms: [],
+        result: { block: 'fx_r6_blk_unbreak2', count: 1 },
+        placementReviewOrder: 'spot-first',
+        timeGameMinutes: gameMinutes(1),
+        skills: {},
+        qualities: {},
+        components: [[{ item: 'fx_r6_mat_build', count: 1 }]],
+      },
+      {
+        id: 'fx_r6_repair_unbreak2',
+        category: recipeCat,
+        tags: [],
+        searchTerms: [],
+        result: { item: 'fx_r6_mat_patch', count: 1 },
+        kind: 'repair',
+        repair: { skill: 'crafting', amount: 5, perSkill: 0, block: 'fx_r6_blk_unbreak2', ceiling: fullBandWord },
+        timeGameMinutes: gameMinutes(1),
+        skills: {},
+        qualities: {},
+        components: [[{ item: 'fx_r6_mat_patch', count: 1 }]],
+      },
+    ],
+  };
+  return {
+    built: buildRegistry([...baseSources, { source: 'fx-r6-terrain-repair.json', data }], { parsed: SHARED_PARSED }),
+    meleeDamageKind,
+  };
+};
 
 const addItem = (reg: Registry, id: string, extra: Partial<ItemDef> = {}): void => {
   reg.items.set(id, {
@@ -495,5 +636,82 @@ describe('capability condition thresholds and repair bounds', () => {
     const shotRes = runShot(true);
     expect(shotRes.admittedRecipes.has('fx_rep_subulp_att')).toBe(true);
     expect(shotRes.achievableSkillLevels.get('crafting') ?? 0).toBeGreaterThanOrEqual(1);
+  });
+
+  it('derives terrainStrike and melee-target facts dynamically when a breakable block is crafted on unbreakable terrain (R6 Finding 2)', () => {
+    const { built, meleeDamageKind } = buildCraftedTerrainRepairFixture(baseRegistry());
+    expect(built.issues).toEqual([]);
+    const reg = built.registry;
+
+    // Runtime check: bashing placed breakable block damages without breaking and worldCellRepair admits repair.
+    const breakMat = reg.blockMaterials.get('fx_r6_mat_break')!;
+    const hit = bashBlock({ material: breakMat, damage: 0 }, { strength: 5, kind: meleeDamageKind });
+    expect(hit).toEqual({ outcome: 'damaged', damage: 5 });
+    const breakId = reg.blockIds.get('fx_r6_blk_break')!;
+    const world = new World();
+    world.addChunk(new Chunk(0, 0, 0));
+    world.setBlock(0, 0, 0, breakId);
+    world.blockDamage.bindGenerated({
+      has: ([x, y, z]) => x === 0 && y === 0 && z === 0,
+      get: ([x, y, z]) => (x === 0 && y === 0 && z === 0 ? hit.damage : undefined),
+      ensure: () => undefined,
+      cells: () => [[0, 0, 0]],
+    });
+    const cellRepair = worldCellRepair(world, reg);
+    const state = cellRepair.state([0, 0, 0])!;
+    expect(cellRepair.refusal([0, 0, 0], state.epoch, 'fx_r6_blk_break', { amount: 5, ceiling: 1 })).toBeUndefined();
+
+    // Runtime check: unbreakable block resists every blow.
+    const unbreakMat = reg.blockMaterials.get('fx_r6_mat_unbreak')!;
+    expect(bashBlock({ material: unbreakMat, damage: 0 }, { strength: 5, kind: meleeDamageKind }).outcome).toBe(
+      'resisted',
+    );
+
+    const meleeWeapon = [...reg.items.values()].find((i) => meleeWeaponWearsOnContact(reg, i.id))!;
+    const recipeIds = new Set([
+      'fx_r6_place_break',
+      'fx_r6_repair_break',
+      'fx_r6_place_unbreak2',
+      'fx_r6_repair_unbreak2',
+    ]);
+
+    const run = (withBuildMat: boolean) => {
+      const bounds = createWorldBounds();
+      // Initial terrain has ONLY an unbreakable block, no actors, no furniture.
+      bounds.blocks.set('fx_r6_blk_unbreak', 10);
+      addItemToBounds(bounds, { type: 'fx_r6_mat_patch', count: 2, origin: 'test' });
+      addItemToBounds(bounds, { type: meleeWeapon.id, count: 1, origin: 'test' });
+      if (withBuildMat) {
+        addItemToBounds(bounds, { type: 'fx_r6_mat_build', count: 2, origin: 'test' });
+      }
+      return computeClosure(
+        buildWorldClosureInput({
+          registry: reg,
+          bounds,
+          recipeIds,
+          startingKnownRecipes: recipeIds,
+        }),
+      );
+    };
+
+    // Negative control: without build mat, breakable block is never placed -> repair stays refused & no terrainStrike.
+    const blocked = run(false);
+    expect(blocked.getInternalError()).toBeUndefined();
+    expect(blocked.admittedRecipes.has('fx_r6_repair_break')).toBe(false);
+    expect(blocked.damageableBy.get('block:fx_r6_blk_break')).toBeUndefined();
+    expect(blocked.admittedOps.has('trigger:meleeContact')).toBe(false);
+
+    // Positive control: crafting breakable block establishes terrainStrike -> repair admits, meleeContact unlocks,
+    // while crafted unbreakable block still refuses zero-damage repair.
+    const crafted = run(true);
+    expect(crafted.getInternalError()).toBeUndefined();
+    expect(crafted.admittedRecipes.has('fx_r6_place_break')).toBe(true);
+    expect(crafted.damageableBy.get('block:fx_r6_blk_break')?.has('terrainStrike')).toBe(true);
+    expect(crafted.admittedRecipes.has('fx_r6_repair_break')).toBe(true);
+    expect(crafted.damageableBy.get(meleeWeapon.id)?.has('meleeContact')).toBe(true);
+    expect(crafted.admittedOps.has('trigger:meleeContact')).toBe(true);
+    expect(crafted.admittedRecipes.has('fx_r6_place_unbreak2')).toBe(true);
+    expect(crafted.damageableBy.get('block:fx_r6_blk_unbreak2')).toBeUndefined();
+    expect(crafted.admittedRecipes.has('fx_r6_repair_unbreak2')).toBe(false);
   });
 });

@@ -500,7 +500,14 @@ const collectVehicleAddonSinks = (ctx: SinkContext, descriptors: readonly Vehicl
   const { registry, bounds, closure } = ctx;
   const addonItems = [...closure.presentItems]
     .map((id) => registry.items.get(id))
-    .filter((def): def is ItemDef => Boolean(def?.vehicle?.addon && !partNeedsLiftingGear(registry, def.id)));
+    .filter((def): def is ItemDef =>
+      Boolean(
+        def?.vehicle?.addon &&
+          def.vehicle.service &&
+          def.vehicle.mount === def.vehicle.service.mount &&
+          !partNeedsLiftingGear(registry, def.id),
+      ),
+    );
   if (addonItems.length === 0 || bounds.vehicles.size === 0) {
     return;
   }
@@ -512,7 +519,7 @@ const collectVehicleAddonSinks = (ctx: SinkContext, descriptors: readonly Vehicl
     }
     const factory = new ItemFactory(stubFittings.length + 1);
     for (const addonDef of addonItems) {
-      const svcQuals = addonDef.vehicle!.service?.qualities;
+      const svcQuals = addonDef.vehicle!.service!.qualities;
       if (!qualitiesMetInClosure(registry, closure, svcQuals)) {
         continue;
       }
@@ -536,20 +543,20 @@ const creditVehicleMountSink = (ctx: SinkContext, mount: VehicleMountSinkDescrip
   const canClearExisting =
     mount.canBeAbsentWithSupports ||
     (mount.removable && qualitiesMetInClosure(ctx.registry, ctx.closure, mount.removeQualities));
-  if (!canClearExisting) {
+  if (!(canClearExisting && qualitiesMetInClosure(ctx.registry, ctx.closure, mount.fitQualities))) {
     return;
   }
+  let matchedAny = false;
   for (const itemId of ctx.closure.presentItems) {
     const def = ctx.registry.items.get(itemId);
     if (def?.vehicle?.mount !== mount.mount || partNeedsLiftingGear(ctx.registry, itemId)) {
       continue;
     }
-    const combinedFitQuals = { ...mount.fitQualities, ...(def.vehicle.service?.qualities ?? {}) };
-    if (!qualitiesMetInClosure(ctx.registry, ctx.closure, combinedFitQuals)) {
-      continue;
-    }
     ctx.sunkItems.add(itemId);
-    creditQualityTools(ctx, combinedFitQuals);
+    matchedAny = true;
+  }
+  if (matchedAny) {
+    creditQualityTools(ctx, mount.fitQualities);
     if (!mount.canBeAbsentWithSupports) {
       creditQualityTools(ctx, mount.removeQualities);
     }

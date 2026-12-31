@@ -1,6 +1,8 @@
-import type { FurnitureDef, ItemDef, RecipeDef, Registry } from '@skelly/engine/content';
+import { buildRegistry, type FurnitureDef, type ItemDef, type RecipeDef, type Registry } from '@skelly/engine/content';
 import { claimed } from '@skelly/engine/internal/core/capabilities.ts';
+import { parsedFiles } from '@skelly/engine/internal/core/content.ts';
 import { housingContentIssues } from '@skelly/engine/internal/core/housing.ts';
+import { Inventory } from '@skelly/engine/internal/core/inventory.ts';
 import { DEFAULT_BALANCE_LIMITS } from '@skelly/engine/internal/core/reachability/balance.ts';
 import {
   addItemToBounds,
@@ -17,23 +19,214 @@ import { checkSourceSinkLints } from '@skelly/engine/internal/core/reachability/
 import { spentCaseId } from '@skelly/engine/internal/core/reachability/staticIndex.ts';
 import { ItemSchema } from '@skelly/engine/internal/core/schema/items.ts';
 import { gameMinutes, gamePerHour, simSeconds } from '@skelly/engine/internal/core/time.ts';
-import { vehicleContentIssues } from '@skelly/engine/internal/core/vehicleBlueprint.ts';
 import { safeParse } from 'valibot';
 import { describe, expect, it } from 'vitest';
+import { baseSources } from '../src/product/content.ts';
 import { baseRegistry } from './baseRegistry.ts';
 
+const SHARED_PARSED = parsedFiles();
 const NO_OBSTRUCTION = { sight: false, light: 0, sound: false, combat: false } as const;
 
 const addItem = (reg: Registry, id: string, extra: Partial<ItemDef> = {}): void => {
+  const model = extra.model === undefined ? undefined : reg.models.get(extra.model);
   reg.items.set(id, {
     id,
     workInProgress: false,
     name: id,
     category: 'material',
-    weight: 1,
+    ...(model?.parts ? {} : { weight: 1 }),
     size: [1, 1],
     ...extra,
   });
+};
+
+const buildVehicleSinkOverlay = (base: Registry) => {
+  const cell = claimed(base.inventory, 'player')!.cellMetres;
+  const baseVehItem = base.items.get('car_battery')!;
+  const baseModel = structuredClone(base.models.get(baseVehItem.model!)!);
+  const drops = structuredClone(baseVehItem.vehicle!.drops!);
+  const partModel = (id: string, max: [number, number, number]) => ({
+    ...baseModel,
+    id,
+    motion: undefined,
+    stowage: undefined,
+    parts: {
+      body: { massKg: 1, centreOfMass: [0, 0, 0], voxelGrain: cell, collision: [{ min: [0, 0, 0], max }] },
+    },
+  });
+  const data = {
+    vehicleMounts: [
+      { id: 'fx_r5_am', name: 'R5 Addon Mount', capability: 'storage' },
+      { id: 'fx_r6_m4a', name: 'R6 Site Zero Mount', capability: 'storage' },
+      { id: 'fx_r6_m4b', name: 'R6 Site High Mount', capability: 'storage' },
+      { id: 'fx_r6_am5', name: 'R6 No-Svc Addon Mount', capability: 'storage' },
+    ],
+    models: [
+      partModel('fx_r5_floor_m', [4 * cell, cell, 3 * cell]),
+      partModel('fx_r5_block_m', [4 * cell, 2 * cell, 3 * cell]),
+      partModel('fx_r5_addon_m', [cell, cell, cell]),
+    ],
+    items: [
+      {
+        id: 'fx_r5_floor',
+        name: 'R5 Floor',
+        category: 'misc',
+        size: [2, 2],
+        workInProgress: false,
+        model: 'fx_r5_floor_m',
+        vehicle: {
+          capabilities: ['load_floor', 'structure'],
+          obstruction: NO_OBSTRUCTION,
+          drops,
+          sites: { bay: { a: 'Bay A', b: 'Bay B', c: 'Bay C' } },
+        },
+      },
+      {
+        id: 'fx_r5_blocker',
+        name: 'R5 Blocker',
+        category: 'misc',
+        size: [2, 2],
+        workInProgress: false,
+        model: 'fx_r5_block_m',
+        vehicle: { capabilities: ['structure'], obstruction: NO_OBSTRUCTION, drops },
+      },
+      {
+        id: 'fx_r5_addon',
+        name: 'R5 Addon',
+        category: 'misc',
+        size: [1, 1],
+        workInProgress: false,
+        model: 'fx_r5_addon_m',
+        vehicle: {
+          mount: 'fx_r5_am',
+          capabilities: ['storage'],
+          obstruction: NO_OBSTRUCTION,
+          drops,
+          service: { mount: 'fx_r5_am', qualities: {}, timeGameMinutes: gameMinutes(1) },
+          addon: { requires: 'load_floor' },
+        },
+      },
+      {
+        id: 'fx_r6_spare_extra_q',
+        name: 'Alpha Spare',
+        category: 'misc',
+        size: [1, 1],
+        workInProgress: false,
+        model: 'fx_r5_addon_m',
+        vehicle: {
+          mount: 'fx_r6_m4a',
+          capabilities: ['storage'],
+          obstruction: NO_OBSTRUCTION,
+          drops,
+          service: { mount: 'fx_r6_m4a', qualities: { fxr6unavailq: 1 }, timeGameMinutes: gameMinutes(1) },
+        },
+      },
+      {
+        id: 'fx_r6_spare_low_lvl',
+        name: 'Beta Spare',
+        category: 'misc',
+        size: [1, 1],
+        workInProgress: false,
+        model: 'fx_r5_addon_m',
+        vehicle: {
+          mount: 'fx_r6_m4b',
+          capabilities: ['storage'],
+          obstruction: NO_OBSTRUCTION,
+          drops,
+          service: { mount: 'fx_r6_m4b', qualities: { fxr6siteq: 1 }, timeGameMinutes: gameMinutes(1) },
+        },
+      },
+      {
+        id: 'fx_r6_tool_lvl1',
+        name: 'Alpha Key',
+        category: 'tool',
+        weight: 50,
+        size: [1, 1],
+        workInProgress: false,
+        tool: { qualities: { fxr6siteq: 1 } },
+      },
+      {
+        id: 'fx_r6_tool_lvl2',
+        name: 'Beta Key',
+        category: 'tool',
+        weight: 50,
+        size: [1, 1],
+        workInProgress: false,
+        tool: { qualities: { fxr6siteq: 2 } },
+      },
+      {
+        id: 'fx_r6_nosvc_addon',
+        name: 'Gamma Pod',
+        category: 'misc',
+        size: [1, 1],
+        workInProgress: false,
+        model: 'fx_r5_addon_m',
+        vehicle: {
+          mount: 'fx_r6_am5',
+          capabilities: ['storage'],
+          obstruction: NO_OBSTRUCTION,
+          drops,
+          addon: { requires: 'load_floor' },
+        },
+      },
+    ],
+    vehicleBlueprints: [
+      {
+        id: 'fx_r5_solo_floor_bp',
+        name: 'First-Fitting Floor',
+        fittings: [{ id: 'floor', part: 'fx_r5_floor', at: [0, 0, 0], supportedBy: [] }],
+      },
+      {
+        id: 'fx_r5_blocked_floor_bp',
+        name: 'First-Fitting Blocker',
+        fittings: [
+          { id: 'blocker', part: 'fx_r5_blocker', at: [0, cell, 0], supportedBy: ['floor'] },
+          { id: 'floor', part: 'fx_r5_floor', at: [0, 0, 0], supportedBy: [] },
+        ],
+      },
+      {
+        id: 'fx_r6_site_auth_bp',
+        name: 'Site Service Precedence Car',
+        fittings: [
+          { id: 'floor', part: 'fx_r5_floor', at: [0, 0, 0], supportedBy: [] },
+          {
+            id: 'slot_zero',
+            part: 'fx_r6_spare_extra_q',
+            at: [0, cell, 0],
+            supportedBy: ['floor'],
+            site: { provider: 'fx_r5_floor', key: 'bay', position: 'a' },
+            service: { mount: 'fx_r6_m4a', qualities: {}, timeGameMinutes: gameMinutes(1) },
+          },
+          {
+            id: 'slot_high',
+            part: 'fx_r6_spare_low_lvl',
+            at: [cell, cell, 0],
+            supportedBy: ['floor'],
+            site: { provider: 'fx_r5_floor', key: 'bay', position: 'b' },
+            service: { mount: 'fx_r6_m4b', qualities: { fxr6siteq: 2 }, timeGameMinutes: gameMinutes(1) },
+          },
+          {
+            id: 'slot_nosvc',
+            part: 'fx_r6_nosvc_addon',
+            at: [2 * cell, cell, 0],
+            supportedBy: ['floor'],
+            site: { provider: 'fx_r5_floor', key: 'bay', position: 'c' },
+            service: { mount: 'fx_r6_am5', qualities: {}, timeGameMinutes: gameMinutes(1) },
+          },
+        ],
+      },
+    ],
+  };
+  return {
+    built: buildRegistry([...baseSources, { source: 'fx-vehicle-sinks.json', data }], { parsed: SHARED_PARSED }),
+    cell,
+  };
+};
+
+let cachedVehicleSinkOverlay: ReturnType<typeof buildVehicleSinkOverlay> | undefined;
+const getVehicleSinkOverlay = () => {
+  cachedVehicleSinkOverlay ??= buildVehicleSinkOverlay(baseRegistry());
+  return cachedVehicleSinkOverlay;
 };
 
 const addFurniture = (reg: Registry, id: string, extra: Partial<FurnitureDef> = {}): void => {
@@ -963,6 +1156,8 @@ describe('evidence-based source and sink lints (Contract D)', () => {
     addPartModel('fx_frame_p4_m', [4 * cell, cell, 3 * cell]);
     addPartModel('fx_panel_p4_m', [4 * cell, cell, 3 * cell]);
     addPartModel('fx_addon_p4_m', [cell, cell, cell]);
+    reg.vehicleMounts.set('fx_pm_p4', { id: 'fx_pm_p4', name: 'P4 Panel Mount', capability: 'load_floor' });
+    reg.vehicleMounts.set('fx_am_p4', { id: 'fx_am_p4', name: 'P4 Addon Mount', capability: 'storage' });
     addItem(reg, 'fx_frame_p4', {
       model: 'fx_frame_p4_m',
       vehicle: { capabilities: [], obstruction: NO_OBSTRUCTION },
@@ -974,7 +1169,8 @@ describe('evidence-based source and sink lints (Contract D)', () => {
     addItem(reg, 'fx_addon_p4', {
       model: 'fx_addon_p4_m',
       vehicle: {
-        capabilities: [],
+        mount: 'fx_am_p4',
+        capabilities: ['storage'],
         obstruction: NO_OBSTRUCTION,
         service: { mount: 'fx_am_p4', qualities: {}, timeGameMinutes: gameMinutes(1) },
         addon: { requires: 'load_floor' },
@@ -1259,65 +1455,18 @@ describe('evidence-based source and sink lints (Contract D)', () => {
     expect(recOp?.mints.find((m) => m.recovered && m.stock.dim === 'liquid')?.amount).toEqual({ num: 250n, den: 1n });
   });
 
-  it('allocates disjoint stub UIDs for vehicle addon placement checks on first-fitting supports and obstructions (R5 Finding 5)', () => {
-    const reg = baseRegistry();
-    reg.recipes.clear();
-    const cell = claimed(reg.inventory, 'player')!.cellMetres;
-    const baseModel = structuredClone(reg.models.get(reg.items.get('car_battery')!.model!)!);
-    const addPartModel = (id: string, max: [number, number, number]) => {
-      reg.models.set(id, {
-        ...baseModel,
-        id,
-        motion: undefined,
-        parts: {
-          body: { massKg: 1, centreOfMass: [0, 0, 0], voxelGrain: cell, collision: [{ min: [0, 0, 0], max }] },
-        },
-      });
-    };
-    addPartModel('fx_r5_floor_m', [4 * cell, cell, 3 * cell]);
-    addPartModel('fx_r5_block_m', [4 * cell, 2 * cell, 3 * cell]);
-    addPartModel('fx_r5_addon_m', [cell, cell, cell]);
-    reg.vehicleMounts.set('fx_r5_am', { id: 'fx_r5_am', name: 'R5 Addon Mount', capability: 'storage' });
-    addItem(reg, 'fx_r5_floor', {
-      model: 'fx_r5_floor_m',
-      vehicle: { capabilities: ['load_floor', 'structure'], obstruction: NO_OBSTRUCTION },
-    });
-    addItem(reg, 'fx_r5_blocker', {
-      model: 'fx_r5_block_m',
-      vehicle: { capabilities: ['structure'], obstruction: NO_OBSTRUCTION },
-    });
-    addItem(reg, 'fx_r5_addon', {
-      model: 'fx_r5_addon_m',
-      vehicle: {
-        mount: 'fx_r5_am',
-        capabilities: ['storage'],
-        obstruction: NO_OBSTRUCTION,
-        service: { mount: 'fx_r5_am', qualities: {}, timeGameMinutes: gameMinutes(1) },
-        addon: { requires: 'load_floor' },
-      },
-    });
-    // Blueprint 1: first and only fitting is the sole unobstructed load_floor.
-    reg.vehicleBlueprints.set('fx_r5_solo_floor_bp', {
-      id: 'fx_r5_solo_floor_bp',
-      name: 'First-Fitting Floor',
-      fittings: [{ id: 'floor', part: 'fx_r5_floor', at: [0, 0, 0], supportedBy: [] }],
-    });
-    // Blueprint 2: first fitting is a solid obstruction covering the load_floor (second fitting), leaving zero clearance.
-    reg.vehicleBlueprints.set('fx_r5_blocked_floor_bp', {
-      id: 'fx_r5_blocked_floor_bp',
-      name: 'First-Fitting Blocker',
-      fittings: [
-        { id: 'blocker', part: 'fx_r5_blocker', at: [0, cell, 0], supportedBy: ['floor'] },
-        { id: 'floor', part: 'fx_r5_floor', at: [0, 0, 0], supportedBy: [] },
-      ],
-    });
-    expect(vehicleContentIssues(reg).filter((i) => i.id.startsWith('fx_r5_'))).toEqual([]);
+  it('allocates disjoint stub UIDs for vehicle addon placement checks on merged-content-valid fixtures (R5 Finding 5, R6 Finding 7)', () => {
+    const { built } = getVehicleSinkOverlay();
+    expect(built.issues).toEqual([]);
+    const reg = built.registry;
 
     // Positive control: first-fitting-only load_floor is NOT dropped by UID collision -> addon is credited.
     const soloBounds = createWorldBounds();
     addVehicleToBounds(soloBounds, { blueprint: 'fx_r5_solo_floor_bp' }, 1);
     addItemToBounds(soloBounds, { type: 'fx_r5_addon', count: 1, origin: 'test' });
-    const soloClosure = computeClosure(buildWorldClosureInput({ registry: reg, bounds: soloBounds }));
+    const soloClosure = computeClosure(
+      buildWorldClosureInput({ registry: reg, bounds: soloBounds, recipeIds: new Set() }),
+    );
     expect(soloClosure.getInternalError()).toBeUndefined();
     const soloLints = checkSourceSinkLints(reg, { bounds: soloBounds, closure: soloClosure });
     expect(soloLints.filter((i) => i.code === 'reachability-internal')).toEqual([]);
@@ -1327,10 +1476,123 @@ describe('evidence-based source and sink lints (Contract D)', () => {
     const blockedBounds = createWorldBounds();
     addVehicleToBounds(blockedBounds, { blueprint: 'fx_r5_blocked_floor_bp' }, 1);
     addItemToBounds(blockedBounds, { type: 'fx_r5_addon', count: 1, origin: 'test' });
-    const blockedClosure = computeClosure(buildWorldClosureInput({ registry: reg, bounds: blockedBounds }));
+    const blockedClosure = computeClosure(
+      buildWorldClosureInput({ registry: reg, bounds: blockedBounds, recipeIds: new Set() }),
+    );
     expect(blockedClosure.getInternalError()).toBeUndefined();
     const blockedLints = checkSourceSinkLints(reg, { bounds: blockedBounds, closure: blockedClosure });
     expect(blockedLints.filter((i) => i.code === 'reachability-internal')).toEqual([]);
     expect(blockedLints.map((i) => i.path)).toContain('items:fx_r5_addon');
+  });
+
+  it('uses authored site service authority over part service in vehicle mount sinks (R6 Finding 4)', () => {
+    const { built, cell } = getVehicleSinkOverlay();
+    expect(built.issues).toEqual([]);
+    const reg = built.registry;
+
+    // Runtime verification: site service overrides part service for both extra quality and higher level.
+    const inv = new Inventory(reg);
+    const vehId = inv.registerVehicle(
+      { blueprint: 'fx_r6_site_auth_bp', placementKey: 'pk4', origin: [0, 0, 0], facing: 'n' },
+      ['slot_zero', 'slot_high'],
+    );
+    const spareZero = inv.create('fx_r6_spare_extra_q');
+    inv.add(spareZero, { kind: 'pile', pos: [0, 0, 0] });
+    const targetZero = { id: 'slot_zero', at: [0, cell, 0] as [number, number, number], supportedBy: ['floor'] };
+    expect(inv.vehiclePlacementRefusal(vehId, targetZero, spareZero.uid)).toBeUndefined();
+    expect(inv.vehicleAskedService(vehId, targetZero, spareZero.uid)?.qualities).toEqual({});
+
+    const spareHigh = inv.create('fx_r6_spare_low_lvl');
+    inv.add(spareHigh, { kind: 'pile', pos: [0, 0, 0] });
+    const targetHigh = { id: 'slot_high', at: [cell, cell, 0] as [number, number, number], supportedBy: ['floor'] };
+    expect(inv.vehiclePlacementRefusal(vehId, targetHigh, spareHigh.uid)).toBeUndefined();
+    expect(inv.vehicleAskedService(vehId, targetHigh, spareHigh.uid)?.qualities).toEqual({ fxr6siteq: 2 });
+
+    // 1. Overridden extra quality: site asks {}, item asks unavailable fxr6unavailq: 1 -> credited (not orphan).
+    const extraQBounds = createWorldBounds();
+    addVehicleToBounds(extraQBounds, { blueprint: 'fx_r6_site_auth_bp', removed: ['slot_zero'] }, 1);
+    addItemToBounds(extraQBounds, { type: 'fx_r6_spare_extra_q', count: 1, origin: 'test' });
+    const extraQClosure = computeClosure(
+      buildWorldClosureInput({ registry: reg, bounds: extraQBounds, recipeIds: new Set() }),
+    );
+    expect(extraQClosure.getInternalError()).toBeUndefined();
+    const extraQLints = checkSourceSinkLints(reg, { bounds: extraQBounds, closure: extraQClosure });
+    expect(extraQLints.filter((i) => i.code === 'reachability-internal')).toEqual([]);
+    expect(extraQLints.find((i) => i.path === 'items:fx_r6_spare_extra_q')).toBeUndefined();
+
+    // 2. Overridden lower level: site asks fxr6siteq: 2, item asks fxr6siteq: 1; level-1 tool is NOT enough.
+    const lowToolBounds = createWorldBounds();
+    addVehicleToBounds(lowToolBounds, { blueprint: 'fx_r6_site_auth_bp', removed: ['slot_high'] }, 1);
+    addItemToBounds(lowToolBounds, { type: 'fx_r6_spare_low_lvl', count: 1, origin: 'test' });
+    addItemToBounds(lowToolBounds, { type: 'fx_r6_tool_lvl1', count: 1, origin: 'test' });
+    const lowToolClosure = computeClosure(
+      buildWorldClosureInput({ registry: reg, bounds: lowToolBounds, recipeIds: new Set() }),
+    );
+    expect(lowToolClosure.getInternalError()).toBeUndefined();
+    const lowToolLints = checkSourceSinkLints(reg, { bounds: lowToolBounds, closure: lowToolClosure });
+    expect(lowToolLints.filter((i) => i.code === 'reachability-internal')).toEqual([]);
+    expect(lowToolLints.map((i) => i.path)).toContain('items:fx_r6_spare_low_lvl');
+
+    // Positive control: level-2 tool meets site requirement -> spare AND tool are credited.
+    const highToolBounds = createWorldBounds();
+    addVehicleToBounds(highToolBounds, { blueprint: 'fx_r6_site_auth_bp', removed: ['slot_high'] }, 1);
+    addItemToBounds(highToolBounds, { type: 'fx_r6_spare_low_lvl', count: 1, origin: 'test' });
+    addItemToBounds(highToolBounds, { type: 'fx_r6_tool_lvl2', count: 1, origin: 'test' });
+    const highToolClosure = computeClosure(
+      buildWorldClosureInput({ registry: reg, bounds: highToolBounds, recipeIds: new Set() }),
+    );
+    expect(highToolClosure.getInternalError()).toBeUndefined();
+    const highToolLints = checkSourceSinkLints(reg, { bounds: highToolBounds, closure: highToolClosure });
+    expect(highToolLints.filter((i) => i.code === 'reachability-internal')).toEqual([]);
+    expect(highToolLints.find((i) => i.path === 'items:fx_r6_spare_low_lvl')).toBeUndefined();
+    expect(highToolLints.find((i) => i.path === 'items:fx_r6_tool_lvl2')).toBeUndefined();
+  });
+
+  it('refuses free add-on sinks lacking item-level service while keeping authored-site mounts separate (R6 Finding 5)', () => {
+    const { built, cell } = getVehicleSinkOverlay();
+    expect(built.issues).toEqual([]);
+    const reg = built.registry;
+
+    // Runtime verification: free add-on placement without vehicle.service is refused despite open load_floor.
+    const inv = new Inventory(reg);
+    const vehId = inv.registerVehicle({
+      blueprint: 'fx_r5_solo_floor_bp',
+      placementKey: 'pk5',
+      origin: [0, 0, 0],
+      facing: 'n',
+    });
+    const freeItem = inv.create('fx_r6_nosvc_addon');
+    inv.add(freeItem, { kind: 'pile', pos: [0, 0, 0] });
+    expect(
+      inv.vehiclePlacementRefusal(
+        vehId,
+        { id: 'free_addon_1', at: [0, cell, 0], supportedBy: ['floor'] },
+        freeItem.uid,
+      ),
+    ).toBeDefined();
+
+    // 1. Negative control: open load_floor with no authored site and no item-level vehicle.service -> stays orphan.
+    const freeBounds = createWorldBounds();
+    addVehicleToBounds(freeBounds, { blueprint: 'fx_r5_solo_floor_bp' }, 1);
+    addItemToBounds(freeBounds, { type: 'fx_r6_nosvc_addon', count: 1, origin: 'test' });
+    const freeClosure = computeClosure(
+      buildWorldClosureInput({ registry: reg, bounds: freeBounds, recipeIds: new Set() }),
+    );
+    expect(freeClosure.getInternalError()).toBeUndefined();
+    const freeLints = checkSourceSinkLints(reg, { bounds: freeBounds, closure: freeClosure });
+    expect(freeLints.filter((i) => i.code === 'reachability-internal')).toEqual([]);
+    expect(freeLints.map((i) => i.path)).toContain('items:fx_r6_nosvc_addon');
+
+    // 2. Positive control: authored service site matching mount still credits the same no-vehicle.service item.
+    const siteBounds = createWorldBounds();
+    addVehicleToBounds(siteBounds, { blueprint: 'fx_r6_site_auth_bp', removed: ['slot_nosvc'] }, 1);
+    addItemToBounds(siteBounds, { type: 'fx_r6_nosvc_addon', count: 1, origin: 'test' });
+    const siteClosure = computeClosure(
+      buildWorldClosureInput({ registry: reg, bounds: siteBounds, recipeIds: new Set() }),
+    );
+    expect(siteClosure.getInternalError()).toBeUndefined();
+    const siteLints = checkSourceSinkLints(reg, { bounds: siteBounds, closure: siteClosure });
+    expect(siteLints.filter((i) => i.code === 'reachability-internal')).toEqual([]);
+    expect(siteLints.find((i) => i.path === 'items:fx_r6_nosvc_addon')).toBeUndefined();
   });
 });

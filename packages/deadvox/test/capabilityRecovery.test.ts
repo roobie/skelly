@@ -1,7 +1,10 @@
-import type { ItemDef, Registry } from '@skelly/engine/content';
+import { buildRegistry, type ItemDef, type Registry } from '@skelly/engine/content';
+import { parsedFiles } from '@skelly/engine/internal/core/content.ts';
 import { disassemblyLiquidOutputs } from '@skelly/engine/internal/core/disassembly.ts';
 import { ONE_RAT, type Rational } from '@skelly/engine/internal/core/exactLinear.ts';
-import { packingRefusal } from '@skelly/engine/internal/core/holders.ts';
+import { packed } from '@skelly/engine/internal/core/holders.ts';
+import { Inventory } from '@skelly/engine/internal/core/inventory.ts';
+import { ItemFactory } from '@skelly/engine/internal/core/items.ts';
 import { validLiquidRecoveryChoices } from '@skelly/engine/internal/core/liquids.ts';
 import {
   addActorToBounds,
@@ -22,28 +25,387 @@ import {
 } from '@skelly/engine/internal/core/reachability/contract.ts';
 import { diagnoseRecipes } from '@skelly/engine/internal/core/reachability/diagnostics.ts';
 import { checkReachability } from '@skelly/engine/internal/core/reachability/index.ts';
-import { addFixedLootItemBounds, addStartKitBounds } from '@skelly/engine/internal/core/reachability/lootBounds.ts';
+import {
+  addFixedLootItemBounds,
+  addStartKitBounds,
+  extractLootTableBounds,
+} from '@skelly/engine/internal/core/reachability/lootBounds.ts';
 import { buildOperations } from '@skelly/engine/internal/core/reachability/operations.ts';
 import { buildWorldClosureInput } from '@skelly/engine/internal/core/reachability/siteFold.ts';
-import { FormSchema, ItemSchema } from '@skelly/engine/internal/core/schema/items.ts';
+import { ItemSchema } from '@skelly/engine/internal/core/schema/items.ts';
 import { gameMinutes, gamePerHour, simSeconds } from '@skelly/engine/internal/core/time.ts';
-import { vehicleContentIssues } from '@skelly/engine/internal/core/vehicleBlueprint.ts';
 import { safeParse } from 'valibot';
 import { describe, expect, it } from 'vitest';
+import { baseSources } from '../src/product/content.ts';
 import { baseRegistry } from './baseRegistry.ts';
+import { fixtureLootContext } from './economyFixtures.ts';
 
+const SHARED_PARSED = parsedFiles();
 const int = (n: number): Rational => ({ num: BigInt(n), den: 1n });
 
 const addItem = (reg: Registry, id: string, extra: Partial<ItemDef> = {}): void => {
+  const model = extra.model === undefined ? undefined : reg.models.get(extra.model);
   reg.items.set(id, {
     id,
     workInProgress: false,
     name: id,
     category: 'material',
-    weight: 1,
+    ...(model?.parts ? {} : { weight: 1 }),
     size: [1, 1],
     ...extra,
   });
+};
+
+const buildRecursiveFittedFixture = (base: Registry) => {
+  const baseVehItem = base.items.get('car_battery')!;
+  const baseVehModel = structuredClone(base.models.get(baseVehItem.model!)!);
+  const drops = structuredClone(baseVehItem.vehicle!.drops!);
+  const firearmDonor = [...base.items.values()].find((item) => {
+    const model = item.model ? base.models.get(item.model) : undefined;
+    return Boolean(item.firearm && model?.gun?.attachments?.length && model.gun.attachmentSlots?.length);
+  })!;
+  const baseGunModel = base.models.get(firearmDonor.model!)!;
+  const templateAttachment = baseGunModel.gun!.attachments![0]!;
+  const templateAttachItem = [...base.items.values()].find(
+    (item) => item.model && base.models.get(item.model)?.gun?.attachment?.id === templateAttachment.id,
+  )!;
+  const { parts: _attParts, ...baseAttachAtomModel } = structuredClone(base.models.get(templateAttachItem.model!)!);
+  const slotId = 'fx_fc_att_slot';
+  const attId = 'fx_fc_mid_att';
+  const slotDef = {
+    id: slotId,
+    mount: 'muzzle' as const,
+    position: [0, 0, 0.2] as [number, number, number],
+    direction: [0, 0, 1] as [number, number, number],
+    up: [0, 1, 0] as [number, number, number],
+  };
+  const attMeta = {
+    id: attId,
+    kind: 'muzzle-device' as const,
+    mount: 'muzzle' as const,
+    mountFrame: { normal: [0, 0, 1] as [number, number, number], up: [0, 1, 0] as [number, number, number] },
+    properties: {},
+  };
+  const defaultGunSection = {
+    attachmentSlots: [slotDef],
+    attachments: [{ ...attMeta, node: templateAttachment.node, mountedAt: slotId }],
+  };
+  const partBox = [{ min: [0, 0, 0] as [number, number, number], max: [0.4, 0.4, 0.4] as [number, number, number] }];
+  const noObstruction = { sight: false, light: 0, sound: false, combat: false } as const;
+  const recipeCat = base.recipeCategories.keys().next().value!;
+  const sampleActor = structuredClone([...base.actors.values()].find((a) => a.severedItems !== null)!);
+  const firstBone = Object.keys(sampleActor.severedItems!)[0]!;
+  const firstEntry = sampleActor.severedItems![firstBone]![0]!;
+  const data = {
+    forms: [{ id: 'fx_fc_form', name: 'Fixture assemblies', countLine: '{count} fixture assemblies' }],
+    vehicleMounts: [{ id: 'fx_fc_mp', name: 'FC Mount', capability: 'storage' }],
+    models: [
+      { ...baseAttachAtomModel, id: 'fx_fc_mid_m', gun: { attachment: attMeta } },
+      {
+        ...baseVehModel,
+        id: 'fx_fc_frame_m',
+        stowage: undefined,
+        motion: undefined,
+        parts: { body: { massKg: 1, centreOfMass: [0, 0, 0], collision: partBox } },
+      },
+      {
+        ...baseVehModel,
+        id: 'fx_fc_outer_m',
+        motion: undefined,
+        parts: { body: { massKg: 0.5, centreOfMass: [0, 0, 0], collision: partBox } },
+        gun: defaultGunSection,
+        stowage: {
+          seats: [{ standard: 'fx_fc_std', frame: { position: [0, 0, 0], normal: [0, 0, 1], up: [0, 1, 0] } }],
+        },
+      },
+      {
+        ...baseVehModel,
+        id: 'fx_fc_part_m',
+        motion: undefined,
+        parts: { body: { massKg: 1, centreOfMass: [0, 0, 0], collision: partBox } },
+        gun: defaultGunSection,
+        stowage: {
+          slots: [
+            {
+              id: 'kit',
+              accepts: ['fx_fc_std'],
+              envelope: { min: [-0.5, -0.5, -0.5], max: [0.5, 0.5, 0.5] },
+              frame: { position: [0, 0, 0], normal: [0, 0, 1], up: [0, 1, 0] },
+            },
+          ],
+        },
+      },
+    ],
+    items: [
+      {
+        id: 'fx_fc_inner',
+        name: 'Fixture FC Inner Cell',
+        category: 'material',
+        weight: 20,
+        size: [1, 1],
+        workInProgress: false,
+        consumable: { capacity: 10 },
+      },
+      {
+        id: 'fx_fc_mid',
+        name: 'Fixture FC Mid Module',
+        category: 'misc',
+        weight: 50,
+        size: [1, 1],
+        workInProgress: false,
+        model: 'fx_fc_mid_m',
+        consumableSlot: {
+          accepts: ['fx_fc_inner'],
+          swapSimSeconds: simSeconds(1),
+          drainPerGameHour: gamePerHour(1),
+          comesWith: 'fx_fc_inner',
+        },
+      },
+      {
+        id: 'fx_fc_box',
+        name: 'FC Crate',
+        category: 'bag',
+        weight: 100,
+        size: [2, 2],
+        workInProgress: false,
+        container: {
+          holds: { forms: ['fx_fc_form'], oneKind: true },
+          pockets: [{ layout: 'pile', handlingSimSeconds: simSeconds(1) }],
+          maxCount: 2,
+        },
+      },
+      {
+        id: 'fx_fc_outer',
+        name: 'Fixture FC Outer Assembly',
+        category: 'misc',
+        size: [2, 2],
+        workInProgress: false,
+        model: 'fx_fc_outer_m',
+        form: 'fx_fc_form',
+        packaging: { holder: 'fx_fc_box', count: 1 },
+      },
+      {
+        id: 'fx_fc_frame',
+        name: 'Fixture FC Frame',
+        category: 'misc',
+        size: [2, 2],
+        workInProgress: false,
+        model: 'fx_fc_frame_m',
+        vehicle: {
+          capabilities: ['structure'],
+          obstruction: noObstruction,
+          drops,
+          sites: { rack: { main: 'Main' } },
+        },
+      },
+      {
+        id: 'fx_fc_part',
+        name: 'Fixture FC Vehicle Part',
+        category: 'misc',
+        size: [2, 2],
+        workInProgress: false,
+        model: 'fx_fc_part_m',
+        container: { pockets: [{ slot: 'kit', layout: 'pile', handlingSimSeconds: simSeconds(1) }] },
+        vehicle: { mount: 'fx_fc_mp', capabilities: ['storage'], obstruction: noObstruction, drops },
+      },
+      {
+        id: 'fx_fc_raw',
+        name: 'Fixture FC Raw Stock',
+        category: 'material',
+        weight: 10,
+        size: [1, 1],
+        workInProgress: false,
+      },
+      {
+        id: 'fx_fc_out',
+        name: 'Fixture FC Output',
+        category: 'material',
+        weight: 10,
+        size: [1, 1],
+        workInProgress: false,
+      },
+    ],
+    vehicleBlueprints: [
+      {
+        id: 'fx_fc_veh_bp',
+        name: 'Probe 3 Car',
+        fittings: [
+          { id: 'frame', part: 'fx_fc_frame', at: [0, 0, 0], supportedBy: [] },
+          {
+            id: 'part',
+            part: 'fx_fc_part',
+            at: [0, 1, 0],
+            supportedBy: ['frame'],
+            site: { provider: 'fx_fc_frame', key: 'rack', position: 'main' },
+            service: { mount: 'fx_fc_mp', qualities: {}, timeGameMinutes: gameMinutes(1) },
+          },
+        ],
+      },
+      {
+        id: 'fx_fc_veh_stowed_bp',
+        name: 'Probe 3 Stowed Car',
+        fittings: [
+          { id: 'frame', part: 'fx_fc_frame', at: [0, 0, 0], supportedBy: [] },
+          {
+            id: 'part',
+            part: 'fx_fc_part',
+            at: [0, 1, 0],
+            supportedBy: ['frame'],
+            site: { provider: 'fx_fc_frame', key: 'rack', position: 'main' },
+            service: { mount: 'fx_fc_mp', qualities: {}, timeGameMinutes: gameMinutes(1) },
+            stowed: { kit: 'fx_fc_outer' },
+          },
+        ],
+      },
+    ],
+    recipes: [
+      {
+        id: 'fx_fc_craft_outer',
+        category: recipeCat,
+        tags: [],
+        searchTerms: [],
+        result: { item: 'fx_fc_outer', count: 1 },
+        timeGameMinutes: gameMinutes(1),
+        skills: {},
+        qualities: {},
+        components: [[{ item: 'fx_fc_raw', count: 1 }]],
+      },
+      {
+        id: 'fx_fc_use_one_inner',
+        category: recipeCat,
+        tags: [],
+        searchTerms: [],
+        result: { item: 'fx_fc_out', count: 1 },
+        timeGameMinutes: gameMinutes(1),
+        skills: {},
+        qualities: {},
+        components: [[{ item: 'fx_fc_inner', count: 1 }]],
+      },
+      {
+        id: 'fx_fc_use_two_inners',
+        category: recipeCat,
+        tags: [],
+        searchTerms: [],
+        result: { item: 'fx_fc_out', count: 1 },
+        timeGameMinutes: gameMinutes(1),
+        skills: {},
+        qualities: {},
+        components: [[{ item: 'fx_fc_inner', count: 2 }]],
+      },
+    ],
+    actors: [
+      {
+        ...sampleActor,
+        id: 'fx_fc_actor',
+        figureOf: sampleActor.figureOf ?? sampleActor.id,
+        capability: undefined,
+        loot: undefined,
+        outfitBag: undefined,
+        severedItems: { [firstBone]: [{ ...firstEntry, item: 'fx_fc_outer' }] },
+      },
+    ],
+  };
+  return {
+    built: buildRegistry([...baseSources, { source: 'fx-probe3.json', data }], { parsed: SHARED_PARSED }),
+    slotId,
+  };
+};
+
+const buildPackagedVesselFixture = (base: Registry) => {
+  const recipeCat = base.recipeCategories.keys().next().value!;
+  const liquidId = base.liquids.keys().next().value!;
+  const data = {
+    forms: [{ id: 'fx_pv_form', name: 'Fixture vials', countLine: '{count} fixture vials' }],
+    items: [
+      {
+        id: 'fx_pv_holder',
+        name: 'PV Case',
+        category: 'bag',
+        weight: 100,
+        size: [2, 2],
+        workInProgress: false,
+        container: {
+          holds: { forms: ['fx_pv_form'], oneKind: true },
+          pockets: [{ layout: 'pile', handlingSimSeconds: simSeconds(1) }],
+          maxCount: 2,
+        },
+      },
+      {
+        id: 'fx_pv_vial',
+        name: 'PV Vial',
+        category: 'misc',
+        weight: 150,
+        size: [1, 1],
+        workInProgress: false,
+        form: 'fx_pv_form',
+        vessel: {
+          capacityMicrolitres: 500,
+          accepts: [liquidId],
+          initialContents: { kind: 'filled', liquid: liquidId, volumeMicrolitres: 500 },
+        },
+        packaging: { holder: 'fx_pv_holder', count: 1 },
+      },
+      {
+        id: 'fx_pv_liq_out',
+        name: 'PV Liq Out',
+        category: 'material',
+        weight: 10,
+        size: [1, 1],
+        workInProgress: false,
+      },
+      {
+        id: 'fx_pv_solid_out',
+        name: 'PV Solid Out',
+        category: 'material',
+        weight: 10,
+        size: [1, 1],
+        workInProgress: false,
+      },
+    ],
+    loot: [
+      {
+        id: 'fx_pv_table',
+        rolls: [1, 1],
+        entries: [{ id: 'e1', item: 'fx_pv_vial', weight: 1 }],
+      },
+    ],
+    itemEconomy: [
+      {
+        id: 'fx_pv_vial',
+        usage: ['Residential', 'Industrial', 'Medical', 'Hunting', 'Police', 'Military', 'Infected'],
+        tiers: ['Tier1', 'Tier2', 'Tier3'],
+        notLoot: false,
+      },
+    ],
+    recipes: [
+      {
+        id: 'fx_pv_use_liquid',
+        category: recipeCat,
+        tags: [],
+        searchTerms: [],
+        result: { item: 'fx_pv_liq_out', count: 1 },
+        timeGameMinutes: gameMinutes(1),
+        skills: {},
+        qualities: {},
+        components: [[{ liquid: liquidId, volumeMicrolitres: 250 }]],
+      },
+      {
+        id: 'fx_pv_use_solid',
+        category: recipeCat,
+        tags: [],
+        searchTerms: [],
+        result: { item: 'fx_pv_solid_out', count: 1 },
+        timeGameMinutes: gameMinutes(1),
+        skills: {},
+        qualities: {},
+        components: [[{ item: 'fx_pv_vial', count: 1 }]],
+      },
+    ],
+  };
+  return {
+    built: buildRegistry([...baseSources, { source: 'fx-packaged-vessel.json', data }], { parsed: SHARED_PARSED }),
+    liquidId,
+  };
 };
 
 describe('capability recovery, mayHaveTwo, and sink evidence', () => {
@@ -1042,116 +1404,18 @@ describe('capability recovery, mayHaveTwo, and sink evidence', () => {
     expect(ops.some((o) => o.id === 'liquidRecover:disassembly:fx_indiv_donor')).toBe(false);
   });
 
-  it('mints and extracts recursive factory-fitted comesWith children across recipes, disassembly, fixed loot, kits, and packages without double-counting (R4 Finding 4, Probe 3)', () => {
-    const reg = baseRegistry();
-    reg.recipes.clear();
-    const formId = 'fx_fc_form';
-    reg.forms.set(formId, { id: formId, name: 'Fixture cells', countLine: '{count} fixture cells' });
-    expect(safeParse(FormSchema, reg.forms.get(formId)).issues ?? []).toEqual([]);
-    const baseModel = structuredClone(reg.models.get(reg.items.get('car_battery')!.model!)!);
-    const partBox = [{ min: [0, 0, 0] as [number, number, number], max: [0.4, 0.4, 0.4] as [number, number, number] }];
-    reg.models.set('fx_fc_frame_m', {
-      ...baseModel,
-      id: 'fx_fc_frame_m',
-      stowage: undefined,
-      motion: undefined,
-      parts: { body: { massKg: 1, centreOfMass: [0, 0, 0], collision: partBox } },
-    });
-    reg.models.set('fx_fc_outer_m', {
-      ...baseModel,
-      id: 'fx_fc_outer_m',
-      motion: undefined,
-      parts: { body: { massKg: 0.5, centreOfMass: [0, 0, 0], collision: partBox } },
-      stowage: {
-        seats: [
-          {
-            standard: 'fx_fc_std',
-            frame: { position: [0, 0, 0], normal: [0, 0, 1], up: [0, 1, 0] },
-          },
-        ],
-      },
-    });
-    reg.models.set('fx_fc_part_m', {
-      ...baseModel,
-      id: 'fx_fc_part_m',
-      motion: undefined,
-      parts: { body: { massKg: 1, centreOfMass: [0, 0, 0], collision: partBox } },
-      stowage: {
-        slots: [
-          {
-            id: 'kit',
-            accepts: ['fx_fc_std'],
-            envelope: { min: [-0.5, -0.5, -0.5], max: [0.5, 0.5, 0.5] },
-            frame: { position: [0, 0, 0], normal: [0, 0, 1], up: [0, 1, 0] },
-          },
-        ],
-      },
-    });
-    reg.vehicleMounts.set('fx_fc_mp', { id: 'fx_fc_mp', name: 'FC Mount', capability: 'storage' });
-    addItem(reg, 'fx_fc_inner', { consumable: { capacity: 10 } });
-    addItem(reg, 'fx_fc_mid', {
-      consumable: { capacity: 10 },
-      consumableSlot: {
-        accepts: ['fx_fc_inner'],
-        swapSimSeconds: simSeconds(1),
-        drainPerGameHour: gamePerHour(1),
-        comesWith: 'fx_fc_inner',
-      },
-    });
-    addItem(reg, 'fx_fc_box', {
-      container: {
-        holds: { forms: [formId], oneKind: true },
-        pockets: [{ layout: 'pile', handlingSimSeconds: simSeconds(1) }],
-        maxCount: 4,
-      },
-    });
-    addItem(reg, 'fx_fc_outer', {
-      model: 'fx_fc_outer_m',
-      form: formId,
-      consumableSlot: {
-        accepts: ['fx_fc_mid'],
-        swapSimSeconds: simSeconds(1),
-        drainPerGameHour: gamePerHour(1),
-        comesWith: 'fx_fc_mid',
-      },
-      packaging: { holder: 'fx_fc_box', count: 2 },
-    });
-    expect(packingRefusal(reg, 'fx_fc_box', { uid: 1, type: 'fx_fc_outer', count: 2, condition: 1 })).toBeUndefined();
-    addItem(reg, 'fx_fc_raw');
-    addItem(reg, 'fx_fc_out');
-    reg.recipes.set('fx_fc_craft_outer', {
-      id: 'fx_fc_craft_outer',
-      category: 'fixture',
-      tags: [],
-      searchTerms: [],
-      result: { item: 'fx_fc_outer', count: 1 },
-      timeGameMinutes: gameMinutes(1),
-      skills: {},
-      qualities: {},
-      components: [[{ item: 'fx_fc_raw', count: 1 }]],
-    });
-    reg.recipes.set('fx_fc_use_two_inners', {
-      id: 'fx_fc_use_two_inners',
-      category: 'fixture',
-      tags: [],
-      searchTerms: [],
-      result: { item: 'fx_fc_out', count: 1 },
-      timeGameMinutes: gameMinutes(1),
-      skills: {},
-      qualities: {},
-      components: [[{ item: 'fx_fc_inner', count: 2 }]],
-    });
-    reg.recipes.set('fx_fc_use_one_inner', {
-      id: 'fx_fc_use_one_inner',
-      category: 'fixture',
-      tags: [],
-      searchTerms: [],
-      result: { item: 'fx_fc_out', count: 1 },
-      timeGameMinutes: gameMinutes(1),
-      skills: {},
-      qualities: {},
-      components: [[{ item: 'fx_fc_inner', count: 1 }]],
-    });
+  it('mints and extracts recursive factory-fitted children across recipes, fixed loot, kits, vehicles, actors, and packages using merged-content-valid fixtures (R4 Finding 4, R6 Finding 7)', () => {
+    const { built, slotId } = buildRecursiveFittedFixture(baseRegistry());
+    expect(built.issues).toEqual([]);
+    const reg = built.registry;
+
+    // Runtime check: factory-creating fx_fc_outer builds outer -> mid (attachment) -> inner (consumable), and packs into fx_fc_box.
+    const factory = new ItemFactory();
+    const created = factory.create(reg, 'fx_fc_outer');
+    expect(created.slots?.[slotId]?.type).toBe('fx_fc_mid');
+    expect(created.slots?.[slotId]?.slots?.consumable?.type).toBe('fx_fc_inner');
+    const holder = packed(factory, reg, 'fx_fc_box', created);
+    expect(holder.pockets?.[0]?.[0]?.item.type).toBe('fx_fc_outer');
 
     // 1. Recipe output mints recursive grandchild fx_fc_inner (exact count 1, NOT 2).
     const craftBounds = createWorldBounds();
@@ -1160,6 +1424,7 @@ describe('capability recovery, mayHaveTwo, and sink evidence', () => {
       buildWorldClosureInput({
         registry: reg,
         bounds: craftBounds,
+        recipeIds: new Set(['fx_fc_craft_outer', 'fx_fc_use_one_inner', 'fx_fc_use_two_inners']),
         startingKnownRecipes: new Set(['fx_fc_craft_outer', 'fx_fc_use_one_inner', 'fx_fc_use_two_inners']),
       }),
     );
@@ -1167,7 +1432,7 @@ describe('capability recovery, mayHaveTwo, and sink evidence', () => {
     expect(craftRes.admittedRecipes.has('fx_fc_use_one_inner')).toBe(true);
     expect(craftRes.admittedRecipes.has('fx_fc_use_two_inners')).toBe(false);
 
-    // 2. Loose fixed loot extracts outer -> mid -> inner with exact count 1 (no double-counting mid or inner!).
+    // 2. Loose fixed loot extracts outer -> mid -> inner with exact count 1 (no double-counting).
     const lootBounds = createWorldBounds();
     addFixedLootItemBounds(
       { registry: reg },
@@ -1178,15 +1443,15 @@ describe('capability recovery, mayHaveTwo, and sink evidence', () => {
     expect(lootBounds.items.get('fx_fc_mid')?.count).toBe(1);
     expect(lootBounds.items.get('fx_fc_inner')?.count).toBe(1);
 
-    // 3. Packaged fixed loot extracts 1 holder + 2 outer -> 2 mid -> 2 inner cleanly.
+    // 3. Multiplicity control: two separate 1-unit packages extract 2 boxes + 2 outer -> 2 mid -> 2 inner.
     const pkgBounds = createWorldBounds();
     addFixedLootItemBounds(
       { registry: reg },
       pkgBounds,
-      { item: 'fx_fc_outer', count: 1, placement: 'surface' },
+      { item: 'fx_fc_outer', count: 2, placement: 'surface' },
       { origin: 'test' },
     );
-    expect(pkgBounds.items.get('fx_fc_box')?.count).toBe(1);
+    expect(pkgBounds.items.get('fx_fc_box')?.count).toBe(2);
     expect(pkgBounds.items.get('fx_fc_outer')?.count).toBe(2);
     expect(pkgBounds.items.get('fx_fc_mid')?.count).toBe(2);
     expect(pkgBounds.items.get('fx_fc_inner')?.count).toBe(2);
@@ -1202,9 +1467,10 @@ describe('capability recovery, mayHaveTwo, and sink evidence', () => {
     expect(kitBounds.items.get('fx_fc_mid')?.count).toBe(1);
     expect(kitBounds.items.get('fx_fc_inner')?.count).toBe(1);
 
-    // 5. scope: 'items' seed (checkReachability) extracts recursive grandchild fx_fc_inner cleanly.
+    // 5. scope: 'items' seed extracts recursive grandchild fx_fc_inner cleanly.
     const seedRes = checkReachability(reg, {
       mode: 'any-alternative',
+      siteIds: [],
       itemIds: new Set(['fx_fc_outer']),
       startingKnownRecipes: new Set(['fx_fc_use_one_inner', 'fx_fc_use_two_inners']),
       recipeIds: new Set(['fx_fc_use_one_inner', 'fx_fc_use_two_inners']),
@@ -1215,76 +1481,17 @@ describe('capability recovery, mayHaveTwo, and sink evidence', () => {
     expect(seedRes.executableRecipes.has('fx_fc_use_two_inners')).toBe(false);
 
     // 6. Vehicle stowed cargo and removed vehicle part both mint recursive factory-fitted grandchildren.
-    const noObstruction = { sight: false, light: 0, sound: false, combat: false } as const;
-    addItem(reg, 'fx_fc_frame', {
-      model: 'fx_fc_frame_m',
-      vehicle: {
-        capabilities: ['structure'],
-        obstruction: noObstruction,
-        sites: { rack: { main: 'Main' } },
-      },
-    });
-    addItem(reg, 'fx_fc_part', {
-      model: 'fx_fc_part_m',
-      container: { pockets: [{ slot: 'kit', grid: [2, 2], handlingSimSeconds: simSeconds(1) }] },
-      consumableSlot: {
-        accepts: ['fx_fc_mid'],
-        swapSimSeconds: simSeconds(1),
-        drainPerGameHour: gamePerHour(1),
-        comesWith: 'fx_fc_mid',
-      },
-      vehicle: {
-        mount: 'fx_fc_mp',
-        capabilities: ['storage'],
-        obstruction: noObstruction,
-      },
-    });
-    for (const id of ['fx_fc_inner', 'fx_fc_mid', 'fx_fc_box', 'fx_fc_outer', 'fx_fc_frame', 'fx_fc_part']) {
-      expect(safeParse(ItemSchema, reg.items.get(id)).issues ?? []).toEqual([]);
-    }
-    reg.vehicleBlueprints.set('fx_fc_veh_bp', {
-      id: 'fx_fc_veh_bp',
-      name: 'Probe 3 Car',
-      fittings: [
-        { id: 'frame', part: 'fx_fc_frame', at: [0, 0, 0], supportedBy: [] },
-        {
-          id: 'part',
-          part: 'fx_fc_part',
-          at: [0, 1, 0],
-          supportedBy: ['frame'],
-          site: { provider: 'fx_fc_frame', key: 'rack', position: 'main' },
-          service: { mount: 'fx_fc_mp', qualities: {}, timeGameMinutes: gameMinutes(1) },
-        },
-      ],
-    });
-    reg.vehicleBlueprints.set('fx_fc_veh_stowed_bp', {
-      id: 'fx_fc_veh_stowed_bp',
-      name: 'Probe 3 Stowed Car',
-      fittings: [
-        { id: 'frame', part: 'fx_fc_frame', at: [0, 0, 0], supportedBy: [] },
-        {
-          id: 'part',
-          part: 'fx_fc_part',
-          at: [0, 1, 0],
-          supportedBy: ['frame'],
-          site: { provider: 'fx_fc_frame', key: 'rack', position: 'main' },
-          service: { mount: 'fx_fc_mp', qualities: {}, timeGameMinutes: gameMinutes(1) },
-          stowed: { kit: 'fx_fc_outer' },
-        },
-      ],
-    });
-    expect(vehicleContentIssues(reg).filter((i) => i.id.startsWith('fx_fc_'))).toEqual([]);
     const stowedBounds = createWorldBounds();
     addVehicleToBounds(stowedBounds, { blueprint: 'fx_fc_veh_stowed_bp' }, 1);
     const stowedClosure = computeClosure(
       buildWorldClosureInput({
         registry: reg,
         bounds: stowedBounds,
+        recipeIds: new Set(['fx_fc_use_one_inner', 'fx_fc_use_two_inners']),
         startingKnownRecipes: new Set(['fx_fc_use_one_inner', 'fx_fc_use_two_inners']),
       }),
     );
     expect(stowedClosure.getInternalError()).toBeUndefined();
-    // 1 from stowed fx_fc_outer + 1 from removing fitted fx_fc_part = 2 total fx_fc_inner!
     expect(stowedClosure.admittedRecipes.has('fx_fc_use_two_inners')).toBe(true);
 
     const partOnlyBounds = createWorldBounds();
@@ -1293,6 +1500,7 @@ describe('capability recovery, mayHaveTwo, and sink evidence', () => {
       buildWorldClosureInput({
         registry: reg,
         bounds: partOnlyBounds,
+        recipeIds: new Set(['fx_fc_use_one_inner', 'fx_fc_use_two_inners']),
         startingKnownRecipes: new Set(['fx_fc_use_one_inner', 'fx_fc_use_two_inners']),
       }),
     );
@@ -1301,22 +1509,13 @@ describe('capability recovery, mayHaveTwo, and sink evidence', () => {
     expect(partOnlyClosure.admittedRecipes.has('fx_fc_use_two_inners')).toBe(false);
 
     // 7. Actor severed item extracts recursive grandchild fx_fc_inner cleanly with exact count 1.
-    const sampleActor = structuredClone([...reg.actors.values()].find((a) => a.severedItems !== null)!);
-    const firstBone = Object.keys(sampleActor.severedItems!)[0]!;
-    const firstEntry = sampleActor.severedItems![firstBone]![0]!;
-    reg.actors.set('fx_fc_actor', {
-      ...sampleActor,
-      id: 'fx_fc_actor',
-      loot: undefined,
-      outfitBag: undefined,
-      severedItems: { [firstBone]: [{ ...firstEntry, item: 'fx_fc_outer' }] },
-    });
     const actorBounds = createWorldBounds();
     addActorToBounds(actorBounds, 'fx_fc_actor', 1);
     const actorClosure = computeClosure(
       buildWorldClosureInput({
         registry: reg,
         bounds: actorBounds,
+        recipeIds: new Set(['fx_fc_use_one_inner', 'fx_fc_use_two_inners']),
         startingKnownRecipes: new Set(['fx_fc_use_one_inner', 'fx_fc_use_two_inners']),
       }),
     );
@@ -1324,5 +1523,101 @@ describe('capability recovery, mayHaveTwo, and sink evidence', () => {
     expect(actorClosure.presentItems.has('fx_fc_inner')).toBe(true);
     expect(actorClosure.admittedRecipes.has('fx_fc_use_one_inner')).toBe(true);
     expect(actorClosure.admittedRecipes.has('fx_fc_use_two_inners')).toBe(false);
+  });
+
+  it('preserves packaged vessel liquid contents and fixed-row overrides across fixed and rolled loot (R6 Finding 1)', () => {
+    const { built, liquidId } = buildPackagedVesselFixture(baseRegistry());
+    expect(built.issues).toEqual([]);
+    const reg = built.registry;
+
+    // Runtime check: Inventory.createRolled preserves factory liquid contents inside the packed holder.
+    const inv = new Inventory(reg);
+    const packedVial = inv.createRolled({ type: 'fx_pv_vial', count: 1, condition: 1, holder: 'fx_pv_holder' });
+    expect(packedVial.type).toBe('fx_pv_holder');
+    expect(packedVial.pockets?.[0]?.[0]?.item.liquidContents).toEqual({
+      kind: 'filled',
+      liquid: liquidId,
+      volumeMicrolitres: 500,
+    });
+
+    const liqOnly = new Set(['fx_pv_use_liquid']);
+    const solidOnly = new Set(['fx_pv_use_solid']);
+
+    // 1. Fixed packaged loot: liquid recipe admits AND filled vessel cannot satisfy empty-vessel solid component
+    // when no recipe drains the vial.
+    const fixedBounds = createWorldBounds();
+    addFixedLootItemBounds(
+      { registry: reg },
+      fixedBounds,
+      { item: 'fx_pv_vial', count: 1, placement: 'surface' },
+      { origin: 'test' },
+    );
+    const fixedLiqClosure = computeClosure(
+      buildWorldClosureInput({ registry: reg, bounds: fixedBounds, recipeIds: liqOnly, startingKnownRecipes: liqOnly }),
+    );
+    expect(fixedLiqClosure.getInternalError()).toBeUndefined();
+    expect(fixedLiqClosure.drawableLiquids.has(liquidId)).toBe(true);
+    expect(fixedLiqClosure.admittedRecipes.has('fx_pv_use_liquid')).toBe(true);
+
+    const fixedSolidClosure = computeClosure(
+      buildWorldClosureInput({
+        registry: reg,
+        bounds: fixedBounds,
+        recipeIds: solidOnly,
+        startingKnownRecipes: solidOnly,
+      }),
+    );
+    expect(fixedSolidClosure.getInternalError()).toBeUndefined();
+    expect(fixedSolidClosure.admittedRecipes.has('fx_pv_use_solid')).toBe(false);
+
+    // 2. Rolled packaged loot: identical preservation of factory-filled liquid and non-empty vessel state.
+    const rolledBounds = extractLootTableBounds({ registry: reg }, 'fx_pv_table', {
+      context: fixtureLootContext(),
+      required: true,
+      topLevel: true,
+      origin: 'test',
+    });
+    const rolledLiqClosure = computeClosure(
+      buildWorldClosureInput({
+        registry: reg,
+        bounds: rolledBounds,
+        recipeIds: liqOnly,
+        startingKnownRecipes: liqOnly,
+      }),
+    );
+    expect(rolledLiqClosure.getInternalError()).toBeUndefined();
+    expect(rolledLiqClosure.admittedRecipes.has('fx_pv_use_liquid')).toBe(true);
+
+    const rolledSolidClosure = computeClosure(
+      buildWorldClosureInput({
+        registry: reg,
+        bounds: rolledBounds,
+        recipeIds: solidOnly,
+        startingKnownRecipes: solidOnly,
+      }),
+    );
+    expect(rolledSolidClosure.getInternalError()).toBeUndefined();
+    expect(rolledSolidClosure.admittedRecipes.has('fx_pv_use_solid')).toBe(false);
+
+    // 3. Fixed-row override (`liquidContents: { kind: 'empty' }`): drops liquid and unlocks solid-component consumption.
+    const emptyOverrideBounds = createWorldBounds();
+    addFixedLootItemBounds(
+      { registry: reg },
+      emptyOverrideBounds,
+      { item: 'fx_pv_vial', count: 1, placement: 'surface', liquidContents: { kind: 'empty' } },
+      { origin: 'test' },
+    );
+    const both = new Set(['fx_pv_use_liquid', 'fx_pv_use_solid']);
+    const emptyClosure = computeClosure(
+      buildWorldClosureInput({
+        registry: reg,
+        bounds: emptyOverrideBounds,
+        recipeIds: both,
+        startingKnownRecipes: both,
+      }),
+    );
+    expect(emptyClosure.getInternalError()).toBeUndefined();
+    expect(emptyClosure.admittedRecipes.has('fx_pv_use_liquid')).toBe(false);
+    expect(emptyClosure.admittedRecipes.has('fx_pv_use_solid')).toBe(true);
   });
 });

@@ -996,7 +996,28 @@ class ClosureState {
     return changed;
   }
 
-  private refreshItemDamageFacts(itemId: string): boolean {
+  private isBreakablePlacedBlock(placed: string): boolean {
+    if (!placed.startsWith('block:')) {
+      return false;
+    }
+    const idx = this.registry.blockIds.get(placed.slice('block:'.length));
+    const block = idx === undefined ? undefined : this.registry.blocks[idx];
+    return Boolean(block?.solid && this.registry.blockMaterials.get(block.material)?.breakable);
+  }
+
+  private hasAttainableMeleeTarget(): boolean {
+    if (this.input.hasMeleeTarget || this.input.hasBashableTerrain || this.input.hasStrikablePiece) {
+      return true;
+    }
+    for (const placed of this.placedTypes) {
+      if (this.isBreakablePlacedBlock(placed) || this.registry.furniture.has(placed)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  private refreshItemDamageFacts(itemId: string, hasMeleeTarget: boolean): boolean {
     let changed = false;
     if (itemWornByEnvironmentalImpact(this.registry, itemId)) {
       changed = this.addDamageable(itemId, 'environmentalImpact') || changed;
@@ -1004,7 +1025,7 @@ class ClosureState {
     if (this.hostileDamageKinds.size > 0 && itemWornByHostileAttack(this.registry, itemId, this.hostileDamageKinds)) {
       changed = this.addDamageable(itemId, 'hostileAttack') || changed;
     }
-    if (this.input.hasMeleeTarget && this.usableItems.has(itemId) && meleeWeaponWearsOnContact(this.registry, itemId)) {
+    if (hasMeleeTarget && this.usableItems.has(itemId) && meleeWeaponWearsOnContact(this.registry, itemId)) {
       changed = this.addDamageable(itemId, 'meleeContact') || changed;
     }
     return changed;
@@ -1014,10 +1035,10 @@ class ClosureState {
     let changed = false;
     for (const placed of this.placedTypes) {
       if (placed.startsWith('block:')) {
-        if (this.input.hasBashableTerrain) {
+        if (this.isBreakablePlacedBlock(placed)) {
           changed = this.addDamageable(placed, 'terrainStrike') || changed;
         }
-      } else if (this.input.hasStrikablePiece && this.registry.furniture.has(placed)) {
+      } else if (this.registry.furniture.has(placed)) {
         changed = this.addDamageable(`entity:${placed}`, 'pieceStrike') || changed;
       }
     }
@@ -1027,20 +1048,22 @@ class ClosureState {
   refreshDerivedFacts(): boolean {
     let changed = this.refreshPowerFacts();
     const hasFirestarter = this.hasUsableFirestarter();
+    const hasMeleeTarget = this.hasAttainableMeleeTarget();
     for (const item of this.registry.items.values()) {
       if (!this.litLights.has(item.id) && this.canTurnOnLight(item.id, hasFirestarter)) {
         this.litLights.add(item.id);
         changed = true;
       }
       if (this.presentItems.has(item.id)) {
-        changed = this.refreshItemDamageFacts(item.id) || changed;
+        changed = this.refreshItemDamageFacts(item.id, hasMeleeTarget) || changed;
       }
     }
-    const finalChanged = this.refreshTransferableLiquids() || this.refreshPlacedDamageFacts() || changed;
-    if (finalChanged) {
+    changed = this.refreshTransferableLiquids() || changed;
+    changed = this.refreshPlacedDamageFacts() || changed;
+    if (changed) {
       this.derivedVersion += 1;
     }
-    return finalChanged;
+    return changed;
   }
 
   private skillLevelForRole(role: string | undefined): number {

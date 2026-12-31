@@ -386,7 +386,9 @@ const coverClearanceForAccess = (
 
 const conditionDistributionRange = (mean: number, spread: number): readonly [number, number] => {
   if (mean === 0 || mean === 1 || spread === 0 || !Number.isFinite((1 - spread) / spread)) {
-    return [mean, mean];
+    const worn = 1 - mean;
+    const cond = worn > 0 ? 1 - Math.min(worn, 1) : 1;
+    return [cond, cond];
   }
   return [0, 1];
 };
@@ -416,9 +418,10 @@ const fittingConditionRange = (
   return [Math.min(mainRange[0], dmgRange[0]), Math.max(mainRange[1], dmgRange[1])];
 };
 
-const fittingBatteryInitialMicrojoules = (
+const fittingInitialCharge = (
   ctx: VehicleEvalContext,
   fitting: VehicleFittingDef,
+  isBattery: boolean,
 ): { readonly initialMicrojoules: number; readonly capacityMicrojoules: number } | undefined => {
   const { registry, spec, analysis } = ctx;
   const cap = batteryCapacityMicrojoules(registry, fitting.part);
@@ -433,7 +436,7 @@ const fittingBatteryInitialMicrojoules = (
     };
   }
   const { state } = analysis;
-  if (!state || analysis.named.has(fitting.id)) {
+  if (!(isBattery && state) || analysis.named.has(fitting.id)) {
     return { initialMicrojoules: cap, capacityMicrojoules: cap };
   }
   if (state.battery.flat >= 1 || state.battery.most <= 0) {
@@ -1226,17 +1229,15 @@ const maybeEmitPartRemoveOp = (
     readonly removal: RemovalPlan;
     readonly isTank: boolean;
     readonly tankFuel: TankFuelState | undefined;
-    readonly batteryInit: { readonly initialMicrojoules: number; readonly capacityMicrojoules: number } | undefined;
+    readonly chargeInit: { readonly initialMicrojoules: number; readonly capacityMicrojoules: number } | undefined;
   },
 ): string | undefined => {
   if (!info.removal.removable || isAblated(acc.withoutSources, 'item', fitting.part)) {
     return undefined;
   }
-  const maxCharge = info.batteryInit
-    ? info.batteryInit.initialMicrojoules
-    : (batteryCapacityMicrojoules(ctx.registry, fitting.part) ??
-      info.def.igniter?.capacity ??
-      info.def.consumable?.capacity);
+  const maxCharge = info.chargeInit
+    ? info.chargeInit.initialMicrojoules
+    : (info.def.igniter?.capacity ?? info.def.consumable?.capacity);
   const tankLiquids = info.isTank ? tankInitialLiquids(info.tankFuel) : [];
   const unlocksDrawableLiquids = tankLiquids.length > 0 ? tankLiquids.map((e) => e.liquid) : undefined;
   const condRange = fittingConditionRange(ctx.spec, ctx.analysis.state, fitting.id, ctx.analysis.named.has(fitting.id));
@@ -1463,7 +1464,7 @@ const recordOriginalFittingRoles = (params: {
   readonly removableOpId: string | undefined;
   readonly isTank: boolean;
   readonly tankFuel: ReturnType<typeof fittingTankInitialFuel> | undefined;
-  readonly batteryInit: ReturnType<typeof fittingBatteryInitialMicrojoules>;
+  readonly batteryInit: ReturnType<typeof fittingInitialCharge>;
 }): void => {
   const {
     ctx,
@@ -1553,10 +1554,10 @@ const extractVehicleFitting = (ctx: VehicleEvalContext, acc: VehicleAccumulator,
 
   const isTank = Boolean(def.vessel && def.vehicle?.capabilities.includes('fuel'));
   const tankFuel = isTank ? fittingTankInitialFuel(ctx, fitting, acc.engineFuel) : undefined;
-  const batteryInit = def.vehicle?.capabilities.includes('battery')
-    ? fittingBatteryInitialMicrojoules(ctx, fitting)
-    : undefined;
-  const removableOpId = maybeEmitPartRemoveOp(ctx, acc, fitting, { def, removal, isTank, tankFuel, batteryInit });
+  const isBattery = Boolean(def.vehicle?.capabilities.includes('battery'));
+  const chargeInit = fittingInitialCharge(ctx, fitting, isBattery);
+  const batteryInit = isBattery ? chargeInit : undefined;
+  const removableOpId = maybeEmitPartRemoveOp(ctx, acc, fitting, { def, removal, isTank, tankFuel, chargeInit });
 
   const mountDesc = buildMountSinkDescriptor({ ctx, fitting, removal, cover: mountCover, sup });
   if (mountDesc) {

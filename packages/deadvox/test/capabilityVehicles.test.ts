@@ -1,8 +1,12 @@
-import type { FurnitureDef, ItemDef, RecipeDef, Registry } from '@skelly/engine/content';
+import { buildRegistry, type FurnitureDef, type ItemDef, type RecipeDef, type Registry } from '@skelly/engine/content';
 import { batteryEnergy } from '@skelly/engine/internal/core/consumable.ts';
+import { parsedFiles } from '@skelly/engine/internal/core/content.ts';
 import { ONE_RAT } from '@skelly/engine/internal/core/exactLinear.ts';
 import { setInitialFill } from '@skelly/engine/internal/core/fill.ts';
+import { partFailure } from '@skelly/engine/internal/core/housing.ts';
+import { Inventory } from '@skelly/engine/internal/core/inventory.ts';
 import { ItemFactory } from '@skelly/engine/internal/core/items.ts';
+import { parkedVehicleIssues } from '@skelly/engine/internal/core/parkedVehicles.ts';
 import {
   addItemToBounds,
   addPlacedToBounds,
@@ -16,26 +20,313 @@ import { buildWorldClosureInput } from '@skelly/engine/internal/core/reachabilit
 import { checkSourceSinkLints } from '@skelly/engine/internal/core/reachability/sourceSinks.ts';
 import { partNeedsLiftingGear } from '@skelly/engine/internal/core/reachability/staticIndex.ts';
 import { extractVehicleSources } from '@skelly/engine/internal/core/reachability/vehicleSources.ts';
-import { gameMinutes, simSeconds } from '@skelly/engine/internal/core/time.ts';
-import { startMicrojoules } from '@skelly/engine/internal/core/vehicleBattery.ts';
+import { gameMinutes, gamePerHour, simSeconds } from '@skelly/engine/internal/core/time.ts';
+import { batteriesOf, startMicrojoules } from '@skelly/engine/internal/core/vehicleBattery.ts';
 import { vehicleContentIssues, vehicleSitesIssues } from '@skelly/engine/internal/core/vehicleBlueprint.ts';
 import { drawVehicleState } from '@skelly/engine/internal/core/vehicleState.ts';
+import { BlockEntities } from '@skelly/engine/world';
 import { describe, expect, it } from 'vitest';
+import { baseSources } from '../src/product/content.ts';
 import { baseRegistry } from './baseRegistry.ts';
 
+const SHARED_PARSED = parsedFiles();
 const NO_OBSTRUCTION = { sight: false, light: 0, sound: false, combat: false } as const;
 const POUR = { incrementMicrolitres: 100, microlitresPerSimSecond: 100 } as const;
 
 const addItem = (reg: Registry, id: string, extra: Partial<ItemDef> = {}): void => {
+  const model = extra.model === undefined ? undefined : reg.models.get(extra.model);
   reg.items.set(id, {
     id,
     workInProgress: false,
     name: id,
     category: 'material',
-    weight: 1,
+    ...(model?.parts ? {} : { weight: 1 }),
     size: [1, 1],
     ...extra,
   });
+};
+
+const buildR6WreckAndChargeOverlay = (base: Registry) => {
+  const exactRuntimeCond = 1 - (1 - 0.3);
+  const baseVehItem = base.items.get('car_battery')!;
+  const baseModel = structuredClone(base.models.get(baseVehItem.model!)!);
+  const drops = structuredClone(baseVehItem.vehicle!.drops!);
+  const baseFurn = structuredClone(base.furniture.values().next().value!);
+  const recipeCat = base.recipeCategories.keys().next().value!;
+  const baseWholeBp = structuredClone(base.vehicleBlueprints.get('hatchback')!);
+  const baseShellFitting = baseWholeBp.fittings.find((f) => f.supportedBy.length === 0)!;
+  const baseShellItem = structuredClone(base.items.get(baseShellFitting.part)!);
+  const partBox = [{ min: [0, 0, 0] as [number, number, number], max: [0.3, 0.3, 0.3] as [number, number, number] }];
+  const cleanFurn = {
+    ...baseFurn,
+    workstation: undefined,
+    charger: undefined,
+    door: undefined,
+    window: undefined,
+    container: undefined,
+    stockAppearance: undefined,
+    takeApart: undefined,
+    power: undefined,
+  };
+  const data = {
+    vehicleMounts: [
+      { id: 'fx_r6_m_loss', name: 'R6 Loss Mount', capability: 'storage' },
+      { id: 'fx_r6_m_spare', name: 'R6 Spare Mount', capability: 'storage' },
+      { id: 'fx_r6_m_pack', name: 'R6 Pack Mount', capability: 'storage' },
+    ],
+    models: [
+      {
+        ...baseModel,
+        id: 'fx_r6_part_m',
+        motion: undefined,
+        stowage: undefined,
+        parts: { body: { massKg: 1, centreOfMass: [0, 0, 0], collision: partBox } },
+      },
+    ],
+    items: [
+      {
+        id: 'fx_r6_frame36',
+        name: 'R6 Frame',
+        category: 'misc',
+        size: [2, 2],
+        workInProgress: false,
+        model: 'fx_r6_part_m',
+        vehicle: {
+          capabilities: ['structure'],
+          obstruction: NO_OBSTRUCTION,
+          drops,
+          sites: { bay: { a: 'Bay A', b: 'Bay B' } },
+        },
+      },
+      {
+        ...baseShellItem,
+        id: 'fx_r6_shell6',
+        name: 'R6 Shell',
+        vehicle: {
+          ...baseShellItem.vehicle!,
+          sites: { ...baseShellItem.vehicle?.sites, fxr6bay: { a: 'Bay A', b: 'Bay B' } },
+        },
+      },
+      {
+        id: 'fx_r6_loss3',
+        name: 'R6 Loss',
+        category: 'misc',
+        size: [1, 1],
+        workInProgress: false,
+        model: 'fx_r6_part_m',
+        vehicle: {
+          mount: 'fx_r6_m_loss',
+          group: 'fxr6grploss',
+          capabilities: ['storage'],
+          obstruction: NO_OBSTRUCTION,
+          drops,
+        },
+      },
+      {
+        id: 'fx_r6_spare3',
+        name: 'R6 Spare',
+        category: 'misc',
+        size: [1, 1],
+        workInProgress: false,
+        model: 'fx_r6_part_m',
+        vehicle: { mount: 'fx_r6_m_spare', capabilities: ['storage'], obstruction: NO_OBSTRUCTION, drops },
+      },
+      {
+        id: 'fx_r6_pack6',
+        name: 'R6 Pack',
+        category: 'misc',
+        size: [1, 1],
+        workInProgress: false,
+        model: 'fx_r6_part_m',
+        consumable: { capacity: 10, rechargeable: { microjoulesPerCharge: 1_000_000 } },
+        vehicle: { mount: 'fx_r6_m_pack', capabilities: ['storage'], obstruction: NO_OBSTRUCTION, drops },
+      },
+      {
+        id: 'fx_r6_drill6',
+        name: 'R6 Drill',
+        category: 'tool',
+        weight: 500,
+        size: [2, 1],
+        workInProgress: false,
+        tool: { qualities: { fxr6drillq: 1 } },
+        consumableSlot: {
+          accepts: ['fx_r6_pack6'],
+          swapSimSeconds: simSeconds(1),
+          drainPerGameHour: gamePerHour(12),
+        },
+      },
+      {
+        id: 'fx_r6_in36',
+        name: 'R6 In',
+        category: 'material',
+        weight: 10,
+        size: [1, 1],
+        workInProgress: false,
+      },
+      {
+        id: 'fx_r6_out36',
+        name: 'R6 Out',
+        category: 'material',
+        weight: 10,
+        size: [1, 1],
+        workInProgress: false,
+      },
+    ],
+    vehicleStates: [
+      {
+        id: 'fx_r6_state_cond3',
+        severitySwing: 0,
+        groups: { fxr6grploss: { gone: 1 } },
+        mustTake: ['fxr6grploss'],
+        condition: { mean: 0.3, spread: 0 },
+        damaged: { share: 0, mean: 0.3, spread: 0 },
+        fuel: { dry: 1, most: 0 },
+        battery: { flat: 1, most: 0 },
+        kit: 0,
+      },
+    ],
+    vehicleBlueprints: [
+      {
+        id: 'fx_r6_bp3',
+        name: 'R6 Condition Wreck',
+        fittings: [
+          { id: 'frame', part: 'fx_r6_frame36', at: [0, 0, 0], supportedBy: [] },
+          {
+            id: 'loss',
+            part: 'fx_r6_loss3',
+            at: [0, 1, 0],
+            supportedBy: ['frame'],
+            site: { provider: 'fx_r6_frame36', key: 'bay', position: 'a' },
+            service: { mount: 'fx_r6_m_loss', qualities: {}, timeGameMinutes: gameMinutes(1) },
+          },
+          {
+            id: 'spare',
+            part: 'fx_r6_spare3',
+            at: [1, 1, 0],
+            supportedBy: ['frame'],
+            site: { provider: 'fx_r6_frame36', key: 'bay', position: 'b' },
+            service: { mount: 'fx_r6_m_spare', qualities: {}, timeGameMinutes: gameMinutes(1) },
+          },
+        ],
+      },
+      {
+        id: 'fx_r6_bp6',
+        name: 'R6 Non-Battery Rechargeable Car',
+        fittings: [
+          ...baseWholeBp.fittings.map((f) => ({
+            ...f,
+            part: f.part === baseShellFitting.part ? 'fx_r6_shell6' : f.part,
+            ...(f.site === undefined
+              ? {}
+              : {
+                  site: {
+                    ...f.site,
+                    provider: f.site.provider === baseShellFitting.part ? 'fx_r6_shell6' : f.site.provider,
+                  },
+                }),
+          })),
+          {
+            id: 'loss',
+            part: 'fx_r6_loss3',
+            at: [0, 10, 0],
+            supportedBy: [baseShellFitting.id],
+            site: { provider: 'fx_r6_shell6', key: 'fxr6bay', position: 'a' },
+            service: { mount: 'fx_r6_m_loss', qualities: {}, timeGameMinutes: gameMinutes(1) },
+          },
+          {
+            id: 'pack',
+            part: 'fx_r6_pack6',
+            at: [1, 10, 0],
+            supportedBy: [baseShellFitting.id],
+            site: { provider: 'fx_r6_shell6', key: 'fxr6bay', position: 'b' },
+            service: { mount: 'fx_r6_m_pack', qualities: {}, timeGameMinutes: gameMinutes(1) },
+          },
+        ],
+      },
+    ],
+    partBlueprints: [
+      {
+        id: 'fx_r6_hbp3',
+        slots: [
+          {
+            id: 'core',
+            name: 'Core',
+            accepts: ['fx_r6_spare3'],
+            service: { timeGameMinutes: gameMinutes(1), skills: {}, qualities: {} },
+          },
+        ],
+      },
+    ],
+    powerDevices: [
+      { id: 'fx_r6_sup3', kind: 'inexhaustible', priority: 1, outputWatts: 500 },
+      { id: 'fx_r6_load3', kind: 'consumer', priority: 1, demandWatts: 100 },
+    ],
+    furniture: [
+      {
+        ...cleanFurn,
+        id: 'fx_r6_gen3_pass',
+        name: 'R6 Gen Pass',
+        takeApart: { parts: 'fx_r6_hbp3' },
+        power: {
+          device: 'fx_r6_sup3',
+          fuelLitres: 0,
+          enabled: true,
+          requires: [{ slot: 'core', parts: ['fx_r6_spare3'], minimum: exactRuntimeCond, critical: true }],
+        },
+      },
+      {
+        ...cleanFurn,
+        id: 'fx_r6_gen3_fail',
+        name: 'R6 Gen Fail',
+        takeApart: { parts: 'fx_r6_hbp3' },
+        power: {
+          device: 'fx_r6_sup3',
+          fuelLitres: 0,
+          enabled: true,
+          requires: [{ slot: 'core', parts: ['fx_r6_spare3'], minimum: exactRuntimeCond + 1e-12, critical: true }],
+        },
+      },
+      {
+        ...cleanFurn,
+        id: 'fx_r6_mach3',
+        name: 'R6 Machine',
+        workstation: { id: 'fx_r6_ws3', qualities: {}, workFactorBonus: 0 },
+        power: { device: 'fx_r6_load3', fuelLitres: 0, enabled: true },
+      },
+    ],
+    recipes: [
+      {
+        id: 'fx_r6_mach_recipe3',
+        category: recipeCat,
+        tags: [],
+        searchTerms: [],
+        result: { item: 'fx_r6_out36', count: 1 },
+        timeGameMinutes: gameMinutes(5),
+        skills: {},
+        qualities: {},
+        workstation: 'fx_r6_ws3',
+        components: [[{ item: 'fx_r6_in36', count: 1 }]],
+      },
+      {
+        id: 'fx_r6_drill_recipe6',
+        category: recipeCat,
+        tags: [],
+        searchTerms: [],
+        result: { item: 'fx_r6_out36', count: 1 },
+        timeGameMinutes: gameMinutes(5),
+        skills: {},
+        qualities: { fxr6drillq: 1 },
+        components: [[{ item: 'fx_r6_in36', count: 1 }]],
+      },
+    ],
+  };
+  return buildRegistry([...baseSources, { source: 'fx-r6-vehicles.json', data }], { parsed: SHARED_PARSED });
+};
+
+let cachedR6VehicleOverlay: ReturnType<typeof buildR6WreckAndChargeOverlay> | undefined;
+const getR6VehicleOverlay = () => {
+  cachedR6VehicleOverlay ??= buildR6WreckAndChargeOverlay(baseRegistry());
+  return cachedR6VehicleOverlay;
 };
 
 const addRecipe = (reg: Registry, id: string, extra: Partial<RecipeDef> = {}): void => {
@@ -1438,6 +1729,161 @@ describe('capability vehicles: cargo, covers, supports, grouped wreck losses, an
     expect(noRoot.closure.getInternalError()).toBeUndefined();
     expect(noRoot.lints.filter((i) => i.code === 'reachability-internal')).toEqual([]);
     expect(noRoot.lints.map((i) => i.path)).toContain(`items:fx_dag_p_${levels}`);
+  });
+
+  it('applies runtime binary64 wear round-tripping to deterministic wreck-state condition endpoints (R6 Finding 3)', () => {
+    const exactRuntimeCond = 1 - (1 - 0.3);
+    expect(exactRuntimeCond).toBeGreaterThan(0.3);
+
+    const built = getR6VehicleOverlay();
+    expect(built.issues).toEqual([]);
+    const reg = built.registry;
+
+    // Runtime check: Inventory.factoryVehicle reconstructs 1 - (1 - 0.3) = 0.30000000000000004 and passes partFailure.
+    const inv = new Inventory(reg, undefined, new BlockEntities(reg, 1));
+    const builtVeh = inv.factoryVehicle(
+      { blueprint: 'fx_r6_bp3', placementKey: 'pk3', origin: [0, 0, 0], facing: 'n' },
+      { firstUid: 1, state: 'fx_r6_state_cond3' },
+    );
+    const spareFitting = builtVeh.fittings.find((f) => f.id === 'spare')!;
+    expect(spareFitting.item.condition).toBe(exactRuntimeCond);
+    expect(
+      partFailure(reg.furniture.get('fx_r6_gen3_pass')!.power!.requires![0]!, {
+        type: spareFitting.item.type,
+        condition: spareFitting.item.condition,
+      }),
+    ).toBeUndefined();
+    expect(
+      partFailure(reg.furniture.get('fx_r6_gen3_fail')!.power!.requires![0]!, {
+        type: spareFitting.item.type,
+        condition: spareFitting.item.condition,
+      }),
+    ).toBe('insufficient');
+
+    const runWithGen = (genId: string) => {
+      const b = createWorldBounds();
+      b.power.wiredGrids.add('g_r6_3');
+      addPlacedToBounds(b, { furniture: genId, count: 1, removable: false, nonEssential: true, origin: 't' });
+      addPlacedToBounds(b, { furniture: 'fx_r6_mach3', count: 1, removable: false, nonEssential: true, origin: 't' });
+      b.power.authoredDevices.set('d_gen3', {
+        id: 'd_gen3',
+        furniture: genId,
+        grid: 'g_r6_3',
+        unwired: false,
+        stored: undefined,
+        wear: 0,
+        fixed: true,
+        origin: 't',
+      });
+      b.power.authoredDevices.set('d_mach3', {
+        id: 'd_mach3',
+        furniture: 'fx_r6_mach3',
+        grid: 'g_r6_3',
+        unwired: false,
+        stored: undefined,
+        wear: 0,
+        fixed: true,
+        origin: 't',
+      });
+      addVehicleToBounds(b, { blueprint: 'fx_r6_bp3', state: 'fx_r6_state_cond3' }, 1);
+      addItemToBounds(b, { type: 'fx_r6_in36', count: 1, origin: 'test' });
+      return computeClosure(
+        buildWorldClosureInput({
+          registry: reg,
+          bounds: b,
+          recipeIds: new Set(['fx_r6_mach_recipe3']),
+          startingKnownRecipes: new Set(['fx_r6_mach_recipe3']),
+        }),
+      );
+    };
+
+    // Positive control: spare reaches 1 - (1 - 0.3) -> restores critical housing -> machine & recipe admit.
+    const passRes = runWithGen('fx_r6_gen3_pass');
+    expect(passRes.getInternalError()).toBeUndefined();
+    expect(passRes.operationalMachines.has('fx_r6_mach3')).toBe(true);
+    expect(passRes.admittedRecipes.has('fx_r6_mach_recipe3')).toBe(true);
+
+    // Negative control: minimum strictly above 1 - (1 - 0.3) rejects the spare and keeps powered recipe unadmitted.
+    const failRes = runWithGen('fx_r6_gen3_fail');
+    expect(failRes.getInternalError()).toBeUndefined();
+    expect(failRes.operationalMachines.has('fx_r6_mach3')).toBe(false);
+    expect(failRes.admittedRecipes.has('fx_r6_mach_recipe3')).toBe(false);
+  });
+
+  it('respects authored zero charge on removed non-battery rechargeable vehicle parts without admitting them to vehicle battery charging (R6 Finding 6)', () => {
+    const built = getR6VehicleOverlay();
+    expect(built.issues).toEqual([]);
+    const reg = built.registry;
+
+    // Merged parked-vehicle check: authored charge on rechargeable non-battery storage part is legal.
+    expect(
+      parkedVehicleIssues(reg, [
+        {
+          blueprint: 'fx_r6_bp6',
+          placementKey: 'pk6',
+          charge: { pack: 0 },
+        },
+      ]),
+    ).toEqual([]);
+
+    // Runtime check: factoryVehicle applies charge: 0 and batteriesOf excludes non-battery storage part.
+    const inv = new Inventory(reg, undefined, new BlockEntities(reg, 1));
+    const builtVeh = inv.factoryVehicle(
+      { blueprint: 'fx_r6_bp6', placementKey: 'pk6', origin: [0, 0, 0], facing: 'n' },
+      { firstUid: 1, charge: { pack: 0 } },
+    );
+    const packFitting = builtVeh.fittings.find((f) => f.id === 'pack')!;
+    expect(packFitting.item.batteryMicrojoules).toBe(0);
+    const vehicleBatteries = batteriesOf(reg, builtVeh);
+    expect(vehicleBatteries.length).toBeGreaterThan(0);
+    expect(vehicleBatteries.some((b) => b.id === 'pack')).toBe(false);
+
+    const fuelTankFitting = reg.vehicleBlueprints
+      .get('fx_r6_bp6')!
+      .fittings.find((f) => reg.items.get(f.part)?.vessel?.accepts?.includes('gasoline'))!;
+    expect(fuelTankFitting).toBeDefined();
+
+    const runWithVehicleSpec = (spec: {
+      readonly blueprint: string;
+      readonly state?: string;
+      readonly charge?: Readonly<Record<string, number>>;
+      readonly liquids?: Readonly<Record<string, { readonly liquid: string; readonly volumeMicrolitres: number }>>;
+    }) => {
+      const b = createWorldBounds();
+      addVehicleToBounds(b, spec, 1);
+      addItemToBounds(b, { type: 'fx_r6_drill6', count: 1, origin: 'test' });
+      addItemToBounds(b, { type: 'fx_r6_in36', count: 1, origin: 'test' });
+      return computeClosure(
+        buildWorldClosureInput({
+          registry: reg,
+          bounds: b,
+          recipeIds: new Set(['fx_r6_drill_recipe6']),
+          startingKnownRecipes: new Set(['fx_r6_drill_recipe6']),
+        }),
+      );
+    };
+
+    // 1. Negative control: authored charge: 0 gives removed non-battery rechargeable part 0 energy,
+    // even when the vehicle itself is runnable (engine + fuel + real car_battery charging) -> recipe refused.
+    const flatRes = runWithVehicleSpec({
+      blueprint: 'fx_r6_bp6',
+      charge: { pack: 0 },
+      liquids: { [fuelTankFitting.id]: { liquid: 'gasoline', volumeMicrolitres: 5_000_000 } },
+    });
+    expect(flatRes.getInternalError()).toBeUndefined();
+    expect(flatRes.runnableVehicles.size).toBe(1);
+    expect(flatRes.itemCharge.get('fx_r6_pack6')).toBe(0);
+    expect(flatRes.admittedRecipes.has('fx_r6_drill_recipe6')).toBe(false);
+
+    // 2. Positive control: authored charge: 1 funds the powered tool -> recipe admits.
+    const chargedRes = runWithVehicleSpec({ blueprint: 'fx_r6_bp6', charge: { pack: 1 } });
+    expect(chargedRes.getInternalError()).toBeUndefined();
+    expect(chargedRes.admittedRecipes.has('fx_r6_drill_recipe6')).toBe(true);
+
+    // 3. Wreck state with flat batteries but NO authored charge does NOT drain non-battery storage part -> recipe admits.
+    const wreckNoOverrideRes = runWithVehicleSpec({ blueprint: 'fx_r6_bp6', state: 'fx_r6_state_cond3' });
+    expect(wreckNoOverrideRes.getInternalError()).toBeUndefined();
+    expect(wreckNoOverrideRes.admittedRecipes.has('fx_r6_drill_recipe6')).toBe(true);
   });
 });
 
