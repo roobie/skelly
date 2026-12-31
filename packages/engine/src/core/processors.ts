@@ -24,7 +24,7 @@ export type FireProcessRefusal =
   | 'chargeInUse'
   | 'needsFirestarter'
   | 'firestarterSpent'
-  | 'noTime';
+  | 'noCalendar';
 
 export type AbortProcessRefusal = 'gone' | 'tooFar' | 'notFiring';
 
@@ -124,7 +124,7 @@ export const fireProcessor = (
   const now = inventory.foodClock();
   const doneAtGameMilliseconds = now === undefined ? undefined : processDoneAt(charge.recipe, now);
   if (doneAtGameMilliseconds === undefined) {
-    return 'noTime';
+    return 'noCalendar';
   }
   spendIgnition(inventory.registry, igniter);
   const inputs = inventory.takeChamber(entity, inventory.entities.defOf(entity).processor!.pocket);

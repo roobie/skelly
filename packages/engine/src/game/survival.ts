@@ -558,7 +558,7 @@ export class Survival {
       // Only a stale command reaches these three: the buttons show on a searched piece in the state they act on.
       notSearched: () => coreMessage(registry, 'gone'),
       notFiring: () => coreMessage(registry, 'gone'),
-      noTime: () => coreMessage(registry, 'gone'),
+      noCalendar: () => coreMessage(registry, 'gone'),
       tooFar: () => coreMessage(registry, 'tooFar'),
       reserved: () => entities.useRefusal(entity)!,
       firing: () => entities.firingRefusal(entity)!,
