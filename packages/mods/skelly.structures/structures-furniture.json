@@ -4022,7 +4022,7 @@
         "pocket": 0
       },
       "id": "fire_pit",
-      "massKg": 8,
+      "massKg": 2.48,
       "material": "stone",
       "moveSounds": {
         "drag": "furniture_drag",
@@ -4126,7 +4126,7 @@
       },
       "color": "#6b5137",
       "id": "log_pile",
-      "massKg": 36,
+      "massKg": 48,
       "material": "wood",
       "moveSounds": {
         "drag": "furniture_drag",

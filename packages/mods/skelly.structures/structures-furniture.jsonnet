@@ -292,6 +292,8 @@ local basics = shape.colliding({
     {
       // A ring of stones round a bed of ash: the fire a player can build without metal or tools.
       id: 'fire_pit', name: 'Fire pit', size: [2, 1, 2], color: '#77726a', material: 'stone',
+      // The mass of what its build recipe takes, not the estimate from its volume.
+      massKg: 2.48,
       container: { pockets: [{ name: 'Firebox', grid: [4, 4], handlingSimSeconds: 1 }] },
       heatSource: { level: 1, pocket: 0, fuels: ['wood', 'charcoal'] },
       shape: [
@@ -323,6 +325,8 @@ local basics = shape.colliding({
       // reads as logs, and the cut ends show on the front.
       id: 'log_pile', name: 'Log pile', size: [3, 3, 2], color: '#6b5137', material: 'wood',
       serves: ['firewood'],
+      // What the most logs it can give weigh, so moving the pile never moves wood for less.
+      massKg: 48,
       takeApart: {
         yield: {
           timeGameMinutes: 5,
