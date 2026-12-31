@@ -1557,7 +1557,7 @@ export class Inventory {
 
   /**
    * Where the loaded cargo space `itemUid` can go on vehicle `vehicleId`, one entry for each of its load floors: the
-   * first place on the floor that takes it, and none where the floor has no room.
+   * place on the floor that takes it with the most height, and none where the floor has no room.
    */
   cargoPlaces(vehicleId: number, itemUid: number): CargoPlace[] {
     const vehicle = this.vehicles.get(vehicleId);
@@ -1574,7 +1574,7 @@ export class Inventory {
         return [];
       }
       const id = `cargo_${item.uid}_${support}`;
-      for (const at of footprintSpots(floor, item.cargo!, cell)) {
+      for (const at of footprintSpots(floor, item.cargo!, { addon, cellMetres: cell })) {
         const placement: VehicleWorkPlacement = { at, supportedBy: [support] };
         if (this.fitsAmongParts(vehicleId, { id, ...placement }, item, undefined)) {
           return [{ id, support, placement, cargo: this.sizedCargo(present, { id, ...placement }, item)! }];

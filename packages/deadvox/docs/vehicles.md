@@ -484,8 +484,9 @@ the roof or canopy sinks too low over and what other parts' work needs. See
 
 A loaded space goes onto another floor at its own size: its footprint, orientation and contents are what the load is
 packed in, so they stay, and only its height is worked out again for the new roof. Where a floor has several places for
-it, the work list offers one, and a floor with none says so before any time is spent. An empty space has no size, so
-nothing offers to fit it. See `packages/engine/src/core/inventory.ts`, `cargoPlaces`.
+it, the work list offers the one that keeps the most height, the first in lattice order among equals, so a load is not
+squeezed under a low edge while the rest of the bed has room. A floor with no place says so before any time is spent.
+An empty space has no size, so nothing offers to fit it. See `packages/engine/src/core/inventory.ts`, `cargoPlaces`.
 
 A screen lays out a space's grid from the space itself, not from its item's definition, which has none
 (`packages/engine/src/core/cargoSpace.ts`, `itemContainer`).

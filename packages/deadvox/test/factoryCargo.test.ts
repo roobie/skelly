@@ -2,10 +2,13 @@ import { itemContainer } from '@skelly/engine/internal/core/cargoSpace.ts';
 import { coreMessage } from '@skelly/engine/internal/core/coreText.ts';
 import { snapshotItem } from '@skelly/engine/internal/core/items.ts';
 import { registerLayoutVehicles, resolveLayoutVehicles } from '@skelly/engine/internal/core/layoutVehicles.ts';
+import { legalAddonPlacements } from '@skelly/engine/internal/core/vehicleBlueprint.ts';
 import { Inventory, type Item } from '@skelly/engine/inventory';
+import { reachTuning } from '@skelly/engine/sim';
 import { BlockEntities } from '@skelly/engine/world';
 import { describe, expect, it } from 'vitest';
 import { baseRegistry } from './baseRegistry.ts';
+import { blockId, createRuntime, registry, scale } from './snapshotTestSupport.ts';
 import { listedVehicle, noService } from './vehicleSitesSupport.ts';
 
 const base = baseRegistry();
@@ -21,6 +24,7 @@ const content = { ...base, items };
 const FACTORY = ['military_cargo_truck', 'light_tactical_vehicle'] as const;
 /** The fitting both factory builds name their cargo space. */
 const SPACE = 'bed_cargo';
+const limit = reachTuning(registry).reachMetres;
 
 const empty = () => new Inventory(content, undefined, new BlockEntities(content, 1));
 const park = (inventory: Inventory, blueprint: string, x = 0) =>
@@ -117,6 +121,65 @@ describe('factory cargo spaces', () => {
     expect([width, depth]).toEqual([loaded.cargo![0], loaded.cargo![2]]);
     expect(height).not.toBe(loaded.cargo![1]);
     expect(snapshotItem(restored(inventory).itemByUid(space.uid)!)).toEqual(snapshotItem(fitted));
+  });
+
+  it('offers the tallest place on a floor whose first place is low, and the job commits that offer', () => {
+    const runtime = createRuntime();
+    const { inventory, player } = runtime;
+    for (const held of [inventory.hands.left, inventory.hands.right]) {
+      if (held && !inventory.move(held, { kind: 'pile', pos: inventory.dropFeet()! }).ok) {
+        throw new Error('The hands would not empty');
+      }
+    }
+    const id = inventory.registerVehicle(
+      { blueprint: 'military_cargo_truck', placementKey: 'tallest', origin: [...player.body.pos], facing: 'n' },
+      [SPACE],
+    );
+    inventory.vehicles.setOpen(inventory.registry, id, 'tailgate', true);
+    // Ground under the work.
+    const [ox, oy, oz] = player.body.pos.map(Math.floor) as [number, number, number];
+    for (let dx = -16; dx <= 16; dx++) {
+      for (let dz = -16; dz <= 16; dz++) {
+        runtime.world.setBlock(ox + dx, oy - 1, oz + dz, blockId('planks'));
+      }
+    }
+    /** A loaded space of the light tactical vehicle's footprint, `height` cells high. */
+    const space = (height: number) => {
+      const item = inventory.create('cargo_space');
+      item.cargo = [14, height, 8];
+      item.pockets = [[]];
+      return item;
+    };
+    const load = space(20);
+    make(inventory, 'wrench', inside(load));
+    expect(inventory.add(load, { kind: 'hand', side: 'right' })).toBe(true);
+    // Behind the lowered tailgate, within reach of the bed's floor.
+    const s = scale.blockSize;
+    const parts = runtime.session.vehicleParts.partsOf(id);
+    const rear = Math.min(...parts.flatMap(({ boxes }) => boxes.map(({ min }) => min[0])));
+    player.body.pos[0] = (rear - limit / 4) / s;
+
+    const offer = runtime.session.crafting.vehicleCargoOffers(id).find(({ placement }) => placement)!;
+    const [, offered] = offer.cargo!;
+    const legal = (height: number) =>
+      legalAddonPlacements(inventory.registry, space(height), inventory.vehicles.get(id)!)
+        .filter(({ support }) => support === offer.support)
+        .flatMap(({ cells }) => cells.map(({ at }) => String(at)));
+    const atOffered = legal(offered);
+    expect(atOffered).not.toContain(legal(1)[0]);
+    expect(legal(offered + 1)).toEqual([]);
+
+    expect(
+      runtime.session.crafting.servicePart({
+        target: { kind: 'vehicle', vehicleId: id, site: { id: offer.id, ...offer.placement! } },
+        operation: 'fit',
+        itemUid: load.uid,
+      }),
+    ).toBeUndefined();
+    const { work } = inventory.vehicles.get(id)!.work!;
+    runtime.sim.scheduler.advance(work!.duration / runtime.sim.clock.ratio + 1);
+    const fitted = inventory.vehicles.get(id)!.fittings.find(({ item }) => item.uid === load.uid)!;
+    expect([fitted.item.cargo, fitted.at]).toEqual([offer.cargo, offer.placement!.at]);
   });
 
   it('refuses a floor too small for the load, in the list and as work', () => {

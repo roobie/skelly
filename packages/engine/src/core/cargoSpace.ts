@@ -168,34 +168,57 @@ export const itemContainer = (
   return cargo && def.vehicle?.cargoSpace ? cargoGrid(cargo, def.vehicle.cargoSpace) : def.container;
 };
 
+type Addon = NonNullable<PlacedFitting['addon']>;
+
 /**
- * Where on `floor` a cargo space with the footprint of `cells` could stand, as the `at` of its fitting, in lattice
- * order: every cell of the footprint has at least one cell of room over it. Whether it fits there is `fitIssue`'s.
+ * The whole cells of height clear over every cell of the footprint of `cells` laid from floor cell (`i0`, `k0`), up to
+ * the addon's open clearance: none where any of it is off the floor or has less than a cell of room.
  */
-export function* footprintSpots(
-  { plane, face, clearance }: PlacementRegion,
+const heightOver = (
+  { face, clearance }: PlacementRegion,
+  [i0, k0]: readonly [number, number],
   cells: CargoCells,
-  cellMetres: number,
-): Generator<[number, number, number]> {
+  { addon, cellMetres }: { readonly addon: Addon; readonly cellMetres: number },
+): number => {
   const [a, b] = face.tangents;
-  const free = (i: number, k: number): boolean => (clearance.get(cellKey(i, k)) ?? 0) >= cellMetres - EPSILON;
-  for (const key of clearance.keys()) {
-    const [i0, k0] = key.split(',').map(Number) as [number, number];
-    let clear = true;
-    for (let i = 0; clear && i < cells[a]!; i += 1) {
-      for (let k = 0; clear && k < cells[b]!; k += 1) {
-        clear = free(i0 + i, k0 + k);
+  let clear = (addon.openClearanceCells ?? 1) * cellMetres;
+  for (let i = 0; i < cells[a]!; i += 1) {
+    for (let k = 0; k < cells[b]!; k += 1) {
+      clear = Math.min(clear, clearance.get(cellKey(i0 + i, k0 + k)) ?? 0);
+      if (clear < cellMetres - EPSILON) {
+        return 0;
       }
     }
-    if (clear) {
+  }
+  return Math.floor(clear / cellMetres + EPSILON);
+};
+
+/**
+ * Where on `floor` a cargo space with the footprint of `cells` could stand, as the `at` of its fitting: every cell of
+ * the footprint has at least one cell of room over it. The spots with most height come first, in lattice order among
+ * equals. Whether it fits at one is `fitIssue`'s.
+ */
+export const footprintSpots = (
+  floor: PlacementRegion,
+  cells: CargoCells,
+  room: { readonly addon: Addon; readonly cellMetres: number },
+): [number, number, number][] => {
+  const { plane, face, clearance } = floor;
+  const [a, b] = face.tangents;
+  const spots: { at: [number, number, number]; height: number }[] = [];
+  for (const key of clearance.keys()) {
+    const [i0, k0] = key.split(',').map(Number) as [number, number];
+    const height = heightOver(floor, [i0, k0], cells, room);
+    if (height > 0) {
       const at: [number, number, number] = [0, 0, 0];
       at[face.normal] = plane;
-      at[a] = (i0 + cells[a]! / 2) * cellMetres;
-      at[b] = (k0 + cells[b]! / 2) * cellMetres;
-      yield at;
+      at[a] = (i0 + cells[a]! / 2) * room.cellMetres;
+      at[b] = (k0 + cells[b]! / 2) * room.cellMetres;
+      spots.push({ at, height });
     }
   }
-}
+  return spots.sort((first, second) => second.height - first.height).map(({ at }) => at);
+};
 
 /**
  * The height in cells a loaded cargo space takes where `candidate`, one cell high, stands: all the room over its floor
@@ -210,14 +233,8 @@ export const roomHeight = (present: readonly PlacedFitting[], candidate: PlacedF
   const { cells } = candidate.cargo;
   const [a, b] = floor.face.tangents;
   const { min } = bounds(roomBoxes(candidate));
-  const [i0, k0] = [Math.round(min[a] / cellMetres), Math.round(min[b] / cellMetres)];
-  let clear = (addon.openClearanceCells ?? cells[1]) * cellMetres;
-  for (let i = 0; i < cells[a]!; i += 1) {
-    for (let k = 0; k < cells[b]!; k += 1) {
-      clear = Math.min(clear, floor.clearance.get(cellKey(i0 + i, k0 + k)) ?? 0);
-    }
-  }
-  return Math.max(1, Math.floor(clear / cellMetres + EPSILON));
+  const corner = [Math.round(min[a] / cellMetres), Math.round(min[b] / cellMetres)] as const;
+  return Math.max(1, heightOver(floor, corner, cells, { addon, cellMetres }));
 };
 
 /**
