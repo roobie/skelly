@@ -30,6 +30,7 @@ import { BLOCK_FOOTSTEP_FAMILY, footstepEventForBlock } from './footsteps.ts';
 import { liftableFurniture } from './furnitureMove.ts';
 import { FUSED_MASS_FIGURE_SEED, fusedMassCollisionEnvelope } from './fusedMassFigure.ts';
 import { guidanceIssues } from './guidance.ts';
+import { burnGameMilliseconds, takesAsFuel } from './heat.ts';
 import { admitsType, holderRefusal } from './holders.ts';
 import {
   housingBlueprint,
@@ -879,6 +880,41 @@ const checkItemConsumable = (item: ItemDef, registry: Registry, report: Report) 
     !Number.isSafeInteger(item.consumable.capacity * item.consumable.rechargeable.microjoulesPerCharge)
   ) {
     report('items', item.id, '.consumable', 'rechargeable capacity must be a safe integer number of microjoules');
+  }
+};
+
+const checkItemFuel = (item: ItemDef, report: Report) => {
+  if (!item.fuel) {
+    return;
+  }
+  const burn = burnGameMilliseconds(item.fuel.burnTimeGameMinutes);
+  if (burn === 0 || !Number.isSafeInteger(burn * itemStackLimit(item))) {
+    report('items', item.id, '.fuel.burnTimeGameMinutes', 'must be a safe whole number of game milliseconds');
+  }
+};
+
+/** Its firebox exists, and something it takes fits in it. */
+const checkFurnitureHeat = (registry: Registry, furniture: FurnitureDef, report: Report) => {
+  const source = furniture.heatSource;
+  if (!source) {
+    return;
+  }
+  if (furniture.door) {
+    report('furniture', furniture.id, '.heatSource', 'a door is not a heat source');
+  }
+  const grid = furniture.container?.pockets[source.pocket]?.grid;
+  if (!grid) {
+    report('furniture', furniture.id, '.heatSource.pocket', 'must name a grid pocket of this furniture');
+    return;
+  }
+  const [w, h] = grid;
+  const fits = [...registry.items.values()].some(
+    (item) =>
+      takesAsFuel(source, item) &&
+      ((item.size[0] <= w && item.size[1] <= h) || (item.size[1] <= w && item.size[0] <= h)),
+  );
+  if (!fits) {
+    report('furniture', furniture.id, '.heatSource.fuels', 'no fuel of these kinds fits the firebox');
   }
 };
 
@@ -2353,6 +2389,7 @@ const checkItems = (registry: Registry, report: Report): boolean => {
     checkFuelTank(item, report);
     checkItemConsumable(item, registry, report);
     checkItemLight(item, hasIgniter, registry, report);
+    checkItemFuel(item, report);
     checkItemLightModel(item, registry, report);
     checkItemFaceMount(item, registry, report);
     checkItemHeldDisplay(item, registry, report);
@@ -2791,6 +2828,7 @@ const checkFurniture = (registry: Registry, report: Report) => {
       report('furniture', furniture.id, '.massKg', 'liftable furniture needs an estimated mass');
     }
     checkFurniturePower(registry, furniture, report);
+    checkFurnitureHeat(registry, furniture, report);
     if (furniture.container) {
       checkContainerWidth({ section: 'furniture', id: furniture.id, container: furniture.container, registry, report });
       checkSlotPockets({ section: 'furniture', id: furniture.id, container: furniture.container, registry, report });

@@ -1,0 +1,151 @@
+import type { BlockEntity } from './blockEntities.ts';
+import type { FurnitureDef, ItemDef, Registry } from './content.ts';
+import type { Inventory } from './inventory.ts';
+import { defOf, type Item } from './items.ts';
+import { chargeOf } from './lights.ts';
+
+/**
+ * A standing fire on game time (`packages/deadvox/docs/heat.md`, "Standing fires"). Absent from a piece that has no
+ * burn left, so the piece with a fire always has something to burn.
+ */
+export interface FireState {
+  lit: boolean;
+  /** What is left of the unit that has already left the firebox. */
+  remainingGameMilliseconds: number;
+  /** When `remainingGameMilliseconds` was true. */
+  atGameMilliseconds: number;
+}
+
+export const burnGameMilliseconds = (burnGameSeconds: number): number => Math.round(burnGameSeconds * 1000);
+
+type HeatSource = NonNullable<FurnitureDef['heatSource']>;
+
+export const takesAsFuel = (source: HeatSource, def: ItemDef): boolean =>
+  def.fuel !== undefined && source.fuels.includes(def.fuel.kind);
+
+/** The firebox's fuel in the order it burns. A piece being worked on waits. */
+const queuedFuel = (inventory: Inventory, entity: BlockEntity): Item[] => {
+  const source = inventory.entities.defOf(entity).heatSource!;
+  return (entity.pockets?.[source.pocket] ?? [])
+    .map(({ item }) => item)
+    .filter((item) => !item.work && takesAsFuel(source, defOf(inventory.registry, item.type)));
+};
+
+const burnOf = (registry: Registry, item: Item): number =>
+  burnGameMilliseconds(defOf(registry, item.type).fuel!.burnTimeGameMinutes);
+
+/** Takes one unit out of the firebox for good; returns how long it burns, or undefined with no fuel left. */
+const feed = (inventory: Inventory, entity: BlockEntity): number | undefined => {
+  const [next] = queuedFuel(inventory, entity);
+  if (!next) {
+    return undefined;
+  }
+  const burn = burnOf(inventory.registry, next);
+  return inventory.useUp(next, 1) ? burn : undefined;
+};
+
+/** Brings one fire to `at`. A step of any length, or many short ones, ends in the same state. */
+export const settleFire = (inventory: Inventory, entity: BlockEntity, at: number): void => {
+  const { fire } = entity;
+  if (!fire?.lit) {
+    return;
+  }
+  // A debug calendar jump backwards burns nothing.
+  let elapsed = Math.max(0, at - fire.atGameMilliseconds);
+  let remaining = fire.remainingGameMilliseconds;
+  while (elapsed >= remaining) {
+    elapsed -= remaining;
+    const next = feed(inventory, entity);
+    if (next === undefined) {
+      entity.fire = undefined;
+      inventory.version += 1;
+      return;
+    }
+    remaining = next;
+  }
+  entity.fire = { lit: true, remainingGameMilliseconds: remaining - elapsed, atGameMilliseconds: at };
+};
+
+/** Brings every standing and carried fire to the command's game time. */
+export const settleFires = (inventory: Inventory): void => {
+  const at = inventory.foodClock();
+  if (at === undefined) {
+    return;
+  }
+  for (const entity of inventory.entities.heatSources()) {
+    settleFire(inventory, entity, at);
+  }
+};
+
+/** When a lit fire goes out if nothing changes, in game milliseconds of the calendar. */
+export const burnsOutAt = (inventory: Inventory, entity: BlockEntity): number | undefined => {
+  const { fire } = entity;
+  return fire?.lit
+    ? queuedFuel(inventory, entity).reduce(
+        (sum, item) => sum + burnOf(inventory.registry, item) * item.count,
+        fire.atGameMilliseconds + fire.remainingGameMilliseconds,
+      )
+    : undefined;
+};
+
+/** How long what is in a heat source would still burn from `at`, lit or not. */
+export const fuelLeftGameMilliseconds = (inventory: Inventory, entity: BlockEntity, at: number): number => {
+  const out = burnsOutAt(inventory, entity);
+  if (out !== undefined) {
+    return Math.max(0, out - at);
+  }
+  return queuedFuel(inventory, entity).reduce(
+    (sum, item) => sum + burnOf(inventory.registry, item) * item.count,
+    entity.fire?.remainingGameMilliseconds ?? 0,
+  );
+};
+
+export type LightRefusal = 'alreadyLit' | 'noFuel';
+
+/** Why a heat source can't be lit as it was last settled. Changes nothing. */
+export const lightRefusal = (inventory: Inventory, entity: BlockEntity): LightRefusal | undefined => {
+  if (entity.fire?.lit) {
+    return 'alreadyLit';
+  }
+  return entity.fire || queuedFuel(inventory, entity).length > 0 ? undefined : 'noFuel';
+};
+
+/** Lights a fire `lightRefusal` admits: what an earlier fire left burns first, else the next unit starts. */
+export const lightFire = (inventory: Inventory, entity: BlockEntity): boolean => {
+  const at = inventory.foodClock();
+  if (at === undefined || lightRefusal(inventory, entity)) {
+    return false;
+  }
+  const remaining = entity.fire?.remainingGameMilliseconds ?? feed(inventory, entity);
+  if (remaining === undefined) {
+    return false;
+  }
+  entity.fire = { lit: true, remainingGameMilliseconds: remaining, atGameMilliseconds: at };
+  inventory.version += 1;
+  return true;
+};
+
+/** Stops a settled fire's clock and keeps what is left of the unit that was burning. */
+export const putOutFire = (inventory: Inventory, entity: BlockEntity): boolean => {
+  if (!entity.fire?.lit) {
+    return false;
+  }
+  entity.fire = { ...entity.fire, lit: false };
+  inventory.version += 1;
+  return true;
+};
+
+export type IgniterRefusal = 'none' | 'spent';
+
+/** The one rule for lighting anything with an igniter: it needs one ignition's worth of charge. */
+export const igniterRefusal = (registry: Registry, item: Item | undefined): IgniterRefusal | undefined => {
+  const spec = item && defOf(registry, item.type).igniter;
+  if (!spec) {
+    return 'none';
+  }
+  return (chargeOf(registry, item!) ?? 0) < spec.perIgnition ? 'spent' : undefined;
+};
+
+export const spendIgnition = (registry: Registry, item: Item): void => {
+  item.charges = (chargeOf(registry, item) ?? 0) - defOf(registry, item.type).igniter!.perIgnition;
+};

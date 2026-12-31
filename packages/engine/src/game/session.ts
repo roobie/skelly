@@ -126,6 +126,7 @@ import { type FurniturePart, pickFurniture, pickFurnitureHit } from '../core/fur
 import type { GlassPulse } from '../core/glassHearing.ts';
 import { type GroundLie, groundLie, LEVEL_LIE } from '../core/groundLie.ts';
 import { HandlingQueue, type Job, type MoveStart, type TickResult } from '../core/handling.ts';
+import { settleFires } from '../core/heat.ts';
 import { housingPartHosts } from '../core/housingPartJob.ts';
 import { type IlluminationScene, illuminationAt, readingLightRefusal } from '../core/illumination.ts';
 import type { InteractionTarget } from '../core/interactionPick.ts';
@@ -1321,12 +1322,12 @@ export const createSession = (options: SessionOptions) => {
   });
   /** The supply a command plans on and publishes: power is brought to now first, so both see one food rate. */
   const commandSupply = (source: ColumnSource) => {
-    inventory.settlePower();
+    inventory.settleStanding();
     return columnSupply.project(source);
   };
   /** Whether such a projection would have nothing to furnish in a column, with power brought to now just the same. */
   const commandColumnTakenIn = (source: ColumnSource, cx: number, cz: number): boolean => {
-    inventory.settlePower();
+    inventory.settleStanding();
     return columnSupply.takenIn(cx, cz, source);
   };
   inventory.burial = world.rubble;
@@ -1832,6 +1833,7 @@ export const createSession = (options: SessionOptions) => {
     maxStep: 30,
     tick: (dt, time) => tickLights(gameSecondsOver(sim.clock, dt, time)),
   });
+  sim.scheduler.register({ id: 'heat', rate: 1, tick: () => settleFires(inventory) });
   const makeUnpacking = () =>
     new Unpacking(inventory, queue, feet, {
       calendar: () => sim.calendar,
@@ -2750,7 +2752,7 @@ export const createSession = (options: SessionOptions) => {
     if (!landed) {
       return 'discarded';
     }
-    inventory.settlePower();
+    inventory.settleStanding();
     if (inventory.planAdd(item, landed).ok) {
       inventory.add(item, landed);
       return 'placed';
@@ -5271,6 +5273,7 @@ export const createSession = (options: SessionOptions) => {
     /** Isolated plain-data copy of everything a save keeps. */
     snapshot: ({ worldId, characterId }: SessionSnapshotIds): Readonly<SaveSnapshot> => {
       const { motion, driver } = vehicleMotion.snapshotState();
+      settleFires(inventory);
       return snapshotSession({
         ...(motion && { vehicleMotion: motion }),
         worldId,
