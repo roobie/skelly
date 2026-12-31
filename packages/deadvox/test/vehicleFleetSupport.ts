@@ -14,8 +14,7 @@ export interface FleetBuild {
 const rolls = (content: Registry, part: string): boolean =>
   content.items.get(part)!.vehicle!.capabilities.some((capability) => capability === 'wheel' || capability === 'track');
 
-/** The builds that stand on wheels or tracks: the default packs' and every opt-in's own. */
-export const fleet = (): FleetBuild[] => {
+const buildFleet = (): FleetBuild[] => {
   const found = new Map<string, FleetBuild>();
   const add = (content: Registry) => {
     for (const { id, fittings } of content.vehicleBlueprints.values()) {
@@ -40,4 +39,15 @@ export const fleet = (): FleetBuild[] => {
     add(content);
   }
   return [...found.values()];
+};
+
+let built: readonly FleetBuild[] | undefined;
+
+/**
+ * The builds that stand on wheels or tracks: the default packs' and every opt-in's own. Building the opt-ins'
+ * registries is slow, so a test file builds them once and every caller shares them: change a copy, never these.
+ */
+export const fleet = (): readonly FleetBuild[] => {
+  built ??= buildFleet();
+  return built;
 };
