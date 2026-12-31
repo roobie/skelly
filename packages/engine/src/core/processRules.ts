@@ -45,6 +45,31 @@ export const chargeOfRecipe = (recipe: RecipeDef): Map<string, number> =>
     recipe.components.flatMap((group) => group.flatMap((part) => ('item' in part ? [[part.item, part.count]] : []))),
   );
 
+/** The recipe of this processor that takes exactly what these items come to, however they are stacked. */
+export const chargedRecipe = (registry: Registry, processor: string, items: readonly Item[]): RecipeDef | undefined => {
+  const held = new Map<string, number>();
+  for (const { type, count } of items) {
+    held.set(type, (held.get(type) ?? 0) + count);
+  }
+  return [...registry.recipes.values()].find((recipe) => {
+    if (recipe.kind !== 'process' || recipe.processor !== processor) {
+      return false;
+    }
+    const charge = chargeOfRecipe(recipe);
+    return charge.size === held.size && [...charge].every(([type, count]) => held.get(type) === count);
+  });
+};
+
+/** When a batch fired now finishes, or undefined where that is no instant the game can keep. */
+export const processDoneAt = (recipe: RecipeDef, nowGameMilliseconds: number): number | undefined => {
+  const done = nowGameMilliseconds + processDurationMs(recipe);
+  return Number.isSafeInteger(done) && done > nowGameMilliseconds ? done : undefined;
+};
+
+/** Whether a saved finish is one firing this recipe could still be waiting for. */
+export const processPending = (recipe: RecipeDef, doneAt: number, nowGameMilliseconds: number): boolean =>
+  doneAt > nowGameMilliseconds && doneAt - nowGameMilliseconds <= processDurationMs(recipe);
+
 /**
  * Where these items would lie in the processor's empty chamber, within everything the chamber accepts and can hold, or
  * undefined where they don't all fit.
