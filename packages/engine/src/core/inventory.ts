@@ -338,11 +338,11 @@ const chargingBattery = (from: Location): boolean =>
   from.kind === 'furniture' && from.entity.charging?.batteryUid === from.placed.item.uid;
 
 /**
- * A part an assembly owns, or a cable a powered piece holds, leaves only through its owner's transfer, never as a
- * craft input.
+ * A part an assembly owns, a cable a powered piece holds, or a fired processor's charge leaves only through its
+ * owner's transfer, never as a craft input.
  */
 const assemblyPart = (from: Location): boolean =>
-  from.kind === 'vehicle' || from.kind === 'housing' || from.kind === 'cable';
+  from.kind === 'vehicle' || from.kind === 'housing' || from.kind === 'cable' || from.kind === 'process';
 
 const heldInPlace = (
   registry: Registry,
@@ -353,7 +353,13 @@ const heldInPlace = (
   if (root?.kind === 'buried' || root?.kind === 'pendingPile') {
     return coreMessage(registry, 'tooFar');
   }
-  if (from.kind === 'work' || from.kind === 'pieceWork' || from.kind === 'vehicleWork' || chargingBattery(from)) {
+  if (
+    from.kind === 'work' ||
+    from.kind === 'pieceWork' ||
+    from.kind === 'vehicleWork' ||
+    from.kind === 'process' ||
+    chargingBattery(from)
+  ) {
     return coreMessage(registry, 'inWork');
   }
   if (from.kind === 'slot' || from.kind === 'housing') {
@@ -3553,6 +3559,7 @@ export class Inventory {
       case 'cable':
         return { kind: 'furniture', entity: location.entity };
       case 'pieceWork':
+      case 'process':
         return { kind: 'furniture', entity: location.entity, held: true };
       case 'vehicleWork': {
         const job = this.vehicles.get(location.vehicleId)?.work?.work;
@@ -4347,6 +4354,7 @@ export class Inventory {
     const admission =
       this.looseCargoRefusal(item, target) ??
       this.fireboxRefusal(item, target) ??
+      (target.kind === 'furniture' ? this.entities.firingRefusal(target.entity) : undefined) ??
       this.admissionRefusal(item, container, { held, count, leaving }) ??
       this.slotAdmissionRefusal(item, target, count, leaving);
     if (admission) {
@@ -4598,6 +4606,7 @@ export class Inventory {
       at.kind === 'vehicle' ||
       at.kind === 'housing' ||
       at.kind === 'cable' ||
+      at.kind === 'process' ||
       chargingBattery(at) ||
       count > item.count
     ) {
@@ -4761,6 +4770,8 @@ export class Inventory {
         throw new Error('A housed part is owned by its housing');
       case 'cable':
         throw new Error('A laid cable is owned by its piece');
+      case 'process':
+        throw new Error('A charge is owned by its processor');
       case 'slot':
         throw new Error('A fitted item is owned by its firearm');
       case 'pendingPile': {

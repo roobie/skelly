@@ -86,6 +86,13 @@ export interface CableLead {
   readonly itemUid: number;
 }
 
+/** A fired processor's batch: its charge stays owned here, out of reach, until it finishes. */
+export interface ProcessState<Node> {
+  readonly recipe: string;
+  readonly doneAtGameMilliseconds: number;
+  readonly inputs: Node[];
+}
+
 export interface BlockEntity {
   readonly uid: number;
   /** Furniture id. */
@@ -117,6 +124,8 @@ export interface BlockEntity {
   charging?: ChargingState | undefined;
   /** Only `src/core/heat.ts` writes it. */
   fire?: FireState | undefined;
+  /** Present while fired. Only `src/core/processors.ts` writes it. */
+  process?: ProcessState<Item> | undefined;
   /** A turret's head while it is not at rest. */
   turret?: TurretState | undefined;
   /** The cables whose first plug is in this piece. Only `BlockEntities` writes them. */
@@ -647,9 +656,10 @@ export class BlockEntities {
     if (ownMassKg === undefined) {
       return undefined;
     }
-    const contentsKg = (entity.pockets ?? [])
-      .flat()
-      .reduce((total, { item }) => total + weightOf(this.registry, item) / 1000, 0);
+    const contentsKg = [
+      ...(entity.pockets ?? []).flat().map(({ item }) => item),
+      ...(entity.process?.inputs ?? []),
+    ].reduce((total, item) => total + weightOf(this.registry, item) / 1000, 0);
     return ownMassKg + contentsKg;
   }
 
@@ -1550,7 +1560,7 @@ export class BlockEntities {
     if (entity.carried || this.carrying()) {
       throw new Error('Already carrying a block entity');
     }
-    const refusal = this.liftRefusal(entity);
+    const refusal = this.firingRefusal(entity) ?? this.liftRefusal(entity);
     if (refusal) {
       throw new Error(refusal);
     }
@@ -1661,6 +1671,10 @@ export class BlockEntities {
    */
   removalRefusal(entity: BlockEntity): string | undefined {
     const messages = claimed(this.registry.ui, 'interface')!.furnitureMoveMessages;
+    const firing = this.firingRefusal(entity);
+    if (firing) {
+      return firing;
+    }
     if (entity.pockets?.some((grid) => grid.length > 0) || this.housingView(entity).some(({ part }) => part)) {
       return messages.holdsItems;
     }
@@ -2606,6 +2620,11 @@ export class BlockEntities {
    * target from under the job (`packages/deadvox/DESIGN.md`, "Edits persist"). Only that job's own work item may still
    * use it. Every use path that refuses a missing piece asks.
    */
+  /** A fired processor stays where it stands, whole, until its batch is over. */
+  firingRefusal(entity: BlockEntity): string | undefined {
+    return entity.process ? claimed(this.registry.ui, 'interface')!.furnitureMoveMessages.reserved : undefined;
+  }
+
   useRefusal(entity: BlockEntity, asking?: Item): string | undefined {
     return entity.work !== undefined && entity.work !== asking
       ? claimed(this.registry.ui, 'interface')!.furnitureMoveMessages.reserved
