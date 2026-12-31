@@ -408,7 +408,8 @@ describe('placement-carrying vehicle commands', () => {
     work('remove', chosen);
     expect(inventory.locate(part)?.kind).toBe('pile');
     expect(inventory.vehicles.get(hatchback)!.fittings.some(({ item }) => item.uid === part.uid)).toBe(false);
-    expect(part.cargo).toEqual([1, 1, 1]);
+    // It keeps its footprint; in the open its height is as much as the fixture's space asks to be clear.
+    expect(part.cargo).toEqual([1, 3, 1]);
   });
   it('moves one service UID hatchback to inventory to pickup with exactly one owner, retaining placement through save', async () => {
     const { runtime, registry, inventory, hatchback, pickup, part, payload } = fixture();

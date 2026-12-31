@@ -40,7 +40,8 @@ local weightAlong = 0.8;
 local loaded(blueprint, load) = blueprint + {
   id: blueprint.id + '_loaded',
   name: blueprint.name + ', loaded',
-  fittings: blueprint.fittings + [
+  // The weights take the floor a factory cargo space reserves.
+  fittings: [fitting for fitting in blueprint.fittings if fitting.part != 'cargo_space'] + [
     {
       id: 'load_%d_%d' % [column, row],
       part: ballast.id,

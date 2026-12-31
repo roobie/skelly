@@ -93,6 +93,7 @@ export const CORE_MESSAGE_SLOTS = {
   partNeedsSupport: [],
   partSupportsOthers: [],
   partNeedsLifting: [],
+  noFloorRoom: [],
   takesNothingOffVehicle: [],
   loadNotStowed: [],
   setLoadDown: [],

@@ -476,6 +476,21 @@ costs performance, the cost is what gets solved.
   so another box starts in neutral. See `packages/engine/src/core/vehiclePartJob.ts`, `partServiceRefusal`, and
   `packages/engine/src/core/vehicleInstances.ts`, `forgetEngineState` and `forgetGearState`.
 
+### Factory spaces and moving a load
+
+Some vehicles whose beds exist to carry a load come with an empty space over most of the bed floor, leaving clear what
+the roof or canopy sinks too low over and what other parts' work needs. See
+`packages/mods/skelly.ground-vehicles/vehicles.libsonnet`, `cargoSpace`, and `test/factoryCargo.test.ts`.
+
+A loaded space goes onto another floor at its own size: its footprint, orientation and contents are what the load is
+packed in, so they stay, and only its height is worked out again for the new roof. Where a floor has several places for
+it, the work list offers the one that keeps the most height, the first in lattice order among equals, so a load is not
+squeezed under a low edge while the rest of the bed has room. A floor with no place says so before any time is spent.
+An empty space has no size, so nothing offers to fit it. See `packages/engine/src/core/inventory.ts`, `cargoPlaces`.
+
+A screen lays out a space's grid from the space itself, not from its item's definition, which has none
+(`packages/engine/src/core/cargoSpace.ts`, `itemContainer`).
+
 ### Places the factory leaves empty
 
 A blueprint can name places no factory part fills, so a player can fit one there: a steel load plate on a deck, to
@@ -562,7 +577,11 @@ through a car; see `packages/engine/src/core/scenarioRoute.ts`.
 
 A parked vehicle may stand with parts open, such as a locker's shutters up, so a site or a look fixture can show what a
 closure hides without a play step. Validation refuses a fitting its blueprint lacks or a part that does not open; see
-`packages/engine/src/core/parkedVehicles.ts`, `parkedVehicleIssues`.
+`packages/engine/src/core/parkedVehicles.ts`, `parkedVehicleIssues`. It may also stock a fitted part that holds items,
+such as a cargo space, so a look can start with a load packed. The stock is packed once, when the vehicle is first built,
+so unpacking it is not undone by a load; see `packages/engine/src/core/layoutVehicles.ts`, `registerLayoutVehicles`.
+Stock is ordinary stock, so craft escrow is refused. A `state` whose draw could take a stocked part, or what it rests
+on, is refused too, or a start would fail for some seeds only; naming the part in `wear` keeps it.
 
 ### Moving parts carry what rests on them
 

@@ -85,6 +85,7 @@
     partNeedsSupport: 'Nothing holds it there',
     partSupportsOthers: 'Another part rests on it',
     partNeedsLifting: 'It takes lifting gear',
+    noFloorRoom: 'Not enough clear floor for it',
     takesNothingOffVehicle: 'Nothing goes in while it is off a vehicle',
     loadNotStowed: 'A loaded cargo space fits no container',
     setLoadDown: 'Set the load down first',

@@ -509,6 +509,7 @@
         "noCurtain": "There's no curtain",
         "noEngine": "There's no engine",
         "noFittingPart": "I have nothing that fits there",
+        "noFloorRoom": "Not enough clear floor for it",
         "noFreeSocket": "No free socket",
         "noFuel": "No fuel",
         "noFuelTank": "There's no fuel tank",

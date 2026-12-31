@@ -58,6 +58,8 @@ export interface VehicleSiteSource {
   readonly fits: Session['crafting']['vehicleFitOptions'];
   /** The items of those fits, which nothing has to judge to mark the place. */
   readonly spares: Session['crafting']['vehicleFitSpares'];
+  /** The loose loaded cargo spaces in reach, with where each load floor of the build takes them. */
+  readonly cargoOffers: Session['crafting']['vehicleCargoOffers'];
   /** The command owner's judgement of one part service. */
   readonly service: (request: PartServiceRequest) => PartServiceOption | undefined;
   /** The job a vehicle holds. */
@@ -66,13 +68,22 @@ export interface VehicleSiteSource {
   readonly cancelRefusal: (workUid: number) => string | undefined;
   /**
    * The box, in world metres where the build is placed, that a part takes up at a place: the one fitted there, else
-   * the given spare or part type would.
+   * the given spare or part type would. `cargo` is the size a spare cargo space would take there.
    */
   readonly box: (
     vehicleId: number,
     placement: Placement,
-    part: { readonly itemUid: number } | { readonly type: string } | { readonly mount: string },
+    part:
+      | { readonly itemUid: number; readonly cargo?: [number, number, number] }
+      | { readonly type: string }
+      | { readonly mount: string },
   ) => { readonly position: Triple; readonly size: Triple } | undefined;
+  /** The size the cargo space `itemUid` takes at a place; none for another part. */
+  readonly cargoSize: (
+    vehicleId: number,
+    target: Parameters<Session['inventory']['cargoSizeAt']>[1],
+    itemUid: number,
+  ) => [number, number, number] | undefined;
   /** Why the starter would be refused; a running engine never is. */
   readonly refusal: (vehicleId: number) => StarterRefusal | undefined;
   /** What the build lacks to drive, running or not. */
@@ -127,7 +138,12 @@ const holding = (registry: Registry, item: ReadonlyView<Item>, start: number): s
 type SiteSession = Pick<Session, 'inventory'> & {
   crafting: Pick<
     Session['crafting'],
-    'previewPartService' | 'previewVehicleWork' | 'vehicleFitOptions' | 'vehicleFitSpares' | 'options'
+    | 'previewPartService'
+    | 'previewVehicleWork'
+    | 'vehicleCargoOffers'
+    | 'vehicleFitOptions'
+    | 'vehicleFitSpares'
+    | 'options'
   >;
 };
 
@@ -198,7 +214,8 @@ export const vehicleSiteSource = (
   /** What gives an empty place its shape: the spare or part type named, else any part that goes on the mount. */
   const standIn = (part: Parameters<VehicleSiteSource['box']>[2]): Item | undefined => {
     if ('itemUid' in part) {
-      return inventory.itemByUid(part.itemUid);
+      const item = inventory.itemByUid(part.itemUid);
+      return item && part.cargo ? { ...item, cargo: part.cargo } : item;
     }
     if ('type' in part) {
       return shaped(part.type);
@@ -218,6 +235,7 @@ export const vehicleSiteSource = (
     item: (itemUid) => inventory.itemByUid(itemUid)!,
     fits: (target) => crafting.vehicleFitOptions(target),
     spares: (target) => crafting.vehicleFitSpares(target),
+    cargoOffers: (vehicleId) => crafting.vehicleCargoOffers(vehicleId),
     service: (request) => crafting.previewPartService(request),
     job: (vehicleId) => crafting.previewVehicleWork(vehicleId),
     cancelRefusal: (workUid) => {
@@ -241,6 +259,7 @@ export const vehicleSiteSource = (
         { build: vehicle, built: inventory.vehicles.builtRevision },
       );
     },
+    cargoSize: (vehicleId, target, itemUid) => inventory.cargoSizeAt(vehicleId, target, itemUid),
     refusal: (vehicleId) => {
       const running = inventory.vehicles.driven(vehicleId)?.powertrain?.running;
       return running ? undefined : starterRefusal(registry, inventory.vehicles.get(vehicleId)!);
@@ -374,6 +393,12 @@ const heldServices = ({ source, vehicleId }: Context): SiteService[] => {
 };
 
 type Fitting = VehicleView['fittings'][number];
+/** Whether an add-on's part asks for work of its own. */
+const addOnWork = (registry: Registry, { item }: Fitting): boolean => {
+  const part = registry.items.get(item.type)?.vehicle;
+  return part?.addon !== undefined && part.service !== undefined;
+};
+
 /** The part a site holds, as the site shows it. */
 const shownPart = ({ source }: Context, { item }: Fitting): NonNullable<WorkSite['part']> => ({
   name: source.partName(item.uid),
@@ -463,6 +488,46 @@ const vacantSite = (
     });
     return [{ row, start: undefined }, ...services];
   });
+};
+
+/** A loose loaded cargo space offered a place on one of the build's load floors, or told that floor has no room. */
+const cargoSite = (
+  context: Context,
+  { id, itemUid, placement, cargo }: ReturnType<VehicleSiteSource['cargoOffers']>[number],
+): WorkSite => {
+  const { source } = context;
+  const { registry } = source;
+  const site = { id, name: source.partName(itemUid), kept: true };
+  if (!placement) {
+    const row = plainRow({
+      id: `part:${id}:fit`,
+      itemName: site.name,
+      kind: 'fit_part',
+      reason: coreMessage(registry, 'noFloorRoom'),
+    });
+    return readLater(
+      site,
+      () => undefined,
+      () => [{ row, start: undefined }],
+    );
+  }
+  const at = { id, ...placement };
+  const target = targetAt(context, at);
+  return readLater(
+    site,
+    anchorAt(context, at, () => ({ itemUid, ...(cargo ? { cargo } : {}) })),
+    () => {
+      const option = source.service({ target, operation: 'fit', itemUid });
+      return option
+        ? [
+            {
+              row: partServiceRow(registry, option),
+              start: { kind: 'craft.service-part', target, operation: 'fit', itemUid },
+            },
+          ]
+        : [];
+    },
+  );
 };
 
 /** The part the factory fits at a place. */
@@ -604,15 +669,26 @@ const statusOf = (context: Context): string[] => {
 };
 
 /**
- * A build's work sites: its authored sites, the fitted add-ons no authored site covers, and the place of a held job
- * neither covers. The held job's site leads. An empty site that takes no parts is listed only where the status lines
- * name its part, and a place the factory left empty only while a spare for it is offered.
+ * A build's work sites: its authored sites, the fitted add-ons no authored site covers, the places offered to a loose
+ * loaded cargo space, and the place of a held job none of those covers. The held job's site leads. An empty site that
+ * takes no parts is listed only where the status lines name its part, and a place the factory left empty only while a
+ * spare for it is offered.
  */
 const sitesOf = (context: Context): WorkSite[] => {
-  const { source, vehicle } = context;
+  const { source, vehicle, vehicleId } = context;
   const { registry } = source;
   const job = vehicle.work?.work;
   const held = job?.kind === 'partService' && job.site.kind === 'vehicle' ? { ...job, target: job.site.target } : null;
+  /** A held fit's escrowed spare, at the size it will have once in; else the part leaving, by its type. */
+  const heldPart = () => {
+    const [spare] = held!.components;
+    if (!spare) {
+      return { type: held!.part };
+    }
+    const target = { id: held!.target.id, ...copyVehicleWorkPlacement(held!.target) };
+    const cargo = source.cargoSize(vehicleId, target, spare.uid);
+    return { itemUid: spare.uid, ...(cargo ? { cargo } : {}) };
+  };
   const fittings = new Map(vehicle.fittings.map((fitting) => [fitting.id, fitting]));
   const start = startOf(registry, vehicle);
   const faultAt = partFaults(context);
@@ -624,17 +700,17 @@ const sitesOf = (context: Context): WorkSite[] => {
     const name = service && site.site ? vehicleSiteName(registry, site.site) : undefined;
     const isHeld = held?.target.id === site.id;
     if (fitted) {
-      return [filledSite(context, { placement: site, fitted, name, workable: service !== undefined, start }, isHeld)];
+      // A factory add-on has no work of its site's own, so it comes off by its part's.
+      const workable = service !== undefined || addOnWork(registry, fitted);
+      return [filledSite(context, { placement: site, fitted, name, workable, start }, isHeld)];
     }
     if (!(service && name)) {
       return unworked(site);
     }
     if (isHeld) {
       return [
-        readLater(
-          { id: site.id, name, ...faultAt(site.id), kept: true },
-          anchorAt(context, site, () => ({ type: held.part })),
-          () => heldServices(context),
+        readLater({ id: site.id, name, ...faultAt(site.id), kept: true }, anchorAt(context, site, heldPart), () =>
+          heldServices(context),
         ),
       ];
     }
@@ -661,7 +737,8 @@ const sitesOf = (context: Context): WorkSite[] => {
         held?.target.id === fitted.id,
       ),
     );
-  const sites = [...authored, ...addOns];
+  const offers = vehicle.work ? [] : source.cargoOffers(vehicleId).map((offer) => cargoSite(context, offer));
+  const sites = [...authored, ...addOns, ...offers];
   if (held && !sites.some(({ id }) => id === held.target.id)) {
     const site = {
       id: held.target.id,
@@ -671,13 +748,7 @@ const sitesOf = (context: Context): WorkSite[] => {
       ...faultAt(held.target.id),
       kept: true,
     };
-    sites.push(
-      readLater(
-        site,
-        anchorAt(context, held.target, () => ({ type: held.part })),
-        () => heldServices(context),
-      ),
-    );
+    sites.push(readLater(site, anchorAt(context, held.target, heldPart), () => heldServices(context)));
   }
   return sites.sort((a, b) => Number(b.id === held?.target.id) - Number(a.id === held?.target.id));
 };

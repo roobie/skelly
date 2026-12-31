@@ -189078,6 +189078,13 @@
             "provider": "truck_battery_tray"
           },
           "supportedBy": ["battery_tray"]
+        },
+        {
+          "at": [0, 0.90625, -2],
+          "cargo": [14, 20, 8],
+          "id": "bed_cargo",
+          "part": "cargo_space",
+          "supportedBy": ["bed_floor"]
         }
       ],
       "id": "light_tactical_vehicle",

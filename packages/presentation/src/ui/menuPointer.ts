@@ -6,7 +6,7 @@
 
 import { placeFactDetail } from './factDetailPlacement.ts';
 import { focusableAround } from './focus.ts';
-import { wheelPane, wheelPixels } from './wheel.ts';
+import { scrollByWheel } from './wheel.ts';
 
 /** The input state the cursor needs; `Input` satisfies it. */
 interface MenuPointerInput {
@@ -226,11 +226,7 @@ export const mountMenuPointer = ({ input, canvas, cursor }: MenuPointerOptions):
       if (toWheelOwner(event, target)) {
         return;
       }
-      const pane = wheelPane(target, { x: event.deltaX, y: event.deltaY });
-      if (pane) {
-        pane.scrollTop += wheelPixels(event.deltaY, event.deltaMode, pane.clientHeight);
-        pane.scrollLeft += wheelPixels(event.deltaX, event.deltaMode, pane.clientWidth);
-      } else if (!input.locked) {
+      if (!(scrollByWheel(target, event) || input.locked)) {
         return;
       }
       // Consume even at a pane's edge: neither page scroll nor the build wheel should leak through.

@@ -7,7 +7,7 @@ import type { Actor, ActorState } from './actorState.ts';
 import type { CellRepair } from './blockDamage.ts';
 import { BlockEntities, type BlockEntity, type EntitySpec } from './blockEntities.ts';
 import { claimed } from './capabilities.ts';
-import { cargoGrid, cargoSpaceItem, fitIssue } from './cargoSpace.ts';
+import { cargoSpaceItem, fitIssue, footprintSpots, itemContainer, placementRegion, roomHeight } from './cargoSpace.ts';
 import { DEFAULT_HANDED_CHARACTER, dominantSide, type HandedCharacter, offSide } from './character.ts';
 import { compareCodeUnits } from './codeUnitOrder.ts';
 import { batteryCapacityMicrojoules } from './consumable.ts';
@@ -129,7 +129,7 @@ import { freezeSnapshot } from './snapshotData.ts';
 import { humanBodyDimensions } from './spawnClearance.ts';
 import { slotRefusal } from './stowage.ts';
 import type { GameSeconds } from './time.ts';
-import { placeFitting } from './vehicleBlueprint.ts';
+import { type PlacedFitting, placeFitting } from './vehicleBlueprint.ts';
 import { admitDrive } from './vehicleDriveline.ts';
 import {
   blueprintSites,
@@ -254,6 +254,15 @@ export type Target =
   | { kind: 'pocket'; owner: Item; pocket: number; at?: Spot; ontoUid?: number; reserved?: true }
   | { kind: 'pile'; pos: Vec3; at?: Spot; ontoUid?: number; reserved?: true }
   | { kind: 'furniture'; entity: BlockEntity; pocket: number; at?: Spot; ontoUid?: number; reserved?: true };
+
+/** A load floor of a build and where on it a loaded cargo space goes; no placement where the floor has no room. */
+export interface CargoPlace {
+  readonly id: string;
+  readonly support: string;
+  readonly placement: VehicleWorkPlacement | undefined;
+  /** The size the space takes there. */
+  readonly cargo: [number, number, number] | undefined;
+}
 
 export interface VehicleTransfer {
   placement: VehicleWorkPlacement;
@@ -1312,6 +1321,11 @@ export class Inventory {
     if (finishes) {
       this.settleFood(item, from);
     }
+    const { cargo } = item;
+    const sized = this.sizedCargo(this.placedBeside(vehicle, item.uid), placement, item);
+    if (sized) {
+      item.cargo = sized;
+    }
     const refusal = this.replaceVehicle(
       vehicleId,
       this.vehicleBuild(vehicle, [...vehicle.fittings, { ...copyVehiclePlacement(placement), item }], {
@@ -1320,6 +1334,9 @@ export class Inventory {
       'partDoesNotFit',
     );
     if (refusal) {
+      if (cargo) {
+        item.cargo = cargo;
+      }
       return refusal;
     }
     if (!finishes) {
@@ -1493,8 +1510,24 @@ export class Inventory {
     item: Item,
     drive: VehicleInstance['sites'][number]['drive'],
   ): boolean {
-    const present = vehicle.fittings
-      .filter(({ item: owned }) => owned.uid !== item.uid)
+    const present = this.placedBeside(vehicle, item.uid);
+    const cargo = this.sizedCargo(present, target, item);
+    const candidate = placeFitting(this.registry, {
+      ...target,
+      ...(drive ? { drive } : {}),
+      part: item.type,
+      ...(cargo ? { cargo } : {}),
+    });
+    return (
+      !fitIssue(present, candidate, claimed(this.registry.inventory, 'player')!.cellMetres) &&
+      admitDrive(vehicle.sites, [...present, candidate]).ok
+    );
+  }
+
+  /** The build's parts as placed, without the item `itemUid`. */
+  private placedBeside(vehicle: VehicleInstance, itemUid: number): PlacedFitting[] {
+    return vehicle.fittings
+      .filter(({ item }) => item.uid !== itemUid)
       .map((entry) =>
         placeFitting(this.registry, {
           id: entry.id,
@@ -1504,16 +1537,67 @@ export class Inventory {
           ...(entry.item.cargo ? { cargo: [...entry.item.cargo] } : {}),
         }),
       );
-    const candidate = placeFitting(this.registry, {
-      ...target,
-      ...(drive ? { drive } : {}),
-      part: item.type,
-      ...(item.cargo ? { cargo: [...item.cargo] } : {}),
+  }
+
+  /**
+   * The size `item` takes at `target` beside `present`: a cargo space keeps its footprint, at the height the room over
+   * its floor there allows, so a load is not held to the roof it was last under. Other parts have none.
+   */
+  private sizedCargo(
+    present: readonly PlacedFitting[],
+    target: VehicleWorkTarget,
+    { type, cargo }: Item,
+  ): [number, number, number] | undefined {
+    if (!cargo || target.supportedBy.length !== 1) {
+      return cargo && [...cargo];
+    }
+    const low = placeFitting(this.registry, { ...target, part: type, cargo: [cargo[0], 1, cargo[2]] });
+    const height = roomHeight(present, low, claimed(this.registry.inventory, 'player')!.cellMetres);
+    return [cargo[0], height, cargo[2]];
+  }
+
+  /**
+   * Where the loaded cargo space `itemUid` can go on vehicle `vehicleId`, one entry for each of its load floors: the
+   * place on the floor that takes it with the most height, and none where the floor has no room. Kept as the fit
+   * answers are, since the work list asks on every redraw and the search is costly.
+   */
+  cargoPlaces(vehicleId: number, itemUid: number): readonly CargoPlace[] {
+    const vehicle = this.vehicles.get(vehicleId);
+    const item = this.itemByUid(itemUid);
+    const addon = item && this.registry.items.get(item.type)?.vehicle?.addon;
+    if (!(vehicle && item?.cargo && addon && this.registry.items.get(item.type)?.vehicle?.cargoSpace)) {
+      return [];
+    }
+    const [width, , depth] = item.cargo;
+    const key = JSON.stringify(['places', itemUid, item.type, width, depth]);
+    return this.fits.get(this.vehicles, vehicleId, key, () => this.findCargoPlaces(vehicleId, item, addon));
+  }
+
+  private findCargoPlaces(vehicleId: number, item: Item, addon: NonNullable<PlacedFitting['addon']>): CargoPlace[] {
+    const vehicle = this.vehicles.get(vehicleId)!;
+    const cell = claimed(this.registry.inventory, 'player')!.cellMetres;
+    const present = this.placedBeside(vehicle, item.uid);
+    return present.flatMap(({ id: support }): CargoPlace[] => {
+      const floor = placementRegion(present, support, cell, addon);
+      if (!floor) {
+        return [];
+      }
+      const id = `cargo_${item.uid}_${support}`;
+      for (const at of footprintSpots(floor, item.cargo!, { addon, cellMetres: cell })) {
+        const placement: VehicleWorkPlacement = { at, supportedBy: [support] };
+        if (this.fitsAmongParts(vehicleId, { id, ...placement }, item, undefined)) {
+          return [{ id, support, placement, cargo: this.sizedCargo(present, { id, ...placement }, item)! }];
+        }
+      }
+      return [{ id, support, placement: undefined, cargo: undefined }];
     });
-    return (
-      !fitIssue(present, candidate, claimed(this.registry.inventory, 'player')!.cellMetres) &&
-      admitDrive(vehicle.sites, [...present, candidate]).ok
-    );
+  }
+
+  /** The size the cargo space `itemUid` takes at `target` on the build; none for another part. */
+  cargoSizeAt(vehicleId: number, target: VehicleWorkTarget, itemUid: number): [number, number, number] | undefined {
+    const vehicle = this.vehicles.get(vehicleId);
+    const item = this.itemByUid(itemUid);
+    return vehicle && item && this.sizedCargo(this.placedBeside(vehicle, itemUid), target, item);
   }
 
   /** `rest` says where the build comes to stand, once it is known what it is made of. */
@@ -2089,12 +2173,9 @@ export class Inventory {
     }
   }
 
-  /** The grid of a pocket, from the owner's type. */
+  /** The grid of a pocket, from the owner's container (`cargoSpace.ts`, `itemContainer`). */
   pocketGrid(owner: Item, pocket: number): GridSize {
-    const def = defOf(this.registry, owner.type);
-    const container =
-      owner.cargo && def.vehicle?.cargoSpace ? cargoGrid(owner.cargo, def.vehicle.cargoSpace) : def.container;
-    const spec = container?.pockets[pocket];
+    const spec = itemContainer(this.registry, owner)?.pockets[pocket];
     if (!spec) {
       throw new Error(`${owner.type} has no pocket ${pocket}`);
     }
@@ -2105,10 +2186,7 @@ export class Inventory {
   }
 
   pocketHandling(owner: Item, pocket: number): number {
-    const def = defOf(this.registry, owner.type);
-    const container =
-      owner.cargo && def.vehicle?.cargoSpace ? cargoGrid(owner.cargo, def.vehicle.cargoSpace) : def.container;
-    return container?.pockets[pocket]?.handlingSimSeconds ?? 0;
+    return itemContainer(this.registry, owner)?.pockets[pocket]?.handlingSimSeconds ?? 0;
   }
 
   /** Where an item is, searching hands, worn items, piles and every pocket inside them. */
@@ -4381,7 +4459,7 @@ export class Inventory {
     if (target.kind === 'furniture') {
       return this.entities.defOf(target.entity).container;
     }
-    return target.kind === 'pocket' ? defOf(this.registry, target.owner.type).container : undefined;
+    return target.kind === 'pocket' ? itemContainer(this.registry, target.owner) : undefined;
   }
 
   /** Whether the target is a stockpile container, where materials stack; carried, they stay single. */
@@ -5091,9 +5169,7 @@ const validateInventoryTree = (
     const def = defOf(registry, item.type);
     assertItemCount(def, item.count, inStockpile(registry, location));
     assertSavedLiquidContents(registry, item);
-    const container =
-      item.cargo && def.vehicle?.cargoSpace ? cargoGrid(item.cargo, def.vehicle.cargoSpace) : def.container;
-    pockets(item.type, item.pockets, container?.pockets, def.container);
+    pockets(item.type, item.pockets, itemContainer(registry, item)?.pockets, def.container);
     if (defOf(registry, item.type).workInProgress && !item.work) {
       throw new Error('Missing craft work payload');
     }

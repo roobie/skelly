@@ -70,6 +70,8 @@ const states = [...registry.vehicleStates.values()];
 /** What a wreck may not keep all of: without one of these it does not drive off. */
 const NEEDED_TO_DRIVE: readonly string[] = ['wheel', 'battery', 'power', 'transmission'];
 
+/** The fitting the military builds name their cargo space. */
+const BED_SPACE = 'bed_cargo';
 const roleOf = (part: string) => registry.items.get(part)!.vehicle!;
 const blueprintOf = (id: string): Blueprint => registry.vehicleBlueprints.get(id)!;
 const car = blueprintOf('hatchback');
@@ -1050,6 +1052,31 @@ describe('what may be parked', () => {
     const paths = (from: Registry) =>
       parkedVehicleIssues(from, [{ blueprint: car.id, placementKey: 'probe' }]).map(([, path]) => path);
     expect([paths(registry), paths(content)]).toEqual([[], ['.blueprint']]);
+  });
+
+  it('refuses stock that is craft escrow or more than one stack', () => {
+    const escrow = [...registry.items.values()].find(({ workInProgress }) => workInProgress)!;
+    const single = [...registry.items.values()].find(({ stack, workInProgress }) => !(stack || workInProgress))!;
+    const stocked = (item: string, count = 1) =>
+      issues({
+        blueprint: 'light_tactical_vehicle',
+        placementKey: 'probe',
+        stock: { [BED_SPACE]: [{ item, count }] },
+      });
+    expect(stocked(single.id)).toEqual([]);
+    expect(stocked(single.id, 2)).toContain(`.stock.${BED_SPACE}`);
+    expect(stocked(escrow.id)).toContain(`.stock.${BED_SPACE}`);
+  });
+
+  it('refuses stock on a part the state could take with what it rests on', () => {
+    const state = fixtureState({ structure: { gone: 0.01 } }, ['structure']);
+    const parked = { blueprint: 'light_tactical_vehicle', placementKey: 'probe' };
+    const [item] = registry.items.keys();
+    const stock = { [BED_SPACE]: [{ item: item! }] };
+    const path = `.stock.${BED_SPACE}`;
+    expect(issuesWith(state, parked)).not.toContain(path);
+    expect(issuesWith(state, { ...parked, stock })).toContain(path);
+    expect(issuesWith(state, { ...parked, stock, wear: { [BED_SPACE]: 0.5 } })).not.toContain(path);
   });
 
   it('refuses a state whose takings the placement keeps by hand', () => {

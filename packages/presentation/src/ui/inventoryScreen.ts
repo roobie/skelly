@@ -24,6 +24,7 @@ import {
   type Inventory,
   type Item,
   inventoryPocket,
+  itemContainer,
   itemSize,
   jobName,
   LIGHT_MOUNT_SLOT,
@@ -92,6 +93,8 @@ const cellPx = (node: Element): number => {
   return CELL_REM * Number.parseFloat(defaultView!.getComputedStyle(documentElement).fontSize);
 };
 const EMPTY_DROP_GRID: GridSize = { w: 2, h: 2 };
+/** How fast a grid scrolls under a drag held at its edge: quick to cross a truck's bed, slow enough to stop on a column. */
+const EDGE_SCROLL_CELLS_PER_SECOND = 8;
 
 const inventoryControlVisible = (node: HTMLElement): boolean => {
   if (
@@ -210,6 +213,8 @@ interface Drag {
   /** Keep the receiver fixed while dragging onto a service target. */
   card: Item | undefined;
   position?: [number, number];
+  /** Where the pointer last was, so a grid can scroll and the preview follow while the pointer holds still. */
+  pointer?: [number, number];
   hover?: (({ target: Target } | { device: Item } | { receiver: Item }) & { ok: boolean; reason: string }) | undefined;
 }
 
@@ -255,6 +260,9 @@ interface BagViewModel {
   readonly chosen: boolean;
   readonly selected: boolean;
   readonly label: string;
+  readonly weight: string | undefined;
+  /** Why nothing goes in, where nothing does. */
+  readonly note: string | undefined;
   readonly pockets: readonly PocketViewModel[];
 }
 
@@ -508,6 +516,8 @@ const bagTemplate = (bag: BagViewModel, chooseTarget: (key: string) => void): Te
           chooseTarget(key);
         }
       }}>${bag.label}</label>
+      ${bag.weight ? html`<span class="inv-pocket-label inv-load-weight">${bag.weight}</span>` : nothing}
+      ${bag.note ? html`<span class="inv-pocket-label inv-load-note">${bag.note}</span>` : nothing}
       <div class="inv-pockets">${bag.pockets.map(pocketTemplate)}</div>
     </div>
   `;
@@ -1016,6 +1026,7 @@ export class InventoryScreen {
   private readonly dragRoot: HTMLElement;
   private readonly inv: Pick<
     Inventory,
+    | 'takesNothing'
     | 'canReachCell'
     | 'cellRepair'
     | 'rubble'
@@ -1075,12 +1086,14 @@ export class InventoryScreen {
   private drawn = '';
   private needsDrawn = '';
   private wakeDrawn = '';
-  private revealedSelectionUid: number | undefined;
+  /** The selected item and where it was drawn when last scrolled into view. */
+  private revealedSelection: string | undefined;
   private inspectedUid: number | undefined;
   /** The player's chosen split; a narrow window clamps only what it applies, so widening restores the choice. */
   private splitRatio = 0.5;
   private splitDrag: { startX: number; startRatio: number; bounds: SplitBounds } | undefined;
   private drag: Drag | undefined;
+  private edgeScrolledAt = 0;
   /** What the player typed into the find field; items it doesn't match are dimmed, not hidden. */
   private findQuery = '';
   private matchSelectionToFind = false;
@@ -1092,6 +1105,7 @@ export class InventoryScreen {
     root: HTMLElement,
     inv: Pick<
       Inventory,
+      | 'takesNothing'
       | 'canReachCell'
       | 'cellRepair'
       | 'rubble'
@@ -1152,6 +1166,8 @@ export class InventoryScreen {
       { closeText: () => this.text().viewerClose, bindings },
     );
     root.addEventListener('pointerdown', (e) => this.pointerDown(e));
+    // Captured, since a scroll event does not bubble.
+    root.addEventListener('scroll', () => this.hoverAgain(), true);
     root.addEventListener('dblclick', (e) => {
       if (e.button !== 0) {
         return;
@@ -1289,7 +1305,7 @@ export class InventoryScreen {
     this.tabs.close();
     this.world = undefined;
     this.cellWorld = undefined;
-    this.revealedSelectionUid = undefined;
+    this.revealedSelection = undefined;
     this.inspectedUid = undefined;
     this.findQuery = '';
     this.root.hidden = true;
@@ -1371,6 +1387,7 @@ export class InventoryScreen {
     } else {
       this.gestures.update(at);
     }
+    this.scrollDraggedEdge(at);
     const piles = this.hooks
       .nearby()
       .map((p) => p.pos.join(','))
@@ -1958,12 +1975,7 @@ export class InventoryScreen {
     this.wakeDrawn = '';
     this.renderStatus();
     this.renderQueue();
-    const selectedUid = this.selected?.uid;
-    if (selectedUid === undefined) {
-      this.revealedSelectionUid = undefined;
-    } else if (selectedUid !== this.revealedSelectionUid && this.scrollSelectedItemIntoView()) {
-      this.revealedSelectionUid = selectedUid;
-    }
+    this.revealSelection();
     this.syncSplitterToLayout();
     this.viewer.sync(
       (uid) => this.byUid.get(uid),
@@ -1999,22 +2011,32 @@ export class InventoryScreen {
     splitter?.setAttribute('aria-valuenow', countText(applied * 100));
   }
 
-  private scrollSelectedItemIntoView(): boolean {
+  /**
+   * Scrolls the selected item into view when it is newly selected or has moved, and not on other redraws, which
+   * would undo the player's own scrolling.
+   */
+  private revealSelection(): void {
     if (!this.selected) {
-      return false;
+      this.revealedSelection = undefined;
+      return;
     }
     const selectedUid = String(this.selected.uid);
     const row = [...this.root.querySelectorAll<HTMLElement>('.inv-item[data-uid]')].find(
       (candidate) => candidate.dataset.uid === selectedUid,
     );
     if (!row?.getClientRects().length) {
-      return false;
+      return;
     }
+    // The list it is drawn in and its spot there.
+    const place = `${selectedUid}|${row.closest<HTMLElement>('[data-target]')?.dataset.target}|${row.getAttribute('style')}`;
+    if (place === this.revealedSelection) {
+      return;
+    }
+    this.revealedSelection = place;
     for (let parent = row.parentElement; parent; parent = parent.parentElement) {
       scrollItemWithinAncestor(row, parent, 'x');
       scrollItemWithinAncestor(row, parent, 'y');
     }
-    return true;
   }
 
   private bodyViewModel(): InventoryScreenViewModel['body'] {
@@ -2192,12 +2214,15 @@ export class InventoryScreen {
       chosen: this.targetKey === key,
       selected: this.selectedContainer === key,
       label,
+      // A cargo space has no item cell of its own to weigh it by, and off a vehicle it takes nothing more.
+      weight: item.cargo ? kg(this.text(), weightOf(this.inv.registry, item)) : undefined,
+      note: this.inv.takesNothing(item),
       pockets: this.pocketsViewModel(item),
     };
   }
 
   private pocketsViewModel(owner: Item): PocketViewModel[] {
-    const specs = defOf(this.inv.registry, owner.type).container?.pockets ?? [];
+    const specs = itemContainer(this.inv.registry, owner)?.pockets ?? [];
     const text = this.text();
     return specs.map((spec, i) => ({
       label: fillText(text.pocketReach, {
@@ -2525,8 +2550,9 @@ export class InventoryScreen {
       );
     }
     lines.push(...this.hooks.describe(item));
-    if (def.container) {
-      const sizes = def.container.pockets.flatMap((p) =>
+    const container = itemContainer(this.inv.registry, item);
+    if (container) {
+      const sizes = container.pockets.flatMap((p) =>
         p.grid ? [fillText(text.pocketSize, { width: countText(p.grid[0]), height: countText(p.grid[1]) })] : [],
       );
       if (sizes.length > 0) {
@@ -2638,8 +2664,45 @@ export class InventoryScreen {
     const left = e.clientX - drag.grab[0];
     const top = e.clientY - drag.grab[1];
     drag.position = [left, top];
+    drag.pointer = [e.clientX, e.clientY];
     this.renderDrag();
     this.hover(e.clientX, e.clientY, left, top);
+  }
+
+  /** Previews the drop again where the pointer rests, since what is under it moves when a grid scrolls. */
+  private hoverAgain(): void {
+    const { drag } = this;
+    if (!drag?.pointer) {
+      return;
+    }
+    const [x, y] = drag.pointer;
+    this.hover(x, y, x - drag.grab[0], y - drag.grab[1]);
+  }
+
+  /** Scrolls a grid wider than its pane while a drag is held within half a cell of its left or right edge. */
+  private scrollDraggedEdge(at: number): void {
+    // A slow frame scrolls no further than a tenth of a second would, so the grid never leaps past the edge.
+    const seconds = Math.min(Math.max(0, at - this.edgeScrolledAt), 100) / 1000;
+    this.edgeScrolledAt = at;
+    const pointer = this.drag?.pointer;
+    if (!pointer) {
+      return;
+    }
+    const [x, y] = pointer;
+    const grid = document
+      .elementsFromPoint(x, y)
+      .map((node) => node.closest<HTMLElement>('.inv-pocket'))
+      .find((node) => node !== null && this.root.contains(node));
+    if (!grid) {
+      return;
+    }
+    const cell = cellPx(grid);
+    const bounds = grid.getBoundingClientRect();
+    if (x < bounds.left + cell / 2) {
+      grid.scrollLeft -= cell * EDGE_SCROLL_CELLS_PER_SECOND * seconds;
+    } else if (x > bounds.right - cell / 2) {
+      grid.scrollLeft += cell * EDGE_SCROLL_CELLS_PER_SECOND * seconds;
+    }
   }
 
   private pointerUp(e: PointerEvent): void {

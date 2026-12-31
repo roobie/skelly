@@ -5,9 +5,10 @@ import { scale } from './snapshotTestSupport.ts';
 type Source = Parameters<typeof vehicleSiteSource>[0];
 
 /** A command owner that offers nothing, for reads of a build that no body is working on. */
-const noService: Source['crafting'] = {
+export const noService: Source['crafting'] = {
   previewPartService: () => undefined,
   previewVehicleWork: () => undefined,
+  vehicleCargoOffers: () => [],
   vehicleFitOptions: () => ({ fits: [], nearMisses: [] }),
   vehicleFitSpares: () => [],
   options: () => [],

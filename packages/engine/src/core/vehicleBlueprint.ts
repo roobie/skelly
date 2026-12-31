@@ -801,8 +801,7 @@ const blueprintIssues = (
     ...brakeIssues(registry, fittings),
     ...fuelIssues(registry, fittings),
     ...coverIssues(registry, fittings),
-    // Placing a factory cargo space needs the cell size, without which `placementIssues` has no say either.
-    ...(cellMetres === undefined ? [] : emptySiteIssues(registry, blueprint, unsound)),
+    ...emptySiteIssues(registry, blueprint, unsound),
   ];
 };
 
@@ -1236,10 +1235,9 @@ const partBody = (fitting: VehicleFittingDef, named: Readonly<ModelParts>): Body
  * model, which only a loose one shows. `cargoSpace.ts` snaps that block onto its load floor's lattice.
  */
 const cargoBody = (registry: Registry, fitting: VehicleFittingDef, [x, y, z]: CargoCells): Body => {
-  const cell = claimed(registry.inventory, 'player')?.cellMetres;
-  if (cell === undefined) {
-    throw new Error(`Fitting ${fitting.id} is a cargo space, which needs the inventory cell size`);
-  }
+  // Content validation places parts even when the inventory's own content is refused, and must report that rather
+  // than throw: `placementIssues` does, so here the space just takes no room.
+  const cell = claimed(registry.inventory, 'player')?.cellMetres ?? 0;
   return {
     centreOfMass: place(fitting, [0, (y * cell) / 2, 0]),
     collision: [],

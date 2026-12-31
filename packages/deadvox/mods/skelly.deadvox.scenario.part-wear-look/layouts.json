@@ -659,6 +659,7 @@
             "battery": 0.75,
             "battery_tray": 0.75,
             "bed": 0.75,
+            "bed_cargo": 0.75,
             "bed_floor": 0.75,
             "bench": 0.75,
             "bonnet": 0.75,
@@ -726,6 +727,7 @@
             "battery": 0.92,
             "battery_tray": 0.92,
             "bed": 0.92,
+            "bed_cargo": 0.92,
             "bed_floor": 0.92,
             "bench": 0.92,
             "bonnet": 0.92,
@@ -791,6 +793,7 @@
           "wear": {
             "battery": 0.8,
             "battery_tray": 0.8,
+            "bed_cargo": 0.8,
             "bed_floor": 0.8,
             "bonnet": 0.8,
             "brush_guard": 0.8,
