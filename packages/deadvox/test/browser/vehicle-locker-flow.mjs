@@ -665,40 +665,61 @@ const crossCargoGrid = async (page, listed, { space, columns, output }) => {
   await landedAt(cut.column);
   await whollyInView();
 
-  // Held at the right edge, turned so that it cannot fit the last column.
+  /**
+   * Holds the drag in the right half of the last column until the grid has scrolled to its far side, where a refused
+   * preview must leave it at rest. Returns the column the preview starts in.
+   * @param {string} shot
+   */
+  const restsRefused = async (shot) => {
+    await moveDrawnCursor(page, { x: view.x + view.width - cell / 4, y: top });
+    const own = await pocket.evaluate((/** @type {HTMLElement} */ node) => {
+      const grid = /** @type {HTMLElement} */ (node.querySelector('.inv-grid'));
+      return grid.offsetWidth - node.clientWidth;
+    });
+    await page.waitForFunction(
+      ({ uid, end }) => {
+        const node = document.querySelector(`#inventory [data-put-container="item:${uid}"] .inv-pocket`);
+        return node && node.scrollLeft >= end - 1;
+      },
+      { uid: space, end: own },
+    );
+    const rested = await pocket.evaluate(async (/** @type {HTMLElement} */ node) => {
+      const grid = /** @type {HTMLElement} */ (node.querySelector('.inv-grid'));
+      const seen = [];
+      for (let frame = 0; frame < 30; frame++) {
+        await new Promise(requestAnimationFrame);
+        seen.push(Math.round(node.scrollLeft));
+      }
+      /** @param {string} name */
+      const cells = (name) => Number.parseFloat(grid.style.getPropertyValue(name)) / 3;
+      const start = cells('--preview-left');
+      return { seen, refused: grid.classList.contains('drop-no'), start, reach: start + cells('--preview-width') };
+    });
+    assert.ok(rested.refused && rested.reach > columns, 'a refused preview reaches past the last column');
+    assert.deepEqual([...new Set(rested.seen)], [Math.round(own)], 'the grid rests at its own far side');
+    if (output) {
+      await page.screenshot({ path: join(output, shot) });
+    }
+    return rested.start;
+  };
+
+  // Held by its left edge, so that the preview starts past the last column.
+  const box = await row.boundingBox();
+  assert.ok(box, 'the dropped item is drawn');
+  await moveDrawnCursor(page, { x: box.x + 3, y: box.y + box.height / 2 });
+  await page.mouse.down();
+  await moveDrawnCursor(page, { x: view.x + view.width / 2, y: top });
+  assert.equal(await restsRefused('vehicle-cargo-refused-past.png'), columns, 'the preview starts past the grid');
+  await page.mouse.up();
+  await wheelSideways(page, -1);
+  await scrolledTo('start');
+
+  // Turned, which centres the grab, so that it starts on the last column and cannot fit there.
   await parkCursorOn(page, row);
   await page.mouse.down();
   await moveDrawnCursor(page, { x: view.x + view.width / 2, y: top });
   await tapAction(page, 'inventory.rotate');
-  await moveDrawnCursor(page, { x: view.x + view.width - cell / 4, y: top });
-  const own = await pocket.evaluate((/** @type {HTMLElement} */ node) => {
-    const grid = /** @type {HTMLElement} */ (node.querySelector('.inv-grid'));
-    return grid.offsetWidth - node.clientWidth;
-  });
-  await page.waitForFunction(
-    ({ uid, end }) => {
-      const node = document.querySelector(`#inventory [data-put-container="item:${uid}"] .inv-pocket`);
-      return node && node.scrollLeft >= end - 1;
-    },
-    { uid: space, end: own },
-  );
-  const rested = await pocket.evaluate(async (/** @type {HTMLElement} */ node) => {
-    const grid = /** @type {HTMLElement} */ (node.querySelector('.inv-grid'));
-    const seen = [];
-    for (let frame = 0; frame < 30; frame++) {
-      await new Promise(requestAnimationFrame);
-      seen.push(Math.round(node.scrollLeft));
-    }
-    /** @param {string} name */
-    const rem = (name) => Number.parseFloat(grid.style.getPropertyValue(name));
-    const reach = rem('--preview-left') + rem('--preview-width');
-    return { seen, refused: grid.classList.contains('drop-no'), reach };
-  });
-  assert.ok(rested.refused && rested.reach > columns * 3, 'a refused preview reaches past the last column');
-  assert.deepEqual([...new Set(rested.seen)], [Math.round(own)], 'the grid rests at its own far side');
-  if (output) {
-    await page.screenshot({ path: join(output, 'vehicle-cargo-refused.png') });
-  }
+  await restsRefused('vehicle-cargo-refused.png');
   await tapAction(page, 'inventory.rotate');
   await moveDrawnCursor(page, { x: view.x + cell / 4, y: top });
   await scrolledTo('start');
