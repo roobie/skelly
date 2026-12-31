@@ -2089,8 +2089,12 @@ body.inventory-open:is(.inventory-tab-crafting, .inventory-tab-repair) #crafting
   /* Room for a focused cell's ring at the edge of the floor. */
   padding: 0.375rem;
 }
+/* The plan takes a wider column than the model alone, so a truck's bed shows from side to side. */
+.craft-parts-pane:has(.floor-plan) {
+  grid-template-columns: minmax(0, 38rem) minmax(0, 22rem);
+}
 .floor-plan {
-  --floor-plan-cell: 1.5rem;
+  --floor-plan-cell: 1.25rem;
   display: grid;
   gap: 2px;
   width: max-content;

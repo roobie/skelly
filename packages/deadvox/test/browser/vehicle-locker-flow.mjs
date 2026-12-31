@@ -7,7 +7,7 @@ import process from 'node:process';
 import { aimVehiclePart, drawnAtRest, drawnPlace, drawnToMove, parkCursorOn } from './craft-catalogue-flow.mjs';
 import { inlineStartMod } from './gameUrl.mjs';
 import { holdAction, pressAction, tapAction } from './input-actions.mjs';
-import { dispatchMenuPointerMove } from './menu-pointer.mjs';
+import { dispatchMenuPointerClick, dispatchMenuPointerMove } from './menu-pointer.mjs';
 
 /** @import { Locator, Page } from 'playwright' */
 
@@ -63,6 +63,32 @@ export const vehicleCargoStart = {
           open: ['tailgate'],
         },
       ],
+    },
+  ],
+};
+
+const [cargoLayout] = vehicleCargoStart.layouts;
+
+/** The same truck with its bed's factory space off, so the floor is free, and a set of tie-downs in hand. */
+export const vehicleMarkStart = {
+  ...inlineStartMod('fixture.vehicle-mark', {
+    allSkills: 10,
+    debugOnly: true,
+    density: null,
+    id: 'vehicle_mark_start',
+    kit: [{ id: 'ties', item: 'cargo_space', destination: { kind: 'hand', role: 'dominant' } }],
+    recipes: [],
+    seed: 1,
+    site: 'vehicleMark',
+    skills: {},
+    startTimeGameTimeOfDay: '12:00',
+    wounds: [],
+  }),
+  layouts: [
+    {
+      ...cargoLayout,
+      id: 'vehicleMark',
+      vehicles: cargoLayout?.vehicles.map((vehicle) => ({ ...vehicle, removed: ['bed_cargo'] })),
     },
   ],
 };
@@ -783,12 +809,89 @@ const cargoSpaceListed = async (page, output) => {
 };
 
 /**
- * A raised shutter opens the locker behind it as a container in "Around you", and its stowed item goes to the hands.
- * Then, at the truck of `cargoUrl`, a cargo space is listed with its own grid.
- * With `output`, shots show the raised shutter, the listed locker, the take and the cargo space.
- * @param {{ page: Page; url: string; cargoUrl: string; output: string | undefined }} options
+ * The first free corner of two-by-three free cells on the shown plan.
+ * @param {Page} page
  */
-export const vehicleLockerFlow = async ({ page, url, cargoUrl, output }) => {
+const freeCorner = (page) =>
+  page.evaluate(() => {
+    const free = new Set(
+      [...document.querySelectorAll('#crafting .floor-plan-cell')]
+        .filter((cell) => cell.className === 'floor-plan-cell')
+        .map((cell) => cell.getAttribute('data-plan-cell')),
+    );
+    for (const name of free) {
+      const [column = 0, row = 0] = (name ?? '').split(',').map(Number);
+      if ([0, 1].every((across) => [0, 1, 2].every((along) => free.has(`${column + across},${row + along}`)))) {
+        return { column, row };
+      }
+    }
+    throw new Error('The plan has no free two by three');
+  });
+
+/**
+ * A rectangle is marked out on the truck's floor from "Work on", by the keys and then by a drag of the drawn cursor,
+ * and the tie-downs are fitted at the dragged size.
+ * @param {Page} page
+ * @param {string | undefined} output
+ */
+const markOutSpace = async (page, output) => {
+  const { support, uid } = await page.evaluate((key) => {
+    const { inventory } = globalThis.skellyPlayTest.session;
+    const id = inventory.vehicles.idForPlacementKey(key) ?? -1;
+    const held = Object.values(inventory.hands).find((item) => item?.type === 'cargo_space');
+    const floor = inventory.vehicles
+      .get(id)
+      ?.fittings.find((fitting) => inventory.cargoFloorOf(id, fitting.id, 'cargo_space'));
+    return { support: floor?.id ?? '', uid: held?.uid ?? -1 };
+  }, cargoTruck);
+  // A bumper neither opens nor shuts, so a tap on it opens "Work on" at the truck.
+  await aimVehiclePart(page, { fittingId: 'rear_bumper' });
+  await tapAction(page, 'world.interact');
+  const floorSite = page.locator(`#crafting button[data-craft-slot="${support}"]`);
+  await floorSite.focus();
+  await pressAction(page, 'inventory.control-activate');
+  await page.locator(`#crafting button[data-craft-slot="${support}"][aria-pressed="true"]`).waitFor();
+  const corner = await freeCorner(page);
+  const cell = (/** @type {number} */ across, /** @type {number} */ along) =>
+    page.locator(`#crafting [data-plan-cell="${corner.column + across},${corner.row + along}"]`);
+  const start = page.locator('#crafting .craft-start');
+  assert.equal(await start.getAttribute('aria-disabled'), 'true', 'nothing starts before an area is marked');
+
+  // By the keys: a corner, a step aside and the other corner.
+  await cell(0, 0).focus();
+  await pressAction(page, 'inventory.control-activate');
+  await page.keyboard.press('ArrowRight');
+  assert.ok(await cell(1, 0).evaluate((node) => node === document.activeElement), 'an arrow moves along the plan');
+  await pressAction(page, 'inventory.control-activate');
+  await page.locator('#crafting .craft-start[aria-disabled="false"]').waitFor();
+
+  await cell(1, 2).scrollIntoViewIfNeeded();
+  const to = await cell(1, 2).boundingBox();
+  assert.ok(to, 'the plan is laid out');
+  await parkCursorOn(page, cell(0, 0));
+  await page.mouse.down();
+  await moveDrawnCursor(page, { x: to.x + to.width / 2, y: to.y + to.height / 2 });
+  await page.mouse.up();
+  await page.waitForFunction(() => document.querySelectorAll('#crafting [data-plan-marked="yes"]').length === 6);
+  if (output) {
+    await page.screenshot({ path: join(output, 'vehicle-cargo-plan.png') });  }
+  await parkCursorOn(page, start, { drawn: true });
+  await page.evaluate(dispatchMenuPointerClick, { canvasSelector: '#view' });
+  const fitted = await page.waitForFunction((item) => {
+    const cargo = globalThis.skellyPlayTest.session.inventory.itemByUid(item)?.cargo;
+    return cargo && [cargo[0], cargo[2]];
+  }, uid);
+  assert.deepEqual(await fitted.jsonValue(), [2, 3], 'the tie-downs are fitted at the dragged size');
+};
+
+/**
+ * A raised shutter opens the locker behind it as a container in "Around you", and its stowed item goes to the hands.
+ * Then, at the truck of `cargoUrl`, a cargo space is listed with its own grid, and at that of `markUrl` one is
+ * marked out on the bed's floor.
+ * With `output`, shots show the raised shutter, the listed locker, the take, the cargo space and the floor's plan.
+ * @param {{ page: Page; url: string; cargoUrl: string; markUrl: string; output: string | undefined }} options
+ */
+export const vehicleLockerFlow = async ({ page, url, cargoUrl, markUrl, output }) => {
   // Every wait follows a world boot or a frame, whose duration scales with machine load, so a hung wait ends at the
   // CI step's timeout instead of a Playwright timer.
   page.setDefaultTimeout(0);
@@ -860,4 +963,8 @@ export const vehicleLockerFlow = async ({ page, url, cargoUrl, output }) => {
   await pressAction(page, 'ui.inventory-tab-items');
   await cargoSpaceListed(page, output);
   reached('cargo space listed');
+  await bootToPlay(page, markUrl);
+  await page.evaluate(() => globalThis.skellyPlayTest.input.lock());
+  await markOutSpace(page, output);
+  reached('cargo space marked out');
 };
