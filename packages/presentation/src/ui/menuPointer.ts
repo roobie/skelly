@@ -226,10 +226,13 @@ export const mountMenuPointer = ({ input, canvas, cursor }: MenuPointerOptions):
       if (toWheelOwner(event, target)) {
         return;
       }
-      const pane = wheelPane(target, { x: event.deltaX, y: event.deltaY });
+      // Shift turns a wheel sideways, the only way across a wide grid while the drawn cursor cannot drag a scrollbar.
+      const sideways = event.shiftKey && event.deltaX === 0;
+      const delta = sideways ? { x: event.deltaY, y: 0 } : { x: event.deltaX, y: event.deltaY };
+      const pane = wheelPane(target, delta);
       if (pane) {
-        pane.scrollTop += wheelPixels(event.deltaY, event.deltaMode, pane.clientHeight);
-        pane.scrollLeft += wheelPixels(event.deltaX, event.deltaMode, pane.clientWidth);
+        pane.scrollTop += wheelPixels(delta.y, event.deltaMode, pane.clientHeight);
+        pane.scrollLeft += wheelPixels(delta.x, event.deltaMode, pane.clientWidth);
       } else if (!input.locked) {
         return;
       }

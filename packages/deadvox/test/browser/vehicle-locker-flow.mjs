@@ -7,6 +7,7 @@ import process from 'node:process';
 import { aimVehiclePart, drawnAtRest, drawnPlace, drawnToMove, parkCursorOn } from './craft-catalogue-flow.mjs';
 import { inlineStartMod } from './gameUrl.mjs';
 import { holdAction, pressAction, tapAction } from './input-actions.mjs';
+import { dispatchMenuPointerMove } from './menu-pointer.mjs';
 
 /** @import { Locator, Page } from 'playwright' */
 
@@ -31,7 +32,7 @@ export const vehicleCargoStart = {
     debugOnly: true,
     density: null,
     id: 'vehicle_cargo_start',
-    kit: [],
+    kit: [{ id: 'light', item: 'flashlight', destination: { kind: 'hand', role: 'dominant' } }],
     recipes: [],
     seed: 1,
     site: 'vehicleCargo',
@@ -575,8 +576,118 @@ const partWearShows = async (page, vehicleId) => {
 };
 
 /**
+ * Moves the drawn cursor as a locked mouse does, so whatever follows the pointer hears of it.
+ * @param {Page} page
+ * @param {{ x: number; y: number }} to
+ */
+const moveDrawnCursor = async (page, to) => {
+  const from = await page.evaluate(() => ({
+    x: globalThis.skellyPlayTest.input.cursorX,
+    y: globalThis.skellyPlayTest.input.cursorY,
+  }));
+  await page.evaluate(dispatchMenuPointerMove, {
+    canvasSelector: '#view',
+    movementX: to.x - from.x,
+    movementY: to.y - from.y,
+  });
+};
+
+/**
+ * Turns the wheel with Shift held, far enough to reach the end of a grid on that side.
+ * @param {Page} page
+ * @param {number} direction
+ */
+const wheelSideways = async (page, direction) => {
+  await page.keyboard.down('ShiftLeft');
+  await page.mouse.wheel(0, direction * 10_000);
+  await page.keyboard.up('ShiftLeft');
+};
+
+/**
+ * With a locked pointer, a grid wider than its pane is crossed by Shift+wheel and by a drag held at its edge, an item
+ * dropped on a column outside the first view lands there, and keyboard selection brings it back into view.
+ * @param {Page} page
+ * @param {Locator} listed
+ * @param {number} space
+ * @param {number} columns
+ */
+const crossCargoGrid = async (page, listed, space, columns) => {
+  const pocket = listed.locator('.inv-pocket');
+  await listed.scrollIntoViewIfNeeded();
+  const view = await pocket.boundingBox();
+  assert.ok(view, 'the cargo space is laid out');
+  const cell = await page.evaluate(() => 3 * Number.parseFloat(getComputedStyle(document.documentElement).fontSize));
+  const shown = Math.floor(view.width / cell);
+  assert.ok(shown < columns, 'the grid is wider than its first view');
+  /** @param {'start' | 'end'} side */
+  const scrolledTo = (side) =>
+    page.waitForFunction(
+      ({ uid, end }) => {
+        const node = document.querySelector(`#inventory [data-put-container="item:${uid}"] .inv-pocket`);
+        return node && Math.abs(node.scrollLeft - (end ? node.scrollWidth - node.clientWidth : 0)) < 1;
+      },
+      { uid: space, end: side === 'end' },
+    );
+
+  const held = await page.evaluate(() => {
+    const { hands } = globalThis.skellyPlayTest.session.inventory;
+    return Object.values(hands).find((item) => item)?.uid;
+  });
+  assert.ok(held !== undefined, 'the start puts an item in a hand');
+  const top = view.y + cell / 2;
+  await parkCursorOn(page, page.locator(`#inventory [data-uid="${held}"]`));
+  await page.mouse.down();
+  await moveDrawnCursor(page, { x: view.x + view.width - cell / 4, y: top });
+  await scrolledTo('end');
+  await moveDrawnCursor(page, { x: view.x + cell / 4, y: top });
+  await scrolledTo('start');
+  await moveDrawnCursor(page, { x: view.x + view.width / 2, y: top });
+  await wheelSideways(page, 1);
+  await scrolledTo('end');
+  const ghost = await page.locator('#inventory-drag-root .inv-ghost').boundingBox();
+  assert.ok(ghost, 'the drag draws its item');
+  const wide = Math.round(ghost.width / cell);
+  await moveDrawnCursor(page, { x: view.x + view.width - wide * cell + cell / 2, y: top });
+  await page.mouse.up();
+  const landed = await page.waitForFunction(
+    ({ uid, owner }) => {
+      const { inventory } = globalThis.skellyPlayTest.session;
+      const item = inventory.itemByUid(uid);
+      const at = item && inventory.locate(item);
+      return at?.kind === 'pocket' && at.owner.uid === owner && at.placed.x;
+    },
+    { uid: held, owner: space },
+  );
+  assert.equal(await landed.jsonValue(), columns - wide, 'the item lands on the last columns');
+
+  await wheelSideways(page, -1);
+  await scrolledTo('start');
+  // The dropped item is still selected, so the selection steps away and back to it.
+  /** @param {boolean} on */
+  const selected = (on) =>
+    page.waitForFunction(
+      ({ uid, want }) => Boolean(document.querySelector(`#inventory [data-uid="${uid}"].selected`)) === want,
+      { uid: held, want: on },
+    );
+  await selected(true);
+  await tapAction(page, 'inventory.next');
+  await selected(false);
+  // The selection goes all the way round; the list is short, so a lost row ends the loop rather than the step.
+  for (let step = 0; step < 20 && !(await page.locator(`#inventory [data-uid="${held}"].selected`).count()); step++) {
+    await tapAction(page, 'inventory.next');
+  }
+  await selected(true);
+  await page.waitForFunction((uid) => {
+    const item = document.querySelector(`#inventory [data-uid="${uid}"]`);
+    const frame = item?.closest('.inv-pocket')?.getBoundingClientRect();
+    const box = item?.getBoundingClientRect();
+    return frame && box && box.left >= frame.left - 1 && box.right <= frame.right + 1;
+  }, held);
+};
+
+/**
  * The truck's cargo space is listed among the containers around with the grid its own instance gives it, each cell
- * the size every pocket's is, and scrolls where that is wider than the pane.
+ * the size every pocket's is, and is crossed where that is wider than the pane.
  * @param {Page} page
  * @param {string | undefined} output
  */
@@ -593,15 +704,11 @@ const cargoSpaceListed = async (page, output) => {
   const drawn = await listed.locator('.inv-grid').evaluate((/** @type {HTMLElement} */ grid) => {
     const cell = 3 * Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
     const { width, height } = grid.getBoundingClientRect();
-    const pocket = /** @type {HTMLElement} */ (grid.closest('.inv-pocket'));
-    return {
-      cells: [Math.round(width / cell), Math.round(height / cell)],
-      scrolls: pocket.scrollWidth > pocket.clientWidth && getComputedStyle(pocket).overflowX === 'auto',
-    };
+    return [Math.round(width / cell), Math.round(height / cell)];
   });
-  assert.deepEqual(drawn, { cells: space.grid, scrolls: true });
+  assert.deepEqual(drawn, space.grid);
+  await crossCargoGrid(page, listed, space.uid, space.grid[0]);
   if (output) {
-    await listed.scrollIntoViewIfNeeded();
     await page.screenshot({ path: join(output, 'vehicle-cargo-space.png') });
   }
 };
@@ -679,6 +786,7 @@ export const vehicleLockerFlow = async ({ page, url, cargoUrl, output }) => {
   reached(`the ${locker.stowed} in hand`);
   await driveAndLoad({ page, reached });
   await bootToPlay(page, cargoUrl);
+  await page.evaluate(() => globalThis.skellyPlayTest.input.lock());
   await pressAction(page, 'ui.inventory-toggle');
   await pressAction(page, 'ui.inventory-tab-items');
   await cargoSpaceListed(page, output);

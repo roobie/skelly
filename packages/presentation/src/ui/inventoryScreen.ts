@@ -93,6 +93,8 @@ const cellPx = (node: Element): number => {
   return CELL_REM * Number.parseFloat(defaultView!.getComputedStyle(documentElement).fontSize);
 };
 const EMPTY_DROP_GRID: GridSize = { w: 2, h: 2 };
+/** How fast a grid scrolls under a drag held at its edge: quick to cross a truck's bed, slow enough to stop on a column. */
+const EDGE_SCROLL_CELLS_PER_SECOND = 8;
 
 const inventoryControlVisible = (node: HTMLElement): boolean => {
   if (
@@ -211,6 +213,8 @@ interface Drag {
   /** Keep the receiver fixed while dragging onto a service target. */
   card: Item | undefined;
   position?: [number, number];
+  /** Where the pointer last was, so a grid can scroll and the preview follow while the pointer holds still. */
+  pointer?: [number, number];
   hover?: (({ target: Target } | { device: Item } | { receiver: Item }) & { ok: boolean; reason: string }) | undefined;
 }
 
@@ -1088,6 +1092,7 @@ export class InventoryScreen {
   private splitRatio = 0.5;
   private splitDrag: { startX: number; startRatio: number; bounds: SplitBounds } | undefined;
   private drag: Drag | undefined;
+  private edgeScrolledAt = 0;
   /** What the player typed into the find field; items it doesn't match are dimmed, not hidden. */
   private findQuery = '';
   private matchSelectionToFind = false;
@@ -1160,6 +1165,8 @@ export class InventoryScreen {
       { closeText: () => this.text().viewerClose, bindings },
     );
     root.addEventListener('pointerdown', (e) => this.pointerDown(e));
+    // Captured, since a scroll event does not bubble.
+    root.addEventListener('scroll', () => this.hoverAgain(), true);
     root.addEventListener('dblclick', (e) => {
       if (e.button !== 0) {
         return;
@@ -1379,6 +1386,7 @@ export class InventoryScreen {
     } else {
       this.gestures.update(at);
     }
+    this.scrollDraggedEdge(at);
     const piles = this.hooks
       .nearby()
       .map((p) => p.pos.join(','))
@@ -2650,8 +2658,45 @@ export class InventoryScreen {
     const left = e.clientX - drag.grab[0];
     const top = e.clientY - drag.grab[1];
     drag.position = [left, top];
+    drag.pointer = [e.clientX, e.clientY];
     this.renderDrag();
     this.hover(e.clientX, e.clientY, left, top);
+  }
+
+  /** Previews the drop again where the pointer rests, since what is under it moves when a grid scrolls. */
+  private hoverAgain(): void {
+    const { drag } = this;
+    if (!drag?.pointer) {
+      return;
+    }
+    const [x, y] = drag.pointer;
+    this.hover(x, y, x - drag.grab[0], y - drag.grab[1]);
+  }
+
+  /** Scrolls a grid wider than its pane while a drag is held within half a cell of its left or right edge. */
+  private scrollDraggedEdge(at: number): void {
+    // A slow frame scrolls no further than a tenth of a second would, so the grid never leaps past the edge.
+    const seconds = Math.min(Math.max(0, at - this.edgeScrolledAt), 100) / 1000;
+    this.edgeScrolledAt = at;
+    const pointer = this.drag?.pointer;
+    if (!pointer) {
+      return;
+    }
+    const [x, y] = pointer;
+    const grid = document
+      .elementsFromPoint(x, y)
+      .map((node) => node.closest<HTMLElement>('.inv-pocket'))
+      .find((node) => node !== null && this.root.contains(node));
+    if (!grid) {
+      return;
+    }
+    const cell = cellPx(grid);
+    const bounds = grid.getBoundingClientRect();
+    if (x < bounds.left + cell / 2) {
+      grid.scrollLeft -= cell * EDGE_SCROLL_CELLS_PER_SECOND * seconds;
+    } else if (x > bounds.right - cell / 2) {
+      grid.scrollLeft += cell * EDGE_SCROLL_CELLS_PER_SECOND * seconds;
+    }
   }
 
   private pointerUp(e: PointerEvent): void {
