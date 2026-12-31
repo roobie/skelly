@@ -186,6 +186,7 @@ path = [
   "packages/mods/skelly.light-sources/assets/models/glowstick.glb",
   "packages/mods/skelly.materials/assets/models/cloth_bundle.glb",
   "packages/mods/skelly.materials/assets/models/glass_shards.glb",
+  "packages/mods/skelly.materials/assets/models/log.glb",
   "packages/mods/skelly.materials/assets/models/rubber_strip.glb",
   "packages/mods/skelly.materials/assets/models/wood_offcut.glb",
   "packages/mods/skelly.readables/assets/models/folded_note.glb",
