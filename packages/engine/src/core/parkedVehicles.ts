@@ -3,9 +3,9 @@ import { batteryCapacityMicrojoules } from './consumable.ts';
 import type { Registry } from './content.ts';
 import { ItemFactory } from './items.ts';
 import { vesselAccepts } from './liquids.ts';
-import type { LayoutVehicle, VehicleFittingDef } from './schema.ts';
+import type { LayoutVehicle, VehicleBlueprintDef, VehicleFittingDef } from './schema.ts';
 import { fallenWith, loadVehicleBlueprint, supportProblems } from './vehicleBlueprint.ts';
-import { buildProblem, copyVehiclePlacement } from './vehicleInstances.ts';
+import { blueprintSites, buildProblem, copyVehiclePlacement } from './vehicleInstances.ts';
 import { driverSeatAmong } from './vehicleSeat.ts';
 import { keepsAllItMustLose, mostItCouldLose } from './vehicleState.ts';
 
@@ -77,14 +77,15 @@ const removedIssues = (
 /** Why the build of `blueprint` without `gone`, with `open` standing open, could not be held. */
 const buildWithout = (
   registry: Registry,
-  { id, fittings }: { readonly id: string; readonly fittings: readonly VehicleFittingDef[] },
+  blueprint: VehicleBlueprintDef,
   gone: ReadonlySet<string>,
   open: readonly string[],
 ): string | undefined => {
+  const { id, fittings } = blueprint;
   const factory = new ItemFactory();
   return buildProblem(registry, {
     blueprint: id,
-    sites: fittings.map(copyVehiclePlacement),
+    sites: blueprintSites(blueprint),
     fittings: fittings
       .filter((fitting) => !gone.has(fitting.id))
       .map((fitting) => ({

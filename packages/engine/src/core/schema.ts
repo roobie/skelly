@@ -73,6 +73,7 @@ export type {
   TemplateDef,
   TreatmentDef,
   TreeConeCrown,
+  VehicleBlueprintDef,
   VehicleFittingDef,
   WeatheringDef,
 } from './schema/files.ts';

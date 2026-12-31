@@ -13,7 +13,7 @@ import { blockId, createRuntime, fixtureActorColumn, type Runtime, scale } from 
 import { listedVehicle } from './vehicleSitesSupport.ts';
 
 const jobSeconds = 2;
-const plateType = 'mounting_plate';
+const plateType = 'fixture_riser';
 const tankSiteKey = 'fuel_tank';
 
 /** Content with work on two parts content gives none: a plate that goes on as an add-on, and the tank's own site. */
@@ -21,10 +21,15 @@ const fixtureRegistry = (): Registry => {
   const base = baseRegistry();
   const items = new Map(base.items);
   const timeGameMinutes = simToGameSeconds(BASE_CLOCK, simSeconds(jobSeconds));
-  const plate = items.get(plateType)!;
+  const plate = items.get('mounting_plate')!;
   items.set(plateType, {
     ...plate,
-    vehicle: { ...plate.vehicle!, service: { mount: plate.vehicle!.mount!, timeGameMinutes, qualities: {} } },
+    id: plateType,
+    vehicle: {
+      ...plate.vehicle!,
+      addon: { requires: 'load_floor' },
+      service: { mount: plate.vehicle!.mount!, timeGameMinutes, qualities: {} },
+    },
   });
   const tank = items.get('hatchback_fuel_tank')!;
   items.set(tank.id, { ...tank, vehicle: { ...tank.vehicle!, mount: 'fixture_tank' } });
