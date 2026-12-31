@@ -498,15 +498,15 @@ A save holding a space in a state these rules can't produce is refused.
 
 A load lies in the open on its floor, so it is reached only through an opening: judged like a locker, by any part of the
 vehicle, it would be taken through the closed side of a truck. So a cargo space is in reach when the floor it rests on
-is: some point over that floor, anywhere on the face the fitting rules stand the space on, is within the reach limit
-along a line clear of this vehicle's own pieces as they stand, of other vehicles, of terrain and of furniture. A shut
-door or a high tailgate therefore blocks, while an open or missing one or a window hole is an opening.
+is: some point just over that floor, anywhere on the face the fitting rules stand the space on, is within the reach
+limit of the chest, and the line to it from the eyes is clear of this vehicle's own pieces as they stand, of other
+vehicles, of terrain and of furniture.
 
+- **The line starts at the eyes,** as the stance holds them, because a person looks over a lowered tailgate or a low side
+  and reaches across. So a shut side or tailgate too low to hide the floor from them is reached over, while a shut door
+  or a higher one blocks, and an open or missing one or a window hole is an opening. Every other reach keeps its own line.
 - **The floor, not the space,** because a player at the open end of a bed leans and rummages for every space on it,
   and because a space not yet fitted then asks the same question as a fitted one.
-- **An arm goes over an edge,** so the points stand a forearm over the floor, held under a roof: a floor higher than the
-  chest is reached from the ground, and a low side or tailgate is reached over. From a chest above the floor, points
-  just over it are aimed at too.
 - **One answer for everything.** Its contents and whatever they hold, moving or drawing them, crafting from them and the
   work that fits, removes or lightens the space all ask `packages/engine/src/core/reach.ts`, `cargoAccess`.
 - **Every other hold keeps the build's rule.** A locker, rack or seat has its own door or is built to be worked from
