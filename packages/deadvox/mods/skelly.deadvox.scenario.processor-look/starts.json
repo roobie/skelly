@@ -188,30 +188,21 @@
           "item": "bandage"
         },
         {
-          "count": 4,
-          "destination": {
-            "kind": "pile",
-            "pos": [-2, 43, -4]
-          },
-          "id": "offcuts",
-          "item": "wood_offcut"
-        },
-        {
-          "count": 2,
-          "destination": {
-            "kind": "pile",
-            "pos": [-1, 43, -4]
-          },
-          "id": "spare_offcuts",
-          "item": "wood_offcut"
-        },
-        {
           "count": 3,
           "destination": {
             "kind": "pile",
             "pos": [1, 43, -4]
           },
           "id": "scrap",
+          "item": "scrap_steel"
+        },
+        {
+          "count": 3,
+          "destination": {
+            "kind": "pile",
+            "pos": [2, 43, -4]
+          },
+          "id": "more_scrap",
           "item": "scrap_steel"
         },
         {
@@ -384,8 +375,8 @@
           "..............",
           "..............",
           "..............",
-          "...KK....KK...",
-          "...KK....KK...",
+          "...LL....KK...",
+          "...LL....KK...",
           "..............",
           "..............",
           ".............."
@@ -394,8 +385,8 @@
           "..............",
           "..............",
           "..............",
-          "...KK....KK...",
-          "...KK....KK...",
+          "...LL....KK...",
+          "...LL....KK...",
           "..............",
           "..............",
           ".............."
@@ -421,6 +412,16 @@
         "K": {
           "facing": "s",
           "furniture": "processor_look_kiln"
+        },
+        "L": {
+          "facing": "s",
+          "furniture": "processor_look_kiln",
+          "items": [
+            {
+              "count": 4,
+              "item": "wood_offcut"
+            }
+          ]
         }
       },
       "size": [14, 4, 8]

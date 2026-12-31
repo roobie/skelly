@@ -10,12 +10,15 @@ const palette = {
   '=': 'concrete',
   '.': 'air',
   K: { furniture: kiln, facing: 's' },
+  // The kiln that stands ready: its charge is in it from the start.
+  L: { furniture: kiln, facing: 's', items: [{ item: 'wood_offcut', count: 4 }] },
 };
 
 const size: Vec3 = [14, 4, 8];
-const pieces: [number, number][] = [
-  [3, 3],
-  [9, 3],
+/** Where each kiln stands, with its palette mark. */
+const pieces: [string, number, number][] = [
+  ['L', 3, 3],
+  ['K', 9, 3],
 ];
 /** A floor slab, in blocks, with each kiln filling the cells it takes. */
 const layers = Array.from(new Array(size[1]).keys(), (y) =>
@@ -24,8 +27,8 @@ const layers = Array.from(new Array(size[1]).keys(), (y) =>
       if (y === 0) {
         return '=';
       }
-      const inKiln = pieces.some(([px, pz]) => x >= px && x < px + 2 && y <= 2 && z >= pz && z < pz + 2);
-      return inKiln ? 'K' : '.';
+      const standing = pieces.find(([, px, pz]) => x >= px && x < px + 2 && y <= 2 && z >= pz && z < pz + 2);
+      return standing ? standing[0] : '.';
     }).join(''),
   ),
 );
@@ -106,9 +109,9 @@ export default {
         startTimeGameTimeOfDay: day.noonGameTimeOfDay,
         kit: [
           ...fixtureBase.kit,
-          pile('offcuts', 'wood_offcut', 4, -2),
-          pile('spare_offcuts', 'wood_offcut', 2, -1),
+          // Two batches for the empty kiln, at its feet.
           pile('scrap', 'scrap_steel', 3, 1),
+          pile('more_scrap', 'scrap_steel', 3, 2),
           { ...pile('lighter', 'lighter', 1, 0), fill: 1 },
         ],
       }),
