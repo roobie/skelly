@@ -148,6 +148,7 @@ const floorLossRoots = (mover: FurnitureMover, above: Vec3): BlockEntity[] => {
 
 /** What stood on cells that have stopped holding anything, as under a vehicle that has driven off, falls. */
 export const releaseRestingOn = (mover: FurnitureMover, cells: readonly Readonly<Vec3>[]): void => {
+  mover.inventory.settleStanding();
   const above = cells.map(([x, y, z]): Vec3 => [x, y + 1, z]);
   const roots = [...new Set(above.flatMap((cell) => floorLossRoots(mover, cell)))];
   const piles = above.flatMap((cell) => mover.inventory.pileAt(cell) ?? []);
