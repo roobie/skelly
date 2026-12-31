@@ -88,9 +88,16 @@ if (baseAdmitted.issues.length > 0) {
   throw new Error(`Failed to admit base product packs: ${JSON.stringify(baseAdmitted.issues)}`);
 }
 const baseSources: readonly ContentSource[] = baseAdmitted.sources;
+// Each fixture supplies its own site and start, so the shipped layouts, scenarios and starts are left out: they would
+// be validated again for every fixture that adds an item. Scenario fixtures still clone raw entries from
+// `baseSources`.
+const fixtureBaseSources: readonly ContentSource[] = baseSources.map(({ source, data }) => {
+  const { layouts, scenarios, starts, ...rows } = data as Record<string, unknown>;
+  return { source, data: rows };
+});
 const sharedParsed = parsedFiles();
 const sharedReuse = authoringReuse();
-const baseBuild = buildRegistry(baseSources, { parsed: sharedParsed, reuse: sharedReuse });
+const baseBuild = buildRegistry(fixtureBaseSources, { parsed: sharedParsed, reuse: sharedReuse });
 if (baseBuild.issues.length > 0) {
   throw new Error(`Failed to build base registry: ${JSON.stringify(baseBuild.issues)}`);
 }
@@ -236,7 +243,7 @@ const buildValidated = (
   data: Record<string, unknown>,
   startId = 'fx_start',
 ): { readonly registry: Registry; readonly start: StartDef } => {
-  const { registry, issues } = buildRegistry([...baseSources, { source: 'relaxation-fixture.json', data }], {
+  const { registry, issues } = buildRegistry([...fixtureBaseSources, { source: 'relaxation-fixture.json', data }], {
     parsed: sharedParsed,
     reuse: sharedReuse,
   });
