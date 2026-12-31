@@ -1,10 +1,10 @@
+import { ItemFactory } from '@skelly/engine/internal/core/items.ts';
 import {
   chargedRecipe,
   processDoneAt,
   processDurationMs,
   processPending,
 } from '@skelly/engine/internal/core/processRules.ts';
-import { ItemFactory } from '@skelly/engine/internal/core/items.ts';
 import { describe, expect, it } from 'vitest';
 import { BIG_KILN, BURN, KILN, LOG, PITH, processorContent } from './fixtures/processorFixture.ts';
 
