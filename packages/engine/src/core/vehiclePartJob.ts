@@ -42,7 +42,7 @@ const fittingsAfter = (
 /** Why the vehicle itself can't take the work now: it stands, the hands are free for it and it is in reach. */
 const vehicleRefusal = (
   inventory: Inventory,
-  { site, spare }: PartJob<PlannedVehicleSite>,
+  { site, spare, part }: PartJob<PlannedVehicleSite>,
   work: Item | undefined,
 ): string | undefined => {
   const { registry, vehicles } = inventory;
@@ -60,7 +60,8 @@ const vehicleRefusal = (
   if (vehicle.work !== work) {
     return coreMessage(registry, 'workUnfinished');
   }
-  return inventory.canReachVehicle(site.vehicleId) ? undefined : coreMessage(registry, 'tooFar');
+  const reached = inventory.jobSiteReach(site.vehicleId, site.target, part);
+  return reached === 'reached' ? undefined : coreMessage(registry, reached === 'shut' ? 'shutAway' : 'tooFar');
 };
 
 /** The part the job moves: a fit's spare, held by the job once begun, or what a removal's site still has fitted. */
@@ -222,10 +223,13 @@ export const vehiclePartHosts = (
   transfer: (request: VehicleTransfer) => string | undefined,
   settle?: SettleJob,
 ): PartHosts<PlannedVehicleSite> => ({
-  takes: ({ vehicleId }) => {
+  takes: ({ vehicleId, target }, part) => {
     const vehicle = inventory.vehicles.get(vehicleId);
     return Boolean(
-      vehicle && !vehicle.work && inventory.vehicles.stands(vehicleId) && inventory.canReachVehicle(vehicleId),
+      vehicle &&
+        !vehicle.work &&
+        inventory.vehicles.stands(vehicleId) &&
+        inventory.jobSiteReach(vehicleId, target, part) === 'reached',
     );
   },
   hold: ({ vehicleId }, work) => inventory.vehicles.hostWork(vehicleId, work),

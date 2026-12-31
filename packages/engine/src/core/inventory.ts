@@ -119,6 +119,7 @@ import { countText, volumeText } from './numberText.ts';
 import { type PartHosts, type PartServicePlan, savedSite } from './partService.ts';
 import { Rng } from './random.ts';
 import type { SolidAt } from './raycast.ts';
+import type { CargoReach } from './reach.ts';
 import { type CellDisassemblyPlan, type RubbleClearing, rubbleClearWork, type SavedRubble } from './rubble.ts';
 import type { VehicleFittingDef, WearSlot } from './schema.ts';
 import type { FurnitureSpawn } from './site.ts';
@@ -674,6 +675,8 @@ export class Inventory {
    * player's position and the vehicle's parts.
    */
   canReachVehicle: (vehicleId: number, fittingId?: string) => boolean = () => true;
+  /** Whether the cargo spaces on these floors, fitted or to be, are within reach (`reach.ts`, `cargoAccess`). */
+  cargoReach: (vehicleId: number, floorIds: readonly string[]) => CargoReach = () => 'reached';
   /** Whether a cap that fills the fitted tank `tankId` is within reach; a fitted tank is reached only there. */
   canReachFiller: (vehicleId: number, tankId: string) => boolean = () => true;
   /** Whether a piece of furniture is within reach. */
@@ -2593,8 +2596,9 @@ export class Inventory {
     }
     const source = this.placeOf(from);
     const destination = this.targetPlace(target);
-    if (!(this.reachable(source) && (this.reachable(destination) || this.dropLanding(target)))) {
-      return coreRefusal(this.registry, 'tooFar');
+    const [sourceReach, destinationReach] = [this.placeReach(source), this.placeReach(destination)];
+    if (!(sourceReach === 'reached' && (destinationReach === 'reached' || this.dropLanding(target)))) {
+      return coreRefusal(this.registry, this.outOfReachKey(sourceReach, destinationReach));
     }
     const access = this.moveAccessRefusal(from, target);
     if (access) {
@@ -2868,7 +2872,7 @@ export class Inventory {
   private validPartServicePlan(plan: PartServicePlan, parts: PartHosts | undefined): boolean {
     const { site, spare } = plan;
     const spareFree = plan.operation === 'remove' || (spare !== undefined && !this.fittingSourceRefusal(spare));
-    return Boolean(parts?.takes(site)) && spareFree;
+    return Boolean(parts?.takes(site, plan.part)) && spareFree;
   }
 
   /**
@@ -3562,7 +3566,9 @@ export class Inventory {
     if (!this.searched(place)) {
       return coreMessage(this.registry, 'notSearched');
     }
-    return coreMessage(this.registry, this.reachable(place) && this.shutAway(place) ? 'shutAway' : 'tooFar');
+    const verdict = this.placeReach(place);
+    const behindClosure = verdict === 'reached' && this.shutAway(place);
+    return coreMessage(this.registry, behindClosure ? 'shutAway' : this.outOfReachKey(verdict));
   }
 
   /** Seconds to take an item out of where it is and put it where it's going. */
@@ -3681,9 +3687,64 @@ export class Inventory {
       );
     }
     if (place.kind === 'vehicle') {
-      return this.canReachVehicle(place.vehicleId);
+      return this.vehiclePlaceReach(place) === 'reached';
     }
     return place.kind === 'pile' ? this.canReach(place.pile.pos) : this.canReachEntity(place.entity);
+  }
+
+  /** A fitted hold goes by its build, a cargo space and the work on a vehicle by their own rule. */
+  private vehiclePlaceReach({ vehicleId, fittingId, held }: Extract<Place, { kind: 'vehicle' }>): CargoReach {
+    if (held) {
+      return this.vehicleWorkReach(vehicleId);
+    }
+    const fitted = this.vehicles.get(vehicleId)?.fittings.find(({ id }) => id === fittingId);
+    // A moving build lets nothing in or out, and that refusal is the one to give, wherever its walls stand.
+    if (fitted?.item.cargo && !this.underWay(vehicleId)) {
+      return this.cargoReach(vehicleId, fitted.supportedBy);
+    }
+    return this.canReachVehicle(vehicleId) ? 'reached' : 'far';
+  }
+
+  /** Where the work of fitting or removing a `part` at `target` is reached from: a cargo space's, over its floor. */
+  jobSiteReach(vehicleId: number, target: VehicleWorkTarget, part: string): CargoReach {
+    if (!this.registry.items.get(part)?.vehicle?.cargoSpace) {
+      return this.canReachVehicle(vehicleId) ? 'reached' : 'far';
+    }
+    const fittings = this.vehicles.get(vehicleId)?.fittings ?? [];
+    const at = (fittingId: string) => fittings.find(({ id }) => id === fittingId);
+    const fitted = at(target.id);
+    // A site filled by something else, or a floor that is gone, has no space to reach: the build's answer lets the
+    // refusal that says so through.
+    let floors: readonly string[] | undefined = target.supportedBy;
+    if (fitted) {
+      floors = fitted.item.cargo ? fitted.supportedBy : undefined;
+    }
+    if (!floors?.every(at)) {
+      return this.canReachVehicle(vehicleId) ? 'reached' : 'far';
+    }
+    return this.cargoReach(vehicleId, floors);
+  }
+
+  /** `jobSiteReach` of the work a vehicle holds. */
+  vehicleWorkReach(vehicleId: number): CargoReach {
+    const job = this.vehicles.get(vehicleId)?.work?.work;
+    if (job?.kind === 'partService' && job.site.kind === 'vehicle') {
+      return this.jobSiteReach(vehicleId, job.site.target, job.part);
+    }
+    return this.canReachVehicle(vehicleId) ? 'reached' : 'far';
+  }
+
+  /** `reachable` of a place, keeping what a vehicle says of why not, so a refusal asks for it once. */
+  private placeReach(place: Place | undefined): CargoReach {
+    if (place?.kind === 'vehicle') {
+      return this.vehiclePlaceReach(place);
+    }
+    return this.reachable(place) ? 'reached' : 'far';
+  }
+
+  /** The words for a place out of reach: a cargo space behind its own vehicle's side is shut away, not far. */
+  private outOfReachKey(...verdicts: readonly CargoReach[]): 'shutAway' | 'tooFar' {
+    return verdicts.includes('shut') ? 'shutAway' : 'tooFar';
   }
 
   /** A drop falls to where it lands, even out of reach, so the drop and the throw behave the same. */
@@ -3712,7 +3773,12 @@ export class Inventory {
    * Its other containers stay open to the hands (`packages/deadvox/docs/vehicles.md`, "A moving build").
    */
   private movingRefusal(vehicleId: number): string | undefined {
-    return this.vehicles.carried(vehicleId)?.moving ? actionText(this.registry).vehicleParts.stillMoving : undefined;
+    return this.underWay(vehicleId) ? actionText(this.registry).vehicleParts.stillMoving : undefined;
+  }
+
+  /** Whether the build is moving now. One stopped and still waiting to come to stand is not. */
+  private underWay(vehicleId: number): boolean {
+    return this.vehicles.carried(vehicleId)?.moving === true;
   }
 
   /** `movingRefusal` for an item at or inside a slot pocket or a cargo space. */

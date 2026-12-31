@@ -674,6 +674,7 @@ const shareWorldAnswers = (copy: Inventory, inv: Inventory): void => {
     canReach: inv.canReach,
     canReachEntity: inv.canReachEntity,
     canReachVehicle: inv.canReachVehicle,
+    cargoReach: inv.cargoReach,
     canReachFiller: inv.canReachFiller,
     canReachCell: inv.canReachCell,
     canReachFacePoint: inv.canReachFacePoint,
