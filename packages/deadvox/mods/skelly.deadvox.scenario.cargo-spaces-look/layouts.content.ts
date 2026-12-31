@@ -55,7 +55,7 @@ export default {
         },
       ],
       actors: [],
-      // Off the lots the builds stand on, by the truck's open tail.
+      // By the truck's open tail, off the lots the builds hold level.
       player: { position: [-3, ground + 0.5, 0.5], bearing: 90 },
     },
   ],

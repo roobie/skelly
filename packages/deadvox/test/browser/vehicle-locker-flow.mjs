@@ -18,6 +18,47 @@ const car = { seat: 'front_seat_near', beside: 'front_seat_far', door: 'front_do
 
 const ground = 20;
 
+/** The parked truck's placement key. */
+const cargoTruck = 'fixture.vehicle-cargo.truck';
+
+/**
+ * The same flat site with a cargo truck alone and the player at its tail, its bed's cargo space in reach. A second
+ * start, since the truck fits no further into the locker's.
+ */
+export const vehicleCargoStart = {
+  ...inlineStartMod('fixture.vehicle-cargo', {
+    allSkills: 10,
+    debugOnly: true,
+    density: null,
+    id: 'vehicle_cargo_start',
+    kit: [],
+    recipes: [],
+    seed: 1,
+    site: 'vehicleCargo',
+    skills: {},
+    startTimeGameTimeOfDay: '12:00',
+    wounds: [],
+  }),
+  layouts: [
+    {
+      id: 'vehicleCargo',
+      demo: true,
+      lootContext: { usage: ['Residential'], tier: 'Tier1' },
+      bounds: { x0: -32, z0: -32, x1: 32, z1: 32 },
+      ground,
+      terrain: [],
+      buildings: [],
+      woodlands: [],
+      tracks: [],
+      player: { position: [-5, ground + 0.5, 0], bearing: 90 },
+      actors: [],
+      vehicles: [
+        { blueprint: 'military_cargo_truck', placementKey: cargoTruck, position: [0, ground + 0.5, 0], facing: 'n' },
+      ],
+    },
+  ],
+};
+
 /**
  * A quiet flat site with a fire engine and a hatchback on it, and the player standing between the engine's near mid
  * locker and the hatchback's driver's door, so neither looting nor getting in needs a walk or world work first.
@@ -527,11 +568,44 @@ const partWearShows = async (page, vehicleId) => {
 };
 
 /**
- * A raised shutter opens the locker behind it as a container in "Around you", and its stowed item goes to the hands.
- * With `output`, shots show the raised shutter, the listed locker and the take.
- * @param {{ page: Page; url: string; output: string | undefined }} options
+ * The truck's cargo space is listed among the containers around with the grid its own instance gives it, each cell
+ * the size every pocket's is, and scrolls where that is wider than the pane.
+ * @param {Page} page
+ * @param {string | undefined} output
  */
-export const vehicleLockerFlow = async ({ page, url, output }) => {
+const cargoSpaceListed = async (page, output) => {
+  const space = await page.evaluate(async (key) => {
+    const probe = await import('/test/browser/cargo-grid-probe.ts');
+    const { inventory } = globalThis.skellyPlayTest.session;
+    return probe.fittedSpace(inventory, inventory.vehicles.idForPlacementKey(key) ?? -1);
+  }, cargoTruck);
+  assert.ok(space?.grid, 'the truck has a cargo space with a grid');
+  const listed = page.locator(`#inventory [data-pane="around"] [data-put-container="item:${space.uid}"]`);
+  await listed.waitFor();
+  assert.equal(await listed.locator('.inv-grid').count(), 1, 'the cargo space shows its one pocket');
+  const drawn = await listed.locator('.inv-grid').evaluate((/** @type {HTMLElement} */ grid) => {
+    const cell = 3 * Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
+    const { width, height } = grid.getBoundingClientRect();
+    const pocket = /** @type {HTMLElement} */ (grid.closest('.inv-pocket'));
+    return {
+      cells: [Math.round(width / cell), Math.round(height / cell)],
+      scrolls: pocket.scrollWidth > pocket.clientWidth && getComputedStyle(pocket).overflowX === 'auto',
+    };
+  });
+  assert.deepEqual(drawn, { cells: space.grid, scrolls: true });
+  if (output) {
+    await listed.scrollIntoViewIfNeeded();
+    await page.screenshot({ path: join(output, 'vehicle-cargo-space.png') });
+  }
+};
+
+/**
+ * A raised shutter opens the locker behind it as a container in "Around you", and its stowed item goes to the hands.
+ * Then, at the truck of `cargoUrl`, a cargo space is listed with its own grid.
+ * With `output`, shots show the raised shutter, the listed locker, the take and the cargo space.
+ * @param {{ page: Page; url: string; cargoUrl: string; output: string | undefined }} options
+ */
+export const vehicleLockerFlow = async ({ page, url, cargoUrl, output }) => {
   // Every wait follows a world boot or a frame, whose duration scales with machine load, so a hung wait ends at the
   // CI step's timeout instead of a Playwright timer.
   page.setDefaultTimeout(0);
@@ -597,4 +671,9 @@ export const vehicleLockerFlow = async ({ page, url, output }) => {
   }
   reached(`the ${locker.stowed} in hand`);
   await driveAndLoad({ page, reached });
+  await bootToPlay(page, cargoUrl);
+  await pressAction(page, 'ui.inventory-toggle');
+  await pressAction(page, 'ui.inventory-tab-items');
+  await cargoSpaceListed(page, output);
+  reached('cargo space listed');
 };
