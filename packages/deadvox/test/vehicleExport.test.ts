@@ -329,7 +329,8 @@ describe('vehicle export contract', () => {
     [
       'cargo that is a vessel',
       (() => {
-        const space = modPart('fixture_cell', ['storage'], undefined, {
+        // A part is a vessel exactly when it has the fuel capability, so without it another rule would refuse this.
+        const space = modPart('fixture_cell', ['storage', 'fuel'], undefined, {
           cargoSpace: { handlingSimSeconds: 1 },
           addon: { requires: 'load_floor' },
         });
