@@ -1,0 +1,54 @@
+{
+  "items": [
+    {
+      "buoyancy": "wood",
+      "category": "tool",
+      "id": "fire_drill",
+      "igniter": {
+        "capacity": 4,
+        "perIgnition": 1
+      },
+      "model": "stick",
+      "name": "Fire drill",
+      "size": [1, 4],
+      "weight": 200,
+      "workInProgress": false
+    }
+  ],
+  "recipes": [
+    {
+      "category": "tools",
+      "components": [
+        [
+          {
+            "count": 2,
+            "item": "stick"
+          }
+        ],
+        [
+          {
+            "count": 1,
+            "item": "cloth_strip"
+          }
+        ]
+      ],
+      "coreStage": 0,
+      "id": "make_fire_drill",
+      "qualities": {},
+      "result": {
+        "count": 1,
+        "item": "fire_drill"
+      },
+      "searchTerms": ["fire", "light"],
+      "skillUnlock": {
+        "level": 0,
+        "skill": "crafting"
+      },
+      "skills": {
+        "crafting": 0
+      },
+      "tags": ["wood"],
+      "timeGameMinutes": 10
+    }
+  ]
+}

@@ -3193,6 +3193,10 @@
       "output": "packages/mods/skelly.basic-recipes/basic-recipes-items.json"
     },
     {
+      "source": "packages/mods/skelly.basic-recipes/fire-drill.content.ts",
+      "output": "packages/mods/skelly.basic-recipes/fire-drill.json"
+    },
+    {
       "source": "packages/mods/skelly.basic-recipes/pack/manifest.content.ts",
       "output": "packages/mods/skelly.basic-recipes/pack/manifest.json"
     },
