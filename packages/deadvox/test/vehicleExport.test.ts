@@ -327,6 +327,18 @@ describe('vehicle export contract', () => {
       'items[0].container',
     ],
     [
+      'cargo that is a vessel',
+      (() => {
+        const space = modPart('fixture_cell', ['storage'], undefined, {
+          cargoSpace: { handlingSimSeconds: 1 },
+          addon: { requires: 'load_floor' },
+        });
+        const vessel = { capacityMicrolitres: 1, accepts: 'any', initialContents: { kind: 'empty' } };
+        return { ...space, items: space.items.map((item) => ({ ...item, vessel })) };
+      })(),
+      'items[0].vessel',
+    ],
+    [
       'work requirements with a different mount',
       modPart('fixture_cell', [], undefined, {
         mount: 'fixture_mount',

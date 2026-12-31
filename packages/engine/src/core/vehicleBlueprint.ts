@@ -266,10 +266,23 @@ const needIssues = ({ items }: Registry, id: string, part: NonNullable<ItemDef['
   ),
 ];
 
-/** A cargo space's one pocket is its floor. Kit in a slot of its own would block while its reservation is undrawn. */
-const cargoContainerIssues = ({ vehicle, container }: ItemDef): PathIssue[] =>
-  vehicle?.cargoSpace && container
-    ? [['.container', "a cargo space's one pocket is its floor, so it has no pockets or slots of its own"]]
+/**
+ * A cargo space's one pocket is its floor. Kit in a slot of its own would block while its reservation is undrawn, and
+ * liquid of its own would weigh as if it lay on that floor.
+ */
+const cargoContainerIssues = ({ vehicle, container, vessel }: ItemDef): PathIssue[] =>
+  vehicle?.cargoSpace
+    ? [
+        ...(container
+          ? [
+              [
+                '.container',
+                "a cargo space's one pocket is its floor, so it has no pockets or slots of its own",
+              ] as const,
+            ]
+          : []),
+        ...(vessel ? [['.vessel', 'a cargo space holds what lies on its floor, so it is no vessel'] as const] : []),
+      ]
     : [];
 
 const mountIssues = (part: NonNullable<ItemDef['vehicle']>, { vehicleMounts }: Registry): PathIssue[] => {
