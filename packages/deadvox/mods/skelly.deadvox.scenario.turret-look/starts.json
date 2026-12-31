@@ -59,6 +59,50 @@
       "woodlands": []
     }
   ],
+  "recipes": [
+    {
+      "category": "repair_electrical",
+      "components": [
+        [
+          {
+            "count": 1,
+            "item": "circuit_board"
+          }
+        ],
+        [
+          {
+            "count": 1,
+            "item": "copper_wire"
+          }
+        ]
+      ],
+      "id": "repair_laser_turret",
+      "kind": "repair",
+      "qualities": {
+        "screwing": 1
+      },
+      "repair": {
+        "amount": 20,
+        "entity": "laser_turret",
+        "perSkill": 10,
+        "skill": "mechanics"
+      },
+      "result": {
+        "count": 1,
+        "item": "scrap_steel"
+      },
+      "searchTerms": ["turret", "laser"],
+      "skillUnlock": {
+        "level": 1,
+        "skill": "mechanics"
+      },
+      "skills": {
+        "mechanics": 1
+      },
+      "tags": ["electrical", "metal"],
+      "timeGameMinutes": 15
+    }
+  ],
   "starts": [
     {
       "allSkills": 10,

@@ -371,11 +371,11 @@ export const vehicleSiteIssue = (
 type SitePlacement = Pick<VehicleFittingDef, 'service' | 'site' | 'supportedBy'>;
 
 /** Whether `part` carries `site` as its provider does: it is the provider, or goes on its mount and provides it too. */
-const standsIn = (registry: Registry, site: NonNullable<VehicleFittingDef['site']>, part: string): boolean => {
+export const standsIn = (registry: Registry, site: NonNullable<VehicleFittingDef['site']>, part: string): boolean => {
   if (part === site.provider) {
     return true;
   }
-  const { mount } = registry.items.get(site.provider)!.vehicle!;
+  const mount = registry.items.get(site.provider)?.vehicle?.mount;
   return (
     mount !== undefined &&
     registry.items.get(part)?.vehicle?.mount === mount &&
@@ -1327,7 +1327,7 @@ export interface LegalAddonPlacements {
 export const legalAddonPlacements = (
   registry: Registry,
   item: Item,
-  vehicle: VehicleInstance,
+  vehicle: Pick<VehicleInstance, 'fittings'>,
 ): LegalAddonPlacements[] => {
   const part = registry.items.get(item.type)?.vehicle;
   if (!part?.addon || (part.cargoSpace && !item.cargo)) {

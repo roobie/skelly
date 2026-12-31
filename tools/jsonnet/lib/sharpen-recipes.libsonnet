@@ -15,6 +15,8 @@ local sharpen(blade, method) = {
   result: { item: blade, count: 1 },
   repair: { skill: 'crafting', amount: method.amount, perSkill: 0.05 },
   timeGameMinutes: method.timeGameMinutes,
+  coreStage: if method.workstation == null then 0 else 2,
+  skillUnlock: { skill: 'crafting', level: 0 },
   skills: { crafting: 0 },
   qualities: method.qualities,
   components: [],

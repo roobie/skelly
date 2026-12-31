@@ -7,6 +7,7 @@ local recipe(id, category, tags, result, minutes, unlock, skills, qualities, com
   searchTerms: [searchTerm],
   result: result,
   timeGameMinutes: minutes,
+  coreStage: 3,
   skillUnlock: unlock,
   skills: skills,
   qualities: qualities,

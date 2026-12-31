@@ -18,6 +18,7 @@ export default {
         item('screwdriver', 3, null, worn),
         item('wrench', 3, null, worn),
         item('sledgehammer', 2, null, worn),
+        item('blowtorch', 1, null, worn),
         item('hacksaw', 2, null, worn),
         item('adjustable_pliers', 2, null, worn),
         item('repair_kit', 2, null, worn),

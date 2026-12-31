@@ -743,7 +743,7 @@ export const craftFuel = (
   return spends;
 };
 
-const stationMatches = (recipe: RecipeDef, station: ReachSnapshot['workstations'][number]): boolean =>
+export const stationMatches = (recipe: RecipeDef, station: ReachSnapshot['workstations'][number]): boolean =>
   Boolean(recipe.workstation) && station.id === recipe.workstation;
 
 /** Native recipe validator caps alternative combinations at 1,024. */

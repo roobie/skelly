@@ -134,6 +134,7 @@
           }
         ]
       ],
+      "coreStage": 2,
       "id": "build_siren",
       "placementReviewOrder": "review-first",
       "qualities": {

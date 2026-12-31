@@ -40,7 +40,7 @@ const ACTIVATION_ID = 'catalogue_activation';
 const CELL_REPAIR_ID = 'catalogue_cell_repair';
 const ids = Array.from({ length: 12 }, (_, i) => `catalogue_recipe_${i}`);
 const setup = (recipes = ids) => {
-  const registry = baseRegistryWith(
+  const fullRegistry = baseRegistryWith(
     fixtureSources([
       {
         source: 'catalogue-fixture',
@@ -145,6 +145,10 @@ const setup = (recipes = ids) => {
       },
     ]),
   );
+  const registry = {
+    ...fullRegistry,
+    recipes: new Map([...fullRegistry.recipes].filter(([id]) => id.startsWith('catalogue_'))),
+  };
   const inventory = new Inventory(registry);
   const character = new Character(registry);
   character.initializeProgression({}, recipes);
@@ -252,9 +256,12 @@ describe('craft catalogue', () => {
           hasTarget: () => false,
         },
       ).results.map(({ id }) => id);
-    const hidden = [REPAIR_ID, WORLD_REPAIR_ID, ACTIVATION_ID];
-
-    expect(listed({})).not.toEqual(expect.arrayContaining([hidden[1]]));
+    const hidden = [REPAIR_ID, WORLD_REPAIR_ID, CELL_REPAIR_ID, ACTIVATION_ID];
+    const defaultList = listed({});
+    for (const id of hidden) {
+      expect(defaultList).not.toContain(id);
+    }
+    expect(listed({ query: registry.blocks[registry.blockIds.get('planks')!]!.name })).not.toContain(CELL_REPAIR_ID);
     expect(listed({ allKnown: true, category: 'catalogue_child', tags: ['catalogue_tag'], makeable: true })).toEqual(
       expect.arrayContaining(hidden),
     );
@@ -352,7 +359,14 @@ describe('craft catalogue', () => {
     };
     try {
       controller.update(true);
-      // Other known recipes may sort first and take the review.
+      // Other known recipes may sort first and span earlier pages before taking the review.
+      while (!listed()) {
+        const [, next] = root.querySelectorAll<HTMLButtonElement>('.craft-catalogue .craft-pages button');
+        if (!next || next.disabled) {
+          break;
+        }
+        next.click();
+      }
       root.querySelector<HTMLButtonElement>(`[data-craft-result="${MILL}"]`)!.click();
       expect(startRefused()).toBe(false);
       power(false);

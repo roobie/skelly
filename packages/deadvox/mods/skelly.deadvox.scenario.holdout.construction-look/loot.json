@@ -40,6 +40,12 @@
         },
         {
           "condition": [0.4, 1],
+          "id": "blowtorch",
+          "item": "blowtorch",
+          "weight": 1
+        },
+        {
+          "condition": [0.4, 1],
           "id": "hacksaw",
           "item": "hacksaw",
           "weight": 2

@@ -80,11 +80,8 @@ export const craftCatalogue = (
   const all = state.allKnown;
   const recipes = [...known]
     .map((id) => registry.recipes.get(id)!)
-    .filter((recipe) => all || !(recipe.activation || recipe.repair?.entity))
-    .filter(
-      (recipe) =>
-        all || searching || recipe.kind !== 'repair' || recipe.repair?.block !== undefined || hasTarget(recipe),
-    );
+    .filter((recipe) => all || !(recipe.activation || recipe.repair?.entity || recipe.repair?.block !== undefined))
+    .filter((recipe) => all || searching || recipe.kind !== 'repair' || hasTarget(recipe));
   const categories = new Set(recipes.flatMap((recipe) => categoryPath(registry, recipe.category)));
   const tags = new Set(recipes.flatMap((recipe) => recipe.tags));
   const words = queryWords(state.query);

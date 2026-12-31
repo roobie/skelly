@@ -550,7 +550,7 @@ describe('site launchers track the games’ URL parameters', () => {
         .filter((recipe) => recipe.result?.entity !== undefined && workstations.has(recipe.result.entity))
         .map((recipe) => recipe.id),
     );
-    const ordinaryStart = JSON.parse(read(`${DEADVOX_MODS}/skelly.deadvox.scenario.city/starts.json`)).starts.find(
+    const ordinaryStart = JSON.parse(read(`${DEADVOX_MODS}/skelly.deadvox.scenario.playtest/starts.json`)).starts.find(
       (/** @type {{ defaultForSite?: boolean }} */ row) => row.defaultForSite === true,
     );
     const ordinaryWorkshopRecipes = ordinaryStart.recipes.filter((/** @type {string} */ id) =>

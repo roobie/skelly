@@ -15540,7 +15540,8 @@
         "L": {
           "facing": "e",
           "furniture": "footlocker",
-          "loot": "equipment_locker"
+          "loot": "equipment_locker",
+          "lootUsage": ["Police"]
         },
         "Q": {
           "facing": "w",
@@ -16307,7 +16308,8 @@
         "L": {
           "facing": "e",
           "furniture": "footlocker",
-          "loot": "equipment_locker"
+          "loot": "equipment_locker",
+          "lootUsage": ["Police"]
         },
         "Q": {
           "facing": "w",
@@ -16566,7 +16568,8 @@
         "L": {
           "facing": "e",
           "furniture": "footlocker",
-          "loot": "equipment_locker"
+          "loot": "equipment_locker",
+          "lootUsage": ["Police"]
         },
         "Q": {
           "facing": "w",

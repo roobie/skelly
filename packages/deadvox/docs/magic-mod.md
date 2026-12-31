@@ -641,7 +641,7 @@ Parts to reuse:
 - **Blast falloff and sight:** `packages/engine/src/core/explosive.ts`, `blastShare` and `inSight`.
 - **Arcing projectile:** `packages/engine/src/core/acidGlob.ts`, `advanceAcidGlob`.
 - **Block changes for earthshaping:** `packages/engine/src/core/world.ts`, `World.setBlock`.
-- **Retained item use:** `packages/engine/src/game/primaryAction.ts`, `CAPABILITY_DISPATCH`, and
+- **Retained item use:** `packages/engine/src/core/primaryAction.ts`, `CAPABILITY_DISPATCH`, and
   `packages/engine/src/game/castCharge.ts`, `CastCharge`, keep casting distinct from throw force.
 - **Cast progress:** `packages/presentation/src/ui/hud.ts`, `renderHandling`.
 

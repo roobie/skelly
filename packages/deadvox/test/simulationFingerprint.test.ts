@@ -82,7 +82,25 @@ const NON_RUNTIME_SOURCE_RULES: Record<string, string> = {
   'engine/core/stockProjection.ts':
     'Review-map stock projection that no runtime module imports; the map and its tests read it.',
   'engine/core/buildRevision.ts': 'Test/build-only diagnostic helper; no game runtime imports it.',
-  'engine/core/reachability.ts': 'CLI/test-only static content acceptance; no game runtime imports it.',
+  'engine/core/reachability/actorBounds.ts': 'CLI/test-only static content acceptance; no game runtime imports it.',
+  'engine/core/reachability/balance.ts': 'CLI/test-only static content acceptance; no game runtime imports it.',
+  'engine/core/reachability/bounds.ts': 'CLI/test-only static content acceptance; no game runtime imports it.',
+  'engine/core/reachability/closure.ts': 'CLI/test-only static content acceptance; no game runtime imports it.',
+  'engine/core/reachability/condition.ts': 'CLI/test-only static content acceptance; no game runtime imports it.',
+  'engine/core/reachability/contract.ts': 'CLI/test-only static content acceptance; no game runtime imports it.',
+  'engine/core/reachability/diagnostics.ts': 'CLI/test-only static content acceptance; no game runtime imports it.',
+  'engine/core/reachability/guaranteedSources.ts':
+    'CLI/test-only static content acceptance; no game runtime imports it.',
+  'engine/core/reachability/holdout.ts': 'CLI/test-only static content acceptance; no game runtime imports it.',
+  'engine/core/reachability/index.ts': 'CLI/test-only static content acceptance; no game runtime imports it.',
+  'engine/core/reachability/lootBounds.ts': 'CLI/test-only static content acceptance; no game runtime imports it.',
+  'engine/core/reachability/operations.ts': 'CLI/test-only static content acceptance; no game runtime imports it.',
+  'engine/core/reachability/power.ts': 'CLI/test-only static content acceptance; no game runtime imports it.',
+  'engine/core/reachability/practice.ts': 'CLI/test-only static content acceptance; no game runtime imports it.',
+  'engine/core/reachability/siteFold.ts': 'CLI/test-only static content acceptance; no game runtime imports it.',
+  'engine/core/reachability/sourceSinks.ts': 'CLI/test-only static content acceptance; no game runtime imports it.',
+  'engine/core/reachability/staticIndex.ts': 'CLI/test-only static content acceptance; no game runtime imports it.',
+  'engine/core/reachability/vehicleSources.ts': 'CLI/test-only static content acceptance; no game runtime imports it.',
   'engine/core/scenarioCertificate.ts': 'Test-only route proof; no game runtime imports it.',
   'engine/core/scenarioRoute.ts':
     'Test-only route-proof support; cityLots.ts imports only its types, and its value user scenarioCertificate.ts is test-only.',
@@ -366,7 +384,7 @@ describe('simulation source fingerprint', () => {
 
     const capability = await mutateSimulationSource(
       host,
-      'engine/game/primaryAction.ts',
+      'engine/core/primaryAction.ts',
       "{ kind: 'light', supports:",
       "{ kind: 'melee', supports:",
     );

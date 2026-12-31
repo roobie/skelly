@@ -22,6 +22,9 @@ import { capabilitySelection } from './capability.ts';
 import { ItemCountSchema, LiquidAmountSchema } from './items.ts';
 import { Count, Id, Name, NonNegative, Positive, PositiveGameMinutes, SkillLevel } from './primitives.ts';
 
+/** Maximum admitted component-alternative combinations per authored recipe (`../content.ts`, `fileIssues`). */
+export const RECIPE_COMBINATION_CAP = 1024n;
+
 const RecipeInputSchema = union([ItemCountSchema, LiquidAmountSchema]);
 
 export const RecipeCategorySchema = strictObject({
@@ -87,6 +90,8 @@ export const RecipeSchema = pipe(
         level: pipe(number(), integer(), minValue(SKILL_LEVEL_MIN), maxValue(SKILL_LEVEL_LEGENDARY)),
       }),
     ),
+    /** Core progression stage (0-3) that must remain reachable without books; omitted for optional and book-only recipes. */
+    coreStage: optional(picklist([0, 1, 2, 3])),
     skills: record(capabilitySelection('skills'), SkillLevel),
     qualities: record(Id, pipe(Count, minValue(1), maxValue(5))),
     components: array(pipe(array(RecipeInputSchema), nonEmpty('needs at least one alternative'))),

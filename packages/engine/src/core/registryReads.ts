@@ -29,20 +29,77 @@ interface Entry {
  * first filled the memo, so results do not depend on the order registries are asked of. The memo keeps the values it
  * was shown, so no registry may change while it holds them.
  */
+/** Bounded per-id LRU size so a single differing selection does not evict a shared baseline entry. */
+const MAX_MEMO_ENTRIES = 8;
+
 export class RegistryReadMemo {
-  private readonly entries = new Map<string, Entry>();
+  private readonly entries = new Map<string, Entry[]>();
   private readonly plain = new WeakMap<object, boolean>();
+  private readonly bases = new WeakMap<Registry, Registry>();
 
   /** `id` names one computation, whose result type the caller keeps the same on every call. */
   run<T>(registry: Registry, id: string, compute: (registry: Registry) => T): T {
-    const entry = this.entries.get(id);
-    if (entry && this.unchanged(registry, entry.reads)) {
-      return entry.value as T;
+    const base = this.bases.get(registry) ?? registry;
+    const nested = this.bases.has(registry);
+    const bucket = this.entries.get(id);
+    const hit = bucket ? this.findHit(bucket, base) : undefined;
+    if (hit) {
+      if (nested) {
+        this.replay(registry, base, hit.reads);
+      }
+      return hit.value as T;
     }
     const reads: Reads = new Map();
-    const value = compute(this.recording(registry, reads));
-    this.entries.set(id, { reads, value });
+    const view = this.recording(registry, base, reads);
+    this.bases.set(view, base);
+    const value = compute(view);
+    this.remember(id, bucket, { reads, value });
     return value;
+  }
+
+  private findHit(bucket: Entry[], base: Registry): Entry | undefined {
+    for (let index = 0; index < bucket.length; index += 1) {
+      const entry = bucket[index]!;
+      if (this.unchanged(base, entry.reads)) {
+        if (index > 0) {
+          bucket.splice(index, 1);
+          bucket.unshift(entry);
+        }
+        return entry;
+      }
+    }
+    return undefined;
+  }
+
+  private remember(id: string, bucket: Entry[] | undefined, entry: Entry): void {
+    if (bucket) {
+      bucket.unshift(entry);
+      if (bucket.length > MAX_MEMO_ENTRIES) {
+        bucket.length = MAX_MEMO_ENTRIES;
+      }
+    } else {
+      this.entries.set(id, [entry]);
+    }
+  }
+
+  private replay(parent: Registry, base: Registry, reads: Reads): void {
+    for (const [field, keys] of reads) {
+      const baseValue: unknown = base[field as keyof Registry];
+      if (!(baseValue instanceof Map)) {
+        void parent[field as keyof Registry];
+        continue;
+      }
+      const parentMap = parent[field as keyof Registry] as Map<unknown, unknown>;
+      for (const [key, read] of keys) {
+        if (key === WHOLE) {
+          void parentMap.size;
+        } else if ('value' in read) {
+          parentMap.get(key);
+        } else {
+          parentMap.has(key);
+        }
+      }
+    }
   }
 
   private unchanged(registry: Registry, reads: Reads): boolean {
@@ -69,8 +126,9 @@ export class RegistryReadMemo {
   /**
    * A view of `registry` that notes each read: an entry looked up in a map field by its key, anything else as the whole
    * field. A view is made per computation, so a cache another computation keyed by the registry never hides a read.
+   * Layered over a parent view when nested, propagating reads outward while recording raw `base` values.
    */
-  private recording(registry: Registry, reads: Reads): Registry {
+  private recording(registry: Registry, base: Registry, reads: Reads): Registry {
     const keysOf = (field: string) => {
       let keys = reads.get(field);
       if (!keys) {
@@ -96,21 +154,23 @@ export class RegistryReadMemo {
     const fields = new Map<string, unknown>();
     return new Proxy(registry, {
       get: (target, property, receiver) => {
-        const value: unknown = Reflect.get(target, property, receiver);
         if (typeof property !== 'string') {
-          return value;
+          return Reflect.get(target, property, receiver);
         }
-        if (!(value instanceof Map)) {
-          note(property, WHOLE, value);
+        const baseValue: unknown = base[property as keyof Registry];
+        if (!(baseValue instanceof Map)) {
+          const value: unknown = Reflect.get(target, property, receiver);
+          note(property, WHOLE, baseValue);
           return value;
         }
         let view = fields.get(property);
         if (!view) {
+          const parentMap = Reflect.get(target, property, receiver) as Map<unknown, unknown>;
           view = mapView(
-            value,
-            (key) => note(property, key, value.get(key)),
-            (key) => notePresence(property, key, value.has(key)),
-            () => note(property, WHOLE, value),
+            parentMap,
+            (key) => note(property, key, baseValue.get(key)),
+            (key) => notePresence(property, key, baseValue.has(key)),
+            () => note(property, WHOLE, baseValue),
           );
           fields.set(property, view);
         }

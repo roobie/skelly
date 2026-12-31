@@ -122,6 +122,7 @@ local campWallRunCrouchHole = campWallRun + {
         item("optic_mini_reflex", 1),
         item("optic_tube_dot", 1),
         item("rail_front_sight", 1),
+        item("rail_rear_sight", 1),
         item("real_suppressor", 1),
         item("tactical_flashlight_mount", 1),
         item("weapon_sling", 1),
@@ -607,7 +608,8 @@ local campWallRunCrouchHole = campWallRun + {
         },
         "F": {
           "furniture": "footlocker",
-          "loot": "camp_supplies"
+          "loot": "equipment_locker",
+          "lootUsage": ["Police"]
         }
       },
       "layers": [

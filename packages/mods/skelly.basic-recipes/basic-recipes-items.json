@@ -36,6 +36,7 @@
           }
         ]
       ],
+      "coreStage": 0,
       "id": "rag_to_cloth_strip",
       "qualities": {
         "cutting": 1
@@ -45,6 +46,10 @@
         "item": "cloth_strip"
       },
       "searchTerms": [],
+      "skillUnlock": {
+        "level": 0,
+        "skill": "crafting"
+      },
       "skills": {
         "crafting": 0
       },
@@ -92,6 +97,7 @@
           }
         ]
       ],
+      "coreStage": 0,
       "id": "make_rope",
       "qualities": {},
       "result": {
@@ -99,6 +105,10 @@
         "item": "rope"
       },
       "searchTerms": [],
+      "skillUnlock": {
+        "level": 0,
+        "skill": "crafting"
+      },
       "skills": {
         "crafting": 0
       },
@@ -115,6 +125,7 @@
           }
         ]
       ],
+      "coreStage": 2,
       "id": "trim_wood_offcut",
       "qualities": {
         "sawing": 1
@@ -124,6 +135,10 @@
         "item": "wood_offcut"
       },
       "searchTerms": [],
+      "skillUnlock": {
+        "level": 0,
+        "skill": "crafting"
+      },
       "skills": {
         "crafting": 0
       },
@@ -227,6 +242,7 @@
           }
         ]
       ],
+      "coreStage": 2,
       "id": "make_wire_strippers",
       "qualities": {
         "hammering": 1
@@ -236,6 +252,10 @@
         "item": "wire_strippers"
       },
       "searchTerms": [],
+      "skillUnlock": {
+        "level": 0,
+        "skill": "mechanics"
+      },
       "skills": {
         "mechanics": 0
       },
@@ -259,6 +279,7 @@
           }
         ]
       ],
+      "coreStage": 1,
       "id": "assemble_fastener_pack",
       "qualities": {
         "hammering": 1
@@ -268,6 +289,10 @@
         "item": "fastener_pack"
       },
       "searchTerms": [],
+      "skillUnlock": {
+        "level": 0,
+        "skill": "crafting"
+      },
       "skills": {
         "crafting": 0
       },
@@ -290,6 +315,7 @@
           }
         ]
       ],
+      "coreStage": 2,
       "id": "repair_hammer",
       "kind": "repair",
       "qualities": {
@@ -305,6 +331,10 @@
         "item": "hammer"
       },
       "searchTerms": [],
+      "skillUnlock": {
+        "level": 0,
+        "skill": "mechanics"
+      },
       "skills": {
         "mechanics": 0
       },
@@ -710,6 +740,7 @@
           }
         ]
       ],
+      "coreStage": 1,
       "id": "repair_kit",
       "qualities": {
         "hammering": 1
@@ -719,6 +750,10 @@
         "item": "repair_kit"
       },
       "searchTerms": [],
+      "skillUnlock": {
+        "level": 1,
+        "skill": "crafting"
+      },
       "skills": {
         "crafting": 1
       },
@@ -741,6 +776,7 @@
           }
         ]
       ],
+      "coreStage": 1,
       "id": "repair_crowbar",
       "kind": "repair",
       "qualities": {
@@ -756,6 +792,10 @@
         "item": "crowbar"
       },
       "searchTerms": [],
+      "skillUnlock": {
+        "level": 0,
+        "skill": "crafting"
+      },
       "skills": {
         "crafting": 0
       },
@@ -772,6 +812,7 @@
           }
         ]
       ],
+      "coreStage": 1,
       "id": "repair_brick",
       "kind": "repair",
       "qualities": {
@@ -788,6 +829,10 @@
         "item": "scrap_steel"
       },
       "searchTerms": [],
+      "skillUnlock": {
+        "level": 0,
+        "skill": "crafting"
+      },
       "skills": {
         "crafting": 0
       },
@@ -804,6 +849,7 @@
           }
         ]
       ],
+      "coreStage": 1,
       "id": "repair_planks",
       "kind": "repair",
       "qualities": {
@@ -820,6 +866,10 @@
         "item": "wooden_plank"
       },
       "searchTerms": [],
+      "skillUnlock": {
+        "level": 0,
+        "skill": "crafting"
+      },
       "skills": {
         "crafting": 0
       },
@@ -836,6 +886,7 @@
           }
         ]
       ],
+      "coreStage": 1,
       "id": "cut_sheet_steel_torch",
       "qualities": {
         "flame_cutting": 1
@@ -845,6 +896,10 @@
         "item": "sheet_steel_small"
       },
       "searchTerms": [],
+      "skillUnlock": {
+        "level": 0,
+        "skill": "crafting"
+      },
       "skills": {
         "crafting": 0
       },
@@ -861,6 +916,7 @@
           }
         ]
       ],
+      "coreStage": 1,
       "id": "cut_sheet_steel_saw",
       "qualities": {
         "metal_sawing": 1
@@ -870,6 +926,10 @@
         "item": "sheet_steel_small"
       },
       "searchTerms": [],
+      "skillUnlock": {
+        "level": 0,
+        "skill": "crafting"
+      },
       "skills": {
         "crafting": 0
       },
@@ -886,6 +946,7 @@
           }
         ]
       ],
+      "coreStage": 1,
       "id": "cut_small_sheet_steel_torch",
       "qualities": {
         "flame_cutting": 1
@@ -895,6 +956,10 @@
         "item": "scrap_steel"
       },
       "searchTerms": [],
+      "skillUnlock": {
+        "level": 0,
+        "skill": "crafting"
+      },
       "skills": {
         "crafting": 0
       },
@@ -911,6 +976,7 @@
           }
         ]
       ],
+      "coreStage": 1,
       "id": "cut_small_sheet_steel_saw",
       "qualities": {
         "metal_sawing": 1
@@ -920,6 +986,10 @@
         "item": "scrap_steel"
       },
       "searchTerms": [],
+      "skillUnlock": {
+        "level": 0,
+        "skill": "crafting"
+      },
       "skills": {
         "crafting": 0
       },
@@ -930,6 +1000,7 @@
       "activation": "sharpen",
       "category": "repair_tools",
       "components": [],
+      "coreStage": 2,
       "id": "grind_kitchen_knife",
       "kind": "repair",
       "qualities": {},
@@ -943,6 +1014,10 @@
         "item": "kitchen_knife"
       },
       "searchTerms": [],
+      "skillUnlock": {
+        "level": 0,
+        "skill": "crafting"
+      },
       "skills": {
         "crafting": 0
       },
@@ -954,6 +1029,7 @@
       "activation": "sharpen",
       "category": "repair_tools",
       "components": [],
+      "coreStage": 0,
       "id": "hone_kitchen_knife",
       "kind": "repair",
       "qualities": {
@@ -969,6 +1045,10 @@
         "item": "kitchen_knife"
       },
       "searchTerms": [],
+      "skillUnlock": {
+        "level": 0,
+        "skill": "crafting"
+      },
       "skills": {
         "crafting": 0
       },

@@ -125,6 +125,7 @@
           }
         ]
       ],
+      "coreStage": 2,
       "id": "door_bar",
       "qualities": {
         "sawing": 1
@@ -134,6 +135,10 @@
         "item": "door_bar"
       },
       "searchTerms": [],
+      "skillUnlock": {
+        "level": 0,
+        "skill": "crafting"
+      },
       "skills": {
         "crafting": 0
       },
@@ -157,6 +162,7 @@
           }
         ]
       ],
+      "coreStage": 1,
       "id": "build_sawhorse",
       "placementReviewOrder": "review-first",
       "qualities": {

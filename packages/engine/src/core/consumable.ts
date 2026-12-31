@@ -43,6 +43,98 @@ export const batteryCapacityMicrojoules = (registry: Registry, type: string): nu
   return consumable?.rechargeable && consumable.capacity * consumable.rechargeable.microjoulesPerCharge;
 };
 
+/**
+ * Quantizes a raw charge value of `itemType` to integer microjoules for rechargeable cells,
+ * matching `batteryEnergy`. Returns `undefined` for non-rechargeable items.
+ */
+export const quantizeBatteryMicrojoules = (
+  registry: Registry,
+  itemType: string,
+  rawCharge: number,
+): number | undefined => {
+  const consumable = registry.items.get(itemType)?.consumable;
+  if (!consumable?.rechargeable) {
+    return undefined;
+  }
+  const mpc = consumable.rechargeable.microjoulesPerCharge;
+  const cap = consumable.capacity * mpc;
+  return Math.max(0, Math.min(cap, Math.floor(Math.max(0, rawCharge) * mpc)));
+};
+
+/**
+ * Quantizes an authored fill share in `[0, 1]` of a rechargeable cell to integer microjoules,
+ * matching `fill.ts`, `setInitialFill` (`Math.floor(fill * batteryCapacityMicrojoules)`).
+ */
+export const quantizeBatteryFillShare = (
+  registry: Registry,
+  itemType: string,
+  fillShare: number,
+): number | undefined => {
+  const cap = batteryCapacityMicrojoules(registry, itemType);
+  if (cap === undefined) {
+    return undefined;
+  }
+  return Math.max(0, Math.min(cap, Math.floor(Math.max(0, fillShare) * cap)));
+};
+
+/** Remaining integer microjoules of a rechargeable cell after drawing `amount`, matching `drawConsumable`. */
+export const drawBatteryMicrojoules = (
+  registry: Registry,
+  itemType: string,
+  currentMicrojoules: number,
+  amount: number,
+): number => {
+  const mpc = registry.items.get(itemType)?.consumable?.rechargeable?.microjoulesPerCharge;
+  if (mpc === undefined) {
+    return 0;
+  }
+  return Math.max(0, currentMicrojoules - Math.ceil(Math.max(0, amount) * mpc));
+};
+
+/**
+ * Simulates `steps` sequential spends of `amountPerStep` from a rechargeable cell at `currentMicrojoules`,
+ * rounding each step up to integer microjoules via `drawConsumable` semantics.
+ */
+export const drawBatteryMicrojoulesSteps = (params: {
+  readonly registry: Registry;
+  readonly itemType: string;
+  readonly currentMicrojoules: number;
+  readonly amountPerStep: number;
+  readonly steps: number;
+}): { readonly covered: boolean; readonly remainingMicrojoules: number } => {
+  const { registry, itemType, currentMicrojoules, amountPerStep, steps } = params;
+  if (steps <= 0 || amountPerStep <= 0) {
+    return { covered: true, remainingMicrojoules: currentMicrojoules };
+  }
+  const mpc = registry.items.get(itemType)?.consumable?.rechargeable?.microjoulesPerCharge;
+  if (mpc === undefined) {
+    return { covered: false, remainingMicrojoules: 0 };
+  }
+  const stepCost = Math.ceil(amountPerStep * mpc);
+  const beforeLast = currentMicrojoules - (steps - 1) * stepCost;
+  if (beforeLast <= 0 || !batteryMicrojoulesCovers(registry, itemType, beforeLast, amountPerStep)) {
+    return { covered: false, remainingMicrojoules: 0 };
+  }
+  return { covered: true, remainingMicrojoules: Math.max(0, beforeLast - stepCost) };
+};
+
+/** Whether a rechargeable cell at `energyMicrojoules` covers `amount` of draw, matching `consumableCovers`. */
+export const batteryMicrojoulesCovers = (
+  registry: Registry,
+  itemType: string,
+  energyMicrojoules: number,
+  amount: number,
+): boolean => {
+  if (amount <= 0) {
+    return true;
+  }
+  const mpc = registry.items.get(itemType)?.consumable?.rechargeable?.microjoulesPerCharge;
+  if (mpc === undefined || energyMicrojoules <= 0) {
+    return false;
+  }
+  return energyMicrojoules / mpc >= amount;
+};
+
 export const batteryEnergy = (
   registry: Registry,
   item: Pick<Item, 'type' | 'charges' | 'batteryMicrojoules'>,

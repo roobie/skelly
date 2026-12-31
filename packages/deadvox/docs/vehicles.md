@@ -976,7 +976,7 @@ states are rows of `packages/mods/skelly.ground-vehicles/vehicles.jsonnet`, `veh
   `packages/engine/src/core/templates.ts`, `placedVehicles`.
 - **A search for where an item comes from counts a fitted part only where work takes it off,** and a wreck's state may
   leave it on. A part no work takes off, or only lifting gear would, is not a source, on a whole car either. See
-  `packages/engine/src/core/reachability.ts`, `addVehicleSources`.
+  `packages/engine/src/core/reachability/vehicleSources.ts`, `extractVehicleSources`.
 
 ### Opening parts
 

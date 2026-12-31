@@ -54,6 +54,7 @@
           "template": "shed"
         }
       ],
+      "demo": true,
       "ground": 21,
       "hordes": [],
       "id": "hunting_cabins",

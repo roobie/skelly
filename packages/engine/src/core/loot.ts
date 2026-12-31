@@ -180,16 +180,23 @@ const installedLootTypes = (
   registry: Registry,
   item: ItemDef,
   overrides: Readonly<Record<string, string>>,
+  attachmentByModelAttachmentId?: ReadonlyMap<string, string>,
 ): (string | undefined)[] => {
   const attachments = registry.models.get(item.model ?? '')?.gun?.attachments ?? [];
   const children = attachments
     .filter((attachment) => overrides[attachment.mountedAt] === undefined)
-    .map(
-      (attachment) =>
-        [...registry.items.values()].find(
-          (entry) => registry.models.get(entry.model ?? '')?.gun?.attachment?.id === attachment.id,
-        )?.id,
-    );
+    .map((attachment) => {
+      if (attachmentByModelAttachmentId) {
+        const id = attachmentByModelAttachmentId.get(attachment.id);
+        if (id !== undefined) {
+          void registry.items.get(id);
+        }
+        return id;
+      }
+      return [...registry.items.values()].find(
+        (entry) => registry.models.get(entry.model ?? '')?.gun?.attachment?.id === attachment.id,
+      )?.id;
+    });
   const comesWith = item.consumableSlot?.comesWith;
   if (comesWith !== undefined && overrides[CONSUMABLE_SLOT] === undefined) {
     children.push(comesWith);
@@ -221,12 +228,14 @@ const admissionIssue = (
     : `"${item.id}" is outside the source loot context`;
 };
 
-const typeIssue = (
-  registry: Registry,
-  root: { readonly type: string; readonly fitted: Readonly<Record<string, string>> },
-  context: LootContext,
-  placed: boolean,
-): string | undefined => {
+const typeIssue = (params: {
+  readonly registry: Registry;
+  readonly root: { readonly type: string; readonly fitted: Readonly<Record<string, string>> };
+  readonly context: LootContext;
+  readonly placed: boolean;
+  readonly attachmentByModelAttachmentId?: ReadonlyMap<string, string> | undefined;
+}): string | undefined => {
+  const { registry, root, context, placed, attachmentByModelAttachmentId } = params;
   const seen = new Set<string>();
   const pending = [root];
   while (pending.length > 0) {
@@ -243,7 +252,7 @@ const typeIssue = (
     if (refused !== undefined) {
       return refused;
     }
-    for (const child of installedLootTypes(registry, item, candidate.fitted)) {
+    for (const child of installedLootTypes(registry, item, candidate.fitted, attachmentByModelAttachmentId)) {
       if (child === undefined) {
         return 'no item for a default attachment';
       }
@@ -259,7 +268,16 @@ export const lootTypeIssue = (
   type: string,
   context: LootContext,
   fitted: Readonly<Record<string, string>> = {},
-): string | undefined => typeIssue(registry, { type, fitted }, context, false);
+): string | undefined => typeIssue({ registry, root: { type, fitted }, context, placed: false });
+
+/** Indexed variant of `lootTypeIssue` that avoids whole-map `items` scans when a precomputed attachment index exists. */
+export const lootTypeIssueWithAttachments = (
+  registry: Registry,
+  type: string,
+  context: LootContext,
+  attachmentByModelAttachmentId: ReadonlyMap<string, string>,
+): string | undefined =>
+  typeIssue({ registry, root: { type, fitted: {} }, context, placed: false, attachmentByModelAttachmentId });
 
 /** Every item a roll of the table can reach, through the nested tables it reaches. */
 const reachableItems = (registry: Registry, tableId: string): Set<string> => {
@@ -307,7 +325,23 @@ export const placedTypeIssue = (
   type: string,
   context: LootContext,
   fitted: Readonly<Record<string, string>> = {},
-): string | undefined => typeIssue(registry, { type, fitted }, context, true);
+): string | undefined => typeIssue({ registry, root: { type, fitted }, context, placed: true });
+
+/** Indexed variant of `placedTypeIssue` that avoids whole-map `items` scans when an attachment index exists. */
+export const placedTypeIssueWithAttachments = (params: {
+  readonly registry: Registry;
+  readonly type: string;
+  readonly context: LootContext;
+  readonly fitted?: Readonly<Record<string, string>> | undefined;
+  readonly attachmentByModelAttachmentId: ReadonlyMap<string, string>;
+}): string | undefined =>
+  typeIssue({
+    registry: params.registry,
+    root: { type: params.type, fitted: params.fitted ?? {} },
+    context: params.context,
+    placed: true,
+    attachmentByModelAttachmentId: params.attachmentByModelAttachmentId,
+  });
 
 export interface Rolled {
   type: string;

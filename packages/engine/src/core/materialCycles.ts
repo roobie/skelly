@@ -1,3 +1,17 @@
+import {
+  bitLength,
+  type Rational,
+  ratAddScaledBounded,
+  ratCompare,
+  ratDivIntBounded,
+  ratScaleBounded,
+  type SparseTableau,
+  setTableauCell,
+  sparseEnteringColumn,
+  sparseLeavingRow,
+  sparsePivot,
+} from './exactLinear.ts';
+
 export interface MaterialChoice {
   item: string;
   count: number;
@@ -73,20 +87,6 @@ const DEFAULT_LIMITS: MaterialCycleLimits = {
   maxPivots: 10_000,
   maxNonZeros: 1_000_000,
   maxBigIntBits: 8192,
-};
-
-const gcd = (left: bigint, right: bigint): bigint => {
-  let a = left < 0n ? -left : left;
-  let b = right < 0n ? -right : right;
-  while (b !== 0n) {
-    [a, b] = [b, a % b];
-  }
-  return a;
-};
-
-const bitLength = (value: bigint): number => {
-  const abs = value < 0n ? -value : value;
-  return abs === 0n ? 0 : abs.toString(2).length;
 };
 
 const addBalance = (balance: Map<string, bigint>, item: string, delta: bigint): void => {
@@ -1015,94 +1015,6 @@ const connectedComponents = (operations: readonly LinearOp[]): LinearOp[][] => {
   return components;
 };
 
-interface Rational {
-  num: bigint;
-  den: bigint;
-}
-
-const exceedsRatBits = (num: bigint, den: bigint, maxBits: number): boolean =>
-  bitLength(num) > maxBits || bitLength(den) > maxBits;
-
-const ratScaleBounded = (right: Rational, factor: bigint, maxBits: number): Rational | undefined => {
-  if (bitLength(factor) > maxBits) {
-    return undefined;
-  }
-  if (factor === 1n) {
-    return right;
-  }
-  const fG = gcd(factor, right.den);
-  const num = right.num * (factor / fG);
-  const den = right.den / fG;
-  return exceedsRatBits(num, den, maxBits) ? undefined : { num, den };
-};
-
-const ratAddCoprimeBounded = (left: Rational, right: Rational, maxBits: number): Rational | undefined => {
-  const rawDen = left.den * right.den;
-  if (bitLength(rawDen) > maxBits) {
-    return undefined;
-  }
-  const rawNum = left.num * right.den + right.num * left.den;
-  if (rawNum === 0n) {
-    return { num: 0n, den: 1n };
-  }
-  return bitLength(rawNum) > maxBits ? undefined : { num: rawNum, den: rawDen };
-};
-
-const ratAddReducedBounded = (left: Rational, right: Rational, maxBits: number): Rational | undefined => {
-  const g = gcd(left.den, right.den);
-  if (g === 1n) {
-    return ratAddCoprimeBounded(left, right, maxBits);
-  }
-  const b1 = left.den / g;
-  const d1 = right.den / g;
-  const rawDen = left.den * d1;
-  if (bitLength(rawDen) > maxBits + bitLength(g)) {
-    return undefined;
-  }
-  const rawNum = left.num * d1 + right.num * b1;
-  if (rawNum === 0n) {
-    return { num: 0n, den: 1n };
-  }
-  const k = gcd(rawNum, g);
-  const num = rawNum / k;
-  const den = rawDen / k;
-  return exceedsRatBits(num, den, maxBits) ? undefined : { num, den };
-};
-
-const ratAddScaledBounded = (
-  left: Rational,
-  right: Rational,
-  factor: bigint,
-  maxBits: number,
-): Rational | undefined => {
-  if (bitLength(factor) > maxBits) {
-    return undefined;
-  }
-  if (right.num === 0n || factor === 0n) {
-    return left;
-  }
-  const scaled = ratScaleBounded(right, factor, maxBits);
-  if (!scaled) {
-    return undefined;
-  }
-  return left.num === 0n ? scaled : ratAddReducedBounded(left, scaled, maxBits);
-};
-
-const ratDivIntBounded = (value: Rational, divisor: bigint, maxBits: number): Rational | undefined => {
-  if (bitLength(divisor) > maxBits) {
-    return undefined;
-  }
-  if (value.num === 0n) {
-    return { num: 0n, den: 1n };
-  }
-  const g = gcd(value.num, divisor);
-  const num = value.num / g;
-  const den = value.den * (divisor / g);
-  return exceedsRatBits(num, den, maxBits) ? undefined : { num, den };
-};
-
-const ratCompare = (left: Rational, right: Rational): bigint => left.num * right.den - right.num * left.den;
-
 interface IndexedOp {
   neg: [number, bigint][];
   pos: [number, bigint][];
@@ -1304,74 +1216,6 @@ const dualPriceBalanced = (component: IndexedComponent, maxBits: number): boolea
   return false;
 };
 
-interface SparseTableau {
-  rows: Map<number, bigint>[];
-  rhs: bigint[];
-  colRows: Set<number>[];
-  objective: Map<number, bigint>;
-  objectiveRhs: bigint;
-  basis: number[];
-  columns: number;
-  nonZeros: number;
-}
-
-interface PivotContext {
-  pivotEntries: readonly [number, bigint][];
-  pivotRhs: bigint;
-  divisor: bigint;
-  multiplier: bigint;
-}
-
-const setTableauCell = (state: SparseTableau, rowIdx: number, col: number, value: bigint): void => {
-  const row = state.rows[rowIdx]!;
-  const had = row.has(col);
-  if (value === 0n) {
-    if (had) {
-      row.delete(col);
-      state.colRows[col]!.delete(rowIdx);
-      state.nonZeros -= 1;
-    }
-  } else {
-    row.set(col, value);
-    if (!had) {
-      state.colRows[col]!.add(rowIdx);
-      state.nonZeros += 1;
-    }
-  }
-};
-
-const reduceSparseRow = (
-  entries: Map<number, bigint>,
-  rhs: bigint,
-  maxBits: number,
-): { rhs: bigint; overflow: boolean } => {
-  let divisor = rhs < 0n ? -rhs : rhs;
-  if (divisor !== 1n) {
-    for (const value of entries.values()) {
-      divisor = gcd(divisor, value);
-      if (divisor === 1n) {
-        break;
-      }
-    }
-  }
-  let nextRhs = rhs;
-  if (divisor > 1n) {
-    nextRhs = rhs / divisor;
-    for (const [col, value] of entries) {
-      entries.set(col, value / divisor);
-    }
-  }
-  if (bitLength(nextRhs) > maxBits) {
-    return { rhs: nextRhs, overflow: true };
-  }
-  for (const value of entries.values()) {
-    if (bitLength(value) > maxBits) {
-      return { rhs: nextRhs, overflow: true };
-    }
-  }
-  return { rhs: nextRhs, overflow: false };
-};
-
 const opFitsBigIntBits = (op: IndexedOp, maxBits: number): boolean => {
   if (bitLength(op.realSum) > maxBits) {
     return false;
@@ -1453,116 +1297,6 @@ const buildSparseTableau = (component: IndexedComponent, limits: MaterialCycleLi
   }
   rhs[component.stockCount] = 1n;
   return state;
-};
-
-const sparseEnteringColumn = (objective: ReadonlyMap<number, bigint>): number => {
-  let entering = -1;
-  for (const [col, value] of objective) {
-    if (value < 0n && (entering < 0 || col < entering)) {
-      entering = col;
-    }
-  }
-  return entering;
-};
-
-const sparseLeavingRow = (state: SparseTableau, entering: number): number => {
-  let leaving = -1;
-  let bestCoeff = 0n;
-  let bestRhs = 0n;
-  for (const rowIdx of state.colRows[entering]!) {
-    const coeff = state.rows[rowIdx]!.get(entering)!;
-    if (coeff <= 0n) {
-      continue;
-    }
-    const rowRhs = state.rhs[rowIdx]!;
-    if (leaving < 0) {
-      leaving = rowIdx;
-      bestCoeff = coeff;
-      bestRhs = rowRhs;
-      continue;
-    }
-    const difference = rowRhs * bestCoeff - bestRhs * coeff;
-    if (difference < 0n || (difference === 0n && state.basis[rowIdx]! < state.basis[leaving]!)) {
-      leaving = rowIdx;
-      bestCoeff = coeff;
-      bestRhs = rowRhs;
-    }
-  }
-  return leaving;
-};
-
-const pivotRowInto = (
-  state: SparseTableau,
-  rowIdx: number,
-  ctx: PivotContext,
-  limits: MaterialCycleLimits,
-): boolean => {
-  const row = state.rows[rowIdx]!;
-  if (ctx.divisor !== 1n) {
-    for (const [col, value] of row) {
-      row.set(col, value * ctx.divisor);
-    }
-    state.rhs[rowIdx] = state.rhs[rowIdx]! * ctx.divisor;
-  }
-  for (const [col, pVal] of ctx.pivotEntries) {
-    const next = (row.get(col) ?? 0n) - pVal * ctx.multiplier;
-    setTableauCell(state, rowIdx, col, next);
-  }
-  state.rhs[rowIdx] = state.rhs[rowIdx]! - ctx.pivotRhs * ctx.multiplier;
-  if (state.nonZeros > limits.maxNonZeros) {
-    return false;
-  }
-  const reduced = reduceSparseRow(row, state.rhs[rowIdx]!, limits.maxBigIntBits);
-  state.rhs[rowIdx] = reduced.rhs;
-  return !reduced.overflow;
-};
-
-const pivotObjective = (state: SparseTableau, ctx: PivotContext, maxBits: number): boolean => {
-  const { objective } = state;
-  if (ctx.divisor !== 1n) {
-    for (const [col, value] of objective) {
-      objective.set(col, value * ctx.divisor);
-    }
-    state.objectiveRhs *= ctx.divisor;
-  }
-  for (const [col, pVal] of ctx.pivotEntries) {
-    const next = (objective.get(col) ?? 0n) - pVal * ctx.multiplier;
-    if (next === 0n) {
-      objective.delete(col);
-    } else {
-      objective.set(col, next);
-    }
-  }
-  state.objectiveRhs -= ctx.pivotRhs * ctx.multiplier;
-  const reduced = reduceSparseRow(objective, state.objectiveRhs, maxBits);
-  state.objectiveRhs = reduced.rhs;
-  return !reduced.overflow;
-};
-
-const sparsePivot = (state: SparseTableau, entering: number, leaving: number, limits: MaterialCycleLimits): boolean => {
-  const pivotRow = state.rows[leaving]!;
-  const divisor = pivotRow.get(entering)!;
-  const pivotRhs = state.rhs[leaving]!;
-  const pivotEntries = [...pivotRow.entries()];
-  const touched = [...state.colRows[entering]!];
-  for (const rowIdx of touched) {
-    if (rowIdx === leaving) {
-      continue;
-    }
-    const multiplier = state.rows[rowIdx]!.get(entering)!;
-    if (!pivotRowInto(state, rowIdx, { pivotEntries, pivotRhs, divisor, multiplier }, limits)) {
-      return false;
-    }
-  }
-  const objMult = state.objective.get(entering);
-  if (
-    objMult !== undefined &&
-    !pivotObjective(state, { pivotEntries, pivotRhs, divisor, multiplier: objMult }, limits.maxBigIntBits)
-  ) {
-    return false;
-  }
-  state.basis[leaving] = entering;
-  return true;
 };
 
 const isWorldRecoveryOp = (origin: MaterialOperation): boolean =>
