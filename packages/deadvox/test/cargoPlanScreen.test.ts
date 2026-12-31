@@ -35,10 +35,10 @@ const lockedPointer = (under: () => Element) => {
   vi.spyOn(document, 'elementFromPoint').mockImplementation(under);
   const init = { bubbles: true, cancelable: true, button: 0 };
   return {
-    down: () => canvas.dispatchEvent(new PointerEvent('pointerdown', init)),
-    move: () => canvas.dispatchEvent(new PointerEvent('pointermove', { ...init, buttons: 1 })),
+    down: (pointerId = 1) => canvas.dispatchEvent(new PointerEvent('pointerdown', { ...init, pointerId })),
+    move: () => canvas.dispatchEvent(new PointerEvent('pointermove', { ...init, pointerId: 1, buttons: 1 })),
     up: () => {
-      canvas.dispatchEvent(new PointerEvent('pointerup', init));
+      canvas.dispatchEvent(new PointerEvent('pointerup', { ...init, pointerId: 1 }));
       canvas.dispatchEvent(new MouseEvent('click', { ...init, detail: 1 }));
     },
   };
@@ -185,6 +185,24 @@ it('keeps the click that ends a locked drag from pressing what it was let go ove
   expect(job()).toBeDefined();
 });
 
+it('keeps a drag’s release off a button though another pointer pressed meanwhile', () => {
+  const { shown, cell, corner, marked, start, job, root } = screen();
+  const from = corner();
+  let under: Element = cell(from);
+  const pointer = lockedPointer(() => under);
+  pointer.down(1);
+  shown();
+  under = cell({ column: from.column + 1, row: from.row + 2 });
+  pointer.move();
+  under = root;
+  pointer.down(2);
+  under = start();
+  pointer.up();
+  shown();
+  expect(job()).toBeUndefined();
+  expect(marked()).toBe(6);
+});
+
 /** Draws the rectangle two wide and three long at `from` by the keys. */
 const drawByKeys = (
   { shown, cell }: Pick<ReturnType<typeof screen>, 'shown' | 'cell'>,
@@ -269,19 +287,47 @@ it('steps back from a drawn rectangle before the review', () => {
   expect(back()).toBe(false);
 });
 
-it('steps back to where a loaded space was offered, and straight out while it stands there', () => {
+/** A loaded space in hand, its plan open where it is offered on the floor. */
+const loadedScreen = () => {
   const stage = screen();
-  const { id, item, floor, root, shown, close, offered, back } = stage;
+  const { id, item, floor, shown, close } = stage;
   const { inventory, session } = stage.runtime;
-  expect(inventory.move(item, { kind: 'pile', pos: inventory.dropFeet()! }).ok).toBe(true);
   // A loaded space as one comes off a vehicle: a size of its own and something in its pocket.
   const loaded = inventory.create('cargo_space');
   loaded.cargo = [14, 20, 8];
   loaded.pockets = [[]];
-  expect(inventory.add(inventory.create('wrench'), { kind: 'pocket', owner: loaded, pocket: 0 })).toBe(true);
-  expect(inventory.add(loaded, { kind: 'hand', side: 'right' })).toBe(true);
+  const held =
+    inventory.move(item, { kind: 'pile', pos: inventory.dropFeet()! }).ok &&
+    inventory.add(inventory.create('wrench'), { kind: 'pocket', owner: loaded, pocket: 0 }) &&
+    inventory.add(loaded, { kind: 'hand', side: 'right' });
+  if (!held) {
+    throw new Error('The loaded space would not come to hand');
+  }
   close();
-  shown(session.crafting.vehicleCargoOffers(id).find((offer) => offer.support === floor.region.support)!.id);
+  const offer = session.crafting.vehicleCargoOffers(id).find(({ support }) => support === floor.region.support)!;
+  shown(offer.id);
+  return { ...stage, placement: offer.placement! };
+};
+
+it('returns a loaded space to its offered outline, which Start takes, when a drag is cancelled', () => {
+  const { root, shown, cell, start, job, placement } = loadedScreen();
+  const outline = () =>
+    [...root.querySelectorAll<HTMLElement>('[data-plan-marked="yes"]')].map((marked) => marked.dataset.planCell);
+  const before = outline();
+  expect(before.length).toBeGreaterThan(0);
+  const [column, row] = before.at(-1)!.split(',').map(Number) as [number, number];
+  press(cell({ column, row: row + 1 }));
+  shown();
+  expect(outline()).not.toEqual(before);
+  document.dispatchEvent(new PointerEvent('pointercancel', { pointerId: 1 }));
+  shown();
+  expect(outline()).toEqual(before);
+  start().click();
+  expect((job()!.work as { site: { target: unknown } }).site.target).toMatchObject(placement);
+});
+
+it('steps back to where a loaded space was offered, and straight out while it stands there', () => {
+  const { root, shown, offered, back } = loadedScreen();
   expect(offered()).toBe(true);
   expect(back()).toBe(false);
   arrow(root.querySelector('[data-plan-cell][tabindex="0"]')!, 'ArrowDown');

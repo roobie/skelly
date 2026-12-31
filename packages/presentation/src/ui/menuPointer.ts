@@ -63,8 +63,10 @@ export const mountMenuPointer = ({ input, canvas, cursor }: MenuPointerOptions):
   const capturedPointers = new Set<number>();
   const capturedRanges = new Map<number, { input: HTMLInputElement; initialValue: string }>();
   let forwardingPointer = false;
-  /** What the last press landed on, while a drag holds that press. */
-  let claimedTarget: Node | undefined;
+  /** For each pointer whose last press a drag holds, what that press landed on. */
+  const claimedTargets = new Map<number, Node>();
+  /** The pointer lifted last, whose click comes next. */
+  let liftedPointer: number | undefined;
   const isInputElement = (element: Element): element is HTMLInputElement => element.tagName === 'INPUT';
   const liveRangeInput = (rangeInput: HTMLInputElement): HTMLInputElement => {
     const current = rangeInput.id ? document.getElementById(rangeInput.id) : null;
@@ -158,7 +160,11 @@ export const mountMenuPointer = ({ input, canvas, cursor }: MenuPointerOptions):
       });
       target.dispatchEvent(forwarded);
       if (event.type === 'pointerdown') {
-        claimedTarget = claimedPresses.has(forwarded) ? (target as Node) : undefined;
+        if (claimedPresses.has(forwarded)) {
+          claimedTargets.set(event.pointerId, target as Node);
+        } else {
+          claimedTargets.delete(event.pointerId);
+        }
       }
     } finally {
       forwardingPointer = false;
@@ -173,6 +179,8 @@ export const mountMenuPointer = ({ input, canvas, cursor }: MenuPointerOptions):
       }
       input.moveMenuCursor(event.movementX, event.movementY);
       updateCapturedRange(event);
+    } else if (event.type === 'pointerup') {
+      liftedPointer = event.pointerId;
     }
     const target = capturedPointers.has(event.pointerId)
       ? document
@@ -309,6 +317,11 @@ export const mountMenuPointer = ({ input, canvas, cursor }: MenuPointerOptions):
     hoveredElement = clickable;
     hoveredElement?.classList.add('game-cursor-hover');
   };
+  /** Whether the click about to reach `target` ends a drag that began elsewhere. */
+  const spentByDrag = (target: Element | null): boolean => {
+    const claimed = liftedPointer === undefined ? undefined : claimedTargets.get(liftedPointer);
+    return claimed !== undefined && !claimed.contains(target);
+  };
   for (const type of ['click', 'dblclick'] as const) {
     document.addEventListener(
       type,
@@ -328,7 +341,7 @@ export const mountMenuPointer = ({ input, canvas, cursor }: MenuPointerOptions):
         e.preventDefault();
         e.stopPropagation();
         const target = document.elementFromPoint(input.cursorX, input.cursorY);
-        if (claimedTarget && !claimedTarget.contains(target)) {
+        if (spentByDrag(target)) {
           return;
         }
         if (target && target !== canvas && target.id !== 'game-cursor') {

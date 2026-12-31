@@ -138,7 +138,7 @@ export const floorPlanDraft = () => {
       draft = offeredDraft(source);
       return true;
     },
-    /** A drag cut short leaves no rectangle to start. */
+    /** A drag cut short leaves no rectangle of its own. */
     cancel: (): void => {
       if (held) {
         letGo();
@@ -147,6 +147,9 @@ export const floorPlanDraft = () => {
     },
     view: (source: FloorPlanSource): FloorPlanView => {
       follow(source);
+      // An offer stands for a Start, so it is never left without its outline: not after a drag cut short, nor where
+      // the floor found room only once the plan was open.
+      draft ??= offeredDraft(source);
       return {
         source,
         outline: draft && source.outline(draft.anchor, draft.to),
