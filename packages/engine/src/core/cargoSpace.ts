@@ -86,6 +86,19 @@ const planCells = (cells: FaceCells, { min, max }: ModelBox, inside: boolean): s
 };
 
 /**
+ * The face of a support's collision, in its own frame, that an add-on requiring `word` stands on: the plane furthest
+ * along the face's normal, and the boxes that reach it.
+ */
+export const supportFace = (
+  collision: readonly ModelBox[],
+  word: keyof typeof VEHICLE_ADDON_FACES,
+): { readonly plane: number; readonly boxes: readonly ModelBox[] } => {
+  const { normal } = VEHICLE_ADDON_FACES[word];
+  const plane = Math.max(...collision.map(({ max }) => max[normal]));
+  return { plane, boxes: collision.filter(({ max }) => Math.abs(max[normal] - plane) < EPSILON) };
+};
+
+/**
  * A word opens its face; all regions share lattice and fitted-collision subtraction.
  */
 export const placementRegion = (
@@ -99,11 +112,11 @@ export const placementRegion = (
     return undefined;
   }
   const face = VEHICLE_ADDON_FACES[addon.requires];
-  const plane = Math.max(...floor.collision.map(({ max }) => max[face.normal]));
+  const { plane, boxes } = supportFace(floor.collision, addon.requires);
   const { lattice } = floor;
   const cells: FaceCells = { metres: cellMetres, lattice, face };
   const clearance = new Map<string, number>();
-  for (const faceBox of floor.collision.filter(({ max }) => Math.abs(max[face.normal] - plane) < EPSILON)) {
+  for (const faceBox of boxes) {
     for (const key of planCells(cells, faceBox, true)) {
       clearance.set(key, addon.openClearanceCells ? addon.openClearanceCells * cellMetres : Number.POSITIVE_INFINITY);
     }

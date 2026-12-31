@@ -8,6 +8,7 @@ import { boundsOf, boxCorners, IDENTITY_POSE } from '@skelly/engine/internal/cor
 import { projectBuild } from '@skelly/engine/internal/core/vehicleProjection.ts';
 import type { Item } from '@skelly/engine/inventory';
 import { decodeSave } from '@skelly/engine/save';
+import { reachTuning } from '@skelly/engine/sim';
 import { copyVehicleWorkPlacement } from '@skelly/engine/vehicles';
 import { CHUNK } from '@skelly/engine/world';
 import { vehicleOffers } from '@skelly/presentation/internal/ui/vehicleActions.ts';
@@ -130,9 +131,12 @@ const spawn: [number, number, number] = [
   fixtureActorColumn[1] * CHUNK + 8.5,
 ];
 
+/** How far the laid floor runs from the spawn, in blocks: past where anyone at the vehicle drops things. */
+const FLOOR_BLOCKS = 9;
+
 const placeFloor = (runtime: Runtime) => {
-  for (let dx = -6; dx <= 6; dx++) {
-    for (let dz = -6; dz <= 6; dz++) {
+  for (let dx = -FLOOR_BLOCKS; dx <= FLOOR_BLOCKS; dx++) {
+    for (let dz = -FLOOR_BLOCKS; dz <= FLOOR_BLOCKS; dz++) {
       runtime.world.setBlock(
         Math.floor(spawn[0]) + dx,
         Math.floor(spawn[1]) - 1,
@@ -712,6 +716,10 @@ describe('a loaded cargo space', () => {
     const { runtime, id } = stage({ blueprint: 'box_van', absent: ['box_cargo'], asInPlay: true });
     const { inventory } = runtime;
     const space = fitCargo(inventory, id, [2, 2, 2]);
+    // The space is worked only from where its floor shows, so stand behind the van's open end, beside the space.
+    const room = runtime.session.vehicleParts.partsOf(id).find((part) => part.fittingId === fittingId)!.reserved!;
+    const behind = [room.min[0] - reachTuning(registry).reachMetres / 4, (room.min[2] + room.max[2]) / 2] as const;
+    runtime.player.body.pos = [behind[0] / scale.blockSize, spawn[1], behind[1] / scale.blockSize];
     if (!inventory.add(inventory.create(fillerType), { kind: 'pocket', owner: space, pocket: 0 })) {
       throw new Error('Fixture load did not fit');
     }
@@ -739,8 +747,8 @@ describe('a loaded cargo space', () => {
   };
   const floorAround = (): [number, number, number][] => {
     const cells: [number, number, number][] = [];
-    for (let dx = -6; dx <= 6; dx++) {
-      for (let dz = -6; dz <= 6; dz++) {
+    for (let dx = -FLOOR_BLOCKS; dx <= FLOOR_BLOCKS; dx++) {
+      for (let dz = -FLOOR_BLOCKS; dz <= FLOOR_BLOCKS; dz++) {
         cells.push([Math.floor(spawn[0]) + dx, Math.floor(spawn[1]), Math.floor(spawn[2]) + dz]);
       }
     }

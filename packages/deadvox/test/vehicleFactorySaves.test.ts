@@ -156,6 +156,7 @@ const behindLocker = (runtime: Runtime, vehicle: Parked, use: () => void) => {
 const reachAll = (runtime: Runtime) => {
   runtime.inventory.canReach = () => true;
   runtime.inventory.canReachVehicle = () => true;
+  runtime.inventory.cargoReach = () => 'reached';
 };
 
 const workedSimSeconds = 30;

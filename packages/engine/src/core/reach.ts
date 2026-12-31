@@ -5,6 +5,7 @@ import type { ModelBox } from '@skelly/thing-core/schema';
 import type { Actor } from './actorState.ts';
 import type { BlockEntity } from './blockEntities.ts';
 import { claimed } from './capabilities.ts';
+import { supportFace } from './cargoSpace.ts';
 import { dominantSide } from './character.ts';
 import type { ClockSettings } from './clock.ts';
 import type { Registry } from './content.ts';
@@ -23,6 +24,7 @@ import type { InventoryTuningDef } from './schema.ts';
 import { fillerBounds, vehicleFillers } from './vehicleFillers.ts';
 import { shutAway, underRemoval } from './vehicleInstances.ts';
 import { VehicleParts } from './vehicleParts.ts';
+import { applyPose, invertPose } from './vehiclePose.ts';
 
 /** The reach distances, in metres; required core content guarantees the row. */
 export const reachTuning = (registry: Registry): InventoryTuningDef => claimed(registry.inventory, 'player')!;
@@ -150,15 +152,25 @@ export const bodyDistance = (player: ReachPlayer, body: BodyBox): number => {
 // whenever the player stands off the face, refusing a door or a wall-row shelf in plain view.
 const FACE_GAP_BLOCKS = 1e-3;
 
-/** Whether the chest's straight line to a point is clear; the furniture being reached never blocks its own line. */
+/**
+ * The eyes of the stance over the feet, in blocks, unmoved by look or lean as the chest is: the chest is a fixed
+ * fraction of them (`stanceChests`).
+ */
+const stanceEye = (player: ReachGeometry): Vec3 => [
+  player.position[0],
+  player.position[1] +
+    player.chestHeightMetres / playerTuning(player.inventory.registry).chestEyeFraction / player.blockSize,
+  player.position[2],
+];
+
+/** Whether the straight line between two points is clear; the furniture being reached never blocks its own line. */
 const armReaches = (
   player: ReachGeometry,
   obstacles: ReachObstacles,
-  target: BlockEntity | undefined,
-  point: Vec3,
+  [from, point]: readonly [from: Vec3, to: Vec3],
+  target?: BlockEntity,
 ): boolean => {
   const { entities } = player.inventory;
-  const chest = reachOrigin(player);
   const blocked: RayAt = (x, y, z) => {
     const occupant = entities.at(x, y, z);
     const cell = occupant
@@ -166,13 +178,13 @@ const armReaches = (
       : obstacles.isSolid(x, y, z);
     return cell || (obstacles.hulls?.(x, y, z) ?? false);
   };
-  const offset = point.map((value, axis) => value - chest[axis]!) as Vec3;
+  const offset = point.map((value, axis) => value - from[axis]!) as Vec3;
   const length = Math.hypot(...offset);
   if (length === 0) {
     return true;
   }
   const direction = offset.map((value) => value / length) as Vec3;
-  return raycast(chest, direction, length, blocked) === undefined;
+  return raycast(from, direction, length, blocked) === undefined;
 };
 
 const clearLine = (
@@ -182,7 +194,7 @@ const clearLine = (
   target?: BlockEntity,
 ): boolean => {
   const chest = reachOrigin(player);
-  const reaches = (point: Vec3): boolean => armReaches(player, obstacles, target, point);
+  const reaches = (point: Vec3): boolean => armReaches(player, obstacles, [chest, point], target);
   // The face nearest the chest on each axis the chest lies outside of.
   const faceTargets = chest.flatMap((value, axis) => {
     if (value >= low[axis]! && value <= high[axis]!) {
@@ -245,7 +257,7 @@ const facePointInReach = (player: ReachGeometry, { point, normal, piece }: FaceP
     return false;
   }
   const off = point.map((value, axis) => value + normal[axis]! * FACE_GAP_BLOCKS) as Vec3;
-  return player.obstacles === undefined || armReaches(player, player.obstacles, piece, off);
+  return player.obstacles === undefined || armReaches(player, player.obstacles, [chest, off], piece);
 };
 
 /**
@@ -282,6 +294,77 @@ export const vehicleInReach = (player: ReachGeometry, vehicleId: number, boxes: 
           box.max.map((value) => value / player.blockSize) as Vec3,
         ])),
   );
+};
+
+/** `shut` when the line is in range and only the vehicle's own pieces stand across it. */
+export type CargoReach = 'reached' | 'shut' | 'far';
+
+/** How far over a floor, and in from its edges, it is aimed at, in metres. */
+const CARGO_AIM_METRES = 0.05;
+
+/**
+ * Where on a floor's face to aim, seen from above in its vehicle's frame: along each level axis the spot nearest the
+ * chest, then both ends and the middle, in every combination, each moved onto the face. The nearest keeps a long floor
+ * reached at the part beside the player and comes first; the rest look past a post or wall that hides it.
+ */
+const floorSpots = (faces: readonly ModelBox[], chest: Readonly<Vec3>): [x: number, z: number][] => {
+  /** `value` held in from the ends of a span, or its middle where the span is too narrow to. */
+  const within = (value: number, low: number, high: number): number =>
+    high - low > 2 * CARGO_AIM_METRES
+      ? Math.min(Math.max(value, low + CARGO_AIM_METRES), high - CARGO_AIM_METRES)
+      : (low + high) / 2;
+  const along = (axis: 0 | 2): number[] => {
+    const low = Math.min(...faces.map(({ min }) => min[axis]));
+    const high = Math.max(...faces.map(({ max }) => max[axis]));
+    return [...new Set([chest[axis], low, (low + high) / 2, high].map((value) => within(value, low, high)))];
+  };
+  const onFace = (x: number, z: number): [number, number] => {
+    const spots = faces.map(({ min, max }): [number, number] => [within(x, min[0], max[0]), within(z, min[2], max[2])]);
+    const off = ([a, b]: [number, number]) => Math.hypot(a - x, b - z);
+    return spots.reduce((best, spot) => (off(spot) < off(best) ? spot : best));
+  };
+  return along(0).flatMap((x) => along(2).map((z) => onFace(x, z)));
+};
+
+/**
+ * Whether the cargo spaces on these floors are reached: some point just over one is within the limit of the chest, and
+ * the line to it from the eyes is clear of the world, other vehicles and this vehicle's own pieces as they stand. The
+ * one answer for a space's contents and its fitting (`packages/deadvox/docs/vehicles.md`, "Reaching a cargo space").
+ */
+export const cargoAccess = (player: ReachGeometry, vehicleId: number, floorIds: readonly string[]): CargoReach => {
+  const { obstacles, blockSize } = player;
+  const parts = vehiclePartsOf(player);
+  const chest = reachOrigin(player).map((value) => value * blockSize) as Vec3;
+  const limit = reachTuning(player.inventory.registry).reachMetres;
+  const outside = obstacles && { ...obstacles, hulls: obstacles.hullsExcept?.(vehicleId) ?? obstacles.hulls };
+  const eyeInBlocks = stanceEye(player);
+  const eye = eyeInBlocks.map((value) => value * blockSize) as Vec3;
+  const points = parts
+    .partsOf(vehicleId)
+    .filter(({ fittingId }) => floorIds.includes(fittingId))
+    .flatMap(({ boxFrame, ownBoxes }) => {
+      const face = supportFace(ownBoxes, 'load_floor');
+      return floorSpots(face.boxes, applyPose(invertPose(boxFrame), chest)).map(
+        ([x, z]): Vec3 => [...applyPose(boxFrame, [x, face.plane + CARGO_AIM_METRES, z])],
+      );
+    });
+  let shut = false;
+  for (const point of points) {
+    if (
+      Math.hypot(...point.map((value, axis) => value - chest[axis]!)) > limit ||
+      (outside && !armReaches(player, outside, [eyeInBlocks, point.map((value) => value / blockSize) as Vec3]))
+    ) {
+      continue;
+    }
+    const offset = point.map((value, axis) => value - eye[axis]!) as Vec3;
+    const length = Math.hypot(...offset);
+    const direction = offset.map((value) => value / length) as Vec3;
+    if (length === 0 || !parts.crosses(vehicleId, eye, direction, length)) {
+      return 'reached';
+    }
+    shut = true;
+  }
+  return shut ? 'shut' : 'far';
 };
 
 /** A downed body is reached as furniture is: within the limit, along a clear line to its box. */
@@ -332,6 +415,7 @@ export const bindReach = (player: ReachPlayer): (() => ReachSnapshot) => {
   player.inventory.canReachVehicle = (vehicleId, fittingId) =>
     fittingId === undefined ? buildInReach(player, vehicleId) : partInReach(player, vehicleId, fittingId);
   player.inventory.canReachFiller = (vehicleId, tankId) => fillerInReach(player, vehicleId, tankId);
+  player.inventory.cargoReach = (vehicleId, floorIds) => cargoAccess(player, vehicleId, floorIds);
   player.inventory.actorPosition = () => player.position;
   return () => reach(player);
 };
@@ -345,18 +429,27 @@ const reachableVehicleContainers = (player: ReachPlayer): ReachVehicleContainer[
   const parts = vehiclePartsOf(player);
   const chest = reachOrigin(player).map((value) => value * blockSize);
   const limit = reachTuning(inventory.registry).reachMetres;
-  return parts
-    .near(chest.map((value) => value - limit) as Vec3, chest.map((value) => value + limit) as Vec3)
-    .flatMap((vehicleId) => {
-      const vehicle = inventory.vehicles.get(vehicleId)!;
-      return buildInReach(player, vehicleId)
-        ? vehicle.fittings
-            .filter(
-              ({ id, item }) => item.pockets !== undefined && !shutAway(vehicle, id) && !underRemoval(vehicle, id),
-            )
-            .map(({ id, item }) => ({ vehicleId, fittingId: id, item }))
-        : [];
-    });
+  // A cargo space is aimed at over its floor, so a build reaching only that far below the limit still counts.
+  const low: Vec3 = [chest[0]! - limit, chest[1]! - limit - CARGO_AIM_METRES, chest[2]! - limit];
+  return parts.near(low, chest.map((value) => value + limit) as Vec3).flatMap((vehicleId) => {
+    const vehicle = inventory.vehicles.get(vehicleId)!;
+    const holds = vehicle.fittings.filter(
+      ({ id, item }) => item.pockets !== undefined && !shutAway(vehicle, id) && !underRemoval(vehicle, id),
+    );
+    // A cargo space answers for itself; every other hold goes by the build.
+    const built = holds.some(({ item }) => !item.cargo) && buildInReach(player, vehicleId);
+    // Spaces on the same floors share their answer, and its rays are cast once.
+    const verdicts = new Map<string, CargoReach>();
+    const floorsReached = (floorIds: readonly string[]): boolean => {
+      const key = floorIds.join();
+      const verdict = verdicts.get(key) ?? cargoAccess(player, vehicleId, floorIds);
+      verdicts.set(key, verdict);
+      return verdict === 'reached';
+    };
+    return holds
+      .filter(({ item, supportedBy }) => (item.cargo ? floorsReached(supportedBy) : built))
+      .map(({ id, item }) => ({ vehicleId, fittingId: id, item }));
+  });
 };
 
 interface Cached {
