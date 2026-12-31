@@ -11610,6 +11610,21 @@ const checkBlockShape = (registry: Registry, block: BlockDef, report: Report): v
   }
 };
 
+/** A vessel dips into a surface that shows: a medium that neither stops the body nor sight, with nothing drawn in it. */
+const checkCollectsLiquid = (registry: Registry, block: BlockDef, report: Report): void => {
+  const liquid = block.collectsLiquid;
+  if (liquid === undefined) {
+    return;
+  }
+  const path = '.collectsLiquid';
+  if (!registry.liquids.has(liquid)) {
+    report('blocks', block.id, path, `no liquid "${liquid}"`);
+  }
+  if (!block.liquid || block.solid || (block.opaque ?? block.solid) || block.wireMesh || block.fencePosts) {
+    report('blocks', block.id, path, 'only a see-through, passable liquid medium with no other shape can be collected');
+  }
+};
+
 /** A ramp reaches past its chunk only as far as the mesher's border, so an edit dirties no more chunks than a cube does. */
 const checkRampLength = (block: BlockDef, report: Report): void => {
   const length = block.rampLength ?? 0;
@@ -11656,6 +11671,7 @@ const checkBlockMaterials = (registry: Registry, report: Report): void => {
   checkBlowSounds(registry, report, 'blockMaterials');
   for (const block of registry.blocks.slice(1)) {
     checkBlockShape(registry, block, report);
+    checkCollectsLiquid(registry, block, report);
     checkRampLength(block, report);
     checkBlockBurnResult(registry, block, report);
     if (block.fallsTo) {
