@@ -174,6 +174,10 @@ const focusedInventoryBindings = (event: KeyboardEvent): ReadonlySet<string> | u
     // Vertical arrows can select an item; horizontal arrows still belong to native caret editing.
     return event.code === 'ArrowUp' || event.code === 'ArrowDown' ? INVENTORY_FIND_ARROW_BINDINGS : undefined;
   }
+  if (event.target.matches('[data-plan-cell]')) {
+    // A floor plan's arrows move it a cell at a time.
+    return INVENTORY_CONTROL_BINDINGS;
+  }
   return event.target.matches('[role="combobox"]') ? INVENTORY_COMBO_BOX_BINDINGS : undefined;
 };
 /** Text entry owns typed keys; checkbox, radio, range and colour controls take no typing, so their bindings stay live. */

@@ -19,6 +19,7 @@ import { cataloguePage, categoryPath, craftCatalogue, initialCraftCatalogue } fr
 import { type CraftCatalogueView, type CraftPanelActions, type CraftPartsView, renderCrafting } from './crafting.ts';
 import { type CraftRow, craftingText, craftRows, pieceWorkRow, takeApartRow } from './craftReadout.ts';
 import type { FindActions } from './findField.ts';
+import { type FloorPlanView, floorPlanDraft, type PlanCell } from './floorPlan.ts';
 import type { WorldOperation } from './inventoryTabs.ts';
 import { type WorkSite, type WorkSiteProducer, type WorkTarget, workTargetKey } from './workSite.ts';
 
@@ -131,6 +132,8 @@ export const mountCraftPanel = (
   let pickedService: CraftRow | undefined;
   /** The parts review the panel last drew, so a pick remembers the service the player chose. */
   let shownParts: CraftPartsView | undefined;
+  /** The rectangle drawn on the shown floor plan, which leaving the review or changing its model discards. */
+  const plans = floorPlanDraft();
   let open = false;
   let revision = 0;
   let drawn = '';
@@ -309,6 +312,25 @@ export const mountCraftPanel = (
       refresh();
     },
     details: (itemUid) => controls.details(itemUid, shownSlot!),
+    plan: {
+      press: (cell) => planned((plan) => plans.press(plan, cell)),
+      drag: (cell: PlanCell) => planned((plan) => plans.drag(plan, cell)),
+      // A drag can be let go after the panel has closed on its plan.
+      release: () => {
+        if (shownParts?.plan) {
+          planned(() => plans.release());
+        }
+      },
+      activate: (cell) => planned((plan) => plans.activate(plan, cell)),
+      move: (cell) => planned((plan) => plans.move(plan, cell)),
+    },
+  };
+  /** Changes the shown plan's rectangle and redraws. */
+  const planned = <T>(change: (plan: FloorPlanView['source']) => T): T => {
+    const result = change(shownParts!.plan!.source);
+    revision += 1;
+    refresh();
+    return result;
   };
   /** Whether the pinned target's take apart offers its parts as options of one review. */
   const servicesParts = (work: WorldWork | undefined) =>
@@ -508,6 +530,38 @@ export const mountCraftPanel = (
     return { row: slot.services[0]?.row };
   };
   /**
+   * The shown slot with its chosen service as the floor plan leaves it, where it has one: judged once a rectangle is
+   * drawn that something can stand on, and refused with no command before, while dragging among them.
+   */
+  const markedOut = (
+    slot: WorkSite,
+    row: CraftRow | undefined,
+  ): { slot: WorkSite; row: CraftRow | undefined; plan?: FloorPlanView } => {
+    const chosen = slot.services.find((service) => service.row.id === row?.id);
+    const source = chosen?.plan?.();
+    if (!source) {
+      return { slot, row };
+    }
+    const plan = plans.view(source);
+    if (!plan.outline) {
+      return { slot, row, plan };
+    }
+    const standing = plan.drawn ? plan.outline.placement : undefined;
+    const judged = standing
+      ? source.judge(standing)
+      : { row: { ...chosen!.row, reason: source.text.planNoArea }, start: undefined };
+    if (judged.start) {
+      requests.set(judged.row.id, judged.start);
+    } else {
+      requests.delete(judged.row.id);
+    }
+    return {
+      slot: { ...slot, services: slot.services.map((service) => (service === chosen ? judged : service)) },
+      row: judged.row,
+      plan,
+    };
+  };
+  /**
    * A pinned model's review by its sites, those with work ahead of the rest, with the command each service's Start
    * sends. A first open, or a shown site that is gone, shows the asked-for site, else the first needing attention, a
    * faulted or an empty one, else the first; the group of sites without work opens if it holds that site. A gone pick
@@ -537,9 +591,14 @@ export const mountCraftPanel = (
       listed.services.flatMap(({ row, start }): [string, ReplayActionPayload][] => (start ? [[row.id, start]] : [])),
     );
     const service = shownService(listed);
-    const slot = service.gone
-      ? { ...listed, services: [...listed.services, { row: service.row!, start: undefined }] }
-      : listed;
+    const {
+      slot,
+      row: shownRow,
+      plan,
+    } = markedOut(
+      service.gone ? { ...listed, services: [...listed.services, { row: service.row!, start: undefined }] } : listed,
+      service.row,
+    );
     const withShown = (entry: WorkSite) => (entry === listed ? slot : entry);
     return {
       status: controls.sites.status?.(target) ?? [],
@@ -547,7 +606,8 @@ export const mountCraftPanel = (
       others: others.map(withShown),
       othersOpen,
       slot,
-      service: service.row,
+      service: shownRow,
+      plan,
     };
   };
   /** The drawn surface, since the picture's backing size and the socket picks' pixel positions follow it. */
@@ -579,7 +639,7 @@ export const mountCraftPanel = (
     ]);
   /** Everything the parts review's template reads of a view; a site without work is read for no mark. */
   const partsKey = (view: CraftPartsView, heading: string) => {
-    const { status, workable, others, slot, service } = view;
+    const { status, workable, others, slot, service, plan } = view;
     const listed = ({ id, name, part, fault, blocked, holds }: WorkSite) => [id, name, part, fault, blocked, holds];
     return JSON.stringify([
       heading,
@@ -591,6 +651,7 @@ export const mountCraftPanel = (
       listed(slot),
       slot.services.map(({ row }) => row),
       service,
+      plan && [plan.source.key, plan.source.squares, plan.outline, plan.cursor],
     ]);
   };
   const render = (reach: ReturnType<Session['reach']>, key: string): void => {
@@ -680,6 +741,7 @@ export const mountCraftPanel = (
         drawn = '';
         renderedParts = '';
         pictured = '';
+        plans.reset();
         focusStart = open && (cellWork !== undefined || (work !== undefined && work.operation !== 'repair'));
       }
       world = open ? work : undefined;
@@ -687,6 +749,7 @@ export const mountCraftPanel = (
       panel.hidden = !open;
       updateWorldData();
       if (!open) {
+        plans.reset();
         drawn = '';
         renderedParts = '';
         pictured = '';

@@ -3,6 +3,7 @@ import type { ConditionBand, Item } from '@skelly/engine/inventory';
 import type { BlockEntity } from '@skelly/engine/world';
 import type { Triple } from '../render/slotSockets.ts';
 import type { CraftRow } from './craftReadout.ts';
+import type { FloorPlanSource } from './floorPlan.ts';
 
 /** Where a work site stands in its model's own frame, and the box a pick of it covers there, centred on it. */
 export interface SiteAnchor {
@@ -17,6 +18,8 @@ export interface SiteService {
   readonly row: CraftRow;
   /** The command Start sends, as the producer resolved it; a fit with no spare in reach has a refusal and none. */
   readonly start: ReplayActionPayload | undefined;
+  /** A fit whose place and size the player marks out: the plan it is drawn on, whose service replaces this one. */
+  readonly plan?: () => FloorPlanSource | undefined;
 }
 
 /** Why a site keeps its model from working. */

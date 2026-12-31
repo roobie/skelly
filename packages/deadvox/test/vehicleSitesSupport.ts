@@ -9,6 +9,7 @@ export const noService: Source['crafting'] = {
   previewPartService: () => undefined,
   previewVehicleWork: () => undefined,
   vehicleCargoOffers: () => [],
+  vehicleEmptyCargo: () => [],
   vehicleFitOptions: () => ({ fits: [], nearMisses: [] }),
   vehicleFitSpares: () => [],
   options: () => [],

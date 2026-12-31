@@ -10,6 +10,7 @@ import type { CatalogueEntry, CataloguePage, CraftCatalogueState } from './craft
 import type { CraftRow } from './craftReadout.ts';
 import { factDetail } from './factDetail.ts';
 import { findField } from './findField.ts';
+import { type FloorPlanActions, type FloorPlanView, floorPlanTemplate } from './floorPlan.ts';
 import { fillHint } from './keyCap.ts';
 import type { WorkSite } from './workSite.ts';
 
@@ -33,6 +34,8 @@ export interface CraftPanelActions {
   details?: (itemUid: number) => void;
   /** Enters spot picking for a placement recipe: its review keeps its choices until picking returns. */
   pickSpot?: (id: string) => void;
+  /** Marks out a space on the shown floor plan. */
+  plan?: FloorPlanActions;
 }
 /** The pinned world piece: its review heading, and whether a model view sits beside the rows. */
 export interface CraftWorldView {
@@ -53,6 +56,8 @@ export interface CraftPartsView {
   othersOpen: boolean;
   slot: WorkSite;
   service: CraftRow | undefined;
+  /** The floor plan of a service the player marks out. */
+  plan?: FloorPlanView | undefined;
 }
 export interface CraftCatalogueView {
   state: CraftCatalogueState;
@@ -318,7 +323,9 @@ const partsReviewTemplate = (
 ) =>
   html`<article class="craft-recipe" data-recipe=${parts.service?.id ?? nothing}>
     <div class="craft-review-scroll">
-      <div class="craft-parts-pane">${targetTemplate(world, actions, text, parts)}<div class="craft-requirements">
+      <div class="craft-parts-pane"><div class="craft-parts-view">${targetTemplate(world, actions, text, parts)}${
+        parts.plan ? floorPlanTemplate(parts.plan, actions.plan!) : nothing
+      }</div><div class="craft-requirements">
         ${parts.status.map((line) => html`<div class="craft-gap craft-status">${line}</div>`)}
         ${slotList(parts, actions, text)}
         ${slotSection(parts, actions, text)}

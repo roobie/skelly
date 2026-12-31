@@ -640,6 +640,15 @@ export class CraftCommands {
       .filter(({ cargo }) => cargo)
       .flatMap(({ uid }) => this.inventory.cargoPlaces(vehicleId, uid).map((place) => ({ ...place, itemUid: uid })));
   }
+  /** The empty cargo spaces loose in reach, one of each type: any of them marks out the same space. */
+  vehicleEmptyCargo(): number[] {
+    const byType = new Map(
+      this.looseParts(this.reach())
+        .filter(({ type, cargo }) => !cargo && this.inventory.registry.items.get(type)!.vehicle!.cargoSpace)
+        .map(({ type, uid }) => [type, uid]),
+    );
+    return [...byType.values()];
+  }
   private vehicleSpares(
     target: Extract<PartServiceTarget, { kind: 'vehicle' }>,
     snapshot: ReturnType<CraftCommands['reach']>,

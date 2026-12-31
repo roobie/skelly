@@ -1536,7 +1536,8 @@ export class InventoryScreen {
     }
     const controls = roots.flatMap((root) =>
       [...root.querySelectorAll<HTMLElement>('button,input,textarea,select,summary,a[href],[tabindex]')].filter(
-        inventoryControlVisible,
+        // A floor plan is one stop: its arrows go from cell to cell.
+        (control) => inventoryControlVisible(control) && !control.matches('[data-plan-cell][tabindex="-1"]'),
       ),
     );
     const active = this.root.ownerDocument.activeElement as HTMLElement | null;

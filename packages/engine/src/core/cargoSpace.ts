@@ -309,6 +309,21 @@ const stoppedAt = (floor: CargoFloor, cell: FloorCell): StoppedCell | undefined 
     ? undefined
     : { cell, part: floor.region.blockers.get(cellKey(...cell)) };
 
+/** A cell of a mapped floor as a plan draws it: whether a space can stand on it, else the fitting in its way. */
+export interface FloorSquare {
+  readonly cell: FloorCell;
+  readonly free: boolean;
+  readonly part: string | undefined;
+}
+
+/** Every cell of `floor`, the free and the taken; where the floor ends there is none. */
+export const floorSquares = (floor: CargoFloor): FloorSquare[] =>
+  [...new Set([...floor.region.clearance.keys(), ...floor.region.blockers.keys()])].map((key) => {
+    const cell = key.split(',').map(Number) as [number, number];
+    const stopped = stoppedAt(floor, cell);
+    return { cell, free: stopped === undefined, part: stopped?.part };
+  });
+
 /** The whole numbers from `from` to `to`, both among them. */
 const through = (from: number, to: number): number[] =>
   Array.from({ length: Math.abs(to - from) + 1 }, (_, step) => from + (to < from ? -step : step));

@@ -8,59 +8,19 @@ import { buildFramePose } from '@skelly/engine/internal/core/vehicleProjection.t
 import { decodeSave } from '@skelly/engine/save';
 import { describe, expect, it } from 'vitest';
 import { fitCargo } from './cargoFitSupport.ts';
-import {
-  blockId,
-  capture,
-  contentLookup,
-  createRuntime,
-  encodeFixture,
-  formatVersion,
-  scale,
-} from './snapshotTestSupport.ts';
+import { layGround, markingStage, type Runtime } from './cargoMarkingStage.ts';
+import { capture, contentLookup, createRuntime, encodeFixture, formatVersion, scale } from './snapshotTestSupport.ts';
 
-type Runtime = ReturnType<typeof createRuntime>;
-
-const layGround = (runtime: Runtime) => {
-  const [x, y, z] = runtime.player.body.pos.map(Math.floor) as [number, number, number];
-  for (let dx = -16; dx <= 16; dx++) {
-    for (let dz = -16; dz <= 16; dz++) {
-      runtime.world.setBlock(x + dx, y - 1, z + dz, blockId('planks'));
-    }
-  }
-};
-
-/** The truck with its own cargo space gone, the player at its side with the tailgate down and a set of tie-downs. */
+/** The stage with a rectangle marked out at the floor's low corner. */
 const stage = () => {
-  const runtime = createRuntime();
-  const { inventory, player } = runtime;
-  for (const held of [inventory.hands.left, inventory.hands.right]) {
-    if (held && !inventory.move(held, { kind: 'pile', pos: inventory.dropFeet()! }).ok) {
-      throw new Error('The hands would not empty');
-    }
-  }
-  const id = inventory.registerVehicle(
-    { blueprint: 'military_cargo_truck', placementKey: 'marked', origin: [...player.body.pos], facing: 'n' },
-    ['bed_cargo'],
-  );
-  inventory.vehicles.setOpen(inventory.registry, id, 'tailgate', true);
-  layGround(runtime);
-  const parts = runtime.session.vehicleParts.partsOf(id);
-  const rear = Math.min(...parts.flatMap(({ boxes }) => boxes.map(({ min }) => min[0])));
-  player.body.pos[0] = (rear - 0.3) / scale.blockSize;
-  const item = inventory.create('cargo_space');
-  if (!inventory.add(item, { kind: 'hand', side: 'right' })) {
-    throw new Error('The tie-downs did not go in hand');
-  }
-  const [floor] = inventory.vehicles.get(id)!.fittings.flatMap((fitting) => {
-    const map = inventory.cargoFloorOf(id, fitting.id, item.type);
-    return map ? [map] : [];
-  });
+  const { runtime, id, item, floor } = markingStage();
+  const { inventory } = runtime;
   // The free cell at the floor's low corner.
-  const anchor = [...floor!.region.clearance.keys()]
+  const anchor = [...floor.region.clearance.keys()]
     .map((cell) => cell.split(',').map(Number) as [number, number])
     .sort((a, b) => a[0] - b[0] || a[1] - b[1])[0]!;
   const to: FloorCell = [anchor[0] + 2, anchor[1] + 1];
-  const sizing = () => inventory.cargoSizing(id, floor!.region.support, item.uid, { anchor, to })!;
+  const sizing = () => inventory.cargoSizing(id, floor.region.support, item.uid, { anchor, to })!;
   const target = { id: 'marked_cargo', ...sizing().placement! };
   const startFit = () =>
     runtime.session.crafting.servicePart({
@@ -68,7 +28,7 @@ const stage = () => {
       operation: 'fit',
       itemUid: item.uid,
     });
-  return { runtime, id, item, floor: floor!, sizing, target, startFit };
+  return { runtime, id, item, floor, sizing, target, startFit };
 };
 
 const job = (runtime: Runtime, id: number) => runtime.inventory.vehicles.get(id)!.work;
