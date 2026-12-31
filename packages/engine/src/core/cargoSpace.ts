@@ -208,7 +208,8 @@ const heightOver = (
   // The block is drawn on the floor's lattice, so its drawn top is what must clear what is above.
   const axis = face.normal;
   const top = (levels: number) => snap(lattice, plane + levels * cellMetres, axis) - snap(lattice, plane, axis);
-  let height = Math.floor(clear / cellMetres + EPSILON);
+  // The drawn top may sit below the nominal one, so a level the clearance falls just short of is tried too.
+  let height = Math.min(Math.floor(clear / cellMetres + EPSILON) + 1, addon.openClearanceCells ?? 1);
   while (height > 0 && top(height) > clear + EPSILON) {
     height -= 1;
   }
@@ -310,6 +311,18 @@ const cellsBetween = (low: FloorCell, high: FloorCell): FloorCell[] =>
   through(low[0], high[0]).flatMap((i) => through(low[1], high[1]).map((k): FloorCell => [i, k]));
 
 /**
+ * Whether `footprint` is wider or deeper than the mapped floor. A command or a save names it, so it is asked before the
+ * cells are listed, however many that would be.
+ */
+const outgrows = ({ face, clearance, blockers }: PlacementRegion, footprint: readonly [number, number]): boolean => {
+  const mapped = [...clearance.keys(), ...blockers.keys()].map((key) => key.split(',').map(Number));
+  return face.tangents.some((_, side) => {
+    const indices = mapped.map((cell) => cell[side]!);
+    return footprint[side]! > Math.max(...indices) - Math.min(...indices) + 1;
+  });
+};
+
+/**
  * The rectangle grown from `anchor` toward `to` by full strips, in the order the straight line between them crosses
  * cell boundaries, the first tangent first where it crosses two at once. A strip with a taken cell stops its own
  * direction for good and the other goes on. It depends on the two cells alone, so dragging back frees a stopped edge.
@@ -364,6 +377,9 @@ export const sizeCargo = (
   let low = anchor;
   let high = anchor;
   let stopped: readonly StoppedCell[];
+  if (footprint && outgrows(floor.region, footprint)) {
+    return { low, high, cells: [0, 0, 0], stopped: [], placement: undefined };
+  }
   if (footprint) {
     high = [anchor[0] + footprint[0] - 1, anchor[1] + footprint[1] - 1];
     stopped = cellsBetween(low, high).flatMap((cell) => stoppedAt(floor, cell) ?? []);

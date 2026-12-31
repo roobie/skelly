@@ -10,7 +10,11 @@ const key = ([a, b]: FloorCell) => `${a},${b}`;
 /** A floor of `width` by `depth` cells, with the `taken` cells holding a part and `under` cells of low room. */
 const floorOf = (
   [width, depth]: readonly [number, number],
-  { taken = [], under = [] }: { taken?: readonly FloorCell[]; under?: readonly (readonly [FloorCell, number])[] } = {},
+  {
+    taken = [],
+    under = [],
+    grain,
+  }: { taken?: readonly FloorCell[]; under?: readonly (readonly [FloorCell, number])[]; grain?: number } = {},
 ): CargoFloor => {
   const clearance = new Map<string, number>();
   for (let a = 0; a < width; a++) {
@@ -36,7 +40,7 @@ const floorOf = (
       face: { normal: 1, tangents: [0, 2] },
       clearance,
       blockers,
-      lattice: undefined,
+      lattice: grain === undefined ? undefined : { origin: [0, 0, 0], grain },
     },
     addon: { requires: 'load_floor', openClearanceCells: CLEARANCE },
     cellMetres: CELL,
@@ -88,6 +92,20 @@ describe('marking out a cargo space', () => {
     const edge = sizeCargo(roofed, [2, 0], [5, 0]);
     expect([open.cells[1], edge.cells[1]]).toEqual([CLEARANCE, 2]);
     expect([edge.high[0], edge.stopped]).toEqual([4, [{ cell: [5, 0], part: 'roof' }]]);
+  });
+
+  it('takes a level whose drawn top clears, never past the open clearance', () => {
+    // Drawn planes 0.3 apart put two cells' top at 0.9, under a roof that leaves less than their nominal 1.
+    const drawn = floorOf([1, 1], { under: [[[0, 0], 1.9]], grain: 0.3 });
+    expect(sizeCargo(drawn, [0, 0], [0, 0]).cells[1]).toBe(2);
+    // Planes so coarse that a level past the open clearance would draw within it.
+    const coarse = floorOf([1, 1], { grain: CLEARANCE * CELL });
+    expect(sizeCargo(coarse, [0, 0], [0, 0]).cells[1]).toBe(CLEARANCE);
+  });
+
+  it('refuses a fixed footprint wider than the floor, however wide it is', () => {
+    const huge = [Number.MAX_SAFE_INTEGER, 1] as const;
+    expect(sizeCargo(notched, [0, 0], [0, 0], huge).placement).toBeUndefined();
   });
 
   it('marks a single cell, and nothing from a taken one', () => {
