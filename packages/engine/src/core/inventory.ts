@@ -2119,7 +2119,8 @@ export class Inventory {
   }
 
   name(item: Item): string {
-    return instanceName(this.registry, item);
+    const space = defOf(this.registry, item.type).vehicle?.cargoSpace;
+    return space && this.vehicles.fittingOf(item) ? space.fittedName : instanceName(this.registry, item);
   }
 
   pileAt(pos: Readonly<Vec3>): Pile | undefined {

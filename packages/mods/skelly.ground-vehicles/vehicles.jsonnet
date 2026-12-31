@@ -1452,7 +1452,7 @@ local cabOverBeam(wheel, arch) = {
     part('hoist_winch', 'Crane winch', [4, 3], []),
     part('hoist_hook_block', 'Crane hook block', [2, 3], []),
     part('hoist_boom_rest', 'Crane boom rest', [3, 4], ['structure']),
-    part('cargo_space', 'Cargo space', [1, 1], ['storage'], 'Room marked out on a load floor for what the vehicle carries.') + {
+    part('cargo_space', 'Cargo tie-downs', [1, 1], ['storage'], 'Cords and loops that mark out a cargo space on a load floor.') + {
       vehicle+: {
         mount: 'cargo_space',
         service: { mount: 'cargo_space', timeGameMinutes: 80 / 60, qualities: {} },
@@ -1460,6 +1460,7 @@ local cabOverBeam(wheel, arch) = {
         // A fitted space is a reservation with nothing to meet, so it blocks no channel.
         obstruction: { sight: false, light: 0, sound: false, combat: false },
         cargoSpace: {
+          fittedName: 'Cargo space',
           handlingSimSeconds: 1.2,
           wideReason: 'A cargo space is as wide as the floor it covers, not a carried bag.',
           loadedSize: pileSize,

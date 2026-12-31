@@ -765,7 +765,7 @@ export class CraftCommands {
     { slot, housed, never }: { slot: string; housed: { condition: number } | undefined; never?: string | undefined },
   ): PlannedService {
     const location = plan.spare && this.inventory.locate(plan.spare);
-    const where = location && spareWhere(this.inventory.registry, location);
+    const where = location && spareWhere(this.inventory, location);
     return {
       plan,
       refused: never ?? this.startReason(plan.spare),

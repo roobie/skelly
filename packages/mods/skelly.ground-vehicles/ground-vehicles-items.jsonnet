@@ -28,4 +28,19 @@
       tool: { qualities: { jacking: 3 } },
     },
   ],
+  recipes: [
+    {
+      id: 'make_cargo_tiedowns',
+      category: 'tools',
+      tags: ['textile'],
+      searchTerms: ['cargo space'],
+      result: { item: 'cargo_space', count: 1 },
+      timeGameMinutes: 5,
+      // Known from the start: an unlock at level 0 needs no book and no start kit.
+      skillUnlock: { skill: 'crafting', level: 0 },
+      skills: { crafting: 0 },
+      qualities: { cutting: 1 },
+      components: [[{ item: 'nylon_cord', count: 4 }]],
+    },
+  ],
 })
