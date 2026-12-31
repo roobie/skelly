@@ -513,7 +513,8 @@ holds for all of it. While fitted it is named for the room it makes, and off the
   judged by the command once it is drawn, and nothing drawn is saved. See `packages/presentation/src/ui/floorPlan.ts`
   and `packages/presentation/src/ui/vehicleSites.ts`, `projectPlan`.
 - **A drag marks and does nothing else.** It belongs to the pointer that began it, and the click its release makes is
-  spent, so letting go over Start cannot begin the job. A drag cut off before its release leaves no rectangle.
+  spent, so letting go over Start cannot begin the job. A drag cut off before its release leaves
+  only the outline the plan opened with, so Start never holds a place no outline shows.
 - **Backing out drops the drawn rectangle before it leaves the review:** the inventory's key, and Escape where the game
   receives it, keep the floor and the place in it, so a wrong corner does not cost finding the floor again. An offered
   outline nobody has moved is not a drawn one.
