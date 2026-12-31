@@ -1557,15 +1557,23 @@ export class Inventory {
 
   /**
    * Where the loaded cargo space `itemUid` can go on vehicle `vehicleId`, one entry for each of its load floors: the
-   * place on the floor that takes it with the most height, and none where the floor has no room.
+   * place on the floor that takes it with the most height, and none where the floor has no room. Kept as the fit
+   * answers are, since the work list asks on every redraw and the search is costly.
    */
-  cargoPlaces(vehicleId: number, itemUid: number): CargoPlace[] {
+  cargoPlaces(vehicleId: number, itemUid: number): readonly CargoPlace[] {
     const vehicle = this.vehicles.get(vehicleId);
     const item = this.itemByUid(itemUid);
     const addon = item && this.registry.items.get(item.type)?.vehicle?.addon;
     if (!(vehicle && item?.cargo && addon && this.registry.items.get(item.type)?.vehicle?.cargoSpace)) {
       return [];
     }
+    const [width, , depth] = item.cargo;
+    const key = JSON.stringify(['places', itemUid, item.type, width, depth]);
+    return this.fits.get(this.vehicles, vehicleId, key, () => this.findCargoPlaces(vehicleId, item, addon));
+  }
+
+  private findCargoPlaces(vehicleId: number, item: Item, addon: NonNullable<PlacedFitting['addon']>): CargoPlace[] {
+    const vehicle = this.vehicles.get(vehicleId)!;
     const cell = claimed(this.registry.inventory, 'player')!.cellMetres;
     const present = this.placedBeside(vehicle, item.uid);
     return present.flatMap(({ id: support }): CargoPlace[] => {

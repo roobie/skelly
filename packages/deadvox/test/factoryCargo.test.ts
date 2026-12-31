@@ -182,6 +182,19 @@ describe('factory cargo spaces', () => {
     expect([fitted.item.cargo, fitted.at]).toEqual([offer.cargo, offer.placement!.at]);
   });
 
+  it('keeps the places it worked out until the build changes, since the work list asks on every redraw', () => {
+    const inventory = empty();
+    const truck = park(inventory, 'military_cargo_truck');
+    make(inventory, 'flashlight', inside(spaceOf(inventory, truck).item));
+    const load = takeOff(inventory, truck);
+    const places = loadFloors(inventory, truck, load);
+    expect(places.some(({ placement }) => placement)).toBe(true);
+    // The same list, not merely an equal one, shows no place was looked for again.
+    expect(loadFloors(inventory, truck, load)).toBe(places);
+    inventory.vehicles.setOpen(inventory.registry, truck, 'tailgate', true);
+    expect(loadFloors(inventory, truck, load)).not.toBe(places);
+  });
+
   it('refuses a floor too small for the load, in the list and as work', () => {
     const inventory = empty();
     const truck = park(inventory, 'military_cargo_truck');
