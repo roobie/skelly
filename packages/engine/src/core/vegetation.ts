@@ -122,6 +122,18 @@ export const placeTree = <Shape extends string>(
 };
 
 /**
+ * The cells a scatter walks over an area in blocks, one every `step` blocks. It stands at most one prototype in each
+ * whatever the shape, so `count` bounds the placements an area can ever hold.
+ */
+export const scatterGrid = (area: Rect, step: number): Rect & { readonly count: number } => {
+  const x0 = Math.floor(area.x0 / step);
+  const x1 = Math.ceil(area.x1 / step);
+  const z0 = Math.floor(area.z0 / step);
+  const z1 = Math.ceil(area.z1 / step);
+  return { x0, x1, z0, z1, count: (x1 - x0) * (z1 - z0) };
+};
+
+/**
  * Walks a grid of cells and stands at most one prototype in each, off the cell's centre by a seeded jitter, where its
  * chance holds and its whole footprint lies inside the area and clear of every reserved rectangle. Cells are seeded by
  * `stream` and their coordinates, so each placement is the same whatever else is placed.
@@ -154,8 +166,9 @@ export const scatterPlacements = <Shape extends string>({
   const step = cellMetres / blockSize;
   const jitter = Math.round(jitterMetres / blockSize);
   const placed: Placed<Shape>[] = [];
-  for (let cz = Math.floor(area.z0 / step); cz < Math.ceil(area.z1 / step); cz++) {
-    for (let cx = Math.floor(area.x0 / step); cx < Math.ceil(area.x1 / step); cx++) {
+  const grid = scatterGrid(area, step);
+  for (let cz = grid.z0; cz < grid.z1; cz++) {
+    for (let cx = grid.x0; cx < grid.x1; cx++) {
       const rng = Rng.stream(seed, `${stream}:${cx},${cz}`);
       const occupancy = typeof chance === 'number' ? chance : chance((cx + 0.5) * cellMetres, (cz + 0.5) * cellMetres);
       if (!rng.chance(occupancy)) {

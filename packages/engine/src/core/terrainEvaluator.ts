@@ -11,6 +11,7 @@ import { type Rect, rectDistance } from './site.ts';
 import { type BlockBox, stampChunk } from './structure.ts';
 import { footprint, stampPlacement } from './templates.ts';
 import type { CitySurfaceData, TerrainPlacement, TerrainPlan } from './terrainPlan.ts';
+import type { TreePlacement } from './vegetation.ts';
 import { createWeatheringTerrain } from './weatheringTerrainEvaluator.ts';
 import { generateChunk, generateColumn, type Surface, terrainHeight, terrainTop, worldGroundAt } from './worldgen.ts';
 
@@ -78,7 +79,11 @@ const mod = (n: number, m: number) => ((n % m) + m) % m;
 
 export function createTerrainEvaluator(plan: TerrainPlan) {
   const { site } = plan;
-  let evaluated: { surface?: Surface; stamp?: (chunk: Chunk) => void };
+  let evaluated: {
+    surface?: Surface;
+    stamp?: (chunk: Chunk) => void;
+    treesInColumn?: (cx: number, cz: number) => readonly TreePlacement[];
+  };
   // One ground serves the terrain and its cover, so the site's tracks are indexed once.
   let ground: ReturnType<typeof createAuthoredGround> | undefined;
   switch (site.kind) {
@@ -188,6 +193,8 @@ export function createTerrainEvaluator(plan: TerrainPlan) {
     plan,
     surface,
     scale: plan.scale,
+    /** The trees the plan stands over a column, as it stamps them; none where the mechanism grows none. */
+    treesInColumn: (cx: number, cz: number): readonly TreePlacement[] => evaluated.treesInColumn?.(cx, cz) ?? [],
     height,
     top: (x: number, z: number) => terrainTop(terrain, x, z, height(x, z)),
     water: (x: number, z: number) => surface?.water?.(x, z),

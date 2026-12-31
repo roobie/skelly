@@ -10,8 +10,10 @@ import {
   forestDensityAt,
   leafLitterAt,
   placeTree,
+  scatterGrid,
   stampTrees,
   TreeIndex,
+  vegetationPlacements,
 } from '@skelly/engine/internal/core/vegetation.ts';
 import { actorPoseInputFor } from '@skelly/engine/pose';
 import { createSession, IDLE } from '@skelly/engine/session';
@@ -459,6 +461,23 @@ describe('passable but opaque vegetation', () => {
     const forest = new Forest(1, fixtureRegistry, scale, 1);
     expect(forest.trees.length).toBeGreaterThan(0);
     expect(forest.trees.every((tree) => tree.shape === vegetation.forestTreeMix[0])).toBe(true);
+  });
+
+  it('holds no more placements than the scatter grid over its area has cells', () => {
+    const area = { x0: -37, z0: -11, x1: 45, z1: 66 };
+    const trees = vegetationPlacements({
+      seed: 3,
+      registry,
+      scale,
+      area,
+      density: 1,
+      ground: () => 0,
+      reserved: [],
+      shapeMix: () => ['young'],
+    });
+    const { treeCellMetres } = siteGenerationOf(registry).vegetation;
+    expect(trees.length).toBeGreaterThan(0);
+    expect(trees.length).toBeLessThanOrEqual(scatterGrid(area, treeCellMetres / scale.blockSize).count);
   });
 
   it('makes denser forests a seeded superset without moving existing trees or narrowing the extent', () => {

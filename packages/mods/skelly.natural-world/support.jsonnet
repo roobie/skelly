@@ -4,6 +4,7 @@
     capability: 'support',
     cascadeCellsPerTick: 64,
     trunkSearchCells: 4096,
+    fellTreeCells: 32768,
     crushDamage: 20,
     crushCause: 'falling rubble',
     suffocationDamagePerSimSecond: 2,

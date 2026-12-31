@@ -165,6 +165,8 @@ export const SupportTuningSchema = strictObject({
   cascadeCellsPerTick: pipe(Count, minValue(1)),
   /** Most cells one strike reads, the trunk cell included, when looking for canopy on a trunk; a search that runs out refuses the blow. */
   trunkSearchCells: pipe(Count, minValue(1)),
+  /** Most cells read to say which tree a trunk belongs to, overlapping boxes included; past it no tree is named. */
+  fellTreeCells: pipe(Count, minValue(1)),
   crushDamage: NonNegative,
   crushCause: Name,
   suffocationDamagePerSimSecond: NonNegative,

@@ -17,6 +17,7 @@ export function createForestTerrain(data: {
   };
   return {
     surface,
+    treesInColumn: (cx: number, cz: number) => treeIndex.inColumn(cx, cz),
     stamp: (chunk: Chunk): void => {
       stampTrees(chunk, treeIndex.inColumn(chunk.cx, chunk.cz));
     },
