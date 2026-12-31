@@ -59,7 +59,7 @@
             "kind": "pile",
             "pos": [-15, 43, -2]
           },
-          "id": "sticks",
+          "id": "stick",
           "item": "stick"
         },
         {
@@ -68,7 +68,7 @@
             "kind": "pile",
             "pos": [-14, 43, -2]
           },
-          "id": "offcuts",
+          "id": "wood_offcut",
           "item": "wood_offcut"
         },
         {
@@ -86,10 +86,11 @@
             "kind": "pile",
             "pos": [-16, 43, -1]
           },
-          "id": "drill_cord",
+          "id": "cloth_strip",
           "item": "cloth_strip"
         },
         {
+          "count": 1,
           "destination": {
             "kind": "pile",
             "pos": [-15, 43, 0]
