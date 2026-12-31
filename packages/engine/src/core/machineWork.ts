@@ -22,8 +22,13 @@ export interface JobHeat {
   until: (job: MachineJob) => number | undefined;
 }
 
+/**
+ * Game milliseconds by which parts of a second added up may fall short of the whole, which must not put a job's end a
+ * millisecond past the supply or fire that ends with it.
+ */
+const ROUNDING_MILLISECONDS = 0.001;
 const jobLeft = (job: MachineJob): number =>
-  Math.ceil((job.duration - job.elapsed) * POWER_UNITS.gameMillisecondsPerGameSecond);
+  Math.ceil((job.duration - job.elapsed) * POWER_UNITS.gameMillisecondsPerGameSecond - ROUNDING_MILLISECONDS);
 
 /**
  * The share of the network's work that moves jobs: those on a machine and those that need heat. A machine asks for power
