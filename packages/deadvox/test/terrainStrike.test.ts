@@ -6,7 +6,7 @@ import { paddedIndex } from '@skelly/engine/internal/core/meshInput.ts';
 import { playerWork } from '@skelly/engine/internal/core/rampSurface.ts';
 import { type ColumnSource, type FurnitureSpawn, SupplyFootprints } from '@skelly/engine/internal/core/site.ts';
 import type { BlockBox } from '@skelly/engine/internal/core/structure.ts';
-import { cascadeSupport, strikeTerrain } from '@skelly/engine/internal/core/terrainStrike.ts';
+import { cascadeSupport, removeTerrain, strikeTerrain } from '@skelly/engine/internal/core/terrainStrike.ts';
 import { simSeconds } from '@skelly/engine/internal/core/time.ts';
 import { affectedChunks } from '@skelly/engine/internal/core/world.ts';
 import type { MesherHandlers } from '@skelly/engine/internal/game/mesherProtocol.ts';
@@ -340,6 +340,7 @@ const fixture = (
     session,
     source,
     snapshot,
+    context,
     strike,
     drop,
     playerStrike,
@@ -517,6 +518,94 @@ const debugKind = (f: Fixture, damageKind: string) => {
   const player = playerTuning(f.registry);
   f.registry.player.set(player.id, { ...player, debugBlockTool: { ...player.debugBlockTool, damageKind } });
 };
+
+describe('removing several terrain cells at once', () => {
+  const cleared = (pos: Vec3) => ({ pos, yields: [{ item: stock, count: 1 }] });
+  const stocked = (f: Fixture) => [...f.inventory.items()].filter(({ item }) => item.type === stock);
+  /** A block in the west wall, in the struck cell's column. */
+  const inWall: Vec3 = [CHUNK - 3, 3, 3];
+
+  it('ruins a piece standing on two cells only when both go, dropping what it held and each cell once', () => {
+    /** Under the shelf's other half, so either block alone holds it. */
+    const second: Vec3 = [CHUNK, cell[1], cell[2]];
+    const built = () => {
+      const f = fixture({ arrived: true });
+      f.canonical.ensureCell(...second);
+      f.world.setBlock(...second, f.floor);
+      return f;
+    };
+    const one = built();
+    expect(removeTerrain(one.context(), [cleared(cell)], 'work')?.destroyed).toEqual([]);
+
+    const f = built();
+    const before = stocked(f).length;
+    expect(removeTerrain(f.context(), [cleared(cell), cleared(second)], 'work')?.destroyed).toHaveLength(1);
+    expect([f.world.getBlock(...cell), f.world.getBlock(...second)]).toEqual([0, 0]);
+    expect(stocked(f)).toHaveLength(before + 2);
+  });
+
+  it('matches an arrived world when the plan has to take in another supply column', () => {
+    const [unarrived, arrived] = [fixture(), fixture({ arrived: true })];
+    let projection: ReturnType<typeof unarrived.session.projectSupply> | undefined;
+    const context = {
+      ...unarrived.context(),
+      project: () => {
+        projection = unarrived.session.projectSupply(unarrived.source);
+        return projection;
+      },
+    };
+    const cells = [cleared(cell), cleared(inWall)];
+    expect(removeTerrain(context, cells, 'work')).toBeDefined();
+    // One revision is the cells' own column, so more shows the plan was abandoned and made again.
+    expect(projection!.revision).toBeGreaterThan(1);
+    expect(removeTerrain(arrived.context(), cells, 'work')).toBeDefined();
+    deepStrictEqual(logical(unarrived), logical(arrived));
+  });
+
+  it('drops what is mounted on each cell once, clear of every cell that goes', () => {
+    const f = fixture({ resident: true, arrived: true });
+    const chargeType = 'terrain_fixture_charge';
+    const grenade = f.registry.items.get(grenadeType)!;
+    f.registry.items.set(chargeType, {
+      ...grenade,
+      id: chargeType,
+      explosive: { ...grenade.explosive!, blast: { ...grenade.explosive!.blast, materialTargets: 'face-neighbours' } },
+    });
+    const mount = (on: Vec3, point: Vec3, normal: Vec3) => {
+      const charge = f.inventory.create(chargeType);
+      expect(f.inventory.add(charge, { kind: 'face', anchor: { kind: 'cell', cell: on, point, normal } })).toBe(true);
+      return charge;
+    };
+    /** Two blocks of the west wall, the second right under the first, whose top face holds a charge. */
+    const upper: Vec3 = [CHUNK - 3, 7, 3];
+    const lower: Vec3 = [CHUNK - 3, 6, 3];
+    const charges = [mount(cell, [0.5, 0, 0.5], [0, -1, 0]), mount(upper, [0.5, 1, 0.5], [0, 1, 0])];
+
+    const drops = [cell, upper, lower].map((pos) => ({ pos, yields: [] }));
+    expect(removeTerrain(f.context(), drops, 'work')).toBeDefined();
+    expect([cell, upper, lower].map((at) => f.world.getBlock(...at))).toEqual([0, 0, 0]);
+    expect(f.inventory.mounted).toEqual([]);
+    for (const charge of charges) {
+      expect([...f.inventory.items()].filter(({ item }) => item.uid === charge.uid)).toHaveLength(1);
+      const at = f.inventory.locate(charge)!;
+      expect(at.kind).toBe('pile');
+      const [x, y, z] = (at as Extract<typeof at, { kind: 'pile' }>).pile.pos;
+      expect(f.world.getBlock(x, y - 1, z)).toBe(f.floor);
+    }
+  });
+
+  it('changes nothing when the drops of a later cell have no room', () => {
+    /** The top of the west wall, whose drop has somewhere to lie. */
+    const roomy: Vec3 = [CHUNK - 3, 7, 3];
+    const alone = fixture({ full: true, arrived: true });
+    expect(removeTerrain(alone.context(), [cleared(roomy)], 'work')).toBeDefined();
+
+    const f = fixture({ full: true, arrived: true });
+    const before = [owners(f), logical(f)];
+    expect(removeTerrain(f.context(), [cleared(roomy), cleared(cell)], 'work')).toBeUndefined();
+    deepStrictEqual([owners(f), logical(f)], before);
+  });
+});
 
 describe('supply-aware terrain destruction', () => {
   it('steps debug damage through the real strike owner, then removes the floor and its shelf like player hits', () => {
