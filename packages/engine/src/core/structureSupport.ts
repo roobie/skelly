@@ -189,6 +189,53 @@ const widestSpan = (registry: Registry, beam: boolean): number =>
 
 const registryBearings = new WeakMap<Registry, Set<keyof typeof BEARING_OFFSETS | undefined>>();
 
+type QueueDependant = (at: Vec3, lostFloor: boolean) => void;
+
+/** Offers the cells whose sideways run may pass through or end at `cell`. */
+export const sidewaysDependants = (
+  registry: Registry,
+  cell: Readonly<Vec3>,
+  blockSize: number,
+  queue: QueueDependant,
+): void => {
+  const reach = Math.floor(widestSpan(registry, false) / blockSize);
+  for (let dx = -reach; dx <= reach; dx++) {
+    const depth = reach - Math.abs(dx);
+    for (let dz = -depth; dz <= depth; dz++) {
+      if (dx !== 0 || dz !== 0) {
+        queue([cell[0] + dx, cell[1], cell[2] + dz], false);
+      }
+    }
+  }
+  const beamReach = Math.floor(widestSpan(registry, true) / blockSize);
+  for (let distance = 1; distance <= beamReach; distance++) {
+    for (const [dx, dz] of SIDEWAYS) {
+      queue([cell[0] + dx * distance, cell[1], cell[2] + dz * distance], false);
+    }
+  }
+};
+
+/** Offers what may depend on `cell`: its receivers in the row above, then its bounded same-row dependants. */
+export const supportDependants = (
+  registry: Registry,
+  cell: Readonly<Vec3>,
+  blockSize: number,
+  queue: QueueDependant,
+): void => {
+  let bearings = registryBearings.get(registry);
+  if (!bearings) {
+    bearings = new Set(
+      registry.blocks.map((block) => (block.loadPath?.kind === 'strut' ? block.loadPath.bearing : undefined)),
+    );
+    registryBearings.set(registry, bearings);
+  }
+  for (const bearing of bearings) {
+    const [dx, dz] = bearing ? BEARING_OFFSETS[bearing] : [0, 0];
+    queue([cell[0] - dx!, cell[1] + 1, cell[2] - dz!], true);
+  }
+  sidewaysDependants(registry, cell, blockSize, queue);
+};
+
 /**
  * World-owned support state that play produces. A placed mark lasts as long as the block placed with it, so any block
  * change at the cell ends it, as it ends the cell's damage. A cascade is a first-in, first-out frontier of cells to
@@ -226,10 +273,7 @@ export class SupportState {
     }
   }
 
-  /**
-   * A cell stopped holding: queue its receivers in the row above, then its bounded same-row dependants.
-   * A cell is followed once per cascade.
-   */
+  /** A cell stopped holding: queue what may depend on it. A cell is followed once per cascade. */
   lost(registry: Registry, cell: Readonly<Vec3>, blockSize: number): void {
     this.lostWith(registry, cell, blockSize, (at, lostFloor) => this.enqueue(at, lostFloor));
   }
@@ -272,18 +316,7 @@ export class SupportState {
       return;
     }
     this.lostCells.set(key, [...cell] as Vec3);
-    let bearings = registryBearings.get(registry);
-    if (!bearings) {
-      bearings = new Set(
-        registry.blocks.map((block) => (block.loadPath?.kind === 'strut' ? block.loadPath.bearing : undefined)),
-      );
-      registryBearings.set(registry, bearings);
-    }
-    for (const bearing of bearings) {
-      const [dx, dz] = bearing ? BEARING_OFFSETS[bearing] : [0, 0];
-      queue([cell[0] - dx!, cell[1] + 1, cell[2] - dz!], true);
-    }
-    this.sideways(registry, cell, blockSize, queue);
+    supportDependants(registry, cell, blockSize, queue);
   }
 
   /** A material replacement may lose span without losing solidity, so judge it as well as its dependants. */
@@ -295,30 +328,7 @@ export class SupportState {
 
   /** Queues the cells whose sideways run may pass through or end at `cell`. */
   enqueueSideways(registry: Registry, cell: Readonly<Vec3>, blockSize: number): void {
-    this.sideways(registry, cell, blockSize, (at, lostFloor) => this.enqueue(at, lostFloor));
-  }
-
-  private sideways(
-    registry: Registry,
-    cell: Readonly<Vec3>,
-    blockSize: number,
-    queue: (at: Vec3, lostFloor: boolean) => void,
-  ): void {
-    const reach = Math.floor(widestSpan(registry, false) / blockSize);
-    for (let dx = -reach; dx <= reach; dx++) {
-      const depth = reach - Math.abs(dx);
-      for (let dz = -depth; dz <= depth; dz++) {
-        if (dx !== 0 || dz !== 0) {
-          queue([cell[0] + dx, cell[1], cell[2] + dz], false);
-        }
-      }
-    }
-    const beamReach = Math.floor(widestSpan(registry, true) / blockSize);
-    for (let distance = 1; distance <= beamReach; distance++) {
-      for (const [dx, dz] of SIDEWAYS) {
-        queue([cell[0] + dx * distance, cell[1], cell[2] + dz * distance], false);
-      }
-    }
+    sidewaysDependants(registry, cell, blockSize, (at, lostFloor) => this.enqueue(at, lostFloor));
   }
 
   private enqueue(cell: Vec3, lostFloor: boolean): void {
