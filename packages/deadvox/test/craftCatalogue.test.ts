@@ -55,7 +55,10 @@ const setup = (recipes = ids) => {
             { id: 'catalogue_child', label: 'Child', parent: 'catalogue_parent', order: 2 },
             { id: 'catalogue_other', label: 'Other', order: 3 },
           ],
-          recipeTags: [{ id: 'catalogue_tag', label: 'Tagged', searchTerms: ['keyword'] }],
+          recipeTags: [
+            { id: 'catalogue_tag', label: 'Tagged', searchTerms: ['keyword'] },
+            { id: 'catalogue_rare_tag', label: 'Rare', searchTerms: [] },
+          ],
           furniture: [{ id: 'catalogue_piece', name: 'Catalogue piece', size: [1, 1, 1], color: '#777777' }],
           recipes: [
             ...(['spot-first', 'review-first'] as const).map((order) => ({
@@ -126,7 +129,7 @@ const setup = (recipes = ids) => {
             ...ids.map((id, i) => ({
               id,
               category: i % 2 ? 'catalogue_other' : 'catalogue_child',
-              tags: i % 3 ? [] : ['catalogue_tag'],
+              tags: [...(i % 3 ? [] : ['catalogue_tag']), ...(i === 1 ? ['catalogue_rare_tag'] : [])],
               searchTerms: [`needle${i}`],
               result: { item: 'catalogue_wood', count: 1 },
               timeGameMinutes: 1,
@@ -203,6 +206,18 @@ describe('craft catalogue', () => {
       hasTarget: () => true,
     });
     expect(feasible).not.toHaveBeenCalled();
+  });
+
+  it('offers a tag filter only once a known recipe uses the tag', () => {
+    const session = setup(ids.filter((id) => id !== ids[1]));
+    const offered = () =>
+      craftCatalogue(session.inventory.registry, session.character.knownRecipes, initialCraftCatalogue(), {
+        makeable: () => true,
+        hasTarget: () => true,
+      }).tags.map(({ id }) => id);
+    expect(offered()).not.toContain('catalogue_rare_tag');
+    session.character.learnRecipes([ids[1]!]);
+    expect(offered()).toContain('catalogue_rare_tag');
   });
 
   it('hides an item repair recipe whose only targets sit at its ceiling, and a search still reaches it', () => {
