@@ -21,7 +21,7 @@ const doorBar = reversibleItem({
   recipe: {
     id: 'door_bar',
     category: 'fixtures',
-    tags: ['wood'],
+    tags: ['wood', 'carpentry'],
     timeGameMinutes: 10,
     coreStage: 2,
     skillUnlock: { skill: 'crafting', level: 0 },
