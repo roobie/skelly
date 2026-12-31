@@ -342,10 +342,12 @@ describe('a firing finishes', () => {
   });
 
   it('before anything made after it takes an identity', () => {
-    const { inventory, first, second, stack, uids, jump } = staggered();
+    const { inventory, first, second, uids, jump } = staggered();
     jump(SHORT_SECONDS + 1);
-    const rest = inventory.factory.split(stack(LOG), 1);
-    expect(uids(second)[0]).toBeLessThan(rest.uid);
+    // The way a world drop is made: nothing settles on the way to it.
+    const drop = inventory.create(LOG);
+    expect(inventory.add(drop, { kind: 'pile', pos: FEET })).toBe(true);
+    expect(uids(second)[0]).toBeLessThan(drop.uid);
     expect(uids(first)).toEqual([]);
   });
 
