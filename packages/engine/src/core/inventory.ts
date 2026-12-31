@@ -1517,9 +1517,9 @@ export class Inventory {
     drive: VehicleInstance['sites'][number]['drive'],
   ): boolean {
     const fitted = this.vehicles.get(vehicleId)!.fittings.some(({ item: owned }) => owned.uid === item.uid);
-    return (
-      (fitted || this.proposedSizeHolds(vehicleId, target, item)) && this.fitsAmongParts(vehicleId, target, item, drive)
-    );
+    // A part on the vehicle has its size; only one coming to it names one.
+    const sized = fitted ? !target.cargo : this.proposedSizeHolds(vehicleId, target, item);
+    return sized && this.fitsAmongParts(vehicleId, target, item, drive);
   }
 
   /**

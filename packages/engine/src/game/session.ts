@@ -1900,7 +1900,7 @@ export const createSession = (options: SessionOptions) => {
         vehicle: vehiclePartHosts(inventory, transferVehiclePart, settleVehicleJob, (vehicleId, boxes) =>
           somebodyInRoom(
             inventory,
-            { player: bodyAmongBodies, others: standingActorBodies },
+            { player: bodyAmongBodies, others: standingActorBodies, seatedIn: () => playerSeat.occupied?.vehicleId },
             { vehicleId, blockSize: s, boxes },
           ),
         ),

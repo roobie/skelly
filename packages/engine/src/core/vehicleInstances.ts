@@ -544,6 +544,9 @@ export const holdsOwnJob = (registry: Registry, { sites, fittings, work }: Vehic
     return false;
   }
   const { target } = job.site;
+  if (!validVehicleWorkPlacement(target)) {
+    return false;
+  }
   const part = registry.items.get(job.part)?.vehicle;
   const site = sites.find(({ id }) => id === target.id);
   const service = site?.service ?? part?.service;
@@ -555,7 +558,7 @@ export const holdsOwnJob = (registry: Registry, { sites, fittings, work }: Vehic
   }
   const fitted = fittings.find(({ id }) => id === target.id);
   if (job.operation === 'fit') {
-    return holdsProposedSize(registry, fittings, target, job.components[0]);
+    return !fitted && holdsProposedSize(registry, fittings, target, job.components[0]);
   }
   return !target.cargo && fitted?.item.type === job.part && sameVehiclePlacement(fitted, target);
 };

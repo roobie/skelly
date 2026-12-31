@@ -107,16 +107,35 @@ describe('fitting tie-downs', () => {
   });
 
   it('refuses a size the floor would not make, and leaves the tie-downs as they were', () => {
-    const { runtime, id, item, target } = stage();
+    const { runtime, id, item, target, startFit } = stage();
     const [x, y, z] = target.cargo;
-    const refused = runtime.session.crafting.servicePart({
-      target: { kind: 'vehicle', vehicleId: id, site: { ...target, cargo: [x, y - 1, z] } },
-      operation: 'fit',
+    // A size short of the floor's height, and one far wider than any floor.
+    for (const cargo of [
+      [x, y - 1, z],
+      [Number.MAX_SAFE_INTEGER, y, z],
+    ] as [number, number, number][]) {
+      const refused = runtime.session.crafting.servicePart({
+        target: { kind: 'vehicle', vehicleId: id, site: { ...target, cargo } },
+        operation: 'fit',
+        itemUid: item.uid,
+      });
+      expect(refused).toBeDefined();
+      expect(job(runtime, id)).toBeUndefined();
+      expect(unsized(item)).toEqual([undefined, undefined]);
+    }
+    // Nor does a removal name one.
+    startFit();
+    finish(runtime, id);
+    const removal = runtime.inventory.vehicleTransfer({
+      kind: 'remove',
+      vehicleId: id,
+      fittingId: target.id,
       itemUid: item.uid,
+      placement: target,
+      output: { kind: 'pile', pos: runtime.inventory.dropFeet()! },
     });
-    expect(refused).toBeDefined();
-    expect(job(runtime, id)).toBeUndefined();
-    expect(unsized(item)).toEqual([undefined, undefined]);
+    expect(removal).toBeDefined();
+    expect(runtime.inventory.vehicles.get(id)!.fittings.map((fitting) => fitting.item)).toContain(item);
   });
 
   it('refuses at Start a floor that changed after the preview', () => {
@@ -132,14 +151,34 @@ describe('fitting tie-downs', () => {
     expect(job(runtime, id)).toBeUndefined();
   });
 
-  it('refuses a save whose held size the floor would not make', async () => {
-    const { runtime, startFit } = stage();
+  it('refuses a save whose held fit could not have been made', async () => {
+    const { runtime, id, startFit } = stage();
     startFit();
     runtime.sim.actions.stop();
-    const snapshot = structuredClone(capture(runtime));
-    const held = snapshot.world.vehicles.instances[0]!.vehicle.work!.work as { site: { target: { cargo: number[] } } };
-    held.site.target.cargo[1]! -= 1;
-    await expect(async () => createRuntime((await decode(snapshot)).snapshot)).rejects.toThrow();
+    const taken = runtime.inventory.vehicles.get(id)!.fittings[0]!.id;
+    const tamperings: ((target: { id: string; cargo: number[] }) => void)[] = [
+      (target) => {
+        target.cargo[1]! -= 1;
+      },
+      (target) => {
+        target.cargo[0] = Number.MAX_SAFE_INTEGER;
+      },
+      (target) => {
+        target.cargo.push(1);
+      },
+      (target) => {
+        target.id = taken;
+      },
+    ];
+    const refused = tamperings.map(async (tamper) => {
+      const snapshot = structuredClone(capture(runtime));
+      const held = snapshot.world.vehicles.instances[0]!.vehicle.work!.work as {
+        site: { target: { id: string; cargo: number[] } };
+      };
+      tamper(held.site.target);
+      await expect(async () => createRuntime((await decode(snapshot)).snapshot)).rejects.toThrow('its own part job');
+    });
+    await Promise.all(refused);
   });
 
   it('does not mark out room round somebody, at Start or as the job ends', () => {
@@ -164,5 +203,27 @@ describe('fitting tie-downs', () => {
     finish(runtime, id);
     expect(job(runtime, id)).toBeDefined();
     expect(unsized(item)).toEqual([undefined, undefined]);
+  });
+
+  it('does not mark out room on a vehicle somebody sits in, at Start, resume or completion', () => {
+    // The cab shuts the bed away from this truck's own seats, and reach is not what this is about.
+    const reaching = () => {
+      const staged = stage();
+      staged.runtime.inventory.cargoReach = () => 'reached';
+      return staged;
+    };
+    const seated = reaching();
+    const refusal = actionText(seated.runtime.inventory.registry).vehicleParts.inTheWay.player;
+    expect(seated.runtime.session.seat.sit(seated.id)).toBe('seated');
+    expect(seated.startFit()).toBe(refusal);
+
+    // Started on foot, then sat in: the job may neither end nor go on.
+    const { runtime, id, item, startFit } = reaching();
+    expect(startFit()).toBeUndefined();
+    expect(runtime.session.seat.sit(id)).toBe('seated');
+    finish(runtime, id);
+    expect(unsized(item)).toEqual([undefined, undefined]);
+    runtime.sim.actions.stop();
+    expect(runtime.session.crafting.act(job(runtime, id)!.uid, 'continue')).toBe(refusal);
   });
 });

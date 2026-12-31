@@ -504,8 +504,9 @@ holds for all of it. While fitted it is named for the room it makes, and off the
   each outline, so a preview, the held job and a save can be checked against the floor.
 - **The item keeps no proposed size.** Place and size travel in the job's target, and the item takes them as the fit
   commits, so a pause, a cancel, a refusal and a load leave it as it was.
-- **Nobody may be in the room it marks out** at Start, resume and completion: it has no collision to keep it off a
-  body. See `packages/engine/src/core/vehicleSettling.ts`, `somebodyInRoom`.
+- **Nobody may be in the room it marks out, or sit aboard,** at Start, resume and completion: it has no collision to
+  keep it off a body, and a seated body is left out of those it would meet. See
+  `packages/engine/src/core/vehicleSettling.ts`, `somebodyInRoom`.
 
 ### A cargo space off the vehicle
 

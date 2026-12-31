@@ -371,13 +371,17 @@ const somebodyIn = (registry: Registry, who: 'player' | 'other'): Stopped => ({
 
 /**
  * The refusal for a body standing in `boxes`, given in the build's own frame: room marked out on a floor has nothing to
- * collide with, so nothing else keeps it off somebody.
+ * collide with, so nothing else keeps it off somebody. Nobody may sit aboard either, since a seated body is left out of
+ * the bodies met.
  */
 export const somebodyInRoom = (
   { registry, vehicles }: Inventory,
-  { player, others }: Pick<SettleSurroundings, 'player' | 'others'>,
+  { player, others, seatedIn }: Pick<SettleSurroundings, 'player' | 'others' | 'seatedIn'>,
   { vehicleId, blockSize, boxes }: { vehicleId: number; blockSize: number; boxes: readonly ModelBox[] },
 ): string | undefined => {
+  if (seatedIn() === vehicleId) {
+    return somebodyIn(registry, 'player').refusal;
+  }
   const pose = buildFramePose(vehicles, blockSize, vehicleId);
   const pieces = boxes.map((box) => convexPiece(transformSource(boxSource(box), (corner) => applyPose(pose, corner))));
   const body = bodyInTheWay((standing) => bodyOverlapsPieces(standing, pieces, blockSize), player(), others());
