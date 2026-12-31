@@ -79,6 +79,22 @@ describe('picking a liquid surface to fill from', () => {
     expect(pickLiquidSurface(AIM, view())).toBeUndefined();
   });
 
+  it('offers nothing to an eye level with the surface', () => {
+    const { view } = pool();
+    expect(pickLiquidSurface([0, -1, 0], view({ origin: [0.5, 1, 0.5] }))).toBeUndefined();
+  });
+
+  it.each([
+    ['well above', 2.5, AIM],
+    ['barely above', 1.001, [0, -1, 0] as Vec3],
+    ['level with', 1, [0, -1, 0] as Vec3],
+  ])('never offers a surface the same eye, %s it, has already lost', (_, height, aim) => {
+    const { view } = pool();
+    const eye = view({ origin: [0.5, height, 0.5] });
+    const surface = pickLiquidSurface(aim, eye);
+    expect(surface && liquidSurfaceLoss(surface, eye)).toBeUndefined();
+  });
+
   it('offers nothing when something the caller supplies stands at the contact or before it', () => {
     const { view } = pool();
     const { point } = pickLiquidSurface(AIM, view())!;

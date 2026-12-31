@@ -61,6 +61,9 @@ const obstructed = (view: LiquidSurfaceView, direction: Vec3, distance: number):
   return at !== undefined && at <= distance + TIE;
 };
 
+/** A surface is dipped into only from above it, not level with it. */
+const above = (origin: Vec3, top: number): boolean => origin[1] > top;
+
 /** The collectible surface the aim meets first, if nothing stands in front of it. */
 export const pickLiquidSurface = (aim: Vec3, view: LiquidSurfaceView): LiquidSurfaceHit | undefined => {
   const magnitude = Math.hypot(...aim);
@@ -70,7 +73,7 @@ export const pickLiquidSurface = (aim: Vec3, view: LiquidSurfaceView): LiquidSur
   const direction = aim.map((value) => value / magnitude) as Vec3;
   const hit = mediumAlong(view, direction, view.maxDistance);
   // Entered through its top: an eye inside a medium, or an aim at its side, is not dipping into it.
-  if (!(hit && direction[1] < 0 && hit.normal[1] === 1)) {
+  if (!(hit && direction[1] < 0 && hit.normal[1] === 1 && above(view.origin, hit.block[1] + 1))) {
     return undefined;
   }
   const source = exposedLiquid(view, hit.block);
@@ -100,8 +103,7 @@ export const liquidSurfaceLoss = (
   if (source.block !== surface.block || source.liquid !== surface.liquid) {
     return 'gone';
   }
-  // The surface is seen only from above it.
-  if (!(origin[1] > surface.point[1])) {
+  if (!above(origin, surface.point[1])) {
     return 'hidden';
   }
   const direction = toward.map((value) => value / distance) as Vec3;
