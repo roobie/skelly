@@ -10,7 +10,7 @@ const category = (id: string, label: string, order: number, parent?: string) => 
 const tag = (id: string, label: string, searchTerms: readonly string[] = []) => ({ id, label, searchTerms });
 
 export default {
-  skills: [skill('crafting', 'Crafting'), skill('mechanics', 'Mechanics')],
+  skills: [skill('crafting', 'Crafting'), skill('mechanics', 'Mechanics'), skill('metalworking', 'Metalworking')],
   recipeCategories: [
     category('supplies', 'Supplies', 10),
     category('materials', 'Materials', 10, 'supplies'),

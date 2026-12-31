@@ -107,6 +107,14 @@
       "training": {
         "craftingTierOffset": 1
       }
+    },
+    {
+      "capability": "metalworking",
+      "id": "metalworking",
+      "name": "Metalworking",
+      "training": {
+        "craftingTierOffset": 1
+      }
     }
   ]
 }
