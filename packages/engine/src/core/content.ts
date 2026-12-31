@@ -3754,8 +3754,8 @@ const checkProcessTerms = (registry: Registry, recipe: RecipeDef, report: Report
     return;
   }
   const output = registry.items.get(recipe.result.item);
-  if (output && isPerishableDef(registry, output)) {
-    report('recipes', recipe.id, '.result.item', 'a process makes nothing that perishes');
+  if (output && !inertMaterial(registry, output)) {
+    report('recipes', recipe.id, '.result.item', 'a process makes only material that stays as it is');
   }
 };
 
@@ -3776,8 +3776,10 @@ const checkProcessRecipe = (registry: Registry, recipe: RecipeDef, report: Repor
   if (charged && !chamberTakes(registry, furniture, chargeOfRecipe(recipe))) {
     report('recipes', recipe.id, '.components', 'the charge does not fit the empty chamber');
   }
-  const made = 'item' in recipe.result && registry.items.has(recipe.result.item) ? recipe.result : undefined;
-  if (made && !chamberTakes(registry, furniture, [[made.item, made.count]])) {
+  const made = 'item' in recipe.result ? recipe.result : undefined;
+  const output = made && registry.items.get(made.item);
+  // Only an inert result is safe to make here: others need a world, or a job inside them.
+  if (made && output && inertMaterial(registry, output) &&!chamberTakes(registry, furniture, [[made.item, made.count]])) {
     report('recipes', recipe.id, '.result', 'the output does not fit the empty chamber');
   }
 };

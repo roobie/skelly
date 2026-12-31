@@ -4,7 +4,7 @@ import type { FurnitureDef, ItemDef, RecipeDef, Registry } from './content.ts';
 import { isPerishableDef } from './food.ts';
 import { burnGameMilliseconds } from './heat.ts';
 import { containerRefusal } from './holders.ts';
-import { findSpot, type Item, ItemFactory, type Placed } from './items.ts';
+import { findSpot, type Item, ItemFactory, itemStackLimit, type Placed } from './items.ts';
 import { itemHasFittedSlots, magazineSpec } from './magazine.ts';
 
 /**
@@ -105,7 +105,17 @@ export const chamberTakes = (
   furniture: FurnitureDef,
   stacks: Iterable<readonly [type: string, count: number]>,
 ): boolean => {
+  const made = [...stacks];
+  const [w, h] = furniture.container?.pockets[furniture.processor?.pocket ?? -1]?.grid ?? [0, 0];
+  // Each stack takes a cell at least, so a count no chamber could hold is refused before anything that size is made.
+  const stacked = made.reduce(
+    (sum, [type, count]) => sum + Math.ceil(count / itemStackLimit(registry.items.get(type)!)),
+    0,
+  );
+  if (stacked > w * h) {
+    return false;
+  }
   const factory = new ItemFactory();
-  const items = [...stacks].flatMap(([type, count]) => factory.createMany(registry, type, count));
+  const items = made.flatMap(([type, count]) => factory.createMany(registry, type, count));
   return chamberLayout(registry, furniture, items) !== undefined;
 };

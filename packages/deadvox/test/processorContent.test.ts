@@ -102,6 +102,18 @@ const invalid: [string, Parameters<typeof processorContent>[0], string][] = [
   ],
   ['a charge that perishes', { items: [plain(LOG, { food: perishable })] }, '.components[0][0].item'],
   ['an output that perishes', { items: [plain(CHAR, { food: perishable })] }, '.result.item'],
+  // It keeps, and yet nothing could restore one made with no job inside it.
+  ['an output that is not inert', { items: [plain(CHAR, { workInProgress: true })] }, '.result.item'],
+  [
+    'a result too large to even make',
+    { recipes: [processRecipe(BURN, { result: { item: CHAR, count: Number.MAX_SAFE_INTEGER } })] },
+    '.result',
+  ],
+  [
+    'a charge too large to even make',
+    { recipes: [processRecipe(BURN, { components: [[{ item: LOG, count: Number.MAX_SAFE_INTEGER }]] })] },
+    '.components',
+  ],
   ['heat from outside', { recipes: [processRecipe(BURN, { heat: { level: 1 } })] }, '.heat'],
   [
     'a tool quality',

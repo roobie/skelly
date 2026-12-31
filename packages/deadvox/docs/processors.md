@@ -18,8 +18,9 @@ live transitions in `packages/engine/src/core/processors.ts`.
   the output needs, so output fit is proved once, at load.
 - **Exact charge.** Each component is one item and count: the contents of the chamber name the recipe, and
   no two recipes of one processor share a charge.
-- **Inert charge, lasting output.** A charge is out of every ordinary walker's reach for the whole firing,
-  so it may hold nothing, run on its own or change with time. Outputs may not perish.
+- **Inert material in and out.** A charge is out of every ordinary walker's reach for the whole firing,
+  so it may hold nothing, run on its own or change with time. An output is made with no world around it,
+  however late the finish is noticed, so it is held to the same rule.
 - **No hands.** A process takes no tool, workstation, heat or practice, and no hand-crafting path starts
   one. The validator reaches it only through the placed processor and a charged lighter
   (`packages/deadvox/docs/decisions/0017-static-capability-contract.md`, "Decision").
