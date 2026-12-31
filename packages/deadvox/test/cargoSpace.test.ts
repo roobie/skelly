@@ -21,13 +21,14 @@ import { legalAddonPlacements, placeFitting } from '@skelly/engine/internal/core
 import type { VehicleInstance } from '@skelly/engine/internal/core/vehicleInstances.ts';
 import { VehicleOccupancy } from '@skelly/engine/internal/core/vehicleOccupancy.ts';
 import { vehiclePartAlong } from '@skelly/engine/internal/core/vehiclePartRay.ts';
-import { Inventory, ItemFactory, type ItemState } from '@skelly/engine/inventory';
-import { copyVehicleWorkPlacement, projectVehicleParts } from '@skelly/engine/vehicles';
+import { Inventory, type Item, ItemFactory, type ItemState, weightOf } from '@skelly/engine/inventory';
+import { assembledBuild, copyVehicleWorkPlacement, projectVehicleParts } from '@skelly/engine/vehicles';
 import { BlockEntities } from '@skelly/engine/world';
 import type { ModelBox } from '@skelly/thing-core/schema';
 import { describe, expect, it } from 'vitest';
 import { baseSources } from '../src/product/content.ts';
 import { baseRegistry } from './baseRegistry.ts';
+import { fitCargo } from './cargoFitSupport.ts';
 import { BASE_CLOCK } from './dayPhaseFixture.ts';
 import { fixtureIds } from './fixtures/capabilityIds.ts';
 import { vehicleContent } from './fixtures/vehicleContent.ts';
@@ -423,5 +424,96 @@ describe('cargo space', () => {
       refused.issues.some(({ path, message }) => path.endsWith('.fittings[1]') && NO_LOAD_FLOOR.test(message)),
     ).toBe(true);
     expect(refused.registry.vehicleBlueprints.has('fixture_cart')).toBe(false);
+  });
+});
+
+describe('loose load mass', () => {
+  // The whole base: its items hold things and its troop carrier has lockers, and a refused load has its text.
+  const whole = baseRegistry();
+  const kg = (item: Item) => weightOf(whole, item) / 1000;
+  const build = ({ inventory, id }: Parked) => assembledBuild(whole, inventory.vehicles.get(id)!);
+  /** The box van without its factory space, so each case fits one of its own. */
+  const bare = () => parked('box_van', ['box_cargo'], whole);
+  const put = (inventory: Inventory, owner: Item, item: Item, pocket = 0): Item => {
+    if (!inventory.add(item, { kind: 'pocket', owner, pocket })) {
+      throw new Error(`${item.type} does not go into ${owner.type}`);
+    }
+    return item;
+  };
+
+  it('adds what a cargo space holds, nested contents once, and moves the centre toward it', () => {
+    const van = bare();
+    const space = fitCargo(van.inventory, van.id, [8, 4, 8]);
+    const empty = build(van);
+    expect(empty.loads).toEqual([]);
+
+    // Filled before it goes in, with the first rigid container that takes a bandage: a filled soft bag nests nowhere.
+    const bandage = van.inventory.create('bandage', 1);
+    const bagType = [...whole.items.values()].find(
+      (def) =>
+        !def.vehicle &&
+        def.container?.rigid === true &&
+        van.inventory.planAdd(bandage, { kind: 'pocket', owner: van.inventory.create(def.id, 1), pocket: 0 }).ok,
+    )!.id;
+    const bag = van.inventory.create(bagType, 1);
+    const bagAlone = kg(bag);
+    put(van.inventory, bag, bandage);
+    expect(kg(bag)).toBeGreaterThan(bagAlone);
+    put(van.inventory, space, bag);
+    const loaded = build(van);
+
+    expect(loaded.massKg).toBeCloseTo(empty.massKg + kg(bag), 9);
+    const [load] = loaded.loads;
+    for (const axis of [0, 1, 2]) {
+      expect(loaded.centreOfMass[axis]).toBeCloseTo(
+        empty.centreOfMass[axis]! + ((load!.centreOfMass[axis]! - empty.centreOfMass[axis]!) * kg(bag)) / loaded.massKg,
+        9,
+      );
+    }
+    const room = loaded.fittings.find(({ id }) => id === 'fixture_cargo')!.reserved!;
+    for (const axis of [0, 2]) {
+      expect(load!.centreOfMass[axis]).toBeCloseTo((room.min[axis]! + room.max[axis]!) / 2, 9);
+    }
+  });
+
+  it('lays a cargo space’s load low on its floor however high its roof clears', () => {
+    const stockedUnder = (height: number) => {
+      const van = bare();
+      const space = fitCargo(van.inventory, van.id, [2, height, 2]);
+      put(van.inventory, space, van.inventory.create('bandage', 1));
+      return build(van);
+    };
+    const low = stockedUnder(1);
+    expect(stockedUnder(8).loads).toEqual(low.loads);
+    const [, floor] = low.fittings.find(({ id }) => id === 'fixture_cargo')!.reserved!.min;
+    const [load] = low.loads;
+    expect(load!.centreOfMass[1]).toBeGreaterThan(floor);
+    expect(load!.centreOfMass[1]).toBeLessThanOrEqual(floor + cell);
+  });
+
+  it('adds what a fitted container holds outside its slots at that part’s own mass centre', () => {
+    const loose = (type: string) =>
+      whole.items.get(type)?.container?.pockets.findIndex(({ slot }) => slot === undefined) ?? -1;
+    const lockers = [...whole.vehicleBlueprints.values()].flatMap((blueprint) =>
+      blueprint.fittings.flatMap((each) => (loose(each.part) < 0 ? [] : [[blueprint.id, each.id] as const])),
+    );
+    /** The first of them that takes a bandage, parked, with the bandage in. */
+    const stocked = () => {
+      for (const [host, fittingId] of lockers) {
+        const truck = parked(host, [], whole);
+        const locker = truck.inventory.vehicles.get(truck.id)!.fittings.find(({ id }) => id === fittingId)!.item;
+        const before = build(truck);
+        const item = truck.inventory.create('bandage', 1);
+        if (truck.inventory.add(item, { kind: 'pocket', owner: locker, pocket: loose(locker.type) })) {
+          return { fittingId, before, after: build(truck), item };
+        }
+      }
+      throw new Error('No fitted container takes a bandage');
+    };
+    const { fittingId, before, after, item } = stocked();
+
+    expect(after.massKg).toBeCloseTo(before.massKg + kg(item), 9);
+    const part = after.fittings.find(({ id }) => id === fittingId)!;
+    expect(after.loads).toContainEqual({ massKg: kg(item), centreOfMass: part.centreOfMass, collision: [] });
   });
 });

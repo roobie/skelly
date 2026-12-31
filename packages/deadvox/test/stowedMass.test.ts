@@ -32,7 +32,7 @@ const builds = (takeOut: readonly string[]) => {
 describe('stowed kit mass', () => {
   it('weighs the kit stowed in its parts, moving its centre toward the load, and follows kit stowed or taken out', () => {
     const { inventory, kit, loaded, emptied, fitting, vehicle } = builds([near.id, far.id]);
-    expect(emptied.stowed).toEqual([]);
+    expect(emptied.loads).toEqual([]);
     expect(emptied.massKg).toBeCloseTo(
       emptied.fittings.reduce((sum, { massKg }) => sum + massKg, 0),
       9,
@@ -42,7 +42,7 @@ describe('stowed kit mass', () => {
     expect(kitMass).toBeGreaterThan(0);
     expect(loaded.massKg).toBeCloseTo(emptied.massKg + kitMass, 9);
     // The loaded centre lies on the line from the empty build's centre to the load's, by the load's share of the mass.
-    const load = massCentre(loaded.stowed);
+    const load = massCentre(loaded.loads);
     // A load at the empty build's own centre would leave it unmoved, which would prove nothing.
     expect(Math.hypot(...minus(load, emptied.centreOfMass))).toBeGreaterThan(1e-3);
     expect(rounded(minus(loaded.centreOfMass, emptied.centreOfMass))).toEqual(
@@ -78,7 +78,7 @@ describe('stowed kit mass', () => {
 
   it("drives a car with the build's mass, centre and inertia, kit included", () => {
     const { emptied: oneKit, vehicle } = builds([far.id]);
-    expect(oneKit.stowed).toHaveLength(1);
+    expect(oneKit.loads).toHaveLength(1);
     const car = carModelOf(registry, vehicle());
     expect(car.massKg).toBe(oneKit.massKg);
     expect(car.centreOfMass).toEqual(oneKit.centreOfMass);

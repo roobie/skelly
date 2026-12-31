@@ -13,7 +13,7 @@ import { vehicleOpeningPlan } from '@skelly/engine/internal/core/vehicleOpening.
 import type { BodyPose } from '@skelly/engine/internal/core/vehiclePose.ts';
 import { DOOR_ACTION } from '@skelly/engine/internal/game/doorAction.ts';
 import type { DriveKeys } from '@skelly/engine/internal/game/driverControls.ts';
-import { Inventory, type TickResult } from '@skelly/engine/inventory';
+import { Inventory, type TickResult, weightOf } from '@skelly/engine/inventory';
 import { decodeSave, type SaveSnapshot } from '@skelly/engine/save';
 import { createSession, IDLE, SessionRestoreError } from '@skelly/engine/session';
 import { carModelOf, copyVehicleWorkPlacement, driverSeatOf, seatRoute, VehicleParts } from '@skelly/engine/vehicles';
@@ -24,6 +24,7 @@ import { beforeAll, describe, expect, it, onTestFinished } from 'vitest';
 import { createRapierPort, type RapierPort, type RapierPortState } from '../src/vehicleMotion/rapierPort.ts';
 import { simulationTerrainSource } from '../src/vehicleMotion/terrainSource.ts';
 import { stackActorFigureFiles } from './baseContentFiles.ts';
+import { fitCargo, holdsCargo } from './cargoFitSupport.ts';
 import { fixtureIds } from './fixtures/capabilityIds.ts';
 import { registerFuelled } from './fixtures/fuelledVehicle.ts';
 import { fixtureTerrain } from './fixtures/terrain.ts';
@@ -102,6 +103,44 @@ const MANUAL_BUILD = [...registry.vehicleBlueprints.keys()].find((blueprint) => 
   const id = probe.registerVehicle({ blueprint, placementKey: 'motion.probe', origin: ORIGIN, facing: 'n' });
   const vehicle = probe.vehicles.get(id)!;
   return driverSeatOf(registry, vehicle) && carModelOf(registry, vehicle).drive?.gearbox?.shift === 'manual';
+})!;
+
+const CARGO_CELLS = [2, 1, 2] as const;
+
+/** A build a driver can sit in with a load floor that takes a small cargo space. */
+const CARGO_BUILD = [...registry.vehicleBlueprints.keys()].find((blueprint) => {
+  const probe = new Inventory(registry, undefined, new BlockEntities(registry, 1));
+  const id = probe.registerVehicle({ blueprint, placementKey: 'motion.probe', origin: ORIGIN, facing: 'n' });
+  return driverSeatOf(registry, probe.vehicles.get(id)!) && holdsCargo(probe, id, CARGO_CELLS);
+})!;
+
+/** A fitted container of build `id` that holds things outside any slot, open to reach, and that pocket. */
+const looseContainer = (inventory: Inventory, id: number): readonly [Item, number] | undefined =>
+  inventory.vehicles
+    .get(id)!
+    .fittings.filter(({ behind }) => behind === undefined)
+    .flatMap(({ item }) =>
+      (registry.items.get(item.type)?.container?.pockets ?? []).flatMap(({ slot }, pocket) =>
+        slot === undefined ? [[item, pocket] as const] : [],
+      ),
+    )[0];
+
+/** A new item of the heaviest type `pocket` of `owner` takes, so that emptying it shows in how the build drives. */
+const heaviestFor = (inventory: Inventory, owner: Item, pocket: number): Item => {
+  const [heaviest] = [...registry.items.values()]
+    // A paper map is made only with the ground it covers.
+    .filter(({ vehicle, paperMap }) => !(vehicle || paperMap))
+    .map(({ id }) => inventory.create(id, 1))
+    .filter((item) => inventory.planAdd(item, { kind: 'pocket', owner, pocket }).ok)
+    .sort((a, b) => weightOf(registry, b) - weightOf(registry, a));
+  return heaviest!;
+};
+
+/** A build a driver can sit in with a container of its own in reach. */
+const LOCKER_BUILD = [...registry.vehicleBlueprints.keys()].find((blueprint) => {
+  const probe = new Inventory(registry, undefined, new BlockEntities(registry, 1));
+  const id = probe.registerVehicle({ blueprint, placementKey: 'motion.probe', origin: ORIGIN, facing: 'n' });
+  return driverSeatOf(registry, probe.vehicles.get(id)!) && looseContainer(probe, id);
 })!;
 
 /**
@@ -808,6 +847,38 @@ describe('a moving car does not change', () => {
     expect(craft.admit({ kind: 'disassembly', source: bandage } as never, undefined as never)).toBe(stillMoving);
   });
 
+  it('drives with its cargo’s weight, and lets nothing into or out of the cargo space while it moves', () => {
+    const f = fixture({ blueprint: CARGO_BUILD });
+    const { inventory, id, session } = f;
+    const space = fitCargo(inventory, id, CARGO_CELLS);
+    const empty = carModelOf(registry, inventory.vehicles.get(id)!).massKg;
+    const device = inventory.create('flashlight', 1);
+    const bandage = inventory.create('bandage', 1);
+    inventory.fitSlot(device, CONSUMABLE_SLOT, inventory.create('aa_battery', 1));
+    for (const item of [device, bandage]) {
+      expect(inventory.add(item, { kind: 'pocket', owner: space, pocket: 0 })).toBe(true);
+    }
+    f.driveOff();
+    expect(f.activations.at(-1)!.build.car.massKg).toBeGreaterThan(empty);
+
+    const held = inventory.create('aa_battery', 1);
+    expect(inventory.add(held, { kind: 'hand', side: 'left' })).toBe(true);
+    for (const [item, target] of [
+      [bandage, { kind: 'hand', side: 'right' }],
+      [held, { kind: 'pocket', owner: space, pocket: 0 }],
+    ] as const) {
+      const move = inventory.plan(item, target);
+      expect(move.ok ? undefined : move.reason).toBe(stillMoving);
+    }
+    expect(swapConsumable(inventory, device, held, () => undefined)).toBe(stillMoving);
+    expect(unloadConsumable(inventory, device, () => undefined)).toBe(stillMoving);
+    expect(session.sim.actions.treatment!.validate('torso', bandage.uid, bandage.type)).toBe(stillMoving);
+    expect(
+      session.sim.actions.craft!.admit({ kind: 'disassembly', source: bandage } as never, undefined as never),
+    ).toBe(stillMoving);
+    expect(inventory.fittingSourceRefusal(bandage)).toBe(stillMoving);
+  });
+
   it('drops the wall a parked car held up once it drives off', () => {
     const f = fixture();
     const [x, y, z] = highestSolid(f.session.physicalSolid);
@@ -1425,6 +1496,35 @@ describe('a car on the game’s own physics', () => {
 
     expect(loaded.moving()).toBe(false);
     expect(carCells(loaded)).toEqual(cells);
+  });
+
+  it('drives on from a save with the weight it set off with, though a locker was emptied under way', async () => {
+    const f = fixture({ blueprint: LOCKER_BUILD, solver: true });
+    const [locker, pocket] = looseContainer(f.inventory, f.id)!;
+    const load = heaviestFor(f.inventory, locker, pocket);
+    expect(f.inventory.add(load, { kind: 'pocket', owner: locker, pocket })).toBe(true);
+    f.seat();
+    f.hold({ starter: true });
+    f.run(2);
+    f.hold({});
+    f.session.drive.press('drive.gear.1');
+    f.hold({ throttle: true });
+    f.run(1);
+    const laden = carModelOf(registry, f.inventory.vehicles.get(f.id)!).massKg;
+    expect(f.inventory.move(load, { kind: 'hand', side: 'left' }).ok).toBe(true);
+    expect(carModelOf(registry, f.inventory.vehicles.get(f.id)!).massKg).toBeLessThan(laden);
+    expect(f.moving()).toBe(true);
+
+    const loaded = fixture({ solver: true, restore: await reload(f.snapshot()) });
+    const driven = [f, loaded].map((run) => {
+      run.hold({ throttle: true, left: true });
+      run.run(1);
+      const { pose, velocity } = run.session.drive.view(run.id)!;
+      return { pose, velocity };
+    });
+
+    expect(loaded.moving()).toBe(true);
+    expect(driven[1]).toEqual(driven[0]);
   });
 
   it('is stopped by doors shut across its way in the session’s own world', () => {

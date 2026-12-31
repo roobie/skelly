@@ -184,6 +184,43 @@ export const stowedBodies = (registry: Registry, fitting: SeatingFitting): Stowe
     };
   });
 
+/** How far up from a cargo space's floor its load reaches. Fixed, so a taller roof never raises what lies on it. */
+const CARGO_LOAD_METRES = 0.1;
+
+/**
+ * What a fitting holds in pockets that are no stowage slot, as one mass with nothing to meet, draw or aim at, since no
+ * seat places any of it: over a cargo space's floor, low down, and otherwise at its part's own mass centre.
+ */
+export const looseBodies = (
+  registry: Registry,
+  { item }: SeatingFitting,
+  { centreOfMass, reserved }: Pick<MassBody, 'centreOfMass' | 'reserved'>,
+): MassBody[] => {
+  const pockets = registry.items.get(item.type)?.container?.pockets;
+  const grams = (item.pockets ?? [])
+    .flatMap((held, pocket) => (pockets?.[pocket]?.slot === undefined ? held : []))
+    .reduce((sum, held) => sum + weightOf(registry, held.item), 0);
+  if (grams === 0) {
+    return [];
+  }
+  const massKg = grams / 1000;
+  if (!reserved) {
+    return [{ massKg, centreOfMass, collision: [] }];
+  }
+  const {
+    min: [left, floor, back],
+    max: [right, , front],
+  } = reserved;
+  return [
+    {
+      massKg,
+      centreOfMass: [(left + right) / 2, floor + CARGO_LOAD_METRES / 2, (back + front) / 2],
+      collision: [],
+      reserved: { min: [left, floor, back], max: [right, floor + CARGO_LOAD_METRES, front] },
+    },
+  ];
+};
+
 /** Why a slot will not seat an item: something already sits there, or the item has no seat the slot accepts. */
 export type SlotRefusal = 'slotTaken' | 'slotNotFor';
 

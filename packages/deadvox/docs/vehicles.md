@@ -176,15 +176,14 @@ reaches kit by its slot reads the same pose (`packages/engine/src/core/stowage.t
 behind a shut closure is drawn too, as a swing keeps the drawing: leaving it out would mean changing the drawing as
 each swing starts and ends. The cost is the draws the closure hides. See `test/stowedKit.test.ts`.
 
-Kit in a slot weighs where it is seated, with everything it holds at its own mass centre, in the build's mass, centre
-of mass and inertia, because a loaded locker or a stowed spare is real weight out on the body
-(`packages/engine/src/core/stowage.ts`, `stowedBodies`). A stowable item must have model parts, since they are what
-place its mass in the slot. Mass is read from a build as it stands, so it follows kit stowed or taken out
-(`packages/engine/src/core/vehicleProjection.ts`, `assembledBuild`); a blueprint claims none, because its load-out is
-filled when it spawns. A moving car keeps the mass it started with and reads it again at its next start, or when a
-save that holds it moving is loaded; see `docs/vehicles.md`, "A moving build". A tank's liquid, what a fitted container holds outside its slots, a cargo space's
-contents and the people aboard do not count until #2436, since none has a seat to place it by. See
-`test/stowedMass.test.ts`.
+What a build carries counts in its mass, centre of mass and inertia, everything it holds included, because a loaded
+locker, a stowed spare or a full bed is real weight out on the body. Each load needs a place: kit in a slot weighs
+where it is seated, so a stowable item must have model parts; a fitted container's other pockets weigh at its part's
+own mass centre; and a cargo space's contents weigh over its floor, low down, since loose things do not rise with the
+roof (`packages/engine/src/core/stowage.ts`, `stowedBodies` and `looseBodies`). The loads besides slot kit are mass
+alone, with nothing to meet, draw or aim at. A blueprint claims no mass, because its load-out is filled when it spawns
+(`packages/engine/src/core/vehicleProjection.ts`, `assembledBuild`). A tank's liquid and the people aboard do not
+count until #2436. See `test/stowedMass.test.ts` and `test/cargoSpace.test.ts`.
 
 Kit in a slot blocks with what its model bakes, at that same seat, on every channel its holding part blocks and with
 that part's share, because a spare in an open carrier is as solid as the carrier and obstruction is authored per part
@@ -661,18 +660,20 @@ test can script what the car does (`packages/engine/src/core/vehicleMotionPort.t
   are published, and takes one step at a time so a car seated and throttled within one frame waits too. A slow stream
   then slows the game rather than changing where the car goes (`packages/engine/src/game/session.ts`,
   `advanceOnPublishedGround`).
-- **It changes only by a door worked from its seat.** Its parts and slotted kit are its shape and its weight, so
-  changing them waits for rest. A door swung from the seat changes its shape alone, and only where the solver has room
-  for it (`packages/engine/src/game/vehicleMotion.ts`, `VehicleMotion.swingOpening`). Only the seat's own doorway,
-  because that is what a seated body reaches without getting up. The solver takes the door's end shape as its handling
-  ends, while the picture swings to it: a part is shut or open and nothing between, so no swing is held in the solver
-  to be restored, and an open door catches a post from that moment, as a parked one does. The weight stays that of the
-  parts as they are built, not as posed (`packages/engine/src/core/vehicleProjection.ts`, `assembledBuild`), so a door
-  worked on the move changes what the car meets and not how it drives. Pouring, taking and using up
-  anything in that kit wait for rest too. A light burning liquid fuel in a slot is the exception and goes on using it,
-  which is accepted because a start reads the shape and weight once, and the fuel one drive burns weighs too little to
-  change how the car goes. The world around it may change, and what it held up as it stood falls
-  when it leaves.
+- **It changes only by a door worked from its seat.** Its parts, slotted kit and cargo are its shape and its weight,
+  so changing them waits for rest. Lockers, racks and other fitted containers stay open to the hands: the body keeps
+  the weight it started with until its next start. A save that holds it moving carries that weight, so the drive goes on
+  from it as it would have (`packages/engine/src/core/vehicleMotionPort.ts`, `VehicleMotionState`). A door swung from
+  the seat changes its shape alone, and only where the solver has room for it
+  (`packages/engine/src/game/vehicleMotion.ts`, `VehicleMotion.swingOpening`). Only the seat's own doorway, because
+  that is what a seated body reaches without getting up. The solver takes the door's end shape as its handling ends,
+  while the picture swings to it: a part is shut or open and nothing between, so no swing is held in the solver to be
+  restored, and an open door catches a post from that moment, as a parked one does. The weight stays that of the parts
+  as they are built, not as posed (`packages/engine/src/core/vehicleProjection.ts`, `assembledBuild`), so a door worked
+  on the move changes what the car meets and not how it drives. Pouring, taking and using up anything in that kit or
+  cargo wait for rest too. A light burning liquid fuel in a slot is the exception and goes on using it, which is
+  accepted because a start reads the shape and weight once, and the fuel one drive burns weighs too little to change
+  how the car goes. The world around it may change, and what it held up as it stood falls when it leaves.
 - **It always parks.** A dead driver's car gets a bounded time to come to rest, then parks, falling back to the last pose
   something held it up, so no save carries an endless fall and a new character's arrival is not put off for good. A
   living driver has no limit (`packages/engine/src/game/vehicleMotion.ts`, `DEAD_DRIVER_SIM_SECONDS`).

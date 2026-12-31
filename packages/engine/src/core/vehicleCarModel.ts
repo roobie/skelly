@@ -70,7 +70,7 @@ export interface HubPart {
 export interface CarModel {
   readonly massKg: number;
   readonly centreOfMass: Vec3;
-  /** The inertia about the centre of mass, on the vehicle's x, y and z axes, stowed kit included. */
+  /** The inertia about the centre of mass, on the vehicle's x, y and z axes, what it holds included. */
   readonly inertiaDiagonal: Vec3;
   /** Every fitting's collision boxes at rest. */
   readonly boxes: readonly Box[];
