@@ -8,7 +8,7 @@ import { IDENTITY_RIGID, type Motion, reflection, transformMotion } from '@skell
 import { modelMassKg } from '@skelly/thing-core/mass';
 import type { ModelBox, ModelParts } from '@skelly/thing-core/schema';
 import { claimed } from './capabilities.ts';
-import { type CargoCells, cargoGrid, fitIssue, placementRegion, roomBoxes } from './cargoSpace.ts';
+import { type CargoCells, cargoGrid, fitIssue, overlaps, placementRegion, roomBoxes } from './cargoSpace.ts';
 import { batteryCapacityMicrojoules } from './consumable.ts';
 import type { Registry } from './content.ts';
 import { type ConvexSource, piecesOf, transformSource } from './convexQuery.ts';
@@ -21,6 +21,7 @@ import type {
   ContentSection,
   ItemDef,
   VehicleAntiRoll,
+  VehicleBlueprintDef,
   VehicleBrake,
   VehicleCapability,
   VehicleDriveLink,
@@ -779,10 +780,11 @@ const fuelIssues = (registry: Registry, fittings: readonly VehicleFittingDef[]):
 /** A blueprint's own issues; it is placed only once its references and parts are sound. */
 const blueprintIssues = (
   registry: Registry,
-  { id, fittings }: { readonly id: string; readonly fittings: readonly VehicleFittingDef[] },
+  blueprint: VehicleBlueprintDef,
   unsound: ReadonlySet<string>,
   cellMetres: number | undefined,
 ): PathIssue[] => {
+  const { id, fittings } = blueprint;
   const found = fittingIssues(registry, fittings);
   if (found.length > 0 || fittings.some(({ part }) => unsound.has(part))) {
     return found;
@@ -799,6 +801,7 @@ const blueprintIssues = (
     ...brakeIssues(registry, fittings),
     ...fuelIssues(registry, fittings),
     ...coverIssues(registry, fittings),
+    ...emptySiteIssues(registry, blueprint, unsound),
   ];
 };
 
@@ -834,6 +837,73 @@ const coverIssues = (registry: Registry, fittings: readonly VehicleFittingDef[])
       ? `"${over[0].id}" lies over this battery, so it is behind it`
       : 'no bonnet lies over this battery';
     return [[path, message]];
+  });
+};
+
+/** Whether the boxes of `tops` that lie level with the bottom of `box` cover all of its plan. */
+const bearsOn = (box: ModelBox, tops: readonly ModelBox[]): boolean => {
+  // Exported collision is float metres; this absorbs its rounding.
+  const level = tops.filter(({ max }) => Math.abs(max[1] - box.min[1]) < 1e-6);
+  const cuts = (axis: 0 | 2): number[] =>
+    [...new Set([box.min[axis], box.max[axis], ...level.flatMap(({ min, max }) => [min[axis], max[axis]])])]
+      .filter((value) => value >= box.min[axis] && value <= box.max[axis])
+      .sort((a, b) => a - b);
+  const middles = (edges: number[]) => edges.slice(1).map((edge, i) => (edge + edges[i]!) / 2);
+  return middles(cuts(0)).every((x) =>
+    middles(cuts(2)).every((z) => level.some(({ min, max }) => x > min[0] && x < max[0] && z > min[2] && z < max[2])),
+  );
+};
+
+/**
+ * The places a blueprint leaves empty: each stands on fittings it names, and every part its mount takes would bear
+ * wholly on them there, clear of the factory's parts and of what the other places would hold.
+ */
+const emptySiteIssues = (
+  registry: Registry,
+  { fittings, emptySites = [] }: VehicleBlueprintDef,
+  unsound: ReadonlySet<string>,
+): PathIssue[] => {
+  const parts = new Map(fittings.map(({ id, part }) => [id, part]));
+  const siteProblems = vehicleSitesIssues(registry, [...fittings, ...emptySites], (support) => parts.get(support))
+    .filter(([i]) => i >= fittings.length)
+    .map(([i, path, message]): PathIssue => [`.emptySites[${i - fittings.length}]${path}`, message]);
+  if (siteProblems.length > 0) {
+    return siteProblems;
+  }
+  const factory = fittings.map((fitting) => placeFitting(registry, fitting));
+  const offered: PlacedFitting[] = [];
+  return emptySites.flatMap((site, i): PathIssue[] => {
+    const path = `.emptySites[${i}]`;
+    const absent = site.supportedBy.find((support) => !parts.has(support));
+    if (absent !== undefined) {
+      return [[`${path}.supportedBy`, `no fitting "${absent}"`]];
+    }
+    const { mount } = site.service;
+    const takes = [...registry.items.values()].filter(
+      ({ id, vehicle, model }) =>
+        vehicle?.mount === mount && !unsound.has(id) && registry.models.get(model ?? '')?.parts !== undefined,
+    );
+    if (takes.length === 0) {
+      return [[`${path}.service.mount`, `no part goes on mount "${mount}"`]];
+    }
+    const supports = factory.filter(({ id }) => site.supportedBy.includes(id)).flatMap(({ collision }) => collision);
+    const taken: PlacedFitting[] = [];
+    const found = takes.flatMap(({ id }): PathIssue[] => {
+      const placed = placeFitting(registry, { ...site, part: id });
+      taken.push(placed);
+      const clear = [...factory, ...offered].find((other) =>
+        roomBoxes(other).some((theirs) => roomBoxes(placed).some((mine) => overlaps(mine, theirs))),
+      );
+      if (clear) {
+        return [[path, `"${id}" would overlap "${clear.id}" here`]];
+      }
+      const bottom = Math.min(...placed.collision.map(({ min }) => min[1]));
+      return placed.collision.filter(({ min }) => min[1] === bottom).every((box) => bearsOn(box, supports))
+        ? []
+        : [[path, `"${id}" would not bear wholly on what this place rests on`]];
+    });
+    offered.push(...taken);
+    return found;
   });
 };
 

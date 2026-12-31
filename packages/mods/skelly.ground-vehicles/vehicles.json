@@ -5924,6 +5924,16 @@
           "light": 0.34999999999999998,
           "sight": true,
           "sound": true
+        },
+        "sites": {
+          "load_plate": {
+            "far_front": "Far front load plate",
+            "far_middle": "Far middle load plate",
+            "far_rear": "Far rear load plate",
+            "near_front": "Near front load plate",
+            "near_middle": "Near middle load plate",
+            "near_rear": "Near rear load plate"
+          }
         }
       },
       "workInProgress": false
@@ -6257,14 +6267,12 @@
     {
       "buoyancy": "metal",
       "category": "misc",
+      "description": "Half a metre of steel plate that bolts on as a load floor.",
       "id": "mounting_plate",
       "model": "mounting_plate",
-      "name": "Mounting plate",
+      "name": "Load plate",
       "size": [5, 5],
       "vehicle": {
-        "addon": {
-          "requires": "load_floor"
-        },
         "capabilities": ["structure", "load_floor"],
         "drops": {
           "brass_case": "brass_case_9mm_on_metal",
@@ -6279,8 +6287,10 @@
         },
         "service": {
           "mount": "mounting_plate",
-          "qualities": {},
-          "timeGameMinutes": 1.3333333333333333
+          "qualities": {
+            "wrenching": 1
+          },
+          "timeGameMinutes": 5
         }
       },
       "workInProgress": false
@@ -185649,6 +185659,110 @@
       "name": "Box van"
     },
     {
+      "emptySites": [
+        {
+          "at": [-0.65000000000000002, 0.9375, -2.5499999999999998],
+          "id": "load_plate_near_rear",
+          "service": {
+            "mount": "mounting_plate",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 5
+          },
+          "site": {
+            "key": "load_plate",
+            "position": "near_rear",
+            "provider": "hoist_deck_floor"
+          },
+          "supportedBy": ["deck_floor"]
+        },
+        {
+          "at": [-0.65000000000000002, 0.9375, -0.84999999999999998],
+          "id": "load_plate_near_middle",
+          "service": {
+            "mount": "mounting_plate",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 5
+          },
+          "site": {
+            "key": "load_plate",
+            "position": "near_middle",
+            "provider": "hoist_deck_floor"
+          },
+          "supportedBy": ["deck_floor"]
+        },
+        {
+          "at": [-0.65000000000000002, 0.9375, -0.34999999999999998],
+          "id": "load_plate_near_front",
+          "service": {
+            "mount": "mounting_plate",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 5
+          },
+          "site": {
+            "key": "load_plate",
+            "position": "near_front",
+            "provider": "hoist_deck_floor"
+          },
+          "supportedBy": ["deck_floor"]
+        },
+        {
+          "at": [0.65000000000000002, 0.9375, -2.5499999999999998],
+          "id": "load_plate_far_rear",
+          "service": {
+            "mount": "mounting_plate",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 5
+          },
+          "site": {
+            "key": "load_plate",
+            "position": "far_rear",
+            "provider": "hoist_deck_floor"
+          },
+          "supportedBy": ["deck_floor"]
+        },
+        {
+          "at": [0.65000000000000002, 0.9375, -0.84999999999999998],
+          "id": "load_plate_far_middle",
+          "service": {
+            "mount": "mounting_plate",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 5
+          },
+          "site": {
+            "key": "load_plate",
+            "position": "far_middle",
+            "provider": "hoist_deck_floor"
+          },
+          "supportedBy": ["deck_floor"]
+        },
+        {
+          "at": [0.65000000000000002, 0.9375, -0.34999999999999998],
+          "id": "load_plate_far_front",
+          "service": {
+            "mount": "mounting_plate",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 5
+          },
+          "site": {
+            "key": "load_plate",
+            "position": "far_front",
+            "provider": "hoist_deck_floor"
+          },
+          "supportedBy": ["deck_floor"]
+        }
+      ],
       "fittings": [
         {
           "at": [0, 0, 0],
@@ -193118,7 +193232,7 @@
     {
       "capability": "structure",
       "id": "mounting_plate",
-      "name": "mounting plate mount"
+      "name": "load plate mount"
     },
     {
       "capability": "transmission",

@@ -17,10 +17,12 @@ export default packManifest({
   dependencies: [
     'skelly.audio.impact',
     'skelly.containers',
+    'skelly.crafting',
     'skelly.firearms',
     'skelly.fuel',
     'skelly.hand-tools',
     'skelly.inventory',
+    'skelly.materials',
     'skelly.natural-world',
   ],
 });

@@ -17,6 +17,7 @@ import {
   copyVehicleWorkPlacement,
   type DrivePlace,
   type EngineJob,
+  emptyPlaces,
   engineOf,
   type MissingForControl,
   type MissingForDrive,
@@ -670,7 +671,8 @@ const statusOf = (context: Context): string[] => {
 /**
  * A build's work sites: its authored sites, the fitted add-ons no authored site covers, the places offered to a loose
  * loaded cargo space, and the place of a held job none of those covers. The held job's site leads. An empty site that
- * takes no parts is listed only where the status lines name its part.
+ * takes no parts is listed only where the status lines name its part, and a place the factory left empty only while a
+ * spare for it is offered.
  */
 const sitesOf = (context: Context): WorkSite[] => {
   const { source, vehicle, vehicleId } = context;
@@ -691,6 +693,7 @@ const sitesOf = (context: Context): WorkSite[] => {
   const start = startOf(registry, vehicle);
   const faultAt = partFaults(context);
   const unworked = unworkedSites(context);
+  const addable = emptyPlaces(registry, vehicle.blueprint);
   const authored = vehicle.sites.flatMap((site): WorkSite[] => {
     const fitted = fittings.get(site.id);
     const { service } = site;
@@ -710,6 +713,10 @@ const sitesOf = (context: Context): WorkSite[] => {
           heldServices(context),
         ),
       ];
+    }
+    // Nothing is missing there, so an unfilled place with nothing to put in it says nothing.
+    if (addable.has(site.id) && source.spares(targetAt(context, site)).length === 0) {
+      return [];
     }
     const { mount, timeGameMinutes } = service;
     return [vacantSite(context, { placement: site, name, mount, timeGameMinutes, fault: faultAt(site.id) })];

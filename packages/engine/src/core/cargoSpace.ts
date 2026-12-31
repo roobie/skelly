@@ -156,7 +156,8 @@ const bounds = (boxes: readonly ModelBox[]): ModelBox => ({
   max: [0, 1, 2].map((axis) => Math.max(...boxes.map(({ max }) => max[axis]!))) as [number, number, number],
 });
 
-const overlaps = (a: ModelBox, b: ModelBox): boolean =>
+/** Whether two boxes share room, touching excluded. */
+export const overlaps = (a: ModelBox, b: ModelBox): boolean =>
   [0, 1, 2].every((axis) => a.min[axis]! < b.max[axis]! - EPSILON && b.min[axis]! < a.max[axis]! - EPSILON);
 
 /** The container `item`'s pockets belong to: a cargo space's comes from its own size, every other item's from its type. */

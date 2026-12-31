@@ -39,6 +39,7 @@ export {
   buildDrive,
   type CarriedVehicle,
   copyVehicleWorkPlacement,
+  emptyPlaces,
   type PartSwing,
   type ReadonlyView,
   swingClock,

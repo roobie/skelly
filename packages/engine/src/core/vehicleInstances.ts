@@ -294,6 +294,19 @@ export const copyVehiclePlacement = ({
   supportedBy: [...supportedBy],
 });
 
+/** The sites a factory build of `blueprint` has: where each of its parts stands, then the places it leaves empty. */
+export const blueprintSites = ({
+  fittings,
+  emptySites = [],
+}: {
+  readonly fittings: readonly VehiclePlacement[];
+  readonly emptySites?: readonly VehiclePlacement[] | undefined;
+}): VehiclePlacement[] => [...fittings, ...emptySites].map(copyVehiclePlacement);
+
+/** The ids of the places the build's factory leaves empty; none for a build with no blueprint. */
+export const emptyPlaces = (registry: Registry, blueprint: string | undefined): ReadonlySet<string> =>
+  new Set(registry.vehicleBlueprints.get(blueprint ?? '')?.emptySites?.map(({ id }) => id));
+
 /** Whether the closure `behind` names is fitted and shut. A missing closure hides nothing. */
 export const shutBehind = (vehicle: Pick<VehicleInstance, 'fittings'>, behind: string | undefined): boolean => {
   const closure = behind === undefined ? undefined : vehicle.fittings.find(({ id }) => id === behind);
