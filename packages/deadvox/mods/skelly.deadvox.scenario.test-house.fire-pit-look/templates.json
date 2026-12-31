@@ -1,0 +1,51 @@
+{
+  "templates": [
+    {
+      "id": "fire_pit_look_ground",
+      "layers": [
+        [
+          "gggggggggggggggggggggggggggggggg",
+          "gggggggggggggggggggggggggggggggg",
+          "gggggggggggggggggggggggggggggggg",
+          "gggggggggggggggggggggggggggggggg",
+          "gggggggggggggggggggggggggggggggg",
+          "gggggggggggggggggggggggggggggggg",
+          "gggggggggggggggggggggggggggggggg",
+          "gggggggggggggggggggggggggggggggg",
+          "gggggggggggggggggggggggggggggggg",
+          "gggggggggggggggggggggggggggggggg",
+          "gggggggggggggggggggggggggggggggg",
+          "gggggggggggggggggggggggggggggggg",
+          "gggggggggggggggggggggggggggggggg",
+          "gggggggggggggggggggggggggggggggg",
+          "gggggggggggggggggggggggggggggggg",
+          "gggggggggggggggggggggggggggggggg",
+          "gggggggggggggggggggggggggggggggg",
+          "gggggggggggggggggggggggggggggggg",
+          "gggggggggggggggggggggggggggggggg",
+          "gggggggggggggggggggggggggggggggg",
+          "gggggggggggggggggggggggggggggggg",
+          "gggggggggggggggggggggggggggggggg",
+          "gggggggggggggggggggggggggggggggg",
+          "gggggggggggggggggggggggggggggggg",
+          "gggggggggggggggggggggggggggggggg",
+          "gggggggggggggggggggggggggggggggg",
+          "gggggggggggggggggggggggggggggggg",
+          "gggggggggggggggggggggggggggggggg",
+          "gggggggggggggggggggggggggggggggg",
+          "gggggggggggggggggggggggggggggggg",
+          "gggggggggggggggggggggggggggggggg",
+          "gggggggggggggggggggggggggggggggg"
+        ]
+      ],
+      "lootContext": {
+        "tier": "Tier1",
+        "usage": ["Residential"]
+      },
+      "palette": {
+        "g": "grass"
+      },
+      "size": [32, 1, 32]
+    }
+  ]
+}

@@ -2213,6 +2213,10 @@
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.fire-pit-look/starts.json"
     },
     {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.fire-pit-look/templates.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.fire-pit-look/templates.json"
+    },
+    {
       "source": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.fixed-lamp-look/layouts.jsonnet",
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.fixed-lamp-look/layouts.json"
     },

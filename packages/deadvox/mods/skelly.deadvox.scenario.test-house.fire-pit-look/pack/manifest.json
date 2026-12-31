@@ -3,7 +3,6 @@
     "skelly.basic-recipes",
     "skelly.deadvox.actors",
     "skelly.deadvox.labs.underground",
-    "skelly.deadvox.scenario.test-house",
     "skelly.flame-tools",
     "skelly.hand-tools",
     "skelly.household-electrical",
@@ -24,6 +23,10 @@
     {
       "kind": "content",
       "path": "starts.json"
+    },
+    {
+      "kind": "content",
+      "path": "templates.json"
     }
   ],
   "id": "skelly.deadvox.scenario.test-house.fire-pit-look",

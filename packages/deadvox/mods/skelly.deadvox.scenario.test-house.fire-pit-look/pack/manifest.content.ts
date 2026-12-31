@@ -5,9 +5,8 @@ export default packManifest({
   id: 'skelly.deadvox.scenario.test-house.fire-pit-look',
   tier: 'scenario',
   optIn: true,
-  content: ['layouts', 'starts'],
+  content: ['layouts', 'starts', 'templates'],
   dependencies: dependencies([
-    'skelly.deadvox.scenario.test-house',
     'skelly.deadvox.actors',
     'skelly.basic-recipes',
     'skelly.deadvox.labs.underground',

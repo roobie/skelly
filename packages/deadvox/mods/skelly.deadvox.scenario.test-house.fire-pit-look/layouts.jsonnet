@@ -1,17 +1,32 @@
-local layout = (import '../skelly.deadvox.scenario.test-house/layouts-test-house.jsonnet').layouts[0];
+// A bare yard of the look's own: flat open ground under the sky, so nothing shades what is judged.
 local piece(furniture, position) = { furniture: furniture, placement: { position: position, facing: 's' } };
-// The three pieces the look judges, side by side on the showroom deck and alone in the slot row. The fire pit is the
-// newest slot, so spawn faces it with the log pile to its left and the stove to its right.
-local slots = [
-  piece('log_pile', [-6, 21.5, -2.5]),
-  piece('wood_stove', [-6.5, 21.5, 1]),
-  piece('fire_pit', [-6.5, 21.5, -0.5]),
-];
 {
-  layouts: [layout {
-    id: 'testHouseFirePitLook',
-    // Far enough back to see all three at once.
-    player: { position: [-10, 21.5, 0], bearing: 90 },
-    showroom: layout.showroom { capacity: std.length(slots), slots: slots },
+  layouts: [{
+    id: 'firePitLookYard',
+    demo: true,
+    attemptPolicy: (import 'tools/jsonnet/lib/attempt-policy.libsonnet').persistent,
+    lootContext: { usage: ['Residential'], tier: 'Tier1' },
+    bounds: { x0: -40, z0: -40, x1: 40, z1: 40 },
+    ground: 20.5,
+    terrain: [],
+    buildings: [{ template: 'fire_pit_look_ground', position: [-8, 20.5, -12], rotation: 0 }],
+    // South of the pieces, looking north at their fronts. The fire pit is the newest slot, so spawn faces it, with the
+    // log pile to its left and the stove to its right.
+    player: { position: [0, 21, 0], bearing: 0 },
+    showroom: {
+      row: [0, 21, -4],
+      facing: 's',
+      spacing: 1,
+      capacity: 3,
+      slots: [
+        piece('log_pile', [-2.5, 21, -4.5]),
+        piece('wood_stove', [1, 21, -4.5]),
+        piece('fire_pit', [-0.5, 21, -4.5]),
+      ],
+      focusDistance: 1,
+    },
+    actors: [],
+    woodlands: [],
+    tracks: [],
   }],
 }
