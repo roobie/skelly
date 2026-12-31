@@ -608,10 +608,9 @@ const wheelSideways = async (page, direction) => {
  * dropped on a column outside the first view lands there, and keyboard selection brings it back into view.
  * @param {Page} page
  * @param {Locator} listed
- * @param {number} space
- * @param {number} columns
+ * @param {{ space: number; columns: number; output: string | undefined }} grid
  */
-const crossCargoGrid = async (page, listed, space, columns) => {
+const crossCargoGrid = async (page, listed, { space, columns, output }) => {
   const pocket = listed.locator('.inv-pocket');
   await listed.scrollIntoViewIfNeeded();
   const view = await pocket.boundingBox();
@@ -635,10 +634,72 @@ const crossCargoGrid = async (page, listed, space, columns) => {
   });
   assert.ok(held !== undefined, 'the start puts an item in a hand');
   const top = view.y + cell / 2;
-  await parkCursorOn(page, page.locator(`#inventory [data-uid="${held}"]`));
+  const row = page.locator(`#inventory [data-uid="${held}"]`);
+  /** @param {number} column */
+  const landedAt = (column) =>
+    page.waitForFunction(
+      ({ uid, owner, x }) => {
+        const { inventory } = globalThis.skellyPlayTest.session;
+        const item = inventory.itemByUid(uid);
+        const at = item && inventory.locate(item);
+        return at?.kind === 'pocket' && at.owner.uid === owner && at.placed.x === x;
+      },
+      { uid: held, owner: space, x: column },
+    );
+  const whollyInView = () =>
+    page.waitForFunction((uid) => {
+      const item = document.querySelector(`#inventory [data-uid="${uid}"]`);
+      const frame = item?.closest('.inv-pocket')?.getBoundingClientRect();
+      const box = item?.getBoundingClientRect();
+      return frame && box && box.left >= frame.left - 1 && box.right <= frame.right + 1;
+    }, held);
+
+  // A drop on the column the pane's edge cuts, clear of the margin that scrolls.
+  const cut = { x: view.x + shown * cell + 8, column: shown };
+  assert.ok(view.width - shown * cell > 1, 'the pane cuts a column');
+  assert.ok(cut.x < view.x + view.width - cell / 2, 'the cut column is reached without scrolling');
+  await parkCursorOn(page, row);
   await page.mouse.down();
+  await moveDrawnCursor(page, { x: cut.x, y: top });
+  await page.mouse.up();
+  await landedAt(cut.column);
+  await whollyInView();
+
+  // Held at the right edge, turned so that it cannot fit the last column.
+  await parkCursorOn(page, row);
+  await page.mouse.down();
+  await moveDrawnCursor(page, { x: view.x + view.width / 2, y: top });
+  await tapAction(page, 'inventory.rotate');
   await moveDrawnCursor(page, { x: view.x + view.width - cell / 4, y: top });
-  await scrolledTo('end');
+  const own = await pocket.evaluate((/** @type {HTMLElement} */ node) => {
+    const grid = /** @type {HTMLElement} */ (node.querySelector('.inv-grid'));
+    return grid.offsetWidth - node.clientWidth;
+  });
+  await page.waitForFunction(
+    ({ uid, end }) => {
+      const node = document.querySelector(`#inventory [data-put-container="item:${uid}"] .inv-pocket`);
+      return node && node.scrollLeft >= end - 1;
+    },
+    { uid: space, end: own },
+  );
+  const rested = await pocket.evaluate(async (/** @type {HTMLElement} */ node) => {
+    const grid = /** @type {HTMLElement} */ (node.querySelector('.inv-grid'));
+    const seen = [];
+    for (let frame = 0; frame < 30; frame++) {
+      await new Promise(requestAnimationFrame);
+      seen.push(Math.round(node.scrollLeft));
+    }
+    /** @param {string} name */
+    const rem = (name) => Number.parseFloat(grid.style.getPropertyValue(name));
+    const reach = rem('--preview-left') + rem('--preview-width');
+    return { seen, refused: grid.classList.contains('drop-no'), reach };
+  });
+  assert.ok(rested.refused && rested.reach > columns * 3, 'a refused preview reaches past the last column');
+  assert.deepEqual([...new Set(rested.seen)], [Math.round(own)], 'the grid rests at its own far side');
+  if (output) {
+    await page.screenshot({ path: join(output, 'vehicle-cargo-refused.png') });
+  }
+  await tapAction(page, 'inventory.rotate');
   await moveDrawnCursor(page, { x: view.x + cell / 4, y: top });
   await scrolledTo('start');
   await moveDrawnCursor(page, { x: view.x + view.width / 2, y: top });
@@ -649,16 +710,8 @@ const crossCargoGrid = async (page, listed, space, columns) => {
   const wide = Math.round(ghost.width / cell);
   await moveDrawnCursor(page, { x: view.x + view.width - wide * cell + cell / 2, y: top });
   await page.mouse.up();
-  const landed = await page.waitForFunction(
-    ({ uid, owner }) => {
-      const { inventory } = globalThis.skellyPlayTest.session;
-      const item = inventory.itemByUid(uid);
-      const at = item && inventory.locate(item);
-      return at?.kind === 'pocket' && at.owner.uid === owner && at.placed.x;
-    },
-    { uid: held, owner: space },
-  );
-  assert.equal(await landed.jsonValue(), columns - wide, 'the item lands on the last columns');
+  // The item lands on the last columns.
+  await landedAt(columns - wide);
 
   await wheelSideways(page, -1);
   await scrolledTo('start');
@@ -677,12 +730,7 @@ const crossCargoGrid = async (page, listed, space, columns) => {
     await tapAction(page, 'inventory.next');
   }
   await selected(true);
-  await page.waitForFunction((uid) => {
-    const item = document.querySelector(`#inventory [data-uid="${uid}"]`);
-    const frame = item?.closest('.inv-pocket')?.getBoundingClientRect();
-    const box = item?.getBoundingClientRect();
-    return frame && box && box.left >= frame.left - 1 && box.right <= frame.right + 1;
-  }, held);
+  await whollyInView();
 };
 
 /**
@@ -707,7 +755,7 @@ const cargoSpaceListed = async (page, output) => {
     return [Math.round(width / cell), Math.round(height / cell)];
   });
   assert.deepEqual(drawn, space.grid);
-  await crossCargoGrid(page, listed, space.uid, space.grid[0]);
+  await crossCargoGrid(page, listed, { space: space.uid, columns: space.grid[0], output });
   if (output) {
     await page.screenshot({ path: join(output, 'vehicle-cargo-space.png') });
   }

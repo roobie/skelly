@@ -1086,7 +1086,8 @@ export class InventoryScreen {
   private drawn = '';
   private needsDrawn = '';
   private wakeDrawn = '';
-  private revealedSelectionUid: number | undefined;
+  /** The selected item and where it was drawn when last scrolled into view. */
+  private revealedSelection: string | undefined;
   private inspectedUid: number | undefined;
   /** The player's chosen split; a narrow window clamps only what it applies, so widening restores the choice. */
   private splitRatio = 0.5;
@@ -1304,7 +1305,7 @@ export class InventoryScreen {
     this.tabs.close();
     this.world = undefined;
     this.cellWorld = undefined;
-    this.revealedSelectionUid = undefined;
+    this.revealedSelection = undefined;
     this.inspectedUid = undefined;
     this.findQuery = '';
     this.root.hidden = true;
@@ -1974,12 +1975,7 @@ export class InventoryScreen {
     this.wakeDrawn = '';
     this.renderStatus();
     this.renderQueue();
-    const selectedUid = this.selected?.uid;
-    if (selectedUid === undefined) {
-      this.revealedSelectionUid = undefined;
-    } else if (selectedUid !== this.revealedSelectionUid && this.scrollSelectedItemIntoView()) {
-      this.revealedSelectionUid = selectedUid;
-    }
+    this.revealSelection();
     this.syncSplitterToLayout();
     this.viewer.sync(
       (uid) => this.byUid.get(uid),
@@ -2015,22 +2011,32 @@ export class InventoryScreen {
     splitter?.setAttribute('aria-valuenow', countText(applied * 100));
   }
 
-  private scrollSelectedItemIntoView(): boolean {
+  /**
+   * Scrolls the selected item into view when it is newly selected or has moved, and not on other redraws, which
+   * would undo the player's own scrolling.
+   */
+  private revealSelection(): void {
     if (!this.selected) {
-      return false;
+      this.revealedSelection = undefined;
+      return;
     }
     const selectedUid = String(this.selected.uid);
     const row = [...this.root.querySelectorAll<HTMLElement>('.inv-item[data-uid]')].find(
       (candidate) => candidate.dataset.uid === selectedUid,
     );
     if (!row?.getClientRects().length) {
-      return false;
+      return;
     }
+    // The list it is drawn in and its spot there.
+    const place = `${selectedUid}|${row.closest<HTMLElement>('[data-target]')?.dataset.target}|${row.getAttribute('style')}`;
+    if (place === this.revealedSelection) {
+      return;
+    }
+    this.revealedSelection = place;
     for (let parent = row.parentElement; parent; parent = parent.parentElement) {
       scrollItemWithinAncestor(row, parent, 'x');
       scrollItemWithinAncestor(row, parent, 'y');
     }
-    return true;
   }
 
   private bodyViewModel(): InventoryScreenViewModel['body'] {
