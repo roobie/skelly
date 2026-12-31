@@ -257,6 +257,7 @@ const needIssues = ({ items }: Registry, id: string, part: NonNullable<ItemDef['
       ['.vehicle.engine.needs.start', part.engine?.needs?.start],
       ['.vehicle.engine.needs.run', part.engine?.needs?.run],
       ['.vehicle.engine.needs.charge', part.engine?.needs?.charge],
+      ['.vehicle.engine.needs.silence', part.engine?.needs?.silence],
     ] as const
   ).flatMap(([path, needs = []]) =>
     needs.flatMap(({ key, provider = id }): PathIssue[] =>
@@ -800,11 +801,30 @@ const blueprintIssues = (
     ...driveIssues(registry, fittings),
     ...brakeIssues(registry, fittings),
     ...fuelIssues(registry, fittings),
+    ...silencerIssues(registry, fittings),
     ...coverIssues(registry, fittings),
     // Placing a factory cargo space needs the cell size, without which `placementIssues` has no say either.
     ...(cellMetres === undefined ? [] : emptySiteIssues(registry, blueprint, unsound)),
   ];
 };
+
+/**
+ * A silencing place the build has no fitting for. An empty place takes the silencing away, but one the build never had
+ * would pass for filled, so a mistyped path would silence an engine for good.
+ */
+const silencerIssues = (registry: Registry, fittings: readonly VehicleFittingDef[]): PathIssue[] =>
+  fittings.flatMap((engine, i): PathIssue[] =>
+    (registry.items.get(engine.part)?.vehicle?.engine?.needs?.silence ?? [])
+      .filter(
+        ({ key, provider }) =>
+          !fittings.some(
+            ({ site, supportedBy }) =>
+              site?.key === key &&
+              (provider === undefined ? supportedBy.includes(engine.id) : site.provider === provider),
+          ),
+      )
+      .map(({ key }) => [`.fittings[${i}]`, `the build has no place "${key}" for this engine's silencer`]),
+  );
 
 /**
  * A battery is worked on behind the bonnet that lies over its tray, by the models' own boxes, and behind nothing where

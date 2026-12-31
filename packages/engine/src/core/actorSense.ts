@@ -12,6 +12,8 @@ export type PlayerMovement = 'walking' | 'jogging' | 'sprinting' | 'still';
 export interface SoundSource {
   pos: Vec3;
   radiusMetres: number;
+  /** The cells of the thing sounding, which do not stand between it and a listener. */
+  ownCell?: ((x: number, y: number, z: number) => boolean) | undefined;
 }
 export interface WorldNoise extends SoundSource {
   id: number;

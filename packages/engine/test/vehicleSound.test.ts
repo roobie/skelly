@@ -29,6 +29,7 @@ const engine: EngineVoiceDef = {
   mechanical: { gain: { off: 0.1, full: 0.03 }, hz: 2500, q: 1 },
   overrun: { closedThrottle: 0.1, airflow: 0.1, airflowHz: 700, tone: 0.05, toneOrder: 1.5 },
   pipe: { lengthsMetres: [2], feedback: 0.5, dampingHz: 600, bankLengthMetres: 0.4, mix: 0.7 },
+  openExhaust: { gainDb: 6, mixScale: 0.5 },
   body: [{ hz: 150, q: 2, gainDb: 6 }],
   virtualBass: { hz: 120, gain: 0.5, drive: 4, reach: 4 },
   subCutHz: 28,
@@ -103,6 +104,18 @@ describe('engine voice', () => {
     expect(lifted.airflowGain).toBeGreaterThan(0);
     expect(lifted.pulseGain).toBeLessThan(read(engine, 5000, 1).pulseGain);
     expect(read(engine, 800, 0).airflowGain).toBe(0);
+  });
+
+  it('raises the exhaust and lets its pulses through without the silencer, firing at the same rate', () => {
+    const silenced = read(engine);
+    const open = engineParams({ ...sourceOf(engine), open: true }, at(3000, 0.5));
+    expect(open.exhaustGain).toBeGreaterThan(silenced.exhaustGain);
+    expect(open.pipeMix).toBeLessThan(silenced.pipeMix);
+    expect([open.revolutionRate, open.intakeGain, open.mechanicalGain]).toEqual([
+      silenced.revolutionRate,
+      silenced.intakeGain,
+      silenced.mechanicalGain,
+    ]);
   });
 
   it('knocks, spools and backfires only when its voice has them', () => {

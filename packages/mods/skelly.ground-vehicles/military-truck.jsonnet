@@ -172,7 +172,7 @@ local bogieTruck = cargoTruck + {
         },
         sites: { gearbox: 'Gearbox' },
       },
-    },
+    } + vehicles.engineNoise(36, [{ key: 'exhaust', provider: 'military_truck_chassis' }]),
     part('exhaust_side_high', 'High side exhaust', [8, 3], ['exhaust']) + vehicles.bulky + { vehicle+: { mount: 'exhaust_side_high' } },
     part('military_truck_chassis', 'Military truck chassis', pileSize, ['structure']) + { vehicle+: { sites+: {
       transfer_case: 'Transfer case',

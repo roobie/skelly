@@ -725,6 +725,54 @@
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.doors-moving-look/templates.json"
     },
     {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.engine-noise-look/layouts.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.engine-noise-look/layouts.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.engine-noise-look/pack/manifest.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.engine-noise-look/pack/manifest.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.engine-noise-look/starts.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.engine-noise-look/starts.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.engine-noise-look/templates.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.engine-noise-look/templates.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.engine-noise-open-look/layouts.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.engine-noise-open-look/layouts.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.engine-noise-open-look/pack/manifest.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.engine-noise-open-look/pack/manifest.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.engine-noise-open-look/starts.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.engine-noise-open-look/starts.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.engine-noise-open-look/templates.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.engine-noise-open-look/templates.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.engine-noise-truck-look/layouts.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.engine-noise-truck-look/layouts.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.engine-noise-truck-look/pack/manifest.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.engine-noise-truck-look/pack/manifest.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.engine-noise-truck-look/starts.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.engine-noise-truck-look/starts.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.engine-noise-truck-look/templates.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.engine-noise-truck-look/templates.json"
+    },
+    {
       "source": "packages/deadvox/mods/skelly.deadvox.scenario.engine-parts-look/layouts.content.ts",
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.engine-parts-look/layouts.json"
     },

@@ -37,6 +37,8 @@ interface EngineSource {
   /** Crankshaft revolutions per sim second at idle and at the redline. */
   readonly idle: SimRate;
   readonly redline: SimRate;
+  /** Whether the build is short of its silencer. */
+  readonly open?: boolean;
 }
 
 /** The voices of the parts a vehicle is built from; a part without voice data adds none, so a build without any is silent. */
@@ -60,6 +62,9 @@ export interface EngineParams {
   readonly attackDegrees: number;
   readonly decayDegrees: number;
   readonly pulseGain: number;
+  /** What the exhaust is raised by against the rest of the engine, and how much of its pipe's ring it keeps. */
+  readonly exhaustGain: number;
+  readonly pipeMix: number;
   readonly turbulence: number;
   readonly intakeGain: number;
   readonly mechanicalGain: number;
@@ -124,7 +129,7 @@ export const voicesOfParts = (
  * gives way to airflow and the overrun tone.
  */
 export const engineParams = (
-  { voice, idle, redline }: EngineSource,
+  { voice, idle, redline, open = false }: EngineSource,
   { revolutionRate, load }: EngineSoundState,
 ): EngineParams => {
   const speedShare = clamp01((revolutionRate - idle) / (redline - idle));
@@ -140,6 +145,8 @@ export const engineParams = (
     attackDegrees: lerp(pulse.attackDegrees.idle, pulse.attackDegrees.redline, speedShare),
     decayDegrees: lerp(pulse.decayDegrees.idle, pulse.decayDegrees.redline, speedShare),
     pulseGain: lerp(pulse.gain.off, pulse.gain.full, loaded) * (1 - cut),
+    exhaustGain: open ? 10 ** (voice.openExhaust.gainDb / 20) : 1,
+    pipeMix: voice.pipe.mix * (open ? voice.openExhaust.mixScale : 1),
     turbulence: voice.turbulence.depth * opened,
     intakeGain: lerp(intake.gain.off, intake.gain.full, loaded) * (1 - cut),
     mechanicalGain: lerp(mechanical.gain.off, mechanical.gain.full, loaded),

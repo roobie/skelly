@@ -362,6 +362,7 @@ export const TEMPORAL_FIELDS = [
   { path: 'player.lean.returnSimSeconds', clock: 'Sim', unit: 'Seconds', dimension: 'duration' },
   { path: 'body[].sharpGround.quietSimSeconds', clock: 'Sim', unit: 'Seconds', dimension: 'duration' },
   { path: 'senses.noiseLifetimeSimSeconds', clock: 'Sim', unit: 'Seconds', dimension: 'duration' },
+  { path: 'senses.engine.listenSimSeconds', clock: 'Sim', unit: 'Seconds', dimension: 'duration' },
   { path: 'senses.light.throwChargeSimSeconds', clock: 'Sim', unit: 'Seconds', dimension: 'duration' },
   { path: 'senses.light.throwMinimumHoldSimSeconds', clock: 'Sim', unit: 'Seconds', dimension: 'duration' },
   { path: 'senses.crouchProneHoldRealSeconds', clock: 'Real', unit: 'Seconds', dimension: 'duration' },

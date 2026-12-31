@@ -122,6 +122,8 @@ export const EngineVoiceSchema = pipe(
       /** How much of the pipe's ring is heard against the pulses themselves. */
       mix: Fraction,
     }),
+    /** With no silencer the exhaust is this much louder, and keeps this share of the pipe's ring against its pulses. */
+    openExhaust: strictObject({ gainDb: number(), mixScale: Fraction }),
     /** The resonances of the body and cab, which stay where they are; a bigger body sits lower and wider. */
     body: pipe(
       array(strictObject({ hz: Positive, q: Positive, gainDb: number() })),

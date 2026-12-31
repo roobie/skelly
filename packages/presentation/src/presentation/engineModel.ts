@@ -85,7 +85,7 @@ export const createEngineModel = (voice: EngineVoice, rate: number): EngineModel
   const banks = Math.max(1, ...cylinders.map(({ bank }) => bank + 1));
   const bankSums = new Float64Array(banks);
   const pipeLength = (metres: number): number => (2 * metres * rate) / SPEED_OF_SOUND_METRES_PER_SECOND;
-  const { feedback, dampingHz, mix } = voice.pipe;
+  const { feedback, dampingHz } = voice.pipe;
   const bankPipes: Pipe[] = Array.from({ length: banks }, () =>
     pipeOf(pipeLength(voice.pipe.bankLengthMetres), feedback, dampingHz, rate),
   );
@@ -129,6 +129,8 @@ export const createEngineModel = (voice: EngineVoice, rate: number): EngineModel
       attackDegrees: next('attackDegrees'),
       decayDegrees: next('decayDegrees'),
       pulseGain: next('pulseGain'),
+      exhaustGain: next('exhaustGain'),
+      pipeMix: next('pipeMix'),
       turbulence: next('turbulence'),
       intakeGain: next('intakeGain'),
       mechanicalGain: next('mechanicalGain'),
@@ -173,7 +175,8 @@ export const createEngineModel = (voice: EngineVoice, rate: number): EngineModel
     for (const pipe of mainPipes) {
       rung += pipe.step(struck) / mainPipes.length;
     }
-    return steady((1 - mix) * struck + mix * (1 - feedback) * rung);
+    const { pipeMix, exhaustGain } = state;
+    return exhaustGain * steady((1 - pipeMix) * struck + pipeMix * (1 - feedback) * rung);
   };
 
   /** A backfire at a cycle's start with the chance the engine has, thinning with each one while the fuel stays cut. */

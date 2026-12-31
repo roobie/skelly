@@ -27,6 +27,14 @@ export const SenseSchema = strictObject({
     sprintingStepMetres: Positive,
     hardLandingMetres: Positive,
   }),
+  /** How actors listen for running engines, and when one they got used to draws them again. */
+  engine: strictObject({
+    listenSimSeconds: PositiveSimSeconds,
+    /** How far from where it was last heard. */
+    renewMetres: Positive,
+    /** Or how many times as far as it carried then. */
+    renewRadiusFactor: pipe(number(), minValue(1)),
+  }),
   /** How long a noise stays audible to actors after it is emitted. */
   noiseLifetimeSimSeconds: PositiveSimSeconds,
   /**

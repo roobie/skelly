@@ -1059,15 +1059,36 @@ const VehicleEngineSchema = pipe(
     /**
      * The places each job of the engine needs filled: with one empty, that job stops (`src/core/vehicleNeeds.ts`,
      * `missingForEngine`). A start needs what running does too, so a part both take is named under `run` alone.
+     * `silence` names the whole path through the silencer: with one empty the engine runs open and no job stops.
      */
     needs: optional(
       strictObject({
         start: optional(VehiclePlaceNeedsSchema),
         run: optional(VehiclePlaceNeedsSchema),
         charge: optional(VehiclePlaceNeedsSchema),
+        silence: optional(VehiclePlaceNeedsSchema),
+      }),
+    ),
+    /**
+     * How far the running engine carries to the dead (`src/core/vehicleNoise.ts`, `engineRadiusMetres`); an engine with
+     * none is not heard.
+     */
+    noise: optional(
+      strictObject({
+        /** The radius at idle with nothing damping it, to a listener of hearing 1. */
+        radiusMetres: Positive,
+        /** What the redline and a full load each add, as a share of the radius. */
+        revRise: NonNegative,
+        loadRise: NonNegative,
+        /** What the silencer leaves of the radius while every `needs.silence` place is filled. */
+        silencedScale: optional(Fraction),
       }),
     ),
   }),
+  check(
+    ({ needs, noise }) => (needs?.silence === undefined) === (noise?.silencedScale === undefined),
+    'a silencer is its places and what it leaves of the noise, together',
+  ),
   check(({ idleRevs, redlineRevs }) => idleRevs < redlineRevs, 'idle must be below the redline'),
   check(
     ({ idleRevs, redlineRevs, torqueCurve }) => torqueCurve[0]![0] <= idleRevs && torqueCurve.at(-1)![0] >= redlineRevs,

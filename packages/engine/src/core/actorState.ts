@@ -12,6 +12,7 @@ import type { Modifier } from './modifiers.ts';
 import type { Body } from './physics.ts';
 import type { Rng, RngState } from './random.ts';
 import type { ActorBody } from './schema/actors.ts';
+import type { Familiar } from './soundFamiliarity.ts';
 import { actorBodyDimensions as measureActorBody } from './spawnClearance.ts';
 
 export type ActorTier = 'active' | 'background' | 'unloaded';
@@ -89,6 +90,10 @@ export interface AgentState {
   activeLight?: LightSpot | undefined;
   /** Every lamp finished with and neither forgotten nor seen dark since, oldest first. */
   spentLights: SpentLight[];
+  /** The engine run being investigated. */
+  engine?: { source: string; start: number } | undefined;
+  /** The world sounds got used to; a horde member's are its horde's. */
+  familiar: Familiar[];
   stimulusAt?: number | undefined;
   lastAlertAt?: number | undefined;
 }

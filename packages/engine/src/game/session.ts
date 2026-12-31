@@ -7,7 +7,7 @@
 import type { StartDef } from '../content.ts';
 import { actionText, fillText } from '../core/actionText.ts';
 import { type ActorFigureFiles, actorFigure } from '../core/actorFigureFiles.ts';
-import type { LightPlace, LightPlaceQuery, PlayerMovement, WorldNoise } from '../core/actorSense.ts';
+import type { ContinuousSound, LightPlace, LightPlaceQuery, PlayerMovement, WorldNoise } from '../core/actorSense.ts';
 import { ActorSpawner } from '../core/actorSpawns.ts';
 import { type Actor, PLAYER_ARM_REACH_M } from '../core/actorState.ts';
 import {
@@ -1433,6 +1433,7 @@ export const createSession = (options: SessionOptions) => {
       unconscious: () => sim.body.unconscious,
       compressed: () => compression.active || compression.c > 1,
       cellsOf: (vehicleId) => vehicleOccupancy.cellsOf(vehicleId),
+      blocksCell: (vehicleId, x, y, z) => vehicleOccupancy.isSolidFor(vehicleId, x, y, z),
       vacated: (cells) => {
         world.support.lostTogether(registry, cells, s);
         releaseRestingOn(furnitureMover(), cells);
@@ -2247,6 +2248,13 @@ export const createSession = (options: SessionOptions) => {
     ].map((source) => ({ ...source, sunlit: isSunExposedAt(lightSkyPoint(source, s), hour) }));
     const playerLightHeight: Vec3 = [body.pos[0], body.pos[1] + eyeHeightMetres / s, body.pos[2]];
     const [carriedLight] = lightSources.filter((source) => source.carried).sort((a, b) => b.seenFrom - a.seenFrom);
+    const soundSources: ContinuousSound[] = (power?.heardSounds() ?? []).map(
+      ({ key, pos, radiusMetres, start, attack }) => ({ key, pos, radiusMetres, start, attack }),
+    );
+    // Added to the list just made, so what runs costs no second copy of what is powered.
+    for (const engine of vehicleMotion.engineSounds()) {
+      soundSources.push(engine);
+    }
     return {
       pos: [body.pos[0], body.pos[1], body.pos[2]] as Vec3,
       body: sim.dead || debug?.()?.noclip ? undefined : body,
@@ -2284,9 +2292,7 @@ export const createSession = (options: SessionOptions) => {
       sunlit: isSunExposedAt(playerLightHeight, hour),
       lightSources,
       lightPlace: lightPlaceQuery(lightSources),
-      soundSources: power
-        ?.heardSounds()
-        .map(({ key, pos, radiusMetres, start, attack }) => ({ key, pos, radiusMetres, start, attack })),
+      soundSources,
     };
   };
   // A spawn batch and its active actor step read the same inputs; outside that step commands read live state.
@@ -5052,6 +5058,8 @@ export const createSession = (options: SessionOptions) => {
         const share = 1 - left / sim.scheduler.stepOf('vehicle-motion', c);
         return { ...view, share: Math.min(1, Math.max(0, share)) };
       },
+      /** What every running engine sounds to the dead. */
+      engineSounds: () => vehicleMotion.engineSounds(),
     },
     /**
      * The vehicle seat the player rides in. While seated the body follows the seat wherever its build is carried, and

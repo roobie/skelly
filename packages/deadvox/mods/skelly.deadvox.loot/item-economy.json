@@ -3325,12 +3325,6 @@
       "usage": []
     },
     {
-      "id": "engine_i6_heavy_diesel",
-      "notLoot": false,
-      "tiers": [],
-      "usage": []
-    },
-    {
       "id": "fuel_tank_truck",
       "notLoot": false,
       "tiers": [],
@@ -3692,6 +3686,12 @@
     },
     {
       "id": "fire_engine_rear_step",
+      "notLoot": false,
+      "tiers": [],
+      "usage": []
+    },
+    {
+      "id": "engine_i6_heavy_diesel",
       "notLoot": false,
       "tiers": [],
       "usage": []

@@ -49,6 +49,7 @@ const senseTuning = {
   prone: registry.senses.get('player')!.prone,
   wall: soundTuning,
   footsteps: registry.senses.get('player')!.footsteps,
+  engine: registry.senses.get('player')!.engine,
   noiseLifetimeSimSeconds: registry.senses.get('player')!.noiseLifetimeSimSeconds,
   actorVoice: registry.senses.get('player')!.actorVoice,
   light: {

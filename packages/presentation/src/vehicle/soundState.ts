@@ -14,6 +14,7 @@ import {
   type DriveInput,
   type DriveReading,
   placedFittings,
+  runsOpen,
   type VehicleInstance,
   type WheelPose,
 } from '@skelly/engine/vehicles';
@@ -36,11 +37,12 @@ export const voicesOfCar = (
   car: Pick<CarModel, 'wheels'>,
 ): VehicleVoices => {
   const partOf = new Map(placedFittings(registry, vehicle).map(({ id, part }) => [id, part]));
-  return voicesOfParts(
+  const { engine, wheels } = voicesOfParts(
     registry,
     [...partOf.values()],
     car.wheels.map(({ fittingId }) => (fittingId === undefined ? undefined : partOf.get(fittingId))),
   );
+  return { wheels, ...(engine && { engine: { ...engine, open: runsOpen(registry, vehicle) } }) };
 };
 
 /**

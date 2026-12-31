@@ -1,0 +1,78 @@
+{
+  "layouts": [
+    {
+      "actors": [
+        {
+          "position": [12, 21, 6],
+          "type": "shambler"
+        },
+        {
+          "position": [20, 21, -5],
+          "type": "shambler"
+        },
+        {
+          "position": [30, 21, 6],
+          "type": "shambler"
+        },
+        {
+          "position": [45, 21, -5],
+          "type": "shambler"
+        },
+        {
+          "position": [65, 21, 6],
+          "type": "shambler"
+        }
+      ],
+      "authoredMarkers": false,
+      "bounds": {
+        "x0": -32,
+        "x1": 112,
+        "z0": -48,
+        "z1": 48
+      },
+      "buildings": [
+        {
+          "position": [-8, 20.5, -6],
+          "rotation": 0,
+          "template": "engine_noise_open_look_road"
+        }
+      ],
+      "demo": true,
+      "ground": 20.5,
+      "hordes": [
+        {
+          "id": "engine_noise_open_look_pack",
+          "members": [4, 4],
+          "position": [55, 21, -14]
+        }
+      ],
+      "id": "engineNoiseOpenLook",
+      "lootContext": {
+        "tier": "Tier1",
+        "usage": []
+      },
+      "player": {
+        "bearing": 90,
+        "position": [-1, 21, -3]
+      },
+      "terrain": [],
+      "tracks": [],
+      "vehicles": [
+        {
+          "blueprint": "saloon",
+          "facing": "n",
+          "liquids": {
+            "fuel_tank": {
+              "liquid": "gasoline",
+              "volumeMicrolitres": 20000000
+            }
+          },
+          "placementKey": "engineNoiseOpenLook.car",
+          "position": [0, 21, 0],
+          "removed": ["exhaust_tailpipe", "muffler"]
+        }
+      ],
+      "woodlands": []
+    }
+  ]
+}

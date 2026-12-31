@@ -472,6 +472,7 @@ const makeActor = (
       modeTimer: 0,
       searchAnchor: undefined,
       spentLights: [],
+      familiar: [],
       searchTimer: 0,
       searchStrolling: false,
       searchHeading: [...facing],

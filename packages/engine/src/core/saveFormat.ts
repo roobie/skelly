@@ -907,6 +907,8 @@ const vehicleSchema = obj({
       powertrain: opt(lazy(() => powertrainSchema)),
       fuelRemainder: opt(nonNegative),
       chargeRemainder: opt(nonNegative),
+      runs: opt(positiveInt),
+      effort: opt(obj({ revShare: nonNegative, load: nonNegative })),
     }),
   ),
   factory: opt(
@@ -1031,6 +1033,11 @@ const hordeApproach = obj({
   stalledSimSeconds: nonNegative,
   resistedSimSeconds: nonNegative,
 });
+const familiarSound = obj({
+  source: str({ nonEmpty: true }),
+  start: nonNegativeInt,
+  heard: opt(obj({ pos: vec3, radiusMetres: positive })),
+});
 const horde = obj({
   id: str({ nonEmpty: true }),
   type: str({ id: true }),
@@ -1039,11 +1046,13 @@ const horde = obj({
   mode: enumeration(HORDE_MODES),
   roamTimer: nonNegative,
   riledUntilSimSeconds: opt(nonNegative),
-  followed: opt(obj({ tier: enumeration(['near', 'far']), source: str({ nonEmpty: true }) })),
+  followed: opt(
+    obj({ tier: enumeration(['near', 'far']), source: str({ nonEmpty: true }), start: opt(nonNegativeInt) }),
+  ),
   approach: opt(hordeApproach),
   siege: opt(obj({ leg: vec3, approach: hordeApproach })),
   refused: opt(obj({ leg: vec3, remainingSimSeconds: positive })),
-  habituated: arr(obj({ source: str({ nonEmpty: true }), start: nonNegativeInt })),
+  habituated: arr(familiarSound),
   glass: glassMemory,
   lastNoiseId: nonNegativeInt,
   rng: tuple(safeInt, safeInt, safeInt, safeInt),
@@ -1090,6 +1099,8 @@ const actor = obj({
       lastPerceived: opt(vec3),
       activeLight: opt(obj(lightSpot)),
       spentLights: arr(obj({ ...lightSpot, finishedAt: nonNegative })),
+      engine: opt(obj({ source: str({ nonEmpty: true }), start: nonNegativeInt })),
+      familiar: arr(familiarSound),
       stimulusAt: opt(nonNegative),
     }),
   ),

@@ -21,6 +21,20 @@
           "idleLitresPerSimHour": 2,
           "idleRevs": 700,
           "litresPerKilowattHour": 0.23499999999999999,
+          "needs": {
+            "silence": [
+              {
+                "key": "exhaust",
+                "provider": "military_truck_chassis"
+              }
+            ]
+          },
+          "noise": {
+            "loadRise": 1.2,
+            "radiusMetres": 36,
+            "revRise": 0.80000000000000004,
+            "silencedScale": 0.5
+          },
           "redlineRevs": 3000,
           "startSimSeconds": 1.2,
           "startWattHours": 7.2000000000000002,
@@ -74,6 +88,10 @@
             "q": 0.90000000000000002
           },
           "noiseMakeup": 3,
+          "openExhaust": {
+            "gainDb": 6,
+            "mixScale": 0.59999999999999998
+          },
           "overrun": {
             "airflow": 0.080000000000000002,
             "airflowHz": 500,

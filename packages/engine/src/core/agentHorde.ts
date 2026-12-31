@@ -18,11 +18,15 @@ import { liveNoises, newNoises, surestNoise } from './noise.ts';
 import type { Rng, RngState } from './random.ts';
 import type { ActorDef } from './schema.ts';
 import { LegSearches, legStands, legTop, metresBeside, pickLeg } from './siegeLegs.ts';
+import { copyFamiliar, type Familiar, familiarise, stillFamiliar, validFamiliar } from './soundFamiliarity.ts';
+import { isEngineSource } from './vehicleNoise.ts';
 
 /** A committed source and its certainty; a seen light is exact, so it takes the near tier and sound's pursuit. */
 export interface HordeFollowed {
   tier: HearingTier;
   source: string;
+  /** The run of an engine, which alone carries one: started again, it is a new source. */
+  start?: number | undefined;
 }
 /**
  * How near a horde has come to the source it follows, how long it has gained no ground on it, and how long only blows
@@ -32,11 +36,6 @@ export interface HordeApproach {
   closestMetres: number;
   stalledSimSeconds: number;
   resistedSimSeconds: number;
-}
-/** A world source the horde got used to, and the run of it, so one that stops is new when it starts again. */
-export interface HordeHabituation {
-  source: string;
-  start: number;
 }
 /** A horde going for a tower's legs, one at a time; `leg` is the lowest cell of the one it strikes. */
 export interface HordeSiege {
@@ -78,7 +77,7 @@ export interface HordeState {
   siege?: HordeSiege | undefined;
   refused?: HordeRefusal | undefined;
   /** World sources the horde got used to; they no longer draw it. */
-  habituated: HordeHabituation[];
+  habituated: Familiar[];
   glass: GlassMemory;
   lastNoiseId: number;
   rng: RngState;
@@ -98,11 +97,10 @@ const validFollowed = (horde: HordeState): boolean =>
     : (horde.mode === 'noise' || horde.mode === 'light') &&
       hearingTiers.includes(horde.followed.tier) &&
       horde.followed.source.length > 0 &&
+      validRun(horde.followed) &&
       validApproach(horde.approach);
-const validHabituated = (habituated: readonly HordeHabituation[]): boolean =>
-  Array.isArray(habituated) &&
-  habituated.every(({ source, start }) => source.length > 0 && Number.isSafeInteger(start) && start >= 0) &&
-  new Set(habituated.map(({ source }) => source)).size === habituated.length;
+const validRun = ({ source, start }: HordeFollowed): boolean =>
+  isEngineSource(source) ? Number.isSafeInteger(start) && start! >= 0 : start === undefined;
 export const validHordeSnapshotState = (
   horde: HordeState,
   hasHorde: boolean,
@@ -123,7 +121,7 @@ export const validHordeSnapshotState = (
   horde.lastNoiseId >= 0 &&
   validFollowed(horde) &&
   validSiege(horde) &&
-  validHabituated(horde.habituated) &&
+  validFamiliar(horde.habituated) &&
   validRngState(horde.rng);
 const hordeSnapshotFields = [
   'id',
@@ -172,7 +170,7 @@ const hordeSnapshotProjectors = {
   approach: ({ horde }) => horde.approach && { ...horde.approach },
   siege: ({ horde }) => horde.siege && copySiege(horde.siege),
   refused: ({ horde }) => horde.refused && copyRefusal(horde.refused),
-  habituated: ({ horde }) => horde.habituated.map((habituation) => ({ ...habituation })),
+  habituated: ({ horde }) => copyFamiliar(horde.habituated),
   glass: ({ horde }) => copyGlassMemory(horde.glass),
   lastNoiseId: ({ horde }) => horde.lastNoiseId,
   rng: ({ rng }) => [...rng.state()] as RngState,
@@ -184,6 +182,9 @@ export const snapshotHorde = (horde: Omit<HordeState, 'rng'>, rng: Rng): HordeSn
 const PLAYER_NOISE_SOURCE = 'player-noise';
 const GLASS_SOURCE = 'glass:';
 const lightKey = (pos: Readonly<Vec3>): string => `world-light:${pos.join(',')}`;
+/** What a commitment keeps of an engine's run; every engine sounds as a `ContinuousSound`. */
+const runOf = (key: string, source: SoundSource): { start?: number } =>
+  isEngineSource(key) ? { start: (source as ContinuousSound).start } : {};
 /** A wander or release point is a place to walk to, so it is reached close by; a followed source uses its arrival radius. */
 export const HORDE_ARRIVAL_METRES = 3;
 const reached = (from: Vec3, target: Vec3, blockSize: number, withinMetres = HORDE_ARRIVAL_METRES): boolean =>
@@ -200,19 +201,42 @@ const settle = (horde: Omit<HordeState, 'rng'>, night: boolean): void => {
   horde.roamTimer = 0;
 };
 
-/** Equal-certainty sources cannot keep diverting a commitment; an exact re-observation can refine its own target. */
+/** A shot or a smash, which happens once, unlike what goes on sounding. */
+const isDiscrete = (source: string): boolean => source === PLAYER_NOISE_SOURCE || source.startsWith(GLASS_SOURCE);
+
+/** The surer hearing wins; as sure, a shot or a smash wins over an engine, which will still be there to hear. */
+const surerCandidate = (a: { key: string; hearing: SoundHearing }, b: { key: string; hearing: SoundHearing }) => {
+  if (a.hearing.tier === b.hearing.tier) {
+    if (isDiscrete(a.key) && isEngineSource(b.key)) {
+      return true;
+    }
+    if (isEngineSource(a.key) && isDiscrete(b.key)) {
+      return false;
+    }
+  }
+  return surerHearing(a.hearing, b.hearing) < 0;
+};
+
+/**
+ * Equal-certainty sources cannot keep diverting a commitment; an exact re-observation can refine its own target, an
+ * engine started again is heard afresh, and a shot or a smash interrupts an engine no surer than it.
+ */
 const movesHorde = ({
   horde,
   tier,
   source,
+  start,
 }: {
   horde: Omit<HordeState, 'rng'>;
   tier: HearingTier;
   source: string;
+  start?: number | undefined;
 }): boolean =>
   horde.followed === undefined ||
   surerTier(tier, horde.followed.tier) ||
-  (tier === 'near' && source === horde.followed.source);
+  (tier === 'near' && source === horde.followed.source) ||
+  (source === horde.followed.source && start !== horde.followed.start) ||
+  (isDiscrete(source) && isEngineSource(horde.followed.source) && !surerTier(horde.followed.tier, tier));
 
 const freshApproach = (from: Vec3, target: Vec3, blockSize: number): HordeApproach => ({
   closestMetres: horizontalDistance(from, target) * blockSize,
@@ -558,6 +582,27 @@ export class AgentHorde {
   }
 
   /**
+   * Whether hearing its own source again leaves the horde's progress standing: at the same place, or for an engine
+   * that moved, measured by the horde's own advance, so a car driving about can't hold a blocked group for good.
+   */
+  private keepsApproach(
+    horde: Omit<HordeState, 'rng'>,
+    center: Vec3,
+    { target, followed }: { target: Vec3; followed: HordeFollowed },
+  ): boolean {
+    if (samePlace(horde.target, target)) {
+      return true;
+    }
+    if (!isEngineSource(followed.source)) {
+      return false;
+    }
+    const approach = horde.approach!;
+    const shift = horizontalDistance(center, target) - horizontalDistance(center, horde.target);
+    approach.closestMetres = Math.max(0, approach.closestMetres + shift * this.options.blockSize);
+    return true;
+  }
+
+  /**
    * A member's sighting becomes its horde's last attention the moment it is seen, replacing any source or release the
    * horde followed, so losing sight before the next horde update still leaves the group where it last saw its prey.
    * Prey seen up on a tower is gone for by its legs instead, and prey seen off the besieged one ends the siege.
@@ -710,8 +755,8 @@ export class AgentHorde {
       if (
         hearing &&
         !deafTo?.(source.pos) &&
-        movesHorde({ horde, tier: hearing.tier, source: key }) &&
-        (!surest || surerHearing(hearing, surest.hearing) < 0)
+        movesHorde({ horde, tier: hearing.tier, source: key, ...runOf(key, source) }) &&
+        (!surest || surerCandidate({ key, hearing }, surest))
       ) {
         surest = { source, key, hearing, glass };
       }
@@ -722,7 +767,7 @@ export class AgentHorde {
     const { tier } = surest.hearing;
     return {
       target: heardTarget({ def, from, source: surest.source, tier, blockSize, rng }),
-      followed: { tier, source: surest.key },
+      followed: { tier, source: surest.key, ...runOf(surest.key, surest.source) },
       glass: surest.glass,
     };
   }
@@ -780,6 +825,7 @@ export class AgentHorde {
       ...(player.soundSources ?? []),
       ...worldLights.map(({ pos, start = 0 }) => ({ key: lightKey(pos), start })),
     ];
+    const { tuning } = this.options;
     for (const { state: horde, rng } of this.hordes.values()) {
       const center = this.hordeCenter(horde.id);
       const member = this.members(horde.id).next().value?.[1];
@@ -789,9 +835,7 @@ export class AgentHorde {
       const def = member.type;
       const agent = def.agent!;
       // A source is familiar only for the run the horde got used to: once it stops, even between two looks, it is new.
-      horde.habituated = horde.habituated.filter((used) =>
-        sources.some(({ key, start }) => key === used.source && start === used.start),
-      );
+      horde.habituated = stillFamiliar(horde.habituated, sources, tuning, blockSize);
       const night = dayPhase !== 'day';
       this.wearRefusal(horde, dt);
       const chasing = this.chasing(horde.id);
@@ -842,9 +886,9 @@ export class AgentHorde {
       if (noticed) {
         acceptGlass(horde.glass, light ? undefined : sound?.glass);
         // Re-observing the same source must not reset progress, or a steady source could never stall.
-        const sameApproach =
-          horde.followed?.source === noticed.followed.source && samePlace(horde.target, noticed.target);
-        if (!(sameApproach && horde.approach)) {
+        const sameSource =
+          horde.followed?.source === noticed.followed.source && horde.followed.start === noticed.followed.start;
+        if (!(sameSource && horde.approach && this.keepsApproach(horde, center, noticed))) {
           horde.approach = freshApproach(center, noticed.target, blockSize);
         }
         horde.target = noticed.target;
@@ -858,18 +902,16 @@ export class AgentHorde {
         (horde.mode === 'noise' || horde.mode === 'light') &&
         this.arrivedAtSource({ horde, approach: horde.approach!, center, dt, agent, attacking })
       ) {
-        const { tier, source } = horde.followed!;
-        // Only a located source was found to hold nothing; a bearing waypoint must hear the source again.
-        if (
-          tier === 'near' &&
-          source !== PLAYER_NOISE_SOURCE &&
-          !source.startsWith(GLASS_SOURCE) &&
-          !horde.habituated.some((used) => used.source === source)
-        ) {
-          const present = sources.find(({ key }) => key === source);
-          if (present) {
-            horde.habituated.push({ source, start: present.start });
-          }
+        const { tier, source, start } = horde.followed!;
+        // Only a located source was found to hold nothing; a bearing waypoint must hear the source again. An engine
+        // the horde can't get to, though, would hold it for as long as it runs.
+        const gaveUp = horde.approach!.stalledSimSeconds >= agent.hordeArrivalStallSimSeconds;
+        if ((tier === 'near' || (gaveUp && isEngineSource(source))) && !isDiscrete(source)) {
+          // An engine heard near was last where the horde was going; a bearing says nothing of where it is.
+          const at = tier === 'near' ? horde.target : undefined;
+          // What was found to hold nothing is the run followed, not one started since.
+          const followedRun = start === undefined ? sources : sources.filter((other) => other.start === start);
+          horde.habituated = familiarise(horde.habituated, followedRun, source, at);
         }
         settle(horde, night);
       } else if (horde.mode === 'release' && arrived) {

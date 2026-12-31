@@ -66,6 +66,7 @@ export {
   missingForControl,
   missingForEngine,
 } from './core/vehicleNeeds.ts';
+export { runsOpen } from './core/vehicleNoise.ts';
 export {
   NO_OBSTACLES,
   type ObstacleReach,
