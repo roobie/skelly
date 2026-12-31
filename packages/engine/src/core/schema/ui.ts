@@ -56,7 +56,6 @@ const UiScreenTextSchema = strictObject({
     fireDetail: [],
     abortDetail: [],
     hint: [],
-    finished: [],
     firing: ['gameMinutes', 'gameSeconds'],
     part: ['count', 'name'],
     charge: ['charge', 'result', 'gameMinutes', 'gameSeconds'],

@@ -1092,7 +1092,6 @@
           "abort": "Abort firing",
           "abortDetail": "The charge is lost and nothing is produced.",
           "charge": "{charge} → {result} · {gameMinutes} min {gameSeconds} s",
-          "finished": "Finished",
           "fire": "Fire",
           "fireDetail": "Firing uses up the charge. Stopping early gives nothing back.",
           "firing": "Firing, {gameMinutes} min {gameSeconds} s left",

@@ -537,12 +537,21 @@ const powerControlTemplate = (
 ): TemplateResult => html`<div class="inv-power-control" data-power-control=${uid}>
   ${panel.status === undefined ? nothing : html`<div>${panel.detail ? factDetail(panel.status, panel.detail) : panel.status}</div>`}
   ${(panel.lines ?? []).map((line) => html`<div>${line}</div>`)}
-  ${
-    panel.consequence === undefined
-      ? html`<button type="button" class="inv-option" @click=${() => dispatch(panel.payload)}>${panel.label}</button>`
-      : factDetailButton(panel.label, panel.consequence, `consequence-${uid}`, () => dispatch(panel.payload))
-  }
+  ${powerButtonTemplate(uid, panel, dispatch)}
 </div>`;
+
+const powerButtonTemplate = (
+  uid: number,
+  { label, payload, consequence }: PowerControlPanel,
+  dispatch: (payload: ReplayActionPayload) => void,
+): TemplateResult | typeof nothing => {
+  if (label === undefined || payload === undefined) {
+    return nothing;
+  }
+  return consequence === undefined
+    ? html`<button type="button" class="inv-option" @click=${() => dispatch(payload)}>${label}</button>`
+    : factDetailButton(label, consequence, `consequence-${uid}`, () => dispatch(payload));
+};
 
 /** A piece's switch and charger, each worked on its entry. */
 const furniturePowerTemplate = (

@@ -51,6 +51,8 @@ live transitions in `packages/engine/src/core/processors.ts`.
 - **The warning is on the button.** Fire and Abort firing cannot be undone, and the cost cannot be seen
   beforehand, so each button states it on its own hover, focus and description
   (`packages/deadvox/INTERFACE.md`, "Text"). A second press would slow every batch for the same words.
+- **Fire shows only for a known charge** lying in the chamber, judged as firing judges it. No completion is
+  remembered, so the panel never reads a finished batch from what merely lies there.
 - **Time is told only here.** The opened panel gives the exact time left; the world hint says only that
   the piece is firing.
 - **Charges are discoverable at the piece**, as a chamber takes nothing by hand crafting: it lists the

@@ -18,7 +18,6 @@
     fireDetail: 'Firing uses up the charge. Stopping early gives nothing back.',
     abortDetail: 'The charge is lost and nothing is produced.',
     hint: 'Firing',
-    finished: 'Finished',
     firing: 'Firing, {gameMinutes} min {gameSeconds} s left',
     part: '{count} {name}',
     charge: '{charge} → {result} · {gameMinutes} min {gameSeconds} s',

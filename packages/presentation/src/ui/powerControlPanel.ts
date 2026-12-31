@@ -17,8 +17,9 @@ export interface PowerControlPanel {
   readonly lines?: readonly string[];
   /** What pressing the button costs, on the button's own hover, focus and description. */
   readonly consequence?: string;
-  readonly label: string;
-  readonly payload: ReplayActionPayload;
+  /** The button, absent where pressing it could do nothing: both or neither. */
+  readonly label?: string;
+  readonly payload?: ReplayActionPayload;
 }
 
 /** An opened consumer's switch and supply; sources and switches are worked in the world instead. */

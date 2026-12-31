@@ -1,4 +1,4 @@
-import { chargeOfRecipe, claimed, type Inventory, processDurationMs } from '@skelly/engine/inventory';
+import { chargedRecipe, chargeOfRecipe, claimed, type Inventory, processDurationMs } from '@skelly/engine/inventory';
 import { countText, fillText } from '@skelly/engine/text';
 import type { BlockEntity } from '@skelly/engine/world';
 import type { PowerControlPanel } from './powerControlPanel.ts';
@@ -24,8 +24,8 @@ const knownCharges = (entity: BlockEntity, inventory: Inventory, known: Readonly
   );
 
 /**
- * An opened processor: what it can fire, how long is left, and Fire or Abort firing, each saying what it costs. A
- * chamber holding exactly one of those results reads finished.
+ * An opened processor: what it can fire, how long is left, and Fire or Abort firing, each saying what it costs. Fire
+ * shows only while the chamber holds a charge the character knows.
  */
 export const processControlPanel = (
   entity: BlockEntity,
@@ -52,23 +52,20 @@ export const processControlPanel = (
     });
   });
   const firing = entity.process;
-  const chamber = entity.pockets?.[spec.pocket] ?? [];
-  const finished = recipes.some((recipe) => {
-    const result = recipe.result as { item: string; count: number };
-    return (
-      chamber.every(({ item }) => item.type === result.item) &&
-      chamber.reduce((sum, { item }) => sum + item.count, 0) === result.count
-    );
-  });
+  const chamber = (entity.pockets?.[spec.pocket] ?? []).map(({ item }) => item);
+  const charge = chargedRecipe(registry, entity.type, chamber);
   const left = firing && Math.max(0, firing.doneAtGameMilliseconds - (inventory.foodClock() ?? 0));
-  const idle = finished ? text.finished : undefined;
-  const status = left === undefined ? idle : fillText(text.firing, clockParts(left));
+  const offered = firing !== undefined || (charge !== undefined && known.has(charge.id));
   return {
     kind: 'meta',
-    ...(status === undefined ? {} : { status }),
+    ...(left === undefined ? {} : { status: fillText(text.firing, clockParts(left)) }),
     lines,
-    label: firing ? text.abort : text.fire,
-    consequence: firing ? text.abortDetail : text.fireDetail,
-    payload: { kind: 'furniture.process', entityUid: entity.uid, fire: !firing },
+    ...(offered
+      ? {
+          label: firing ? text.abort : text.fire,
+          consequence: firing ? text.abortDetail : text.fireDetail,
+          payload: { kind: 'furniture.process', entityUid: entity.uid, fire: !firing },
+        }
+      : {}),
   };
 };

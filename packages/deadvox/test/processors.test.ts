@@ -286,21 +286,48 @@ describe('the opened chamber', () => {
     const panel = () => processControlPanel(first, inventory, session.character.knownRecipes)!;
     const before = panel();
     expect(before.consequence).toBeTruthy();
-    expect(router.applyScreenCommand(before.payload)).toBeUndefined();
+    expect(router.applyScreenCommand(before.payload!)).toBeUndefined();
     expect(first.process).toBeDefined();
     const during = panel();
+    expect(during.status).toBeTruthy();
     expect(during.consequence).toBeTruthy();
     expect(during.consequence).not.toBe(before.consequence);
-    expect(router.applyScreenCommand(during.payload)).toBeUndefined();
+    expect(router.applyScreenCommand(during.payload!)).toBeUndefined();
     expect(first.process).toBeUndefined();
-    // With the charge gone the same button's press is refused.
-    expect(router.applyScreenCommand(panel().payload)).toBeTruthy();
   });
 
   it('lists only the charges of this piece that the character knows', () => {
     const { session, inventory, first } = scene(undefined, { recipes: [SHORT, SPLIT] });
     inventory.entities.markSearched(first);
     expect(processControlPanel(first, inventory, session.character.knownRecipes)!.lines).toHaveLength(1);
+  });
+
+  it.each([
+    ['nothing', {}, [], false],
+    ['a charge', {}, [[LOG, 5]], true],
+    ['more than a charge', {}, [[LOG, 6]], false],
+    ['a charge nobody taught', { recipes: [SHORT] }, [[LOG, 5]], false],
+  ] as const)('offers to fire only what the engine would take: %s', (_, setup, chamber, offered) => {
+    const { session, inventory, first, load } = scene(undefined, setup);
+    inventory.entities.markSearched(first);
+    for (const [type, count] of chamber) {
+      load(first, type, count);
+    }
+    const panel = processControlPanel(first, inventory, session.character.knownRecipes)!;
+    expect(panel.payload !== undefined).toBe(offered);
+    // Nothing remembers a finished firing, so what merely lies there says nothing of one.
+    expect(panel.status).toBeUndefined();
+  });
+
+  it('says nothing of a firing for a result somebody put in by hand', () => {
+    const { session, inventory, first } = scene();
+    inventory.entities.markSearched(first);
+    const made = inventory.create(CHAR, 2);
+    expect(inventory.add(made, { kind: 'pile', pos: FEET })).toBe(true);
+    expect(inventory.move(made, { kind: 'furniture', entity: first, pocket: 0 }).ok).toBe(true);
+    const panel = processControlPanel(first, inventory, session.character.knownRecipes)!;
+    expect(panel.status).toBeUndefined();
+    expect(panel.payload).toBeUndefined();
   });
 });
 
