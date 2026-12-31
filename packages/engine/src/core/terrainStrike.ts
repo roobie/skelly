@@ -384,10 +384,10 @@ const strandsBlocks = (terrain: CanonicalTerrain, registry: Registry, cells: rea
       sidewaysDependants(registry, cell, view.blockSize, judge);
     }
   };
-  for (const cell of cells) {
+  return cells.some((cell) => {
     supportDependants(registry, cell, view.blockSize, judge);
-  }
-  return stranded;
+    return stranded;
+  });
 };
 
 /** Who is on the cells: a body or a vehicle in the space over a solid one would lose what it stands on. */
@@ -436,8 +436,10 @@ const withProtectedPlan = <T>(
   then: (supply: TerrainStrike['supply'], revision: number, plan: RuinPlan | ProtectedRefusal) => T,
 ): T => {
   const supply = context.project();
-  for (const [x, , z] of removal.cells) {
-    supply.readColumn(toChunk(x), toChunk(z));
+  // Each read compares everything the projection owns, so a column is read once however many cells it holds.
+  const columns = new Map(removal.cells.map(([x, , z]) => [`${toChunk(x)},${toChunk(z)}`, [toChunk(x), toChunk(z)]]));
+  for (const [cx, cz] of columns.values()) {
+    supply.readColumn(cx!, cz!);
   }
   for (;;) {
     const { revision } = supply;

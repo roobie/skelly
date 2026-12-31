@@ -16,11 +16,13 @@ import { describe, expect, it } from 'vitest';
 import { stackActorFigureFiles } from './baseContentFiles.ts';
 import { baseRegistry } from './baseRegistry.ts';
 import { blockMaterialFixture, fixtureBlockMaterial } from './blockMaterialFixture.ts';
+import { fixtureLootPoint } from './economyFixtures.ts';
 import { fixtureTerrain } from './fixtures/terrain.ts';
 
 const scale = { blockSize: 0.5, minCy: 0, maxCy: 0 };
 const ledge = 'removal_fixture_ledge';
 const stock = 'removal_fixture_stock';
+const rival = 'removal_fixture_rival';
 const lamp = 'removal_fixture_lamp';
 const shelf = 'removal_fixture_shelf';
 const charge = 'removal_fixture_charge';
@@ -42,14 +44,16 @@ const fixtureRegistry = () => {
     });
   }
   // One fills a pile cell, so each one past the first needs floor of its own.
-  registry.items.set(stock, {
-    id: stock,
-    name: 'Stock',
-    category: 'material',
-    size: [PILE_GRID.w, PILE_GRID.h],
-    weight: 1,
-    workInProgress: false,
-  });
+  for (const id of [stock, rival]) {
+    registry.items.set(id, {
+      id,
+      name: 'Stock',
+      category: 'material',
+      size: [PILE_GRID.w, PILE_GRID.h],
+      weight: 1,
+      workInProgress: false,
+    });
+  }
   const grenade = registry.items.get('frag_grenade')!;
   registry.items.set(charge, {
     ...grenade,
@@ -81,10 +85,12 @@ interface Variant {
   /** Blocks built before the tree is stamped. */
   built?: Vec3[];
   furniture?: { type: string; pos: Vec3 }[];
+  /** Cells where an item of the rival stock lies on the ground, once its column is taken in. */
+  lying?: Vec3[];
 }
 
 /** A trunk four high with a branch to the east at its third row and a crown to the west that no cell stands under. */
-const fixture = ({ x = 8, built = [], furniture = [] }: Variant = {}) => {
+const fixture = ({ x = 8, built = [], furniture = [], lying = [] }: Variant = {}) => {
   const registry = fixtureRegistry();
   const { trees: palette, terrain: ground } = sitePalette(registry);
   const block = registry.blockIds.get(ledge)!;
@@ -126,9 +132,17 @@ const fixture = ({ x = 8, built = [], furniture = [] }: Variant = {}) => {
     spawns.map(({ spec }) => spec),
     [],
   );
+  const points = lying.map((pos, at) => ({
+    ...fixtureLootPoint({ kind: 'fixed', items: [{ item: rival, count: 1 }] }),
+    id: `removal_ground_${at}`,
+    channel: 'ground' as const,
+    position: pos,
+    destination: pos,
+  }));
   const source: ColumnSource = {
     furnitureIn: (cx, cz) => spawns.filter(({ spec }) => toChunk(spec.pos[0]) === cx && toChunk(spec.pos[2]) === cz),
-    lootPointsIn: () => [],
+    lootPointsIn: (cx, cz) =>
+      points.filter(({ position }) => toChunk(position[0]) === cx && toChunk(position[2]) === cz),
     supplySourcesIn: (area) => footprints.in(area),
     actorsIn: () => [],
   };
@@ -217,17 +231,31 @@ describe('removing cells nothing depends on', () => {
     expect(removeProtected(f.context(), removal)).toHaveProperty('edited');
     expect(new Set(f.blocks())).toEqual(new Set([0]));
     expect(f.dropped()).toBe(2);
+    // The cascade is told the cells went, and finds nothing to bring down.
+    expect(f.world.support.cascading).toBe(true);
     while (f.world.support.cascading) {
       expect(cascadeSupport(f.context(), 64).edited).toEqual([]);
     }
     expect(wall.map((at) => f.canonical.getBlock(...at))).toEqual(wall.map(() => f.block));
   });
 
-  it('plans again when the drops spread into a column no one has been to', () => {
-    const f = fixture({ x: CHUNK - 2 });
-    expect(removeProtected(f.context(), f.removal(12))).toHaveProperty('edited');
-    expect(f.dropped()).toBe(12);
-    expect([...f.inventory.piles.values()].some(({ pos }) => pos[0] >= CHUNK)).toBe(true);
+  it('lays the drops around stock it only finds once they spread into the next column', () => {
+    const lying: Vec3[] = [7, 8].map((z) => [CHUNK, floor + 1, z]);
+    const f = fixture({ x: CHUNK - 2, lying });
+    expect(f.inventory.piles.size).toBe(0);
+    // More than fit short of the next column.
+    expect(removeProtected(f.context(), f.removal(20))).toHaveProperty('edited');
+    const held = [...f.inventory.piles.values()].map(({ pos, items }) => ({
+      pos: pos.join(','),
+      items: items.map(({ item }) => item.type),
+    }));
+    // Each item fills a cell, so two in one would overlap.
+    expect(held.every(({ items }) => items.length === 1)).toBe(true);
+    expect(f.dropped()).toBe(20);
+    const rivals = held.filter(({ items }) => items[0] === rival).map(({ pos }) => pos);
+    expect(rivals).toHaveLength(lying.length);
+    expect(rivals).toEqual(expect.arrayContaining(lying.map((pos) => pos.join(','))));
+    expect(held.some(({ pos, items }) => Number(pos.split(',')[0]) >= CHUNK && items[0] === stock)).toBe(true);
   });
 
   it('refuses while a built block stands on them', () => {

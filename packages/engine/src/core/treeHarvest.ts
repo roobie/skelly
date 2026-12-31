@@ -17,6 +17,11 @@ export interface StandingTree {
   readonly cells: readonly Vec3[];
 }
 
+interface TreeCell {
+  readonly cell: Vec3;
+  readonly block: number;
+}
+
 const contains = ({ min, max }: BlockBox, cell: Readonly<Vec3>): boolean =>
   cell.every((value, axis) => value >= min[axis]! && value < max[axis]!);
 
@@ -64,7 +69,7 @@ const neighbours = (terrain: CanonicalTerrain, tree: TreePlacement): Set<TreePla
 
 /** Whether another tree writes one of `cells`, or that they can't all be read within `budget`. */
 const overlap = (
-  cells: ReadonlyMap<string, Vec3>,
+  cells: ReadonlyMap<string, TreeCell>,
   others: Iterable<TreePlacement>,
   whole: BlockBox,
   budget: number,
@@ -88,7 +93,7 @@ const overlap = (
 };
 
 /** The cells the placement's boxes fill, or why they can't be told apart from another tree's. */
-const ownCells = (terrain: CanonicalTerrain, tree: TreePlacement, budget: number): Vec3[] | TreeRefusal => {
+const ownCells = (terrain: CanonicalTerrain, tree: TreePlacement, budget: number): TreeCell[] | TreeRefusal => {
   const { minCy, maxCy } = terrain.terrain.scale;
   const whole = envelope(tree.boxes);
   // Past the world's height a tree is clipped, so the cells standing are not all of it.
@@ -99,25 +104,23 @@ const ownCells = (terrain: CanonicalTerrain, tree: TreePlacement, budget: number
   if (spent > budget) {
     return 'unknownExtent';
   }
-  const cells = new Map<string, Vec3>();
+  // Boxes apply in order, so a cell is left holding the last one's block.
+  const cells = new Map<string, TreeCell>();
   for (const box of tree.boxes) {
     for (const cell of boxCells(box)) {
-      cells.set(cell.join(','), cell);
+      cells.set(cell.join(','), { cell, block: box.block });
     }
   }
   return overlap(cells, neighbours(terrain, tree), whole, budget - spent) ?? [...cells.values()];
 };
 
-/**
- * Why the cells no longer are the tree that was planted. Every block change leaves a stamp, so a cell taken away stays
- * counted even when the same block is put back.
- */
-const harm = ({ world }: CanonicalTerrain, cells: readonly Vec3[]): TreeRefusal | undefined => {
-  for (const cell of cells) {
-    if (world.fire.has(cell)) {
+/** Why the cells no longer are the tree that was planted. */
+const harm = (terrain: CanonicalTerrain, cells: readonly TreeCell[]): TreeRefusal | undefined => {
+  for (const { cell, block } of cells) {
+    if (terrain.world.fire.has(cell)) {
       return 'burning';
     }
-    if (world.rubble.get(cell) !== undefined) {
+    if (terrain.getBlock(...cell) !== block) {
       return 'changed';
     }
   }
@@ -125,9 +128,8 @@ const harm = ({ world }: CanonicalTerrain, cells: readonly Vec3[]): TreeRefusal 
 };
 
 /**
- * The one intact standing tree whose trunk is at `aimed`, changing nothing. An unchanged cell of it holds what the tree
- * stamped, since only another tree could have stamped over it: buildings and yards are reserved against trees, rock
- * knobs that would meet one are dropped, and no site adds stamp stages after its trees.
+ * The one intact standing tree whose trunk is at `aimed`, changing nothing. Every cell must hold what the tree left in
+ * it, whoever wrote there since: play, or a terrain stage stamped after the trees.
  */
 export const standingTree = (
   terrain: CanonicalTerrain,
@@ -151,5 +153,5 @@ export const standingTree = (
     return { refusal: cells };
   }
   const refusal = harm(terrain, cells);
-  return refusal ? { refusal } : { tree, cells };
+  return refusal ? { refusal } : { tree, cells: cells.map(({ cell }) => cell) };
 };

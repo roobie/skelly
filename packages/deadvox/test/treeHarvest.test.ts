@@ -3,21 +3,21 @@ import { CanonicalTerrain, installColumn } from '@skelly/engine/internal/core/ca
 import { claimed } from '@skelly/engine/internal/core/capabilities.ts';
 import { compareCodeUnits } from '@skelly/engine/internal/core/codeUnitOrder.ts';
 import { standingTree } from '@skelly/engine/internal/core/treeHarvest.ts';
-import { placeTree, type TreePlacement } from '@skelly/engine/internal/core/vegetation.ts';
-import type { BlockBox } from '@skelly/engine/world';
+import { placeTree, type TreePlacement, vegetationPlacements } from '@skelly/engine/internal/core/vegetation.ts';
+import { gameSeconds } from '@skelly/engine/sim';
 import {
+  type BlockBox,
   CHUNK,
-  Forest,
   makeScale,
+  type SiteTerrainPlan,
   sitePalette,
   type TerrainEvaluator,
-  toChunk,
   type Vec3,
   World,
 } from '@skelly/engine/world';
 import { describe, expect, it } from 'vitest';
 import { baseRegistry } from './baseRegistry.ts';
-import { fixtureTerrain, terrainFor } from './fixtures/terrain.ts';
+import { fixtureTerrain } from './fixtures/terrain.ts';
 
 const registry = baseRegistry();
 const scale = { blockSize: 0.5, minCy: 0, maxCy: 0 };
@@ -34,18 +34,25 @@ const volume = (boxes: readonly BlockBox[]) =>
   boxes.reduce((sum, { min, max }) => sum + (max[0] - min[0]) * (max[1] - min[1]) * (max[2] - min[2]), 0);
 const treeAt = (x: number, z = 8): TreePlacement => placeTree('young', [x, floor + 1, z], prototype);
 
-const terrainWith = (trees: readonly TreePlacement[]) =>
+interface Built {
+  structures?: BlockBox[];
+  stamps?: NonNullable<SiteTerrainPlan['stamps']>;
+  tall?: boolean;
+}
+const terrainWith = (trees: readonly TreePlacement[], { structures = [], stamps = [], tall }: Built = {}) =>
   fixtureTerrain({
-    scale,
+    scale: tall ? { ...scale, maxCy: 1 } : scale,
     blocks: ground,
+    structures,
     site: {
       kind: 'forest-flat',
       data: { floor, bounds: { x0: -CHUNK, x1: 4 * CHUNK, z0: -CHUNK, z1: CHUNK }, trees, litter: ground.grass },
+      stamps,
     },
   });
-const planted = (trees: readonly TreePlacement[]) => {
+const planted = (trees: readonly TreePlacement[], built?: Built) => {
   const world = new World();
-  return { world, canonical: new CanonicalTerrain(world, terrainWith(trees)) };
+  return { world, canonical: new CanonicalTerrain(world, terrainWith(trees, built)) };
 };
 const trunkOf = ({ origin }: TreePlacement): Vec3 => [...origin];
 const withBudget = (fellTreeCells: number) => {
@@ -85,11 +92,10 @@ describe('naming one standing tree', () => {
   });
 
   it('names no tree for foliage, or for tree wood that no placement wrote', () => {
-    const tree = treeAt(8);
-    const { world, canonical } = planted([tree]);
-    canonical.ensureColumn(0, 0);
     const post: Vec3 = [20, floor + 1, 8];
-    world.setBlock(...post, palette.trunk);
+    const { canonical } = planted([treeAt(8)], {
+      structures: [{ min: post, max: [21, floor + 2, 9], block: palette.trunk }],
+    });
     expect(standingTree(canonical, registry, post)).toEqual({ refusal: 'notTree' });
     expect(standingTree(canonical, registry, [6, floor + 4, 6])).toEqual({ refusal: 'notTree' });
   });
@@ -118,13 +124,22 @@ describe('naming one standing tree', () => {
     }
   });
 
-  it('refuses a tree with a leaf taken away and put back', () => {
+  it('refuses a tree a fire has taken a branch from', () => {
     const tree = treeAt(8);
     const { world, canonical } = planted([tree]);
-    const leaf: Vec3 = [6, floor + 4, 6];
-    canonical.ensureCell(...leaf);
-    world.setBlock(...leaf, 0);
-    world.setBlock(...leaf, palette.leaves);
+    const branch: Vec3 = [7, floor + 3, 8];
+    expect(world.fire.ignite(canonical, registry, branch, Number.MAX_SAFE_INTEGER)).toBe(true);
+    const material = registry.blockMaterials.get(registry.blocks[palette.branch]!.material)!;
+    world.fire.tick(canonical, registry, gameSeconds(material.flammability!.burnDurationGameMinutes), 1);
+    expect(world.fire.burning).toBe(false);
+    expect(standingTree(canonical, registry, trunkOf(tree))).toEqual({ refusal: 'changed' });
+  });
+
+  it('refuses a tree a later terrain stage has stamped over', () => {
+    const tree = treeAt(8);
+    const { canonical } = planted([tree], {
+      stamps: [{ kind: 'boxes', boxes: [{ min: [6, floor + 4, 6], max: [7, floor + 5, 7], block: ground.rock }] }],
+    });
     expect(standingTree(canonical, registry, trunkOf(tree))).toEqual({ refusal: 'changed' });
   });
 
@@ -155,16 +170,23 @@ describe('naming one standing tree', () => {
     expect(standingTree(planted([tree]).canonical, registry, trunkOf(tree))).toEqual({ refusal: 'unknownExtent' });
   });
 
-  it.each(['young', 'broadleaf', 'conifer'])("names a generated forest's %s within the content budget", (shape) => {
-    const world = new World();
-    const forest = new Forest(1, registry, makeScale(0.5), 0.25);
-    const canonical = new CanonicalTerrain(world, terrainFor(forest, registry, makeScale(0.5), 1));
-    const found = forest.trees
-      .filter((tree) => tree.shape === shape)
-      .slice(0, 8)
-      .map((tree) => standingTree(canonical, registry, trunkOf(tree)));
-    expect(found.some((result) => 'tree' in result)).toBe(true);
-    expect(found).not.toContainEqual({ refusal: 'unknownExtent' });
+  it.each(['young', 'broadleaf', 'conifer'] as const)('names a generated %s within the content budget', (shape) => {
+    const grown = vegetationPlacements({
+      seed: 1,
+      registry,
+      scale: makeScale(0.5),
+      area: { x0: 0, z0: 0, x1: 2 * CHUNK, z1: CHUNK },
+      density: 1,
+      ground: () => floor,
+      reserved: [],
+      shapeMix: () => [shape],
+    }).slice(0, 8);
+    expect(grown.length).toBeGreaterThan(0);
+    // Each stands alone, so no neighbour decides whether it can be named.
+    for (const tree of grown) {
+      const { canonical } = planted([tree], { tall: true });
+      expect(standingTree(canonical, registry, trunkOf(tree))).toHaveProperty('tree', tree);
+    }
   });
 
   it('names a tree an authored site planted', () => {
@@ -188,13 +210,17 @@ describe('naming one standing tree', () => {
         },
       ],
     });
-    const terrain = terrainFor(site, registry, makeScale(0.5), 73);
+    const [witness] = site.trees;
+    const plan = site.terrain;
+    if (!witness || plan.kind !== 'authored') {
+      throw new Error('The woodland fixture needs an authored tree');
+    }
+    const terrain = fixtureTerrain({
+      scale: makeScale(0.5),
+      blocks: ground,
+      site: { ...plan, data: { ...plan.data, trees: [witness] } },
+    });
     const canonical = new CanonicalTerrain(new World(), terrain);
-    const found = site.trees.slice(0, 8).map((tree) => standingTree(canonical, registry, trunkOf(tree)));
-    const named = found.find((result) => 'tree' in result);
-    expect(named && 'tree' in named && site.trees.includes(named.tree)).toBe(true);
-    expect(terrain.treesInColumn(toChunk(site.trees[0]!.origin[0]), toChunk(site.trees[0]!.origin[2]))).toContain(
-      site.trees[0],
-    );
+    expect(standingTree(canonical, registry, trunkOf(witness))).toHaveProperty('tree', witness);
   });
 });
