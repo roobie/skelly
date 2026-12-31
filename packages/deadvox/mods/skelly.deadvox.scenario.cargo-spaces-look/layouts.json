@@ -19,7 +19,7 @@
       },
       "player": {
         "bearing": 90,
-        "position": [-3, 21.5, 0.5]
+        "position": [0.5, 21.5, 0]
       },
       "terrain": [],
       "tracks": [
@@ -41,7 +41,7 @@
           },
           "open": ["tailgate"],
           "placementKey": "cargoSpacesLook.militaryCargoTruck",
-          "position": [6, 21, 0]
+          "position": [6, 21.5, 0]
         },
         {
           "blueprint": "light_tactical_vehicle",
@@ -54,7 +54,7 @@
           },
           "open": ["tailgate"],
           "placementKey": "cargoSpacesLook.lightTacticalVehicle",
-          "position": [6, 21, 4.5],
+          "position": [6, 21.5, 4.5],
           "stock": {
             "bed_cargo": [
               {

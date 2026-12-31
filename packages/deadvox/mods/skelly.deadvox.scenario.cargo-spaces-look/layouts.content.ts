@@ -6,7 +6,8 @@ const ground = 21;
 const parked = (blueprint: string, key: string, z: number, tank: string) => ({
   blueprint,
   placementKey: `cargoSpacesLook.${key}`,
-  position: [6, ground, z],
+  // Level with the open ground, so the player can stand right at a tail.
+  position: [6, ground + 0.5, z],
   facing: 'n',
   // Fuelled, since an engine does not start on an empty tank.
   liquids: { [tank]: { liquid: 'diesel', volumeMicrolitres: 50_000_000 } },
@@ -55,8 +56,8 @@ export default {
         },
       ],
       actors: [],
-      // By the truck's open tail, off the lots the builds hold level.
-      player: { position: [-3, ground + 0.5, 0.5], bearing: 90 },
+      // At the truck's lowered tailgate, near enough that its cargo floor is in reach.
+      player: { position: [0.5, ground + 0.5, 0], bearing: 90 },
     },
   ],
 };

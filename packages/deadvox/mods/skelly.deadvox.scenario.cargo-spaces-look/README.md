@@ -8,8 +8,9 @@ read_if:
 
 Open the [start](/?start-mod=skelly.deadvox.scenario.cargo-spaces-look#{debug:true,save:true}).
 
-At noon on a hardstand, a few steps behind the open tail of a military cargo truck with an empty cargo space, and beside it a light
-tactical vehicle whose space holds a mixed load. A wrench and a scissor jack lie at your feet. Walk up to a tail to reach its bed. See `layouts.content.ts`.
+At noon on a hardstand, at the lowered tailgate of a military cargo truck with an empty cargo space in reach, and
+beside it a light tactical vehicle whose space holds a mixed load. A wrench and a scissor jack lie at your feet. A space
+is reached where its floor is, so stand at a vehicle's tail to work it. See `layouts.content.ts`.
 
 Try:
 

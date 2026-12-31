@@ -2,7 +2,7 @@ import { day, fixture, fixtureBase, notSiteDefault } from '../../../../tools/con
 
 // On the ground beside the player, so the hands stay free for a load.
 const workTools = ['wrench', 'scissor_jack'].map(
-  (item) => ({ id: item, item, destination: { kind: 'pile', pos: [-6, 43, -1] } }) as const,
+  (item) => ({ id: item, item, destination: { kind: 'pile', pos: [1, 43, 0] } }) as const,
 );
 
 export default {
