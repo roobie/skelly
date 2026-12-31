@@ -577,6 +577,21 @@ describe('a job that needs both heat and a powered machine', () => {
     expect(drawn(f)).toBeCloseTo(watts(MACHINE) * f.elapsed(), -1);
   });
 
+  it('moves neither the work nor the battery when a save takes the next unit of fuel between ticks', () => {
+    const [saved, unsaved] = [false, true].map(() => {
+      const f = onBattery();
+      f.light(2);
+      f.start(FIRE_MILL);
+      // Past the first unit's end and short of the network's next tick, so the next unit is still in the firebox.
+      f.run(UNIT + 2);
+      return f;
+    }) as [Bench, Bench];
+    saved.session.snapshot({ worldId: 'heat-world', characterId: 'miller' });
+    const state = (f: Bench) => ({ elapsed: f.elapsed(), power: f.session.power!.network.snapshot().devices });
+
+    expect(state(saved)).toEqual(state(unsaved));
+  });
+
   it('comes back from a save made within a step the fire ends in', async () => {
     const f = onBattery();
     f.light(3);

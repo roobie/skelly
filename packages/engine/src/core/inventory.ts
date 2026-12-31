@@ -2190,12 +2190,13 @@ export class Inventory {
    * only later aging. `from` is where the subtree is, or undefined while it is in no place.
    */
   private settleFood(item: Item, from: Location | undefined): void {
-    const at = this.foodTime();
-    if (at === undefined) {
-      return;
-    }
     const food = [...subtreeItems(item)].filter((node) => node.foodExposure);
     if (food.length === 0) {
+      return;
+    }
+    // Asked only for food, as it brings power to now: fuel taken by a fire must leave the network where it is.
+    const at = this.foodTime();
+    if (at === undefined) {
       return;
     }
     const root = from && this.rootOf(from);
