@@ -23,12 +23,12 @@ export interface JobHeat {
 }
 
 /**
- * Game milliseconds by which parts of a second added up may fall short of the whole, which must not put a job's end a
- * millisecond past the supply or fire that ends with it.
+ * Game seconds by which credited parts of a second added up may fall short of the whole, which must not put a job's end
+ * a millisecond past the supply or fire that ends with it.
  */
-const ROUNDING_MILLISECONDS = 0.001;
+const ROUNDING_SECONDS = 1e-7;
 const jobLeft = (job: MachineJob): number =>
-  Math.ceil((job.duration - job.elapsed) * POWER_UNITS.gameMillisecondsPerGameSecond - ROUNDING_MILLISECONDS);
+  Math.ceil((job.duration - job.elapsed) * POWER_UNITS.gameMillisecondsPerGameSecond);
 
 /**
  * The share of the network's work that moves jobs: those on a machine and those that need heat. A machine asks for power
@@ -100,10 +100,9 @@ export class MachineWork implements PowerWork {
 
   private credit(job: MachineJob, elapsedGameMilliseconds: number): void {
     // Whole milliseconds reach the end exactly, whatever fraction of one the job had left.
+    const worked = job.elapsed + elapsedGameMilliseconds / POWER_UNITS.gameMillisecondsPerGameSecond;
     job.elapsed =
-      elapsedGameMilliseconds >= jobLeft(job)
-        ? job.duration
-        : job.elapsed + elapsedGameMilliseconds / POWER_UNITS.gameMillisecondsPerGameSecond;
+      elapsedGameMilliseconds >= jobLeft(job) || job.duration - worked <= ROUNDING_SECONDS ? job.duration : worked;
     this.moved();
   }
 }

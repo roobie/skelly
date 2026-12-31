@@ -37,6 +37,7 @@ const SUN = 'heat_fixture_sun';
 const SUN_WATTS = 1800;
 /** Heat alone, by hand. */
 const ROAST = 'heat_fixture_roast';
+const SLIVER = 'heat_fixture_sliver';
 /** Heat and the powered machine together. */
 const FIRE_MILL = 'heat_fixture_fire_mill';
 /** Heat only the kiln gives. */
@@ -76,6 +77,8 @@ const content: Registry = overlayContent(
     ...machineContent,
     recipes: new Map(machineContent.recipes)
       .set(ROAST, recipe(ROAST, ROAST_SECONDS, { heat: { level: 1 } }))
+      // Half a microsecond longer than the roast.
+      .set(SLIVER, recipe(SLIVER, ROAST_SECONDS + 0.000_000_5, { heat: { level: 1 } }))
       .set(FIRE_MILL, recipe(FIRE_MILL, MILL_SECONDS, { heat: { level: 1 }, workstation: 'fixture_machine' }))
       .set(SMELT, recipe(SMELT, ROAST_SECONDS, { heat: { level: 2 } })),
   },
@@ -186,7 +189,7 @@ const bench = ({
               power: { ...supplier.power!, fuelLitres: litres },
             }),
           },
-    recipes: [ROAST, FIRE_MILL, SMELT],
+    recipes: [ROAST, FIRE_MILL, SMELT, SLIVER],
     pieces,
     extra,
     ...(startAt === undefined ? {} : { startAt }),
@@ -348,6 +351,18 @@ describe('a recipe that needs heat alone', () => {
     }
     f.run(UNIT);
     expect(f.planks()).toBe(1);
+
+    // Rounding forgives what adding up loses, never what a job's own length asks for.
+    const longer = bench();
+    longer.light(units);
+    longer.start(SLIVER);
+    const whole = Math.floor(longer.work().duration * 1000) / 1000;
+    longer.run(whole);
+    longer.session.inventory.settlePower();
+    expect(longer.elapsed()).toBeCloseTo(whole, 4);
+    expect(longer.elapsed()).toBeLessThan(longer.work().duration);
+    longer.run(UNIT);
+    expect(longer.planks()).toBe(1);
   });
 });
 
