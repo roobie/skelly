@@ -269,6 +269,21 @@ describe('a recipe that needs heat alone', () => {
     expect(f.session.sim.calendar - from).toBeCloseTo(left, -0.5);
   });
 
+  it('keeps the time worked up to the moment the fire is put out', () => {
+    const f = bench();
+    f.light(3);
+    f.start(ROAST);
+    // To a tick of the network, then half way to the next, which would otherwise move the job.
+    const tick = f.session.sim.clock.ratio;
+    const sinceTick = tick / 2;
+    f.run(8 * tick);
+    const before = f.elapsed();
+    f.run(sinceTick);
+    expect(f.session.survival.setFire(f.session.entities.atOrigin(stove.pos)!, false)).toBeUndefined();
+
+    expect(f.elapsed()).toBeCloseTo(before + sinceTick, 2);
+  });
+
   it('goes on when one of two fires goes out', () => {
     const f = bench({ pieces: [stove, otherStove] });
     f.light(2);
