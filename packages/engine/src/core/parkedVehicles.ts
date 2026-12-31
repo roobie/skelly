@@ -11,7 +11,7 @@ import { keepsAllItMustLose, mostItCouldLose } from './vehicleState.ts';
 
 type ParkedVehicle = Pick<
   LayoutVehicle,
-  'blueprint' | 'placementKey' | 'wear' | 'liquids' | 'charge' | 'open' | 'removed' | 'state'
+  'blueprint' | 'placementKey' | 'wear' | 'liquids' | 'charge' | 'open' | 'stock' | 'removed' | 'state'
 >;
 
 /** Why a parked vehicle's fitted vessel cannot hold what its placement fills it with, if it cannot. */
@@ -39,7 +39,7 @@ const liquidIssue = (
  * state loses what rests on a part with it, as its draw has it, so only one the placement also keeps is refused.
  */
 const removedIssues = (
-  vehicle: Pick<ParkedVehicle, 'wear' | 'liquids' | 'charge' | 'open' | 'removed' | 'state'>,
+  vehicle: Pick<ParkedVehicle, 'wear' | 'liquids' | 'charge' | 'open' | 'stock' | 'removed' | 'state'>,
   blueprint: { readonly id: string; readonly fittings: readonly VehicleFittingDef[] },
 ): [path: string, message: string][] => {
   const removed = vehicle.removed ?? [];
@@ -49,6 +49,7 @@ const removedIssues = (
     ['filled', Object.keys(vehicle.liquids ?? {})],
     ['charged', Object.keys(vehicle.charge ?? {})],
     ['open', vehicle.open ?? []],
+    ['stocked', Object.keys(vehicle.stock ?? {})],
   ] as const;
   const issues = removed.flatMap((fittingId, index): [string, string][] => {
     const path = `.removed[${index}]`;
@@ -169,6 +170,19 @@ const vehicleIssues = (registry: Registry, vehicle: ParkedVehicle): [path: strin
         return [[`.open[${index}]`, missing(fittingId)]];
       }
       return registry.items.get(part)?.vehicle?.opening ? [] : [[`.open[${index}]`, `"${part}" does not open`]];
+    }),
+    ...Object.entries(vehicle.stock ?? {}).flatMap(([fittingId, entries]): [string, string][] => {
+      const fitting = blueprint.fittings.find(({ id }) => id === fittingId);
+      const path = `.stock.${fittingId}`;
+      if (!fitting) {
+        return [[path, missing(fittingId)]];
+      }
+      if (!(fitting.cargo || registry.items.get(fitting.part)?.container)) {
+        return [[path, `"${fitting.part}" holds no items`]];
+      }
+      return entries.flatMap(({ item }): [string, string][] =>
+        registry.items.has(item) ? [] : [[path, `no item "${item}"`]],
+      );
     }),
     ...removedIssues(vehicle, blueprint),
     ...wholenessProblems(registry, blueprint.id).map((why): [string, string] => [
