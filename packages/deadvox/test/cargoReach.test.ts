@@ -1,3 +1,4 @@
+import { sizedAs } from '@skelly/engine/internal/core/cargoSpace.ts';
 import { coreMessage } from '@skelly/engine/internal/core/coreText.ts';
 import { playerTuning } from '@skelly/engine/internal/core/playerTuning.ts';
 import { cargoAccess, stanceChests } from '@skelly/engine/internal/core/reach.ts';
@@ -204,16 +205,10 @@ describe('reaching a cargo space', () => {
     const van = park('box_van', ['box_cargo']);
     const { inventory, id } = van;
     const spare = inventory.create('cargo_space', 1);
-    spare.cargo = [6, 4, 6];
-    spare.pockets = [[]];
+    const cells = [6, 4, 6] as const;
     const floor = van.partOf('box_floor').boxes;
-    const [region] = legalAddonPlacements(registry, spare, inventory.vehicles.get(id)!);
-    const placement = sizedPlacement(
-      inventory,
-      id,
-      { support: region!.support, at: region!.cells[0]!.at },
-      spare.cargo,
-    );
+    const [region] = legalAddonPlacements(registry, sizedAs(spare, [...cells]), inventory.vehicles.get(id)!);
+    const placement = sizedPlacement(inventory, id, { support: region!.support, at: region!.cells[0]!.at }, cells);
     expect(inventory.add(spare, { kind: 'hand', side: 'right' })).toBe(true);
     const refusal = () =>
       van.runtime.session.crafting.previewPartService({
