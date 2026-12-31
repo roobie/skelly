@@ -2,6 +2,7 @@ import { actionText } from '@skelly/engine/internal/core/actionText.ts';
 import { coreMessage } from '@skelly/engine/internal/core/coreText.ts';
 import { type FurnitureMover, ruinFurniture } from '@skelly/engine/internal/core/furnitureMove.ts';
 import { lightFire, putOutFire } from '@skelly/engine/internal/core/heat.ts';
+import { quickbarTake } from '@skelly/engine/internal/core/options.ts';
 import {
   addItemToBounds,
   addPlacedToBounds,
@@ -12,11 +13,12 @@ import { buildWorldClosureInput } from '@skelly/engine/internal/core/reachabilit
 import { checkSourceSinkLints } from '@skelly/engine/internal/core/reachability/sourceSinks.ts';
 import { Inventory } from '@skelly/engine/inventory';
 import type { SaveSnapshot } from '@skelly/engine/save';
-import { createSession, IDLE } from '@skelly/engine/session';
+import { createCommandRouter, createSession, IDLE } from '@skelly/engine/session';
 import type { BlockEntity } from '@skelly/engine/world';
 import { CHUNK, Chunk, makeScale, World } from '@skelly/engine/world';
 import { describe, expect, it } from 'vitest';
 import { baseContentSources, stackActorFigureFiles } from './baseContentFiles.ts';
+import { routerPorts } from './commandRouterPorts.ts';
 import { buildFixtureRegistry } from './economyFixtures.ts';
 
 const WOOD = 'fire_fixture_wood';
@@ -24,6 +26,7 @@ const COAL = 'fire_fixture_coal';
 const STONE = 'fire_fixture_stone';
 const STARTER = 'fire_fixture_starter';
 const STOVE = 'fire_fixture_stove';
+const CABINET = 'fire_fixture_cabinet';
 /** One unit of either fixture fuel, in game milliseconds. */
 const UNIT = 30_000;
 const FIXTURE_UNIT_GAME_MINUTES = UNIT / 60_000;
@@ -43,21 +46,23 @@ const stoveDef = {
   heatSource: { level: 1, pocket: 0, fuels: ['wood'] },
   ruin: { debris: [] },
 };
-const fixture = (items: readonly object[]) =>
-  buildFixtureRegistry([...baseContentSources(), { source: 'fire-fixture', data: { items, furniture: [stoveDef] } }]);
-const { registry, issues } = fixture([
-  fuel(WOOD, 'wood'),
-  fuel(COAL, 'charcoal'),
-  plain(STONE),
-  {
-    id: STARTER,
-    name: 'Fixture starter',
-    category: 'tool',
-    size: [1, 1],
-    weight: 1,
-    igniter: { capacity: 2, perIgnition: 1 },
-  },
-]);
+/** Searchable furniture that is no heat source. */
+const cabinetDef = { ...stoveDef, id: CABINET, name: 'Fixture cabinet', heatSource: undefined };
+const fixture = (items: readonly object[], limits: object = {}) => {
+  const stove = { ...stoveDef, container: { ...stoveDef.container, ...limits } };
+  const furniture = [stove, cabinetDef];
+  return buildFixtureRegistry([...baseContentSources(), { source: 'fire-fixture', data: { items, furniture } }]);
+};
+const starterDef = {
+  id: STARTER,
+  name: 'Fixture starter',
+  category: 'tool',
+  size: [1, 1],
+  weight: 1,
+  igniter: { capacity: 2, perIgnition: 1 },
+};
+const fixtureItems = [fuel(WOOD, 'wood'), fuel(COAL, 'charcoal'), plain(STONE), starterDef];
+const { registry, issues } = fixture(fixtureItems);
 if (issues.length > 0) {
   throw new Error(JSON.stringify(issues));
 }
@@ -162,6 +167,12 @@ const play = (restore?: Readonly<SaveSnapshot>) => {
   };
 };
 
+type Game = ReturnType<typeof play>;
+const routerFor = ({ session }: Game) =>
+  createCommandRouter(
+    routerPorts({ registry, session: () => session, inventory: () => session.inventory, sim: () => session.sim }),
+  );
+
 describe('lighting a stove', () => {
   const { survival } = actionText(registry);
 
@@ -180,7 +191,10 @@ describe('lighting a stove', () => {
       expect(game.setFire(true)).toBeUndefined();
     }
     if (starter === 'spent') {
-      item!.charges = 0;
+      for (let use = 0; use < starterDef.igniter.capacity; use += 1) {
+        expect(game.setFire(true)).toBeUndefined();
+        expect(game.setFire(false)).toBeUndefined();
+      }
     }
     const before = { charges: item?.charges, fuel: count(game.session.inventory, WOOD), fire: game.stove().fire?.lit };
     expect(game.setFire(true)).toBe(says);
@@ -211,6 +225,42 @@ describe('lighting a stove', () => {
       expect(moved.ok ? undefined : moved.reason).toBe(coreMessage(registry, 'unsuitableFuel'));
       expect(inventory.consume(item)).toBe(true);
     }
+  });
+
+  it.each([true, false])('refuses a command to set lit=%s on furniture that is no heat source', (lit) => {
+    const game = play();
+    game.hold(STARTER, 'right');
+    const cabinet = game.session.inventory.furnish({ type: CABINET, pos: [-1, 1, 0], size: [1, 1, 1], facing: 'n' })!;
+    const command = { kind: 'furniture.fire' as const, entityUid: cabinet.uid, lit };
+    expect(routerFor(game).applyScreenCommand(command)).toBe(coreMessage(registry, 'gone'));
+    expect(cabinet.fire).toBeUndefined();
+  });
+
+  it.each([
+    {
+      through: 'the wield command',
+      take: (game: Game, itemUid: number) =>
+        routerFor(game).applyScreenCommand({ kind: 'inventory.wield-or-pocket', itemUid, feet: [0, 1, 0] }),
+    },
+    {
+      through: 'a quickbar take',
+      take: (game: Game, itemUid: number) =>
+        quickbarTake(game.session.inventory, game.session.queue, game.session.inventory.itemByUid(itemUid)!),
+    },
+  ])('refuses, through $through, a unit that burnt before the heat tick reached it', ({ take }) => {
+    const game = play();
+    game.stock(2);
+    // Both hands full, so a take has to plan a displacement around the item it was asked for.
+    game.hold(STARTER, 'right');
+    game.hold(STONE, 'left');
+    expect(game.setFire(true)).toBeUndefined();
+    const { uid } = game.stove().pockets![0]![0]!.item;
+    // Past the first unit's burn, short of the next whole second the fires are stepped on.
+    game.advance(UNIT / 8000 + 0.05);
+    expect(count(game.session.inventory, WOOD)).toBe(1);
+    expect(take(game, uid)).toBe(coreMessage(registry, 'gone'));
+    expect(count(game.session.inventory, WOOD)).toBe(0);
+    expect(game.session.queue.busy).toBe(false);
   });
 
   it('refuses a stove out of reach', () => {
@@ -378,26 +428,43 @@ describe('solid fuel content', () => {
   });
 
   it.each([
+    { cannot: 'accepts only other items', limits: { accepts: [STONE] } },
+    { cannot: 'holds less than one unit weighs', limits: { maxMassGrams: 0.5 } },
+  ])('neither passes nor credits a stove whose firebox $cannot', ({ limits }) => {
+    const { issues: refusals } = fixture(fixtureItems, limits);
+    expect(refusals.map(({ path }) => path)).toContainEqual(expect.stringContaining('heatSource.fuels'));
+    // A refused stove is left out of its registry, so the closure is asked about the same limits put on the good one.
+    const stove = registry.furniture.get(STOVE)!;
+    const limited = { ...stove, container: { ...stove.container!, ...limits } };
+    const unfit = { ...registry, furniture: new Map(registry.furniture).set(STOVE, limited) };
+    expect(burningUses(unfit, { fuelType: WOOD, igniter: true, stove: true })).toBe(false);
+  });
+
+  it.each([
     { fuelType: WOOD, igniter: true, stove: true, used: true },
     { fuelType: COAL, igniter: true, stove: true, used: false },
     { fuelType: WOOD, igniter: false, stove: true, used: false },
     { fuelType: WOOD, igniter: true, stove: false, used: false },
   ])('counts $fuelType used by burning only with a stove that takes it and an igniter ($igniter, $stove)', (row) => {
-    const reg = { ...registry, recipes: new Map() };
-    const bounds = createWorldBounds();
-    if (row.stove) {
-      addPlacedToBounds(bounds, { furniture: STOVE, count: 1, removable: false, nonEssential: true, origin: 't' });
-    }
-    for (const type of [row.fuelType, ...(row.igniter ? [STARTER] : [])]) {
-      addItemToBounds(bounds, { type, count: 1, minCondition: 1, maxCondition: 1, origin: 't' });
-    }
-    const closure = computeClosure(buildWorldClosureInput({ registry: reg, bounds, startingKnownRecipes: new Set() }));
-    const orphaned = checkSourceSinkLints(reg, { bounds, closure }).some(
-      ({ code, path }) => code === 'orphan-source' && path === `items:${row.fuelType}`,
-    );
-    expect(orphaned).toBe(!row.used);
+    expect(burningUses(registry, row)).toBe(row.used);
   });
 });
+
+/** Whether the validator finds a use for the fuel in a world holding it and what `has` names. */
+function burningUses(base: typeof registry, has: { fuelType: string; igniter: boolean; stove: boolean }): boolean {
+  const reg = { ...base, recipes: new Map() };
+  const bounds = createWorldBounds();
+  if (has.stove) {
+    addPlacedToBounds(bounds, { furniture: STOVE, count: 1, removable: false, nonEssential: true, origin: 't' });
+  }
+  for (const type of [has.fuelType, ...(has.igniter ? [STARTER] : [])]) {
+    addItemToBounds(bounds, { type, count: 1, minCondition: 1, maxCondition: 1, origin: 't' });
+  }
+  const closure = computeClosure(buildWorldClosureInput({ registry: reg, bounds, startingKnownRecipes: new Set() }));
+  return !checkSourceSinkLints(reg, { bounds, closure }).some(
+    ({ code, path }) => code === 'orphan-source' && path === `items:${has.fuelType}`,
+  );
+}
 
 /** Lights the bench's stove, as an admitted command does once it has spent the ignition. */
 function lightOn(fire: ReturnType<typeof bench>): boolean {

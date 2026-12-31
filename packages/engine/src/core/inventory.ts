@@ -52,7 +52,7 @@ import {
 } from './food.ts';
 import { furnitureSurfacePosition } from './furnitureSurface.ts';
 import { settleFires, takesAsFuel } from './heat.ts';
-import { type Holder, holderRefusal, instanceName, packed } from './holders.ts';
+import { containerRefusal, holderRefusal, instanceName, packed } from './holders.ts';
 import { type HousingPart, type HousingSlotView, housingBlueprint, slotAccepts } from './housing.ts';
 import { PILE_GRID } from './inventoryScale.ts';
 import {
@@ -4268,46 +4268,33 @@ export class Inventory {
       : undefined;
   }
 
-  /** What the container's content declares it admits: some types or forms, and at most so much in all pockets. */
   private admissionRefusal(
     item: Item,
     container: ItemDef['container'],
     coming: { held: readonly (readonly Placed[])[]; count: number; leaving: readonly Item[] },
   ): string | undefined {
-    if (container?.accepts && !container.accepts.includes(item.type)) {
-      return coreMessage(this.registry, 'containerAcceptsOnly', {
-        items: container.accepts.map((type) => defOf(this.registry, type).name.toLowerCase()).join(', '),
-      });
-    }
     const held = coming.held.flat().map(({ item: placed }) => placed);
-    const inside = held.filter((placed) => !coming.leaving.includes(placed));
-    const holds = container?.holds;
-    const holder = holds && this.holderAdmissionRefusal(holds, item, { inside, refilling: !held.includes(item) });
-    if (holder) {
-      return holder;
+    const refusal = containerRefusal(this.registry, container, item, { ...coming, held });
+    switch (refusal?.kind) {
+      case undefined:
+        return undefined;
+      case 'accepts':
+        return coreMessage(this.registry, 'containerAcceptsOnly', {
+          items: refusal.types.map((type) => defOf(this.registry, type).name.toLowerCase()).join(', '),
+        });
+      case 'form':
+        return coreMessage(this.registry, 'containerAcceptsOnly', {
+          items: container!.holds!.forms.map((form) => this.registry.forms.get(form)!.name.toLowerCase()).join(', '),
+        });
+      case 'otherKind':
+        return coreMessage(this.registry, 'holderHoldsOther', {
+          item: defOf(this.registry, refusal.holding).name.toLowerCase(),
+        });
+      case 'noRefill':
+        return coreMessage(this.registry, 'holderNoRefill');
+      default:
+        return coreMessage(this.registry, 'containerFull');
     }
-    return coming.count > containerRoom(this.registry, container, inside, item)
-      ? coreMessage(this.registry, 'containerFull')
-      : undefined;
-  }
-
-  private holderAdmissionRefusal(
-    holds: Holder,
-    item: Item,
-    { inside, refilling }: { inside: readonly Item[]; refilling: boolean },
-  ): string | undefined {
-    const refusal = holderRefusal(this.registry, holds, item, inside);
-    if (refusal?.kind === 'form') {
-      return coreMessage(this.registry, 'containerAcceptsOnly', {
-        items: holds.forms.map((form) => this.registry.forms.get(form)!.name.toLowerCase()).join(', '),
-      });
-    }
-    if (refusal?.kind === 'otherKind') {
-      return coreMessage(this.registry, 'holderHoldsOther', {
-        item: defOf(this.registry, refusal.holding).name.toLowerCase(),
-      });
-    }
-    return holds.refill === false && refilling ? coreMessage(this.registry, 'holderNoRefill') : undefined;
   }
 
   /** A stowage slot pocket's own rule, beside what its container admits. */

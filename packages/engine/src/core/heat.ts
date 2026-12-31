@@ -1,7 +1,8 @@
 import type { BlockEntity } from './blockEntities.ts';
 import type { FurnitureDef, ItemDef, Registry } from './content.ts';
+import { containerRefusal } from './holders.ts';
 import type { Inventory } from './inventory.ts';
-import { defOf, type Item } from './items.ts';
+import { couldFit, defOf, type Item, ItemFactory } from './items.ts';
 import { chargeOf } from './lights.ts';
 
 /**
@@ -23,16 +24,22 @@ type HeatSource = NonNullable<FurnitureDef['heatSource']>;
 export const takesAsFuel = (source: HeatSource, def: ItemDef): boolean =>
   def.fuel !== undefined && source.fuels.includes(def.fuel.kind);
 
-/** Whether the piece's firebox takes a unit of `def`: a kind it burns, small enough to go in. */
-export const fitsFirebox = (furniture: FurnitureDef, def: ItemDef): boolean => {
+/** Whether the piece's empty firebox admits one unit of `def`: a kind it burns, within its container's limits. */
+export const fitsFirebox = (registry: Registry, furniture: FurnitureDef, def: ItemDef): boolean => {
   const source = furniture.heatSource;
   const grid = source && furniture.container?.pockets[source.pocket]?.grid;
   if (!(grid && takesAsFuel(source, def))) {
     return false;
   }
-  const [w, h] = grid;
-  const [iw, ih] = def.size;
-  return (iw <= w && ih <= h) || (ih <= w && iw <= h);
+  // Content validation asks this of items it may be about to reject, which can't be made or weighed.
+  try {
+    const unit = new ItemFactory(1).create(registry, def.id);
+    const [w, h] = grid;
+    const coming = { held: [], count: 1, leaving: [] };
+    return couldFit(registry, { w, h }, unit) && !containerRefusal(registry, furniture.container, unit, coming);
+  } catch {
+    return false;
+  }
 };
 
 /** The firebox's fuel in the order it burns. A piece being worked on waits. */

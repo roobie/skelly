@@ -1050,7 +1050,7 @@ const buildFurnitureAndBoardingOps = (input: OperationBuildInput, fittedIndex: F
 /** Burning is an end use of the fuel: it needs the heat source standing and something to light it, and mints nothing. */
 const buildFuelBurnOps = (registry: Registry): Operation[] =>
   [...registry.furniture.values()].flatMap((furniture) => {
-    const fuels = [...registry.items.values()].filter((item) => fitsFirebox(furniture, item));
+    const fuels = [...registry.items.values()].filter((item) => fitsFirebox(registry, furniture, item));
     return fuels.length === 0
       ? []
       : [

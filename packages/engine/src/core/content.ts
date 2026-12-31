@@ -906,7 +906,7 @@ const checkFurnitureHeat = (registry: Registry, furniture: FurnitureDef, report:
     report('furniture', furniture.id, '.heatSource.pocket', 'must name a grid pocket of this furniture');
     return;
   }
-  if (![...registry.items.values()].some((item) => fitsFirebox(furniture, item))) {
+  if (![...registry.items.values()].some((item) => fitsFirebox(registry, furniture, item))) {
     report('furniture', furniture.id, '.heatSource.fuels', 'no fuel of these kinds fits the firebox');
   }
 };

@@ -743,9 +743,18 @@ const queueQuickbarStows = (
   return { queued, unable };
 };
 
+/** Settles before a take is planned; a fire may burn the very item asked for. */
+const settledGone = (inv: Inventory, item: Item): string | undefined => {
+  inv.settleStanding();
+  return inv.itemByUid(item.uid) ? undefined : coreMessage(inv.registry, 'gone');
+};
+
 /** Quickbar tap: stow what fits without dropping anything, then take only with free hands. */
 export const quickbarTake = (inv: Inventory, queue: HandlingQueue, item: Item): string | undefined => {
-  inv.settleStanding();
+  const gone = settledGone(inv, item);
+  if (gone) {
+    return gone;
+  }
   const side = quickbarHand(inv, item);
   const both = takesBothHands(inv.registry, item);
   const needs: HandSide[] = both ? [...SIDES] : [side];
@@ -951,7 +960,10 @@ const wieldTwoHanded = (inv: Inventory, queue: HandlingQueue, item: Item, feet: 
 
 /** Probe without queuing displacements: a failed wield must not move anything before the pocket fallback. */
 export const wieldOrPocket = (inv: Inventory, queue: HandlingQueue, item: Item, feet: Vec3): string | undefined => {
-  inv.settleStanding();
+  const gone = settledGone(inv, item);
+  if (gone) {
+    return gone;
+  }
   const planned = planningCopy(inv);
   const candidate = planned.itemByUid(item.uid)!;
   const wieldRefusal = toHands(planned, new HandlingQueue(planned), candidate, feet);

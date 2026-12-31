@@ -540,6 +540,7 @@ export class Survival {
     const text = this.text.survival;
     const refusal =
       this.sim.body.actionRefusal ??
+      (inventory.entities.defOf(entity).heatSource ? undefined : coreMessage(registry, 'gone')) ??
       inventory.entities.useRefusal(entity) ??
       (inventory.canReachEntity(entity) ? undefined : coreMessage(registry, 'tooFar'));
     if (refusal) {
