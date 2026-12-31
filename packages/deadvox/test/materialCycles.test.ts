@@ -564,6 +564,15 @@ describe('exact material cycle solver', () => {
       return ops;
     };
     const maxBigIntBits = 8192;
+    const observedBitLength = (str: string, radix?: number): number => {
+      if (radix !== 2 && radix !== 16) {
+        return 0;
+      }
+      const unsigned = str.startsWith('-') ? str.slice(1) : str;
+      return radix === 2
+        ? unsigned.length
+        : (unsigned.length - 1) * 4 + (32 - Math.clz32(Number.parseInt(unsigned[0]!, 16)));
+    };
     const measureCoprime = (count: number) => {
       const ops = buildCoprimeGraph(count);
       const originalToString = BigInt.prototype.toString;
@@ -571,13 +580,12 @@ describe('exact material cycle solver', () => {
       let largeBitChecks = 0;
       BigInt.prototype.toString = function (radix?: number) {
         const str = originalToString.call(this, radix);
-        if (radix === 2) {
-          if (str.length > maxObservedBits) {
-            maxObservedBits = str.length;
-          }
-          if (str.length > 64) {
-            largeBitChecks += 1;
-          }
+        const bits = observedBitLength(str, radix);
+        if (bits > maxObservedBits) {
+          maxObservedBits = bits;
+        }
+        if (bits > 64) {
+          largeBitChecks += 1;
         }
         return str;
       };
