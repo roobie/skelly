@@ -1,6 +1,7 @@
 ---
 read_if:
   - you add a vehicle part, capability or vehicle blueprint to content
+  - you change how a cargo space or its load is reached
   - you add a mount, or change which parts fit a vehicle's place or why one is refused
   - you change vehicle exports, the content vehicle loader or saved vehicle state
   - you start the vehicle slice proper, such as driving, wheel roll, moving parts, wear or vehicle rendering
@@ -361,7 +362,8 @@ A flat or missing battery is made good from another car, so a battery comes off 
 bonnet is a kind of part too, and one with no hinge comes off, so no battery is ever out of reach. A shut bonnet keeps
 the place under it out of reach, the battery in it or out, at the start of a job, on going on and at its end. Which
 bonnet lies over a battery's tray is written on the battery's place and checked against the models' own boxes, so it
-cannot drift from what the player sees. Reach stays the vehicle's, as for every part job. See
+cannot drift from what the player sees. Reach stays the vehicle's, as for every part job but a cargo space's
+([Reaching a cargo space](#reaching-a-cargo-space)). See
 `packages/engine/src/core/vehicleBlueprint.ts`, `coverIssues`, and `packages/engine/src/core/vehiclePartJob.ts`,
 `coverRefusal`.
 
@@ -490,6 +492,28 @@ Off its vehicle a cargo space is for moving a load, not for storing one, or it w
   when no ground will take it, as is cancelling a fitting. A space that lands under a car could not be got at again.
 
 A save holding a space in a state these rules can't produce is refused.
+
+### Reaching a cargo space
+
+A load lies in the open on its floor, so it is reached only through an opening: judged like a locker, by any part of the
+vehicle, it would be taken through the closed side of a truck. So a cargo space is in reach when some point just over
+its floor, inside its reserved room, is within the reach limit along a line clear of this vehicle's own pieces as they
+stand, of other vehicles, of terrain and of furniture. A shut door or tailgate therefore blocks, while an open one, a
+missing one or a window hole is an opening, and a low side can be reached over.
+
+- **One answer for everything.** Its contents and whatever they hold, moving or drawing them, crafting from them and the
+  work that fits, removes or lightens the space all ask `packages/engine/src/core/reach.ts`, `cargoAccess`. A space not
+  yet fitted has no room to ask about, so fitting it asks the floor it goes on.
+- **Part of a long floor is enough** for the whole space on it, because the player leans and rummages.
+- **Every other hold keeps the build's rule.** A locker, rack or seat has its own door or is built to be worked from
+  where it shows.
+- **A few points are aimed at, not every cell,** because reach is rebuilt as the player walks. An opening that shows only
+  floor between those points is missed; see `packages/engine/src/core/reach.ts`, `aimPoints`.
+- **The line starts at the chest,** so a floor higher than the chest hides its own surface from the ground, and that space
+  is reached only from the bed or from higher ground.
+
+A refusal says the space is shut away when only the vehicle's own pieces stand across a line within reach, and too far
+otherwise.
 
 ### Parked vehicles hold level ground
 

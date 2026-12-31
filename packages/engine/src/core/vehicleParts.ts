@@ -1,7 +1,7 @@
 import type { ModelBox } from '@skelly/thing-core/schema';
 import { boxColumns, ColumnIndex } from './columnIndex.ts';
 import type { Registry } from './content.ts';
-import type { ConvexPiece } from './convexQuery.ts';
+import { type ConvexPiece, rayConvex } from './convexQuery.ts';
 import { CHUNK, type Vec3 } from './coords.ts';
 import type { VehicleInstances } from './vehicleInstances.ts';
 import {
@@ -179,6 +179,18 @@ export class VehicleParts {
   /** The convex pieces one build's parts and their kit block with, in world metres; none for an unknown build. */
   hullsOf(vehicleId: number): readonly ConvexPiece[] {
     return this.buildOf(vehicleId)?.hulls() ?? NO_HULLS;
+  }
+
+  /**
+   * Whether a piece of one build, standing or not, stands across the segment from `origin` to `reach` lengths of
+   * `direction` on, in world metres. A piece holding the origin, as the seat under a rider does, is not across it.
+   */
+  crosses(vehicleId: number, origin: Readonly<Vec3>, direction: Readonly<Vec3>, reach: number): boolean {
+    return (this.buildOf(vehicleId)?.runs() ?? []).some(
+      (run) =>
+        crosses(run.bounds, origin, direction, reach) &&
+        run.placed().some(({ piece }) => (rayConvex(origin, direction, piece, reach)?.distance ?? 0) > 0),
+    );
   }
 
   /** The builds whose bounds meet a box in world metres, by ascending id. */

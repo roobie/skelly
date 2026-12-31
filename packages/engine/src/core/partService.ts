@@ -77,7 +77,7 @@ export type PreviewVerdicts = Map<string, string | undefined>;
  */
 export interface PartHosts<Site extends PlannedPartSite = PlannedPartSite> {
   /** Whether the host can take the job now: it stands, holds no other job and is in reach. Asked before anything moves. */
-  takes: (site: Site) => boolean;
+  takes: (site: Site, part: string) => boolean;
   /** Puts the new job's work item on its host. */
   hold: (site: Site, work: Item) => void;
   /** The begun job with the host its work item lies on; undefined once it lies on none. */
@@ -96,7 +96,7 @@ export const partHostsBySite = (bySite: {
   // Each call hands a host only sites of its own kind, which the types of a lookup by kind cannot say.
   const host = (kind: PartJobSite['kind']) => bySite[kind] as unknown as PartHosts;
   return {
-    takes: (site) => host(site.kind).takes(site),
+    takes: (site, part) => host(site.kind).takes(site, part),
     hold: (site, work) => host(site.kind).hold(site, work),
     hosted: (work, payload) => host(payload.site.kind).hosted(work, payload),
     refusal: (job, context) => host(job.site.kind).refusal(job, context),

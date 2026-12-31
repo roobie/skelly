@@ -119,6 +119,7 @@ import { countText, volumeText } from './numberText.ts';
 import { type PartHosts, type PartServicePlan, savedSite } from './partService.ts';
 import { Rng } from './random.ts';
 import type { SolidAt } from './raycast.ts';
+import type { CargoReach, CargoSpot } from './reach.ts';
 import { type CellDisassemblyPlan, type RubbleClearing, rubbleClearWork } from './rubble.ts';
 import type { VehicleFittingDef, WearSlot } from './schema.ts';
 import type { FurnitureSpawn } from './site.ts';
@@ -674,6 +675,8 @@ export class Inventory {
    * player's position and the vehicle's parts.
    */
   canReachVehicle: (vehicleId: number, fittingId?: string) => boolean = () => true;
+  /** Whether a cargo space, fitted or to be fitted, is within reach (`reach.ts`, `cargoAccess`). */
+  cargoReach: (vehicleId: number, spot: CargoSpot) => CargoReach = () => 'reached';
   /** Whether a cap that fills the fitted tank `tankId` is within reach; a fitted tank is reached only there. */
   canReachFiller: (vehicleId: number, tankId: string) => boolean = () => true;
   /** Whether a piece of furniture is within reach. */
@@ -2574,7 +2577,7 @@ export class Inventory {
     const source = this.placeOf(from);
     const destination = this.targetPlace(target);
     if (!(this.reachable(source) && (this.reachable(destination) || this.dropLanding(target)))) {
-      return coreRefusal(this.registry, 'tooFar');
+      return coreRefusal(this.registry, this.outOfReachKey(source, destination));
     }
     const access = this.moveAccessRefusal(from, target);
     if (access) {
@@ -2848,7 +2851,7 @@ export class Inventory {
   private validPartServicePlan(plan: PartServicePlan, parts: PartHosts | undefined): boolean {
     const { site, spare } = plan;
     const spareFree = plan.operation === 'remove' || (spare !== undefined && !this.fittingSourceRefusal(spare));
-    return Boolean(parts?.takes(site)) && spareFree;
+    return Boolean(parts?.takes(site, plan.part)) && spareFree;
   }
 
   /**
@@ -3542,7 +3545,8 @@ export class Inventory {
     if (!this.searched(place)) {
       return coreMessage(this.registry, 'notSearched');
     }
-    return coreMessage(this.registry, this.reachable(place) && this.shutAway(place) ? 'shutAway' : 'tooFar');
+    const behindClosure = this.reachable(place) && this.shutAway(place);
+    return coreMessage(this.registry, behindClosure ? 'shutAway' : this.outOfReachKey(place));
   }
 
   /** Seconds to take an item out of where it is and put it where it's going. */
@@ -3661,9 +3665,55 @@ export class Inventory {
       );
     }
     if (place.kind === 'vehicle') {
-      return this.canReachVehicle(place.vehicleId);
+      return this.vehiclePlaceReach(place) === 'reached';
     }
     return place.kind === 'pile' ? this.canReach(place.pile.pos) : this.canReachEntity(place.entity);
+  }
+
+  /** A fitted hold goes by its build, a cargo space and the work on a vehicle by their own rule. */
+  private vehiclePlaceReach({ vehicleId, fittingId, held }: Extract<Place, { kind: 'vehicle' }>): CargoReach {
+    if (held) {
+      return this.vehicleWorkReach(vehicleId);
+    }
+    const fitted = this.vehicles.get(vehicleId)?.fittings.find(({ id }) => id === fittingId);
+    if (fitted?.item.cargo) {
+      return this.cargoReach(vehicleId, { fittingId });
+    }
+    return this.canReachVehicle(vehicleId) ? 'reached' : 'far';
+  }
+
+  /** Where the work of fitting or removing a `part` at `target` is reached from: a cargo space's, over its floor. */
+  jobSiteReach(vehicleId: number, target: VehicleWorkTarget, part: string): CargoReach {
+    if (!this.registry.items.get(part)?.vehicle?.cargoSpace) {
+      return this.canReachVehicle(vehicleId) ? 'reached' : 'far';
+    }
+    const fittings = this.vehicles.get(vehicleId)?.fittings ?? [];
+    const at = (fittingId: string) => fittings.find(({ id }) => id === fittingId);
+    const fitted = at(target.id);
+    if (fitted?.item.cargo) {
+      return this.cargoReach(vehicleId, { fittingId: target.id });
+    }
+    // A site already filled, or a floor that is gone, has no space to reach: the build's answer lets the refusal that
+    // says so through.
+    if (fitted || !target.supportedBy.every(at)) {
+      return this.canReachVehicle(vehicleId) ? 'reached' : 'far';
+    }
+    return this.cargoReach(vehicleId, { floorIds: target.supportedBy });
+  }
+
+  /** `jobSiteReach` of the work a vehicle holds. */
+  vehicleWorkReach(vehicleId: number): CargoReach {
+    const job = this.vehicles.get(vehicleId)?.work?.work;
+    if (job?.kind === 'partService' && job.site.kind === 'vehicle') {
+      return this.jobSiteReach(vehicleId, job.site.target, job.part);
+    }
+    return this.canReachVehicle(vehicleId) ? 'reached' : 'far';
+  }
+
+  /** The words for a place out of reach: a cargo space behind its own vehicle's side is shut away, not far. */
+  private outOfReachKey(...places: readonly (Place | undefined)[]): 'shutAway' | 'tooFar' {
+    const shut = places.some((place) => place?.kind === 'vehicle' && this.vehiclePlaceReach(place) === 'shut');
+    return shut ? 'shutAway' : 'tooFar';
   }
 
   /** A drop falls to where it lands, even out of reach, so the drop and the throw behave the same. */

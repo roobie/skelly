@@ -812,7 +812,7 @@ export class CraftCommands {
         case 'pieceWork':
           return this.inventory.canReachEntity(at.entity);
         case 'vehicleWork':
-          return this.inventory.canReachVehicle(at.vehicleId);
+          return this.inventory.vehicleWorkReach(at.vehicleId) === 'reached';
         default:
           return this.reach().entries.some((entry) => entry.item === item);
       }

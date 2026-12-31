@@ -1,0 +1,191 @@
+import { coreMessage } from '@skelly/engine/internal/core/coreText.ts';
+import { legalAddonPlacements } from '@skelly/engine/internal/core/vehicleBlueprint.ts';
+import type { Item } from '@skelly/engine/inventory';
+import { reachTuning } from '@skelly/engine/sim';
+import { copyVehicleWorkPlacement } from '@skelly/engine/vehicles';
+import type { Vec3 } from '@skelly/engine/world';
+import { describe, expect, it } from 'vitest';
+import { fitCargo } from './cargoFitSupport.ts';
+import { createRuntime, registry, scale } from './snapshotTestSupport.ts';
+
+const s = scale.blockSize;
+const limit = reachTuning(registry).reachMetres;
+/** Metres between the chest and the edge of the floor aimed at: well inside reach, with room for the body. */
+const GAP = limit / 4;
+const shutAway = coreMessage(registry, 'shutAway');
+const tooFar = coreMessage(registry, 'tooFar');
+
+/** A build parked at the player's feet, with empty hands to work it. */
+const park = (blueprint: string, absent: readonly string[] = []) => {
+  const runtime = createRuntime();
+  const { inventory } = runtime;
+  for (const held of [inventory.hands.left, inventory.hands.right]) {
+    if (held && !inventory.move(held, { kind: 'pile', pos: inventory.dropFeet()! }).ok) {
+      throw new Error('The hands would not empty');
+    }
+  }
+  const origin = [...runtime.player.body.pos] as Vec3;
+  const id = inventory.registerVehicle({ blueprint, placementKey: 'cargo-reach', origin, facing: 'n' }, [...absent]);
+  const ground = origin[1] * s;
+  const parts = () => runtime.session.vehicleParts.partsOf(id);
+  const partOf = (fittingId: string) => parts().find((part) => part.fittingId === fittingId)!;
+  /** Stands the player with their feet at a point in world metres, on the ground unless a height is given. */
+  const stand = (x: number, z: number, y = ground): void => {
+    runtime.player.body.pos = [x / s, y / s, z / s];
+  };
+  const listed = (): string[] => runtime.session.reach().vehicleContainers.map(({ fittingId }) => fittingId);
+  const fittingItem = (fittingId: string): Item =>
+    inventory.vehicles.get(id)!.fittings.find((fitting) => fitting.id === fittingId)!.item;
+  return { runtime, inventory, id, ground, parts, partOf, stand, listed, fittingItem };
+};
+
+/** The box van and its factory cargo space, with stands behind the open end and beside a wall. */
+const boxVan = () => {
+  const van = park('box_van');
+  const room = van.partOf('box_cargo').reserved!;
+  const middle = [0, 2].map((axis) => (room.min[axis]! + room.max[axis]!) / 2) as [number, number];
+  return {
+    ...van,
+    room,
+    behind: () => van.stand(room.min[0] - GAP, middle[1]),
+    beside: () => van.stand(middle[0], room.max[2] + GAP),
+  };
+};
+
+/** Puts a container holding one thing into the cargo space, and returns both. */
+const load = (van: ReturnType<typeof park>, fittingId: string): { bag: Item; nested: Item } => {
+  const { inventory } = van;
+  const bag = inventory.create('ammo_can', 1);
+  const nested = inventory.create('rag', 1);
+  const packed =
+    inventory.add(nested, { kind: 'pocket', owner: bag, pocket: 0 }) &&
+    inventory.add(bag, { kind: 'pocket', owner: van.fittingItem(fittingId), pocket: 0 });
+  if (!packed) {
+    throw new Error('The load would not pack');
+  }
+  return { bag, nested };
+};
+
+describe('reaching a cargo space', () => {
+  it('refuses it through a closed side and allows it through the open end, as far off', () => {
+    const van = boxVan();
+    van.behind();
+    expect(van.listed()).toContain('box_cargo');
+    van.beside();
+    expect(van.listed()).not.toContain('box_cargo');
+    expect(van.inventory.canReachVehicle(van.id), 'the build itself is still in reach').toBe(true);
+  });
+
+  it('answers the same to the snapshot and a direct move, for nested things too', () => {
+    const van = boxVan();
+    van.behind();
+    const { bag, nested } = load(van, 'box_cargo');
+    const taken = (item: Item) => van.inventory.plan(item, { kind: 'hand', side: 'right' });
+    const entries = () => van.runtime.session.reach().entries.map((entry) => entry.item);
+
+    van.behind();
+    expect(entries()).toEqual(expect.arrayContaining([bag, nested]));
+    expect(taken(bag).ok).toBe(true);
+    expect(taken(nested).ok).toBe(true);
+
+    van.beside();
+    expect(entries()).not.toContain(bag);
+    expect(entries()).not.toContain(nested);
+    expect(taken(bag)).toMatchObject({ ok: false, reason: shutAway });
+    expect(taken(nested)).toMatchObject({ ok: false, reason: shutAway });
+    expect(van.inventory.unreachedReason(van.inventory.locate(nested)!)).toBe(shutAway);
+
+    van.stand(van.room.min[0] - limit * 2, 0);
+    expect(taken(bag)).toMatchObject({ ok: false, reason: tooFar });
+  });
+
+  it('asks the same of work that removes a fitted space', () => {
+    const van = boxVan();
+    const fitting = van.inventory.vehicles.get(van.id)!.fittings.find(({ id }) => id === 'box_cargo')!;
+    const refusal = () =>
+      van.runtime.session.crafting.previewPartService({
+        target: { kind: 'vehicle', vehicleId: van.id, site: { id: fitting.id, ...copyVehicleWorkPlacement(fitting) } },
+        operation: 'remove',
+      })!.refusal;
+    van.behind();
+    expect([shutAway, tooFar]).not.toContain(refusal());
+    van.beside();
+    expect(refusal()).toBe(shutAway);
+  });
+
+  it('asks the floor before a space is fitted to it', () => {
+    const van = park('box_van', ['box_cargo']);
+    const { inventory, id } = van;
+    const spare = inventory.create('cargo_space', 1);
+    spare.cargo = [6, 4, 6];
+    spare.pockets = [[]];
+    const floor = van.partOf('box_floor').boxes;
+    const [placement] = legalAddonPlacements(registry, spare, inventory.vehicles.get(id)!).flatMap(
+      (region) => region.cells,
+    );
+    expect(inventory.add(spare, { kind: 'hand', side: 'right' })).toBe(true);
+    const refusal = () =>
+      van.runtime.session.crafting.previewPartService({
+        target: { kind: 'vehicle', vehicleId: id, site: { id: 'fitted_cargo', ...placement! } },
+        operation: 'fit',
+        itemUid: spare.uid,
+      })!.refusal;
+    const back = Math.min(...floor.map(({ min }) => min[0]));
+    const side = Math.max(...floor.map(({ max }) => max[2]));
+
+    van.stand(back - GAP, 0);
+    expect([shutAway, tooFar]).not.toContain(refusal());
+    van.stand(back + limit, side + GAP);
+    expect(refusal()).toBe(shutAway);
+  });
+
+  it('is shut away behind a closed tailgate and reached over it once lowered', () => {
+    const truck = park('light_tactical_vehicle');
+    fitCargo(truck.inventory, truck.id, [6, 4, 6]);
+    const gate = truck.partOf('tailgate').boxes;
+    truck.stand(Math.min(...gate.map(({ min }) => min[0])) - GAP, 0);
+    expect(truck.listed()).not.toContain('fixture_cargo');
+
+    truck.inventory.vehicles.setOpen(registry, truck.id, 'tailgate', true);
+    expect(truck.listed()).toContain('fixture_cargo');
+    truck.inventory.vehicles.setOpen(registry, truck.id, 'tailgate', false);
+    expect(truck.listed()).not.toContain('fixture_cargo');
+  });
+
+  it('is reached by a player standing on its floor', () => {
+    const truck = park('pickup');
+    const floor = truck.partOf('bed_floor').boxes;
+    const top = Math.max(...floor.map(({ max }) => max[1]));
+    const room = truck.partOf('bed_cargo').reserved!;
+    truck.stand((room.min[0] + room.max[0]) / 2, (room.min[2] + room.max[2]) / 2, top);
+    expect(truck.listed()).toContain('bed_cargo');
+  });
+
+  it('is not reached through another vehicle standing in the way', () => {
+    const van = boxVan();
+    van.stand(van.room.min[0] - GAP * 3, 0);
+    expect(van.listed()).toContain('box_cargo');
+    // Parked across the open end, short of the player, running into the van so no gap is left.
+    const blocker = van.inventory.registerVehicle({
+      blueprint: 'hatchback',
+      placementKey: 'cargo-blocker',
+      origin: [(van.room.min[0] - GAP * 0.8) / s, van.ground / s, 0],
+      facing: 'e',
+    });
+    const chest = van.runtime.player.body.pos[0] * s;
+    expect(
+      van.runtime.session.vehicleParts.boxesOf(blocker).every(({ min }) => min[0] > chest),
+      'the blocker stands wholly beyond the player',
+    ).toBe(true);
+    expect(van.listed()).not.toContain('box_cargo');
+  });
+
+  it('leaves a hold that is no cargo space reached as before, beside a shut one', () => {
+    const truck = park('military_cargo_truck');
+    fitCargo(truck.inventory, truck.id, [6, 4, 6]);
+    const floor = truck.partOf('bed_floor').boxes;
+    truck.stand(Math.max(...floor.map(({ max }) => max[0])), Math.max(...floor.map(({ max }) => max[2])) + GAP);
+    expect(truck.listed()).toContain('spare_wheel');
+    expect(truck.listed()).not.toContain('fixture_cargo');
+  });
+});
