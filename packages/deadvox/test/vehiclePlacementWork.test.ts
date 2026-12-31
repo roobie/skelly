@@ -142,6 +142,7 @@ const command = (runtime: ReturnType<typeof createRuntime>, payload: ReplayActio
     interact: unexpected,
     lift: unexpected,
     useFurniture: unexpected,
+    fire: unexpected,
     slide: unexpected,
     place: unexpected,
     turn: unexpected,

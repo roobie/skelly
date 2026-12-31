@@ -65,6 +65,7 @@ export {
   type MoveStart,
   type TickResult,
 } from './core/handling.ts';
+export { fuelLeftGameMilliseconds } from './core/heat.ts';
 export { contentsLine, heldKind, instanceName } from './core/holders.ts';
 export { housingBlueprint } from './core/housing.ts';
 export {

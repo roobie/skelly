@@ -38,6 +38,10 @@ local repair(id, target, minutes) = work(id, { item: 'wooden_plank' }, minutes, 
     ]),
     work('build_wood_shelf', { entity: 'shelf' }, 30, [planks(4), nails(12)]),
     work('build_workbench', { entity: 'workbench' }, 45, [planks(6), nails(12)]),
+    // Laid by hand from what lies about, so it takes no tool and is known from the start.
+    work('build_fire_pit', { entity: 'fire_pit' }, 15, [
+      [{ item: 'rubble_stone', count: 12 }], [{ item: 'stick', count: 4 }],
+    ]) + { tags: ['wood'], searchTerms: ['build', 'fire'], coreStage: 0, qualities: {} },
     work('board_up_door', { boarding: 'wood_door_boarding' }, 20, [planks(3), nails(12)], 'spot-first'),
     work('board_up_window', { boarding: 'wood_window_boarding' }, 25, [planks(4), nails(16)], 'spot-first'),
     // Planks sawn into battens carry the sheet clear of the frame.

@@ -87,6 +87,9 @@ impossibility and an authoring policy are never confused.
 - **Predicate.** Every admitted source candidate takes part in at least one admitted operation. As a component, that
   alternative can supply its full quantity: needing two copies when only one can exist is not a sink. As a provider, a
   tool, station, housing host, vehicle mount or add-on host counts only if the runtime could use it for that operation.
+  Burning solid fuel is such an operation when a reachable heat source takes the fuel and a reachable igniter can light
+  it. It is an end use and produces nothing. See `packages/engine/src/core/reachability/operations.ts`,
+  `buildFuelBurnOps`.
 - **Meaning.** An authoring rule ("players can find this, but nothing reachable uses it"), not an impossibility proof.
 - **Entry point and route.** `packages/engine/src/content.ts`, `checkSourceSinkLints`, computes Contract D;
   `packages/deadvox/src/cli/validate.ts`, `checkSingleStartCapability` and `checkCatalogueLints`, report it.

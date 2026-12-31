@@ -221,7 +221,7 @@ export const createColumnSupply = (stock: Omit<SupplyOwner, 'found'>) => {
         return;
       }
       // Stock can join a pile already here, so the validating and the live pass must see one food rate.
-      inventory.settlePower();
+      inventory.settleStanding();
       furnish(inventory.projectAt(touchedBlocks(supply)), supply, observer);
       assertFoundOwned(owner, [supply]);
       furnishLive(owner, supply);

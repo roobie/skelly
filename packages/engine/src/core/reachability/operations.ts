@@ -16,6 +16,7 @@ import {
 import { ONE_RAT, type Rational, ratFromNumber } from '../exactLinear.ts';
 import { firearmSlotIds, isExportedSingleFit, isLongGun, LIGHT_MOUNT_SLOT, SLING_SLOT } from '../firearmFitting.ts';
 import { liftableFurniture } from '../furnitureMove.ts';
+import { fitsFirebox } from '../heat.ts';
 import {
   addFactoryFittedChildren,
   addIndexedFactoryFittedChildren,
@@ -1042,9 +1043,29 @@ const buildFurnitureAndBoardingOps = (input: OperationBuildInput, fittedIndex: F
       }),
     );
   }
-  ops.push(...buildFurnitureRuinOps(input, fittedIndex));
+  ops.push(...buildFurnitureRuinOps(input, fittedIndex), ...buildFuelBurnOps(registry));
   return ops;
 };
+
+/** Burning is an end use of the fuel: it needs the heat source standing and something to light it, and mints nothing. */
+const buildFuelBurnOps = (registry: Registry): Operation[] =>
+  [...registry.furniture.values()].flatMap((furniture) => {
+    const fuels = [...registry.items.values()].filter((item) => fitsFirebox(registry, furniture, item));
+    return fuels.length === 0
+      ? []
+      : [
+          makeOp({
+            id: `fuelBurn:${furniture.id}`,
+            kind: 'fuelBurn',
+            origin: originOf('furniture', furniture.id),
+            source: `furniture:${furniture.id}`,
+            requires: [{ kind: 'placed', type: furniture.id }, { kind: 'firestarter' }],
+            consumes: [
+              { alternatives: fuels.map((item) => ({ stock: itemStock(item.id, ZERO_INCLUSIVE), amount: ONE_RAT })) },
+            ],
+          }),
+        ];
+  });
 
 const buildOpsForBlock = (
   registry: Registry,

@@ -16,6 +16,7 @@ import { coreMessage, coreRefusal, type Refusal } from './coreText.ts';
 import { type DestructibleHit, resolveDestructibleHit } from './destructibleHit.ts';
 import { EventQueue } from './events.ts';
 import type { FallRecord } from './fall.ts';
+import { burnGameMilliseconds, type FireState, takesAsFuel } from './heat.ts';
 import {
   baselinePart,
   type HousingOverride,
@@ -114,6 +115,8 @@ export interface BlockEntity {
    */
   housing?: readonly HousingOverride<Item>[] | undefined;
   charging?: ChargingState | undefined;
+  /** Only `src/core/heat.ts` writes it. */
+  fire?: FireState | undefined;
   /** A turret's head while it is not at rest. */
   turret?: TurretState | undefined;
   /** The cables whose first plug is in this piece. Only `BlockEntities` writes them. */
@@ -179,6 +182,7 @@ export interface BlockEntityState {
   work?: ItemState;
   housing?: HousingOverride<ItemState>[];
   charging?: ChargingState;
+  fire?: FireState;
   turret?: TurretState;
   cables?: LaidCable<ItemState>[];
   lead?: CableLead;
@@ -508,6 +512,13 @@ const leafState = (entity: BlockEntity): Pick<BlockEntityState, 'lock' | 'bar' |
   ...(entity.broken ? { broken: true as const } : {}),
 });
 
+/** What runs on a piece over time. */
+const runningSnapshot = (entity: BlockEntity): Pick<BlockEntityState, 'charging' | 'fire' | 'turret'> => ({
+  ...(entity.charging ? { charging: { ...entity.charging } } : {}),
+  ...(entity.fire ? { fire: { ...entity.fire } } : {}),
+  ...(entity.turret ? { turret: { ...entity.turret } } : {}),
+});
+
 const cablesSnapshot = (entity: BlockEntity, foodAt: number | undefined): Pick<BlockEntityState, 'cables'> =>
   entity.cables === undefined
     ? {}
@@ -535,6 +546,7 @@ export class BlockEntities {
   /** The pieces that hold a cable record or the lead. */
   private readonly plugged = new Set<BlockEntity>();
   private readonly turrets = new Set<BlockEntity>();
+  private readonly heaters = new Set<BlockEntity>();
   liftRefusal: (entity: BlockEntity) => string | undefined = () => undefined;
   readonly registry: Registry;
   private readonly byOrigin = new Map<string, BlockEntity>();
@@ -725,8 +737,7 @@ export class BlockEntities {
         open: entity.open,
         ...leafState(entity),
         ...this.windowSnapshot(entity),
-        ...(entity.charging ? { charging: { ...entity.charging } } : {}),
-        ...(entity.turret ? { turret: { ...entity.turret } } : {}),
+        ...runningSnapshot(entity),
         ...this.pocketSnapshot(entity, foodAt),
         ...(entity.work === undefined ? {} : { work: snapshotItem(entity.work, foodAt) as ItemState }),
         ...this.housingSnapshot(entity, foodAt),
@@ -809,6 +820,7 @@ export class BlockEntities {
     this.sequence.clear();
     this.plugged.clear();
     this.turrets.clear();
+    this.heaters.clear();
     this.held = undefined;
     for (const entity of this.byOrigin.values()) {
       this.track(entity);
@@ -826,6 +838,9 @@ export class BlockEntities {
     this.trackCabled(entity);
     if (this.defOf(entity).turret) {
       this.turrets.add(entity);
+    }
+    if (this.defOf(entity).heatSource) {
+      this.heaters.add(entity);
     }
     if (entity.carried) {
       this.held = entity;
@@ -898,6 +913,7 @@ export class BlockEntities {
       this.restoreCharging(entity, saved.charging);
     }
     this.restoreTurret(entity, saved.turret);
+    this.restoreFire(entity, saved.fire);
     if (saved.housing) {
       this.restoreHousing(entity, saved.housing);
     }
@@ -984,6 +1000,11 @@ export class BlockEntities {
   /** Every standing turret, so their step need not walk every piece. */
   turretPieces(): BlockEntity[] {
     return [...this.turrets].filter((entity) => !entity.carried);
+  }
+
+  /** Every heat source, standing or carried. */
+  heatSources(): Iterable<BlockEntity> {
+    return this.heaters;
   }
 
   /** Every piece that holds a cable record or the lead, in the order `all` lists them. */
@@ -1315,6 +1336,27 @@ export class BlockEntities {
     ) {
       throw new Error('Invalid saved charger ownership');
     }
+  }
+
+  private restoreFire(entity: BlockEntity, fire: FireState | undefined): void {
+    if (!fire) {
+      return;
+    }
+    const source = this.defOf(entity).heatSource;
+    const { lit, remainingGameMilliseconds: remaining, atGameMilliseconds: at } = fire;
+    const longest = source
+      ? Math.max(
+          0,
+          ...[...this.registry.items.values()]
+            .filter((def) => takesAsFuel(source, def))
+            .map((def) => burnGameMilliseconds(def.fuel!.burnTimeGameMinutes)),
+        )
+      : 0;
+    const valid = Number.isSafeInteger(remaining) && remaining > 0 && remaining <= longest;
+    if (!(valid && Number.isSafeInteger(at) && at >= 0)) {
+      throw new Error('Invalid saved fire');
+    }
+    entity.fire = { lit, remainingGameMilliseconds: remaining, atGameMilliseconds: at };
   }
 
   private restoreTurret(entity: BlockEntity, turret: TurretState | undefined): void {
@@ -1681,6 +1723,7 @@ export class BlockEntities {
     this.byOrigin.delete(key(...entity.origin));
     this.plugged.delete(entity);
     this.turrets.delete(entity);
+    this.heaters.delete(entity);
     this.uids.delete(entity.uid);
     this.sequence.delete(entity);
     this.version += 1;

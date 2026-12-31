@@ -39,6 +39,16 @@ const UiScreenTextSchema = strictObject({
   powerControl: slottedTable({ on: [], off: [] }),
   /** Whether a blow on the fence piece looked at would be shocked. */
   fence: slottedTable({ live: [], dead: [] }),
+  /** A heat source's action and state; the exact times show only on an opened piece. */
+  fire: slottedTable({
+    light: [],
+    putOut: [],
+    lit: ['gameMinutes'],
+    out: [],
+    outFuelled: ['gameMinutes'],
+    litExact: ['gameMinutes', 'gameSeconds'],
+    outExact: ['gameMinutes', 'gameSeconds'],
+  }),
   /** A cold store's status detail, with its food rate as a share of the usual one. */
   coldStore: slottedTable({ detail: ['percent'] }),
   /** A consumer's supply, by `packages/engine/src/core/sitePower.ts`, `ConsumerSupply`. */

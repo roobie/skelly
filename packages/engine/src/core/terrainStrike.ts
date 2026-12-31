@@ -164,6 +164,7 @@ const restingOn = (mover: FurnitureMover, cells: readonly Readonly<Vec3>[]) => {
 
 /** What stood on cells that have stopped holding anything, as under a vehicle that has driven off, falls. */
 export const releaseRestingOn = (mover: FurnitureMover, cells: readonly Readonly<Vec3>[]): void => {
+  mover.inventory.settleStanding();
   const { roots, piles } = restingOn(mover, cells);
   if (roots.length === 0 && piles.length === 0) {
     return;

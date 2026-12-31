@@ -884,6 +884,8 @@ class ClosureState {
         return this.placedTypes.has(req.type);
       case 'litLight':
         return this.litLights.has(req.item);
+      case 'firestarter':
+        return this.hasUsableFirestarter();
       case 'vehicleEngine':
         return req.fuel
           ? this.runnableVehicleFuels.has(`${req.vehicle}:${req.fuel}`)

@@ -79,6 +79,7 @@ const command = (runtime: Runtime, payload: ReplayActionPayload) => {
     interact: unexpected,
     lift: unexpected,
     useFurniture: unexpected,
+    fire: unexpected,
     slide: unexpected,
     place: unexpected,
     turn: unexpected,

@@ -122,6 +122,7 @@
     noRoomThere: "There's no room there",
     containerAcceptsOnly: 'That holds only {items}',
     containerFull: "That's as full as it holds",
+    unsuitableFuel: "That doesn't burn in here",
     slotTaken: 'Something is already there',
     slotNotFor: "It doesn't go there",
     holderHoldsOther: 'That has {item} in it',

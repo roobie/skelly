@@ -107,6 +107,10 @@
     },
     {
       "kind": "asset",
+      "path": "assets/models/log.glb"
+    },
+    {
+      "kind": "asset",
       "path": "assets/models/nails.glb"
     },
     {
