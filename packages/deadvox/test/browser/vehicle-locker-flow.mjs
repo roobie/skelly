@@ -7,7 +7,7 @@ import process from 'node:process';
 import { aimVehiclePart, drawnAtRest, drawnPlace, drawnToMove, parkCursorOn } from './craft-catalogue-flow.mjs';
 import { inlineStartMod } from './gameUrl.mjs';
 import { holdAction, pressAction, tapAction } from './input-actions.mjs';
-import { dispatchMenuPointerClick, dispatchMenuPointerMove } from './menu-pointer.mjs';
+import { bareSurface, dispatchMenuPointerClick, dispatchMenuPointerMove } from './menu-pointer.mjs';
 
 /** @import { Locator, Page } from 'playwright' */
 
@@ -864,14 +864,35 @@ const markOutSpace = async (page, output) => {
   assert.ok(await cell(1, 0).evaluate((node) => node === document.activeElement), 'an arrow moves along the plan');
   await pressAction(page, 'inventory.control-activate');
   await page.locator('#crafting .craft-start[aria-disabled="false"]').waitFor();
+  // The inventory's key drops the drawn area before it leaves the review.
+  await pressAction(page, 'ui.inventory-toggle');
+  await page.waitForFunction(() => document.querySelectorAll('#crafting [data-plan-marked]').length === 0);
+  assert.ok(await start.isVisible(), 'the review stays up');
 
   await cell(1, 2).scrollIntoViewIfNeeded();
   const to = await cell(1, 2).boundingBox();
   assert.ok(to, 'the plan is laid out');
+  // The real mouse stays on bare surface, so the press and its click land on the lock element.
+  const surface = await bareSurface(page);
+  await page.mouse.move(surface.x, surface.y);
   await parkCursorOn(page, cell(0, 0));
   await page.mouse.down();
   await moveDrawnCursor(page, { x: to.x + to.width / 2, y: to.y + to.height / 2 });
+  // Let go over another site's button: the drag ends there, and its click presses nothing.
+  const other = await page.evaluate((floor) => {
+    for (const button of document.querySelectorAll('#crafting button[data-craft-slot]')) {
+      const box = button.getBoundingClientRect();
+      const at = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+      if (button.getAttribute('data-craft-slot') !== floor && button.contains(document.elementFromPoint(at.x, at.y))) {
+        return at;
+      }
+    }
+    return null;
+  }, support);
+  assert.ok(other, 'another site is on screen');
+  await moveDrawnCursor(page, other);
   await page.mouse.up();
+  assert.equal(await floorSite.getAttribute('aria-pressed'), 'true', 'the floor stays picked');
   await page.waitForFunction(() => document.querySelectorAll('#crafting [data-plan-marked="yes"]').length === 6);
   if (output) {
     await page.screenshot({ path: join(output, 'vehicle-cargo-plan.png') });

@@ -87,13 +87,11 @@ export function dispatchMenuPointerClick({ canvasSelector } = {}) {
 }
 
 /**
- * Presses for real with the drawn cursor on `selector`, as a player does under pointer lock: the trusted press
- * lands on bare locked surface, where the browser runs its own mousedown handling, and the game forwards it to
- * whatever the drawn cursor points at. Synthetic canvas events skip that browser handling.
+ * A point of the locked surface no menu covers, so a trusted press there lands on the lock element, as a locked
+ * pointer's does.
  * @param {Page} page
- * @param {string} selector
  */
-export const pressWithDrawnCursor = async (page, selector) => {
+export const bareSurface = async (page) => {
   const surface = await page.evaluate(() => {
     const locked = document.pointerLockElement;
     for (let y = innerHeight - 8; y > innerHeight / 2; y -= 16) {
@@ -108,6 +106,18 @@ export const pressWithDrawnCursor = async (page, selector) => {
   if (!surface) {
     throw new Error('No bare locked surface is exposed for a real press');
   }
+  return surface;
+};
+
+/**
+ * Presses for real with the drawn cursor on `selector`, as a player does under pointer lock: the trusted press
+ * lands on bare locked surface, where the browser runs its own mousedown handling, and the game forwards it to
+ * whatever the drawn cursor points at. Synthetic canvas events skip that browser handling.
+ * @param {Page} page
+ * @param {string} selector
+ */
+export const pressWithDrawnCursor = async (page, selector) => {
+  const surface = await bareSurface(page);
   await page.mouse.move(surface.x, surface.y);
   const gap = await page.evaluate(async (target) => {
     // The real move shifts the drawn cursor at once, but its element follows on the game's next frame.

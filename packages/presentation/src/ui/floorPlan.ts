@@ -4,6 +4,7 @@ import { countText, fillText } from '@skelly/engine/text';
 import type { CargoPlacement } from '@skelly/engine/vehicles';
 import { html, nothing } from 'lit-html';
 import { repeat } from 'lit-html/directives/repeat.js';
+import { claimPress } from './menuPointer.ts';
 import type { SiteService } from './workSite.ts';
 
 export interface PlanCell {
@@ -74,25 +75,42 @@ interface Draft {
 
 const same = (a: PlanCell, b: PlanCell): boolean => a.column === b.column && a.row === b.row;
 const squareAt = ({ squares }: FloorPlanSource, cell: PlanCell) => squares.find((square) => same(square, cell));
+/** The rectangle a plan opens with: where a loaded space is offered, and none for an empty one. */
+const offeredDraft = ({ initial }: FloorPlanSource): Draft | undefined =>
+  initial && { anchor: initial, to: initial, drawn: true };
+
+/** A drag under way: the pointer that began it, and how its listeners come off the page. */
+export interface PlanDrag {
+  readonly pointerId: number;
+  readonly detach: () => void;
+}
 
 /** The rectangle being drawn and the cell the keys are at, on one plan at a time. */
 export const floorPlanDraft = () => {
   let key = '';
   let draft: Draft | undefined;
   let cursor: PlanCell | undefined;
+  let held: PlanDrag | undefined;
+  /** Ends the drag under way, leaving the rectangle as it stands. */
+  const letGo = (): void => {
+    held?.detach();
+    held = undefined;
+  };
   const follow = (source: FloorPlanSource): void => {
     if (key !== source.key) {
+      letGo();
       ({ key } = source);
-      draft = source.initial && { anchor: source.initial, to: source.initial, drawn: true };
+      draft = offeredDraft(source);
       cursor = source.initial;
     }
   };
-  /** A rectangle starts only where a space could stand; a fixed outline may be tried anywhere on the floor. */
+  /**
+   * A rectangle starts only where a space could stand; a fixed outline may be tried anywhere on the floor. A refused
+   * corner drops the rectangle before it, so Start never takes an area other than the one last pointed at.
+   */
   const startAt = (source: FloorPlanSource, cell: PlanCell, drawn: boolean): boolean => {
     const starts = source.fixed || squareAt(source, cell)?.free === true;
-    if (starts) {
-      draft = { anchor: cell, to: cell, drawn };
-    }
+    draft = starts ? { anchor: cell, to: cell, drawn } : undefined;
     return starts;
   };
   const stretch = (source: FloorPlanSource, cell: PlanCell): void => {
@@ -102,7 +120,28 @@ export const floorPlanDraft = () => {
   };
   return {
     reset: (): void => {
+      letGo();
       key = '';
+    },
+    /**
+     * Back's step within the plan: drops a rectangle the player began, drew or moved, back to what the plan opened
+     * with. False where there is none, so Back leaves the review.
+     */
+    drop: (source: FloorPlanSource): boolean => {
+      const { initial } = source;
+      if (!draft || (draft.drawn && initial && same(draft.anchor, initial))) {
+        return false;
+      }
+      letGo();
+      draft = offeredDraft(source);
+      return true;
+    },
+    /** A drag cut short leaves no rectangle to start. */
+    cancel: (): void => {
+      if (held) {
+        letGo();
+        draft = undefined;
+      }
     },
     view: (source: FloorPlanSource): FloorPlanView => {
       follow(source);
@@ -113,22 +152,33 @@ export const floorPlanDraft = () => {
         cursor: cursor ?? source.squares.find(({ free }) => free) ?? source.squares[0]!,
       };
     },
-    press: (source: FloorPlanSource, cell: PlanCell): boolean => {
+    /** Begins a drag; answers whether it did. Another pointer's drag keeps the plan to itself. */
+    press: (source: FloorPlanSource, cell: PlanCell, drag: PlanDrag): boolean => {
+      if (held && held.pointerId !== drag.pointerId) {
+        return false;
+      }
+      letGo();
       follow(source);
       cursor = cell;
-      return startAt(source, cell, false);
+      const starts = startAt(source, cell, false);
+      if (starts) {
+        held = drag;
+      }
+      return starts;
     },
     drag: (source: FloorPlanSource, cell: PlanCell): void => {
       cursor = cell;
       stretch(source, cell);
     },
     release: (): void => {
-      if (draft) {
+      if (held && draft) {
         draft = { ...draft, drawn: true };
       }
+      letGo();
     },
     /** The bound activation: sets the first corner, then the second; a fixed outline is set where it is. */
     activate: (source: FloorPlanSource, cell: PlanCell): void => {
+      letGo();
       follow(source);
       cursor = cell;
       if (source.fixed) {
@@ -141,6 +191,7 @@ export const floorPlanDraft = () => {
     },
     /** The keys moved a cell: an unfinished rectangle stretches to it, and a fixed outline moves with it. */
     move: (source: FloorPlanSource, cell: PlanCell): void => {
+      letGo();
       follow(source);
       cursor = cell;
       if (source.fixed) {
@@ -185,9 +236,10 @@ const cellOf = (element: Element | null | undefined): PlanCell | undefined => {
 
 export interface FloorPlanActions {
   /** Answers whether a drag began. */
-  readonly press: (cell: PlanCell) => boolean;
+  readonly press: (cell: PlanCell, drag: PlanDrag) => boolean;
   readonly drag: (cell: PlanCell) => void;
   readonly release: () => void;
+  readonly cancel: () => void;
   readonly activate: (cell: PlanCell) => void;
   readonly move: (cell: PlanCell) => void;
 }
@@ -198,27 +250,49 @@ export interface FloorPlanActions {
  */
 const dragFrom = (event: PointerEvent, actions: FloorPlanActions): void => {
   const cell = cellOf(event.target as Element);
-  if (!(cell && event.button === 0 && actions.press(cell))) {
+  if (!(cell && event.button === 0)) {
     return;
   }
+  claimPress(event);
   const page = (event.target as Element).ownerDocument;
+  const { pointerId } = event;
   let last = cell;
   const move = (moved: PointerEvent) => {
     const at = cellOf(page.elementFromPoint(moved.clientX, moved.clientY));
-    if (at && !same(at, last)) {
+    if (moved.pointerId === pointerId && at && !same(at, last)) {
       last = at;
       actions.drag(at);
     }
   };
-  const end = () => {
-    page.removeEventListener('pointermove', move);
-    page.removeEventListener('pointerup', end);
-    page.removeEventListener('pointercancel', end);
-    actions.release();
+  const up = (lifted: PointerEvent) => {
+    if (lifted.pointerId === pointerId) {
+      actions.release();
+    }
   };
+  const cancelled = (lost: PointerEvent) => {
+    if (lost.pointerId === pointerId) {
+      actions.cancel();
+    }
+  };
+  const lockChanged = () => {
+    if (!page.pointerLockElement) {
+      actions.cancel();
+    }
+  };
+  const detach = () => {
+    page.removeEventListener('pointermove', move);
+    page.removeEventListener('pointerup', up);
+    page.removeEventListener('pointercancel', cancelled);
+    page.removeEventListener('pointerlockchange', lockChanged);
+  };
+  // Listening before the press is answered, so that whatever ends the drag finds the listeners to take off.
   page.addEventListener('pointermove', move);
-  page.addEventListener('pointerup', end);
-  page.addEventListener('pointercancel', end);
+  page.addEventListener('pointerup', up);
+  page.addEventListener('pointercancel', cancelled);
+  page.addEventListener('pointerlockchange', lockChanged);
+  if (!actions.press(cell, { pointerId, detach })) {
+    detach();
+  }
 };
 
 const inside = (outline: PlanOutline | undefined, { column, row }: PlanCell): boolean =>

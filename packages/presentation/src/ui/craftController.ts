@@ -313,14 +313,10 @@ export const mountCraftPanel = (
     },
     details: (itemUid) => controls.details(itemUid, shownSlot!),
     plan: {
-      press: (cell) => planned((plan) => plans.press(plan, cell)),
+      press: (cell, drag) => planned((plan) => plans.press(plan, cell, drag)),
       drag: (cell: PlanCell) => planned((plan) => plans.drag(plan, cell)),
-      // A drag can be let go after the panel has closed on its plan.
-      release: () => {
-        if (shownParts?.plan) {
-          planned(() => plans.release());
-        }
-      },
+      release: () => planned(() => plans.release()),
+      cancel: () => planned(() => plans.cancel()),
       activate: (cell) => planned((plan) => plans.activate(plan, cell)),
       move: (cell) => planned((plan) => plans.move(plan, cell)),
     },
@@ -674,6 +670,14 @@ export const mountCraftPanel = (
       stations: parts ? '' : stationStates(reach),
     };
   };
+  /** The pinned target's review by its sites, where it has one; a drag held on a plan it no longer shows ends. */
+  const judgedParts = (): CraftPartsView | undefined => {
+    const view = world && servicesParts(world) ? partsView(world) : undefined;
+    if (!view?.plan) {
+      plans.cancel();
+    }
+    return view;
+  };
   const refresh = (): void => {
     if (!open) {
       return;
@@ -682,7 +686,7 @@ export const mountCraftPanel = (
     const readings = readingsAt(reach);
     // A review of parts is judged on every update, ahead of asking whether anything changed: a body walks up to a car
     // or off it with nothing else to tell of it, and no verdict shown may be older than the update that shows it.
-    shownParts = world && servicesParts(world) ? partsView(world) : undefined;
+    shownParts = judgedParts();
     const partsShown = () => (shownParts ? partsKey(shownParts, reviewHeading()) : '');
     if (reach === lastReach && drawKey(readings) === drawn && partsShown() === renderedParts) {
       return;
@@ -714,6 +718,19 @@ export const mountCraftPanel = (
     clear: () => actions.browse!({ query: '', page: 0 }),
   };
   return {
+    /**
+     * Back's step within the review, taken before it leaves: drops the rectangle drawn on a floor plan and keeps the
+     * site and the scroll place. False where there is nothing to drop.
+     */
+    back: (): boolean => {
+      const plan = open ? shownParts?.plan : undefined;
+      if (!(plan && plans.drop(plan.source))) {
+        return false;
+      }
+      revision += 1;
+      refresh();
+      return true;
+    },
     /** The catalogue owns its query; world-work reviews have no Find. */
     find: () => (open && !(world || cellWorld) ? catalogueFind : undefined),
     /** Pins a spot a placement recipe's picking confirmed, and points the review at its recipe. */

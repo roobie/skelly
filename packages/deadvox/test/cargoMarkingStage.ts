@@ -13,7 +13,7 @@ export const layGround = (runtime: Runtime) => {
   }
 };
 
-export const markingStage = () => {
+export const markingStage = (omitted: readonly string[] = ['bed_cargo']) => {
   const runtime = createRuntime();
   const { inventory, player } = runtime;
   for (const held of [inventory.hands.left, inventory.hands.right]) {
@@ -23,7 +23,7 @@ export const markingStage = () => {
   }
   const id = inventory.registerVehicle(
     { blueprint: 'military_cargo_truck', placementKey: 'marked', origin: [...player.body.pos], facing: 'n' },
-    ['bed_cargo'],
+    omitted,
   );
   inventory.vehicles.setOpen(inventory.registry, id, 'tailgate', true);
   layGround(runtime);

@@ -47,12 +47,24 @@ export interface MenuPointer {
   releaseCaptures: () => void;
 }
 
+const claimedPresses = new WeakSet<Event>();
+
+/**
+ * Claims a forwarded press for a drag: the click that ends it reaches only what was pressed, as a free pointer's click
+ * would, so letting a drag go over a button doesn't press it.
+ */
+export const claimPress = (press: Event): void => {
+  claimedPresses.add(press);
+};
+
 /** Installs the capturing forwarders on `document`. */
 export const mountMenuPointer = ({ input, canvas, cursor }: MenuPointerOptions): MenuPointer => {
   // Inventory redraws after pointerdown, so captured move/up events go to document rather than a soon-detached item node.
   const capturedPointers = new Set<number>();
   const capturedRanges = new Map<number, { input: HTMLInputElement; initialValue: string }>();
   let forwardingPointer = false;
+  /** What the last press landed on, while a drag holds that press. */
+  let claimedTarget: Node | undefined;
   const isInputElement = (element: Element): element is HTMLInputElement => element.tagName === 'INPUT';
   const liveRangeInput = (rangeInput: HTMLInputElement): HTMLInputElement => {
     const current = rangeInput.id ? document.getElementById(rangeInput.id) : null;
@@ -145,6 +157,9 @@ export const mountMenuPointer = ({ input, canvas, cursor }: MenuPointerOptions):
         screenY: { value: input.cursorY },
       });
       target.dispatchEvent(forwarded);
+      if (event.type === 'pointerdown') {
+        claimedTarget = claimedPresses.has(forwarded) ? (target as Node) : undefined;
+      }
     } finally {
       forwardingPointer = false;
     }
@@ -313,6 +328,9 @@ export const mountMenuPointer = ({ input, canvas, cursor }: MenuPointerOptions):
         e.preventDefault();
         e.stopPropagation();
         const target = document.elementFromPoint(input.cursorX, input.cursorY);
+        if (claimedTarget && !claimedTarget.contains(target)) {
+          return;
+        }
         if (target && target !== canvas && target.id !== 'game-cursor') {
           forwardingClick = true;
           try {
