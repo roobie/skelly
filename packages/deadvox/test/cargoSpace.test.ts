@@ -556,13 +556,25 @@ describe('a cargo space off its vehicle', () => {
   it('is carried in both hands, stows nowhere and keeps its contents while held', () => {
     const { inventory, space, held } = loose();
     const other = make(inventory, 'fixture_pebble', { kind: 'hand', side: 'left' });
-    expect(inventory.move(space, { kind: 'hand', side: 'right' }).ok).toBe(false);
+    const refusedFor = (reason: Parameters<typeof coreMessage>[1]) => ({ ok: false, reason: text(reason) });
+    expect(inventory.move(space, { kind: 'hand', side: 'right' })).toEqual(refusedFor('needsBothHands'));
     expect(inventory.move(other, ground(4)).ok).toBe(true);
     expect(inventory.move(space, { kind: 'hand', side: 'right' }).ok).toBe(true);
-    expect(inventory.move(other, { kind: 'hand', side: 'left' }).ok).toBe(false);
-    expect(inventory.move(held, ground(4))).toEqual({ ok: false, reason: text('setLoadDown') });
+    expect(inventory.move(other, { kind: 'hand', side: 'left' })).toEqual({
+      ok: false,
+      reason: coreMessage(content, 'otherNeedsBothHands', { item: inventory.name(space).toLowerCase() }),
+    });
+    expect(inventory.move(held, ground(4))).toEqual(refusedFor('setLoadDown'));
     expect(inventory.consume(held)).toBe(false);
-    expect(inventory.planAdd(space, inside(make(inventory, 'fixture_case'))).ok).toBe(false);
+    expect(inventory.planAdd(space, inside(make(inventory, 'fixture_crate')))).toEqual(refusedFor('loadNotStowed'));
+  });
+
+  it('takes longer to handle loaded than empty', () => {
+    const { inventory, space } = loose();
+    const empty = make(inventory, 'cargo_space', ground(8));
+    const taking = (item: Item) =>
+      inventory.handlingTime(item, inventory.locate(item)!, { kind: 'hand', side: 'right' });
+    expect(taking(space)).toBeGreaterThan(taking(empty));
   });
 
   it('is refused off the vehicle, in the hands and back onto one while too heavy', () => {

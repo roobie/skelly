@@ -6,7 +6,7 @@ import { foodMillisecondsAt } from '@skelly/engine/internal/core/food.ts';
 import { savedItemTree } from '@skelly/engine/internal/core/itemTree.ts';
 import { IDENTITY_POSE } from '@skelly/engine/internal/core/vehiclePose.ts';
 import { replayStateFingerprint } from '@skelly/engine/internal/game/inputReplay.ts';
-import { Inventory, type Item } from '@skelly/engine/inventory';
+import { Inventory, type Item, type ItemState } from '@skelly/engine/inventory';
 import { decodeSave } from '@skelly/engine/save';
 import { SessionRestoreError } from '@skelly/engine/session';
 import { copyVehicleWorkPlacement, VehicleParts } from '@skelly/engine/vehicles';
@@ -42,6 +42,7 @@ const spawn: [number, number, number] = [
 ];
 const TANK_MICROLITRES = 30_000_000;
 const STARTER = 'starter_motor';
+const CARGO_STATE = /cargo space/i;
 /** Simulated seconds enough for a door's swing to come to rest. */
 const SWING_SECONDS = 3;
 
@@ -532,6 +533,35 @@ describe('what a save holds of a vehicle', () => {
     snapshot.world.rubble.nextEpoch += 1;
     const decoded = await load(snapshot);
     expect(() => createRuntime(decoded)).toThrow('Duplicate item id');
+  });
+
+  it.each<{ bagged: boolean; kept: Pick<ItemState, 'cargo' | 'pockets'> }>([
+    { bagged: false, kept: { cargo: [2, 2, 2], pockets: [[]] } },
+    { bagged: true, kept: { cargo: [2, 2, 2], pockets: [[]] } },
+    { bagged: false, kept: { pockets: [[]] } },
+  ])('refuses at the load a buried empty cargo space that kept $kept, in a bag: $bagged', async ({ bagged, kept }) => {
+    const { runtime } = parked();
+    const { nextItemUid } = capture(runtime).character.inventory;
+    // Empty, yet keeping what only a loaded one has.
+    const space: ItemState = { uid: nextItemUid, type: 'cargo_space', count: 1, condition: 1, ...kept };
+    const holder = [...registry.items.values()].find(({ container }) => container?.rigid)!;
+    const bag: ItemState = {
+      uid: nextItemUid + 1,
+      type: holder.id,
+      count: 1,
+      condition: 1,
+      pockets: [[{ item: space, x: 0, y: 0, rotated: false }]],
+    };
+    const snapshot = structuredClone(capture(runtime));
+    snapshot.character.inventory.nextItemUid = nextItemUid + 2;
+    snapshot.world.rubble.entries.push({
+      cell: [0, 0, 0],
+      epoch: snapshot.world.rubble.nextEpoch,
+      buried: [{ item: bagged ? bag : space, x: 0, y: 0, rotated: false }],
+    });
+    snapshot.world.rubble.nextEpoch += 1;
+    const decoded = await load(snapshot);
+    expect(() => createRuntime(decoded)).toThrow(CARGO_STATE);
   });
 
   it('refuses at the load a seat that a vehicle saved short does not have', async () => {

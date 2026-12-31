@@ -3,7 +3,7 @@ import type { Vec3 } from './coords.ts';
 import { coreMessage } from './coreText.ts';
 import { worldGravity } from './gravity.ts';
 import type { Inventory, Target } from './inventory.ts';
-import { defOf, type Item, weightOf } from './items.ts';
+import { type Item, itemSize, weightOf } from './items.ts';
 import { type SlopeAt, underSlope } from './rampGround.ts';
 import { raycast, type SolidAt } from './raycast.ts';
 import { reachTuning } from './reach.ts';
@@ -15,7 +15,7 @@ const DRAG_FLIGHT_STEPS = 1024;
 /** Drag deceleration per squared speed, from the footprint area pushing against the air for the item's mass. */
 const dragPerMetre = (item: Item, registry: Registry, massKg: number): number => {
   const { cellMetres, throwDrag } = reachTuning(registry);
-  const [w, h] = defOf(registry, item.type).size;
+  const [w, h] = itemSize(registry, item);
   const areaSquareMetres = w * h * cellMetres ** 2;
   return massKg > 0
     ? (throwDrag.airDensityKgPerCubicMetre * throwDrag.footprintDragCoefficient * areaSquareMetres) / (2 * massKg)

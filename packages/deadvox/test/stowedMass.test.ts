@@ -3,11 +3,12 @@ import { massCentre, modelBodyParts } from '@skelly/engine/internal/core/modelMa
 import { stowedBodies } from '@skelly/engine/internal/core/stowage.ts';
 import { assembledVehicle, type MassBody } from '@skelly/engine/internal/core/vehicleBlueprint.ts';
 import { applyPose } from '@skelly/engine/internal/core/vehiclePose.ts';
-import { weightOf } from '@skelly/engine/inventory';
+import { Inventory, weightOf } from '@skelly/engine/inventory';
 import { assembledBuild, carModelOf, seatedPose } from '@skelly/engine/vehicles';
-import type { Vec3 } from '@skelly/engine/world';
+import { BlockEntities, type Vec3 } from '@skelly/engine/world';
 import { describe, expect, it } from 'vitest';
 import { baseContentSources } from './baseContentFiles.ts';
+import { registerFuelled, tankLiquids } from './fixtures/fuelledVehicle.ts';
 import { far, kitModel, kitType, near, parkedFixture, registry, slot } from './stowedKitSupport.ts';
 
 const kitKg = (item: Parameters<typeof weightOf>[1]) => weightOf(registry, item) / 1000;
@@ -74,6 +75,33 @@ describe('stowed kit mass', () => {
         rounded(applyPose(seated, [...bodyCentre]).map((value, axis) => value + at[axis]!)),
       );
     }
+  });
+
+  it('weighs the liquid a fitted tank holds at that part’s own mass centre, and nothing twice', () => {
+    const spec = { placementKey: 'tank.mass', origin: [0, 0, 0] as Vec3, facing: 'n' as const };
+    const stock = () => new Inventory(registry, undefined, new BlockEntities(registry, 1));
+    const blueprint = [...registry.vehicleBlueprints.keys()].find(
+      (id) => Object.keys(tankLiquids(stock(), id)).length > 0,
+    )!;
+    const build = (register: (inventory: Inventory) => number) => {
+      const inventory = stock();
+      return assembledBuild(registry, inventory.vehicles.get(register(inventory))!);
+    };
+    const dry = build((inventory) => inventory.registerVehicle({ blueprint, ...spec }));
+    const fuelled = build((inventory) => registerFuelled(inventory, { blueprint, ...spec }));
+
+    let liquidKg = 0;
+    for (const [tank, { liquid, volumeMicrolitres }] of Object.entries(tankLiquids(stock(), blueprint))) {
+      const massKg = ((volumeMicrolitres / 1000) * registry.liquids.get(liquid)!.densityGramsPerMillilitre) / 1000;
+      liquidKg += massKg;
+      expect(fuelled.loads).toContainEqual({
+        massKg: expect.closeTo(massKg, 9),
+        centreOfMass: fuelled.fittings.find(({ id }) => id === tank)!.centreOfMass,
+        collision: [],
+      });
+    }
+    expect(liquidKg).toBeGreaterThan(0);
+    expect(fuelled.massKg).toBeCloseTo(dry.massKg + liquidKg, 9);
   });
 
   it("drives a car with the build's mass, centre and inertia, kit included", () => {

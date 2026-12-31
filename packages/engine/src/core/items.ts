@@ -2175,7 +2175,10 @@ export const tooHeavyForHands = (registry: Registry, item: Item): boolean => {
   return limit !== undefined && weightOf(registry, item) > limit * 1000;
 };
 
-export const cellCount = (def: ItemDef): number => def.size[0] * def.size[1];
+export const cellCount = (registry: Registry, item: Item): number => {
+  const [w, h] = itemSize(registry, item);
+  return w * h;
+};
 
 export const isEmpty = (item: Item): boolean =>
   item.liquidContents?.kind !== 'filled' &&
@@ -2460,7 +2463,8 @@ export const liftOf = (registry: Registry, item: Item): number => {
   return own * kind.liftPerGram + inside;
 };
 
-const liquidWeightGrams = (registry: Registry, item: Item): number => {
+/** Grams of the liquid an item itself holds, without its own weight or anything in its pockets. */
+export const liquidWeightGrams = (registry: Registry, item: Item): number => {
   const contents = item.liquidContents;
   if (!contents || contents.kind === 'empty') {
     return 0;

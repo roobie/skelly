@@ -1061,6 +1061,7 @@ const restoreInventory = (
       character,
       vehicles: restored.world.vehicles,
       actors: restored.world.actors.actors,
+      rubble: restored.world.rubble,
     });
     // Only now are the parts the save left out there to be checked.
     assertLivePartReferences(restored, inventory.vehicles);
@@ -1424,6 +1425,7 @@ export const createSession = (options: SessionOptions) => {
       blockSize: s,
       stepSimSeconds: 1 / PHYSICS_RATE,
       seat: playerSeat,
+      occupantKg: () => Player.bodyMassKg + inventory.carriedWeight() / 1000,
       body: () => body,
       port: options.vehicleMotion?.port,
       obstacles: vehicleObstacles(),

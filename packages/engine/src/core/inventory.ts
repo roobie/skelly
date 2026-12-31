@@ -120,7 +120,7 @@ import { type PartHosts, type PartServicePlan, savedSite } from './partService.t
 import { Rng } from './random.ts';
 import type { SolidAt } from './raycast.ts';
 import type { CargoReach, CargoSpot } from './reach.ts';
-import { type CellDisassemblyPlan, type RubbleClearing, rubbleClearWork } from './rubble.ts';
+import { type CellDisassemblyPlan, type RubbleClearing, rubbleClearWork, type SavedRubble } from './rubble.ts';
 import type { VehicleFittingDef, WearSlot } from './schema.ts';
 import type { FurnitureSpawn } from './site.ts';
 import type { UnplugPlan } from './sitePower.ts';
@@ -837,10 +837,12 @@ export class Inventory {
       character = DEFAULT_HANDED_CHARACTER,
       vehicles: savedVehicles = { nextId: 1, instances: [], ended: [], unsettled: [], swings: [] },
       actors = [],
+      rubble,
     }: {
       character?: HandedCharacter;
       vehicles?: SavedVehiclesState;
       actors?: readonly { id: number; actor: ActorState }[];
+      rubble?: SavedRubble;
     } = {},
   ): Inventory {
     if (!Number.isSafeInteger(state.nextItemUid) || state.nextItemUid < 1) {
@@ -851,7 +853,7 @@ export class Inventory {
       savedVehicles,
       state.entities.seed ?? entities?.seed,
     );
-    validateInventoryTree(registry, state, vehiclesState, actors);
+    validateInventoryTree(registry, state, vehiclesState, { actors, rubble });
     const restoredEntities = BlockEntities.restoreState(registry, state.entities);
     const inventory = new Inventory(
       registry,
@@ -1180,8 +1182,11 @@ export class Inventory {
     );
   }
 
-  /** What a load in the hands holds, which stays in it until it is set down. */
-  private heldLoadContents(): Set<Item> {
+  /**
+   * What a load in the hands holds, which stays in it until it is set down. A caller asking of many items takes this
+   * once, since it walks the whole load.
+   */
+  heldLoadContents(): ReadonlySet<Item> {
     const loads = Object.fromEntries(
       Object.entries(this.hands).filter(([, held]) => held && loadBundle(this.registry, held)),
     );
@@ -1191,7 +1196,22 @@ export class Inventory {
   }
 
   inHeldLoad(item: Item): boolean {
-    return this.heldLoadContents().has(item);
+    const { left, right } = this.hands;
+    const loaded =
+      (left !== undefined && loadBundle(this.registry, left) !== undefined) ||
+      (right !== undefined && loadBundle(this.registry, right) !== undefined);
+    return loaded && this.heldLoadContents().has(item);
+  }
+
+  /** Whether `item` is to hand: held, worn or in a pocket of either, and not shut in a load the hands carry. */
+  carries(item: Item): boolean {
+    let root = item;
+    let at = this.locate(root);
+    while (at?.kind === 'pocket') {
+      root = at.owner;
+      at = this.locate(root);
+    }
+    return at?.kind === 'worn' || (at?.kind === 'hand' && (root === item || !loadBundle(this.registry, root)));
   }
 
   /**
@@ -1824,7 +1844,7 @@ export class Inventory {
   actorItems: () => Iterable<readonly [number, Pick<Actor, 'worn' | 'carry'>]> = () => [];
 
   validateActorItems(actors: readonly { id: number; actor: ActorState }[]): void {
-    validateInventoryTree(this.registry, this.snapshotState(), this.vehicles.snapshotState(), actors);
+    validateInventoryTree(this.registry, this.snapshotState(), this.vehicles.snapshotState(), { actors });
   }
 
   /** The sole live item-tree projection; callers hold UIDs, not ownership caches. */
@@ -3551,7 +3571,7 @@ export class Inventory {
 
   /** Seconds to take an item out of where it is and put it where it's going. */
   handlingTime(item: Item, from: Location, target: Target): number {
-    const cells = cellCount(defOf(this.registry, item.type));
+    const cells = cellCount(this.registry, item);
     const weights = handlingWeights(this.registry);
     const perCell = weights.perCellSimSeconds * cells;
     const out = (() => {
@@ -4965,8 +4985,8 @@ const assertLooseCargo = (
     return;
   }
   const loaded = loadBundle(registry, item) !== undefined;
-  if (loaded !== (item.cargo !== undefined)) {
-    throw new Error('A cargo space off its vehicle has a size only while it holds something');
+  if ([item.cargo, item.pockets].some((kept) => loaded !== (kept !== undefined))) {
+    throw new Error('A cargo space off its vehicle has a size and a pocket only while it holds something');
   }
   if (!loaded) {
     return;
@@ -4979,11 +4999,24 @@ const assertLooseCargo = (
   }
 };
 
+const assertAllLooseCargo = (
+  registry: Registry,
+  state: InventoryState,
+  tree: ReturnType<typeof savedItemTree>,
+): void => {
+  for (const { item, location } of tree) {
+    assertLooseCargo(registry, state, item, location.kind);
+  }
+};
+
 const validateInventoryTree = (
   registry: Registry,
   state: InventoryState,
   vehicles: VehicleInstancesState,
-  actors: readonly { id: number; actor: ActorState }[] = [],
+  {
+    actors = [],
+    rubble,
+  }: { actors?: readonly { id: number; actor: ActorState }[]; rubble?: SavedRubble | undefined } = {},
 ): void => {
   validateWornState(registry, state.worn);
   validateDeadBodies(state, registry);
@@ -5044,7 +5077,6 @@ const validateInventoryTree = (
     const container =
       item.cargo && def.vehicle?.cargoSpace ? cargoGrid(item.cargo, def.vehicle.cargoSpace) : def.container;
     pockets(item.type, item.pockets, container?.pockets, def.container);
-    assertLooseCargo(registry, state, item, location.kind);
     if (defOf(registry, item.type).workInProgress && !item.work) {
       throw new Error('Missing craft work payload');
     }
@@ -5052,6 +5084,9 @@ const validateInventoryTree = (
       validateWorkItem(registry, item);
     }
   }
+  // What rubble buries is the world's to restore, but no more free of these rules.
+  const withBuried = savedItemTree(state, vehicles, undefined, { actors, ...(rubble && { rubble }) });
+  assertAllLooseCargo(registry, state, withBuried);
   for (const pile of state.piles) {
     grid(pile.items, PILE_GRID);
   }

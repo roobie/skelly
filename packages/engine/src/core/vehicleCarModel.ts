@@ -2,7 +2,7 @@
 
 import type { Registry } from './content.ts';
 import type { VehicleTyre } from './schema.ts';
-import { type PlacedFitting, rollingRadius } from './vehicleBlueprint.ts';
+import { type MassBody, type PlacedFitting, rollingRadius } from './vehicleBlueprint.ts';
 import { brakesOf, type WheelBrake } from './vehicleBrakes.ts';
 import { type DrivePlan, type DriveTopology, drivePlanOf } from './vehicleDriveline.ts';
 import { buildDrive, type VehicleInstance } from './vehicleInstances.ts';
@@ -226,10 +226,14 @@ export const driveReachOf = <Part extends RunningPart>(drive: DriveTopology, par
 
 /**
  * Reads a parked build as a body at rest, in the vehicle frame: its fittings' own collision, and the mass, mass centre
- * and inertia of the build with the kit it holds.
+ * and inertia of the build with what it holds and the `aboard` masses, as `assembledBuild` reads them.
  */
-export const carModelOf = (registry: Registry, vehicle: VehicleInstance): CarModel => {
-  const { fittings: placed, massKg, centreOfMass, inertiaDiagonal } = assembledBuild(registry, vehicle);
+export const carModelOf = (
+  registry: Registry,
+  vehicle: VehicleInstance,
+  aboard: readonly MassBody[] = [],
+): CarModel => {
+  const { fittings: placed, massKg, centreOfMass, inertiaDiagonal } = assembledBuild(registry, vehicle, aboard);
   // A steered part short of what it needs steers nothing that rests on it.
   const steered = resting(
     placed.map((part) => {

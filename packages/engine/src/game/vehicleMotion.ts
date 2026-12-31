@@ -8,6 +8,7 @@ import type { Vec3 } from '../core/coords.ts';
 import type { Body } from '../core/physics.ts';
 import { playerTuning } from '../core/playerTuning.ts';
 import { payStart } from '../core/vehicleBattery.ts';
+import type { MassBody } from '../core/vehicleBlueprint.ts';
 import { type CarModel, carModelOf, parkedPlacementOf } from '../core/vehicleCarModel.ts';
 import { type DriveInput, IDLE_INPUT, type WheelPose } from '../core/vehicleDriveInput.ts';
 import {
@@ -47,6 +48,8 @@ export interface VehicleMotionOptions {
   readonly blockSize: number;
   readonly stepSimSeconds: number;
   readonly seat: PlayerSeat;
+  /** The seated character's mass with everything they hold and wear. Asked once as a build starts. */
+  readonly occupantKg: () => number;
   /** The controlled character's body, which a new character replaces in place. */
   readonly body: () => Body;
   /** Without one no build starts, and a save of a moving build is refused. */
@@ -429,7 +432,8 @@ export class VehicleMotion {
     const { registry, vehicles, port } = this.options;
     const car = this.shapeOf(vehicleId);
     if (port && this.asks(vehicleId, car, sampled)) {
-      return this.advance(this.start(vehicleId, carModelOf(registry, vehicles.get(vehicleId)!)), sampled);
+      const laden = carModelOf(registry, vehicles.get(vehicleId)!, [this.driverMass()]);
+      return this.advance(this.start(vehicleId, laden), sampled);
     }
     const input = sampled ?? this.idle(vehicleId);
     if (!drives(car)) {
@@ -442,6 +446,12 @@ export class VehicleMotion {
     passCommands(powertrain, input, () => car.wheels.map(() => 0));
     this.keep(vehicleId, { handbrake: input.handbrake, powertrain: powertrain?.state() });
     return undefined;
+  }
+
+  /** The driver as a load of the build they are about to move, at their seat's hips. */
+  private driverMass(): MassBody {
+    const { seat, occupantKg } = this.options;
+    return { massKg: occupantKg(), centreOfMass: [...seat.occupiedPlace!.hips], collision: [] };
   }
 
   /**
