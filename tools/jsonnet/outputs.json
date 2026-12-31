@@ -2777,6 +2777,18 @@
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.test-house/templates-test-house.json"
     },
     {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.tie-downs-look/layouts.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.tie-downs-look/layouts.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.tie-downs-look/pack/manifest.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.tie-downs-look/pack/manifest.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.tie-downs-look/starts.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.tie-downs-look/starts.json"
+    },
+    {
       "source": "packages/deadvox/mods/skelly.deadvox.scenario.truck-controls-look/pack/manifest.content.ts",
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.truck-controls-look/pack/manifest.json"
     },

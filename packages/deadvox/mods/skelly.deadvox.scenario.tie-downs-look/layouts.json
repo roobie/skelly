@@ -1,0 +1,51 @@
+{
+  "layouts": [
+    {
+      "actors": [],
+      "authoredMarkers": false,
+      "bounds": {
+        "x0": -12,
+        "x1": 28,
+        "z0": -16,
+        "z1": 20
+      },
+      "buildings": [],
+      "demo": true,
+      "ground": 21,
+      "id": "tieDownsLook",
+      "lootContext": {
+        "tier": "Tier1",
+        "usage": []
+      },
+      "player": {
+        "bearing": 90,
+        "position": [0.5, 21.5, 0]
+      },
+      "terrain": [],
+      "tracks": [
+        {
+          "points": [[-4, 2], [18, 2]],
+          "surface": "asphalt",
+          "width": 14
+        }
+      ],
+      "vehicles": [
+        {
+          "blueprint": "military_cargo_truck",
+          "facing": "n",
+          "open": ["tailgate"],
+          "placementKey": "tieDownsLook.militaryCargoTruck",
+          "position": [6, 21.5, 0],
+          "removed": ["bed_cargo"]
+        },
+        {
+          "blueprint": "hoist",
+          "facing": "n",
+          "placementKey": "tieDownsLook.crane",
+          "position": [6, 21.5, 4.5]
+        }
+      ],
+      "woodlands": []
+    }
+  ]
+}
