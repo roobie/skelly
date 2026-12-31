@@ -183,13 +183,14 @@ export class VehicleParts {
 
   /**
    * Whether a piece of one build, standing or not, stands across the segment from `origin` to `reach` lengths of
-   * `direction` on, in world metres. A piece holding the origin, as a seat may a rider's eyes, is not across it.
+   * `direction` on, in world metres. A piece the segment starts in, or enters where it starts, is across it: an eye
+   * a wall overlaps sees nothing through that wall.
    */
   crosses(vehicleId: number, origin: Readonly<Vec3>, direction: Readonly<Vec3>, reach: number): boolean {
     return (this.buildOf(vehicleId)?.runs() ?? []).some(
       (run) =>
         crosses(run.bounds, origin, direction, reach) &&
-        run.placed().some(({ piece }) => (rayConvex(origin, direction, piece, reach)?.distance ?? 0) > 0),
+        run.placed().some(({ piece }) => rayConvex(origin, direction, piece, reach) !== undefined),
     );
   }
 

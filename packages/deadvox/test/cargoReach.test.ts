@@ -2,13 +2,14 @@ import { coreMessage } from '@skelly/engine/internal/core/coreText.ts';
 import { playerTuning } from '@skelly/engine/internal/core/playerTuning.ts';
 import { cargoAccess, stanceChests } from '@skelly/engine/internal/core/reach.ts';
 import { legalAddonPlacements } from '@skelly/engine/internal/core/vehicleBlueprint.ts';
+import { IDENTITY_POSE } from '@skelly/engine/internal/core/vehiclePose.ts';
 import type { Item } from '@skelly/engine/inventory';
 import { reachTuning } from '@skelly/engine/sim';
 import { copyVehicleWorkPlacement } from '@skelly/engine/vehicles';
 import type { Vec3 } from '@skelly/engine/world';
 import { describe, expect, it } from 'vitest';
 import { fitCargo } from './cargoFitSupport.ts';
-import { createRuntime, registry, scale } from './snapshotTestSupport.ts';
+import { blockId, createRuntime, registry, scale } from './snapshotTestSupport.ts';
 
 const s = scale.blockSize;
 const limit = reachTuning(registry).reachMetres;
@@ -16,6 +17,10 @@ const limit = reachTuning(registry).reachMetres;
 const GAP = limit / 4;
 const shutAway = coreMessage(registry, 'shutAway');
 const tooFar = coreMessage(registry, 'tooFar');
+/** Metres out from a cargo room's side, inside the thickness of the wall there. */
+const WITHIN_WALL = 0.02;
+/** How far the laid ground runs from a parked build, in blocks. */
+const PAVED_BLOCKS = 16;
 
 /** A build parked at the player's feet, with empty hands to work it. */
 const park = (blueprint: string, absent: readonly string[] = []) => {
@@ -38,7 +43,16 @@ const park = (blueprint: string, absent: readonly string[] = []) => {
   const listed = (): string[] => runtime.session.reach().vehicleContainers.map(({ fittingId }) => fittingId);
   const fittingItem = (fittingId: string): Item =>
     inventory.vehicles.get(id)!.fittings.find((fitting) => fitting.id === fittingId)!.item;
-  return { runtime, inventory, id, ground, parts, partOf, stand, listed, fittingItem };
+  /** Lays ground around the build, for work that sets a part down. */
+  const pave = (): void => {
+    for (let dx = -PAVED_BLOCKS; dx <= PAVED_BLOCKS; dx++) {
+      for (let dz = -PAVED_BLOCKS; dz <= PAVED_BLOCKS; dz++) {
+        const [x, y, z] = [origin[0] + dx, origin[1] - 1, origin[2] + dz].map(Math.floor) as Vec3;
+        runtime.world.setBlock(x, y, z, blockId('planks'));
+      }
+    }
+  };
+  return { runtime, inventory, id, ground, parts, partOf, stand, listed, fittingItem, pave };
 };
 
 /** The box van and its factory cargo space, with stands behind the open end and beside a wall. */
@@ -103,6 +117,7 @@ describe('reaching a cargo space', () => {
 
   it('asks the same of work that removes a fitted space', () => {
     const van = boxVan();
+    van.pave();
     const fitting = van.inventory.vehicles.get(van.id)!.fittings.find(({ id }) => id === 'box_cargo')!;
     const refusal = () =>
       van.runtime.session.crafting.previewPartService({
@@ -110,9 +125,77 @@ describe('reaching a cargo space', () => {
         operation: 'remove',
       })!.refusal;
     van.behind();
-    expect([shutAway, tooFar]).not.toContain(refusal());
+    // Taking a cargo space off needs no tool, so nothing stands against the job here.
+    expect(refusal()).toBeUndefined();
     van.beside();
     expect(refusal()).toBe(shutAway);
+  });
+
+  it('keeps the walls up for a stopped vehicle still waiting for a body to clear', () => {
+    const van = boxVan();
+    const { inventory } = van;
+    van.behind();
+    const stored = inventory.create('jerry_can', 1);
+    const held = inventory.create('jerry_can', 1);
+    held.liquidContents = { kind: 'empty' };
+    expect(inventory.add(stored, { kind: 'pocket', owner: van.fittingItem('box_cargo'), pocket: 0 })).toBe(true);
+    expect(inventory.add(held, { kind: 'hand', side: 'left' })).toBe(true);
+    inventory.vehicles.carry(van.id, { pose: IDENTITY_POSE, moving: false });
+    expect(inventory.vehicles.stands(van.id), 'still waiting to come to stand').toBe(false);
+    expect(inventory.planLiquidTransfer(stored.uid, held.uid)).toMatchObject({ ok: true });
+
+    van.beside();
+    expect(van.listed()).not.toContain('box_cargo');
+    expect(inventory.plan(stored, { kind: 'hand', side: 'right' })).toMatchObject({ ok: false, reason: shutAway });
+    expect(inventory.planLiquidTransfer(stored.uid, held.uid)).toEqual({ ok: false, reason: 'unreachable' });
+  });
+
+  it('is not seen through a wall that holds the eyes', () => {
+    const van = boxVan();
+    const { player } = van.runtime.session.reach();
+    const eyes = player.chestHeightMetres / playerTuning(registry).chestEyeFraction;
+    // Stood with the body into the side, as a vehicle come to rest on a player leaves them.
+    van.stand((van.room.min[0] + van.room.max[0]) / 2, van.room.max[2] + WITHIN_WALL);
+    const [x, , z] = van.runtime.player.body.pos;
+    const eye = [x * s, van.ground + eyes, z * s];
+    const holds = ({ min, max }: { min: Readonly<Vec3>; max: Readonly<Vec3> }) =>
+      eye.every((value, axis) => value > min[axis]! && value < max[axis]!);
+    expect(
+      van.parts().some(({ boxes }) => boxes.some(holds)),
+      'a part holds the eyes',
+    ).toBe(true);
+
+    expect(van.listed()).not.toContain('box_cargo');
+    expect(van.inventory.cargoReach(van.id, ['box_floor'])).toBe('shut');
+  });
+
+  it('says a paused job on a space is shut away behind a tailgate shut since, and takes it up again', () => {
+    const truck = park('military_cargo_truck');
+    const { inventory, id, runtime } = truck;
+    truck.pave();
+    fitCargo(inventory, id, [6, 4, 6]);
+    const fitting = inventory.vehicles.get(id)!.fittings.find((owned) => owned.id === 'fixture_cargo')!;
+    const gate = (open: boolean) => inventory.vehicles.setOpen(registry, id, 'tailgate', open);
+    gate(true);
+    const [floor] = truck.partOf('bed_floor').boxes;
+    const rear = Math.min(...truck.parts().flatMap(({ boxes }) => boxes.map(({ min }) => min[0])));
+    truck.stand(rear - GAP, (floor!.min[2] + floor!.max[2]) / 2);
+    const { crafting } = runtime.session;
+    const refused = crafting.servicePart({
+      target: { kind: 'vehicle', vehicleId: id, site: { id: fitting.id, ...copyVehicleWorkPlacement(fitting) } },
+      operation: 'remove',
+    });
+    expect(refused).toBeUndefined();
+    const work = inventory.vehicles.get(id)!.work!;
+    runtime.sim.actions.stop();
+
+    gate(false);
+    expect(crafting.act(work.uid, 'continue')).toBe(shutAway);
+    gate(true);
+    expect(crafting.act(work.uid, 'continue')).toBeUndefined();
+    runtime.sim.scheduler.advance(work.work!.duration / runtime.sim.clock.ratio + 1);
+    expect(truck.listed()).not.toContain('fixture_cargo');
+    expect(inventory.vehicles.get(id)!.work).toBeUndefined();
   });
 
   it('asks the floor before a space is fitted to it', () => {
@@ -136,7 +219,7 @@ describe('reaching a cargo space', () => {
     const side = Math.max(...floor.map(({ max }) => max[2]));
 
     van.stand(back - GAP, 0);
-    expect([shutAway, tooFar]).not.toContain(refusal());
+    expect(refusal()).toBeUndefined();
     van.stand(back + limit, side + GAP);
     expect(refusal()).toBe(shutAway);
   });

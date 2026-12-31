@@ -438,10 +438,16 @@ const reachableVehicleContainers = (player: ReachPlayer): ReachVehicleContainer[
     );
     // A cargo space answers for itself; every other hold goes by the build.
     const built = holds.some(({ item }) => !item.cargo) && buildInReach(player, vehicleId);
+    // Spaces on the same floors share their answer, and its rays are cast once.
+    const verdicts = new Map<string, CargoReach>();
+    const floorsReached = (floorIds: readonly string[]): boolean => {
+      const key = floorIds.join();
+      const verdict = verdicts.get(key) ?? cargoAccess(player, vehicleId, floorIds);
+      verdicts.set(key, verdict);
+      return verdict === 'reached';
+    };
     return holds
-      .filter(({ item, supportedBy }) =>
-        item.cargo ? cargoAccess(player, vehicleId, supportedBy) === 'reached' : built,
-      )
+      .filter(({ item, supportedBy }) => (item.cargo ? floorsReached(supportedBy) : built))
       .map(({ id, item }) => ({ vehicleId, fittingId: id, item }));
   });
 };

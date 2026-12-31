@@ -2596,8 +2596,9 @@ export class Inventory {
     }
     const source = this.placeOf(from);
     const destination = this.targetPlace(target);
-    if (!(this.reachable(source) && (this.reachable(destination) || this.dropLanding(target)))) {
-      return coreRefusal(this.registry, this.outOfReachKey(source, destination));
+    const [sourceReach, destinationReach] = [this.placeReach(source), this.placeReach(destination)];
+    if (!(sourceReach === 'reached' && (destinationReach === 'reached' || this.dropLanding(target)))) {
+      return coreRefusal(this.registry, this.outOfReachKey(sourceReach, destinationReach));
     }
     const access = this.moveAccessRefusal(from, target);
     if (access) {
@@ -3565,8 +3566,9 @@ export class Inventory {
     if (!this.searched(place)) {
       return coreMessage(this.registry, 'notSearched');
     }
-    const behindClosure = this.reachable(place) && this.shutAway(place);
-    return coreMessage(this.registry, behindClosure ? 'shutAway' : this.outOfReachKey(place));
+    const verdict = this.placeReach(place);
+    const behindClosure = verdict === 'reached' && this.shutAway(place);
+    return coreMessage(this.registry, behindClosure ? 'shutAway' : this.outOfReachKey(verdict));
   }
 
   /** Seconds to take an item out of where it is and put it where it's going. */
@@ -3697,7 +3699,7 @@ export class Inventory {
     }
     const fitted = this.vehicles.get(vehicleId)?.fittings.find(({ id }) => id === fittingId);
     // A moving build lets nothing in or out, and that refusal is the one to give, wherever its walls stand.
-    if (fitted?.item.cargo && this.vehicles.stands(vehicleId)) {
+    if (fitted?.item.cargo && !this.underWay(vehicleId)) {
       return this.cargoReach(vehicleId, fitted.supportedBy);
     }
     return this.canReachVehicle(vehicleId) ? 'reached' : 'far';
@@ -3732,10 +3734,17 @@ export class Inventory {
     return this.canReachVehicle(vehicleId) ? 'reached' : 'far';
   }
 
+  /** `reachable` of a place, keeping what a vehicle says of why not, so a refusal asks for it once. */
+  private placeReach(place: Place | undefined): CargoReach {
+    if (place?.kind === 'vehicle') {
+      return this.vehiclePlaceReach(place);
+    }
+    return this.reachable(place) ? 'reached' : 'far';
+  }
+
   /** The words for a place out of reach: a cargo space behind its own vehicle's side is shut away, not far. */
-  private outOfReachKey(...places: readonly (Place | undefined)[]): 'shutAway' | 'tooFar' {
-    const shut = places.some((place) => place?.kind === 'vehicle' && this.vehiclePlaceReach(place) === 'shut');
-    return shut ? 'shutAway' : 'tooFar';
+  private outOfReachKey(...verdicts: readonly CargoReach[]): 'shutAway' | 'tooFar' {
+    return verdicts.includes('shut') ? 'shutAway' : 'tooFar';
   }
 
   /** A drop falls to where it lands, even out of reach, so the drop and the throw behave the same. */
@@ -3764,7 +3773,12 @@ export class Inventory {
    * Its other containers stay open to the hands (`packages/deadvox/docs/vehicles.md`, "A moving build").
    */
   private movingRefusal(vehicleId: number): string | undefined {
-    return this.vehicles.carried(vehicleId)?.moving ? actionText(this.registry).vehicleParts.stillMoving : undefined;
+    return this.underWay(vehicleId) ? actionText(this.registry).vehicleParts.stillMoving : undefined;
+  }
+
+  /** Whether the build is moving now. One stopped and still waiting to come to stand is not. */
+  private underWay(vehicleId: number): boolean {
+    return this.vehicles.carried(vehicleId)?.moving === true;
   }
 
   /** `movingRefusal` for an item at or inside a slot pocket or a cargo space. */
