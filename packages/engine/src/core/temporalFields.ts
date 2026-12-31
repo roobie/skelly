@@ -244,6 +244,7 @@ export const TEMPORAL_FIELDS = [
   { path: 'items.firearm.handling.magazine.removeSimSeconds', clock: 'Sim', unit: 'Seconds', dimension: 'duration' },
   { path: 'items.firearm.handling.magazine.insertSimSeconds', clock: 'Sim', unit: 'Seconds', dimension: 'duration' },
   { path: 'items.light.burnTimeGameHours', clock: 'Game', unit: 'Hours', dimension: 'duration' },
+  { path: 'items.fuel.burnTimeGameMinutes', clock: 'Game', unit: 'Minutes', dimension: 'duration' },
   { path: 'items.explosive.fuseSimSeconds', clock: 'Sim', unit: 'Seconds', dimension: 'duration' },
   { path: 'items.trap.setSimSeconds', clock: 'Sim', unit: 'Seconds', dimension: 'duration' },
   { path: 'items.trap.disarmSimSeconds', clock: 'Sim', unit: 'Seconds', dimension: 'duration' },

@@ -25,6 +25,38 @@ export const holderRefusal = (
   return other ? { kind: 'otherKind', holding: other.type } : undefined;
 };
 
+/** Why a container's declared content won't take `count` of an item. */
+export type ContainerRefusal =
+  | { kind: 'accepts'; types: readonly string[] }
+  | HolderRefusal
+  | { kind: 'noRefill' }
+  | { kind: 'full' };
+
+/**
+ * What a container declares it admits: some types or forms, and at most so much in all pockets. `leaving` are items the
+ * placement takes out of the container, so they no longer hold a place.
+ */
+export const containerRefusal = (
+  registry: Registry,
+  container: ItemDef['container'],
+  item: Item,
+  coming: { held: readonly Item[]; count: number; leaving: readonly Item[] },
+): ContainerRefusal | undefined => {
+  if (container?.accepts && !container.accepts.includes(item.type)) {
+    return { kind: 'accepts', types: container.accepts };
+  }
+  const inside = coming.held.filter((placed) => !coming.leaving.includes(placed));
+  const holds = container?.holds;
+  const holder = holds && holderRefusal(registry, holds, item, inside);
+  if (holder) {
+    return holder;
+  }
+  if (holds?.refill === false && !coming.held.includes(item)) {
+    return { kind: 'noRefill' };
+  }
+  return coming.count > containerRoom(registry, container, inside, item) ? { kind: 'full' } : undefined;
+};
+
 /** Why a holder type cannot come filled with `contents`: its admission or its capacity. */
 export const packingRefusal = (
   registry: Registry,

@@ -355,6 +355,7 @@ const dispatch = (r: ReturnType<typeof make>, payload: ReplayActionPayload) => {
     interact: unused,
     lift: unused,
     useFurniture: unused,
+    fire: unused,
     slide: unused,
     place: unused,
     turn: unused,

@@ -92,6 +92,10 @@
     {
       "buoyancy": "wood",
       "category": "material",
+      "fuel": {
+        "burnTimeGameMinutes": 5,
+        "kind": "wood"
+      },
       "id": "stick",
       "model": "stick",
       "name": "Stick",
@@ -193,6 +197,10 @@
             "rounding": "floor"
           }
         ]
+      },
+      "fuel": {
+        "burnTimeGameMinutes": 8,
+        "kind": "wood"
       },
       "id": "wood_offcut",
       "model": "wood_offcut",

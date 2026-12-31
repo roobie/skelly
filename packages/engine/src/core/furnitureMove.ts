@@ -751,6 +751,7 @@ export const removalRefusal = (mover: FurnitureMover, entity: BlockEntity): stri
  * work that names it first.
  */
 export const removeFurniture = (mover: FurnitureMover, entity: BlockEntity): string | undefined => {
+  mover.inventory.settleStanding();
   const refusal = removalRefusal(mover, entity);
   if (refusal) {
     return refusal;
@@ -809,6 +810,7 @@ const carriedContents = (
 
 /** Refuse before owner writes when drops have no room, because destruction must conserve supplies. */
 export const ruinFurniture = (mover: FurnitureMover, entity: BlockEntity): BlockEntity[] | undefined => {
+  mover.inventory.settleStanding();
   const plan = planRuin(mover, [entity]);
   return plan && commitRuin(mover, plan);
 };
