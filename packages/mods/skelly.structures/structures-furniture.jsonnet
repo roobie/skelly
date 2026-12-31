@@ -290,10 +290,45 @@ local basics = shape.colliding({
       ],
     },
     {
+      // A ring of stones round a bed of ash: the fire a player can build without metal or tools.
+      id: 'fire_pit', name: 'Fire pit', size: [2, 1, 2], color: '#77726a', material: 'stone',
+      container: { pockets: [{ name: 'Firebox', grid: [4, 4], handlingSimSeconds: 1 }] },
+      heatSource: { level: 1, pocket: 0, fuels: ['wood', 'charcoal'] },
+      shape: [
+        { position: [0.35, 0, 0.35], size: [1.3, 0.08, 1.3], color: '#3b3835' },
+      ] + [
+        { position: [x, 0, z], size: [0.42, 0.36, 0.42], color: ['#77726a', '#8a857c'][std.floor((x + z) * 10) % 2] }
+        for x in [0.08, 0.55, 1.03, 1.5]
+        for z in [0.08, 1.5]
+      ] + [
+        { position: [x, 0, z], size: [0.42, 0.3, 0.42], color: '#827b71' }
+        for x in [0.08, 1.5]
+        for z in [0.55, 1.03]
+      ],
+    } + {
+      takeApart: {
+        yield: {
+          timeGameMinutes: 5,
+          skill: 'crafting',
+          yields: [
+            { item: 'rubble_stone', count: 12, fractions: recovered, rounding: 'floor' },
+            { item: 'stick', count: 4, fractions: recovered, rounding: 'floor' },
+          ],
+        },
+      },
+    },
+    {
       // Split logs stacked ends out, the winter's fuel for a wood stove; courses alternate bark tones so the stack
       // reads as logs, and the cut ends show on the front.
       id: 'log_pile', name: 'Log pile', size: [3, 3, 2], color: '#6b5137', material: 'wood',
       serves: ['firewood'],
+      takeApart: {
+        yield: {
+          timeGameMinutes: 5,
+          skill: 'crafting',
+          yields: [{ item: 'log', count: 12, fractions: recovered, rounding: 'floor' }],
+        },
+      },
       shape: [
         { position: [0.05, 0.5 * course, 0.1], size: [2.9, 0.46, 1.85], color: ['#6b5137', '#5c4630'][course % 2] }
         for course in std.range(0, 4)

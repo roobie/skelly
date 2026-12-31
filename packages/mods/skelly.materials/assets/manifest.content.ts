@@ -19,6 +19,7 @@ export default {
         'assets/models/wood_offcut.glb',
         'assets/models/rubber_strip.glb',
         'assets/models/cloth_bundle.glb',
+        'assets/models/log.glb',
       ],
       changes:
         'Built from primitive meshes for readable ground-pile silhouettes; no external asset source or texture is used.',

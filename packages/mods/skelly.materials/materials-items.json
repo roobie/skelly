@@ -104,6 +104,21 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "wood",
+      "category": "material",
+      "fuel": {
+        "burnTimeGameMinutes": 100,
+        "kind": "wood"
+      },
+      "id": "log",
+      "model": "log",
+      "name": "Log",
+      "size": [3, 4],
+      "twoHanded": true,
+      "weight": 4000,
+      "workInProgress": false
+    },
+    {
       "category": "material",
       "id": "wax",
       "model": "wax",

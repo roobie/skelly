@@ -204,7 +204,7 @@
     fillDetail: '{percent}% left',
     lightOnDetail: '{charge} · on',
     lightOffDetail: '{charge} · off',
-    igniterDetail: 'Lights a stove, or a light held in the other hand',
+    igniterDetail: 'Lights a fire, or a light held in the other hand',
     stoveNeedsFirestarter: 'I need a firestarter in my hand',
     firestarterSpent: 'The firestarter is used up',
     noFuel: 'There is no fuel in it',

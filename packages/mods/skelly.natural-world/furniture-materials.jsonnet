@@ -24,6 +24,15 @@ local resistance = (import 'tools/jsonnet/lib/damage-resistance.libsonnet').resi
       ],
     },
     {
+      id: 'stone', drops: { default: 'item_drop_wood' } + landings.forFurniture(self.id), blowSounds: { noDamage: 'bash_no_damage', damage: 'bash_damage' },
+      resistance: resistance(0.1, 0.8, 0.8, 0.1, 0.7, 0, 0.1, 0.8, 1),
+      damaged: [
+        { from: 0.01, tint: '#3c3a36', strength: 0.15 },
+        { from: 0.4, tint: '#3c3a36', strength: 0.35 },
+        { from: 0.75, tint: '#b5ada0', strength: 0.4 },
+      ],
+    },
+    {
       id: 'textile', drops: { default: 'item_drop_wood' } + landings.forFurniture(self.id), blowSounds: { noDamage: 'bash_no_damage', damage: 'bash_damage' },
       resistance: resistance(0, 0, 0, 0, 0, 0, 0, 0, 1),
       damaged: [

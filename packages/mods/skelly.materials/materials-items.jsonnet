@@ -87,6 +87,19 @@
       stack: 6,
       fuel: { kind: 'wood', burnTimeGameMinutes: 5 },
     },
+    // A round length as long as a stick and several times as thick, so it takes both hands. It burns longer than
+    // sticks at about their rate per gram.
+    {
+      id: 'log',
+      name: 'Log',
+      category: 'material',
+      buoyancy: 'wood',
+      model: 'log',
+      weight: 4000,
+      size: [3, 4],
+      twoHanded: true,
+      fuel: { kind: 'wood', burnTimeGameMinutes: 100 },
+    },
     { id: 'wax', name: 'Wax lump', category: 'material', model: 'wax', size: [1, 1], stack: 10 },
     {
       id: 'glass_shards',

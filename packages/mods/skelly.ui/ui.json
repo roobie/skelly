@@ -282,7 +282,7 @@
           "fillDetail": "{percent}% left",
           "firestarterSpent": "The firestarter is used up",
           "freshnessDetail": "It's {freshness}",
-          "igniterDetail": "Lights a stove, or a light held in the other hand",
+          "igniterDetail": "Lights a fire, or a light held in the other hand",
           "itemGone": "The {item} isn't there any more",
           "itemMoved": "The {item} moved before I could use it",
           "itemNotInHands": "The {item} isn't in my hands",
