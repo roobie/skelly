@@ -28,4 +28,21 @@
       tool: { qualities: { jacking: 3 } },
     },
   ],
+  recipes: [
+    // Two sheets weigh what the plate does (`packages/deadvox/docs/vehicles.md`, "Places the factory leaves empty").
+    {
+      id: 'make_load_plate',
+      category: 'materials',
+      tags: ['metal'],
+      searchTerms: [],
+      result: { item: 'mounting_plate', count: 1 },
+      timeGameMinutes: 25,
+      // Any hand with some mechanical practice knows it, as no book teaches it.
+      skillUnlock: { skill: 'mechanics', level: 1 },
+      skills: { mechanics: 0 },
+      qualities: { flame_cutting: 1, hammering: 1 },
+      components: [[{ item: 'sheet_steel', count: 2 }]],
+      workstation: 'workbench',
+    },
+  ],
 })
