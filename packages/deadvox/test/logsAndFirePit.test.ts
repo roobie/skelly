@@ -1,4 +1,5 @@
 import { CanonicalTerrain } from '@skelly/engine/internal/core/canonicalTerrain.ts';
+import { typeWeightGrams } from '@skelly/engine/internal/core/items.ts';
 import {
   addItemToBounds,
   addPlacedToBounds,
@@ -7,7 +8,6 @@ import {
 import { computeClosure } from '@skelly/engine/internal/core/reachability/closure.ts';
 import { buildWorldClosureInput } from '@skelly/engine/internal/core/reachability/siteFold.ts';
 import { checkSourceSinkLints } from '@skelly/engine/internal/core/reachability/sourceSinks.ts';
-import { typeWeightGrams } from '@skelly/engine/internal/core/items.ts';
 import { dropSpots, type Item } from '@skelly/engine/inventory';
 import { createCommandRouter } from '@skelly/engine/session';
 import type { BlockEntity, Vec3 } from '@skelly/engine/world';
@@ -158,10 +158,9 @@ it('burns a log from the pile in a fire pit built of stones and sticks, past whe
 
 it('weighs a pile no less than the most logs it gives, and a fire pit what goes into it', () => {
   const kg = (item: string, count: number) => (typeWeightGrams(registry, item) * count) / 1000;
-  const logs = registry.furniture.get(PILE)!.takeApart!.yield!.yields.reduce(
-    (sum, { item, count }) => sum + kg(item, count),
-    0,
-  );
+  const logs = registry.furniture
+    .get(PILE)!
+    .takeApart!.yield!.yields.reduce((sum, { item, count }) => sum + kg(item, count), 0);
   expect(registry.furniture.get(PILE)!.massKg).toBeGreaterThanOrEqual(logs);
   const materials = registry.recipes
     .get(BUILD_PIT)!
