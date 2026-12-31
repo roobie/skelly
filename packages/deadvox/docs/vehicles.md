@@ -560,6 +560,8 @@ closure hides without a play step. Validation refuses a fitting its blueprint la
 `packages/engine/src/core/parkedVehicles.ts`, `parkedVehicleIssues`. It may also stock a fitted part that holds items,
 such as a cargo space, so a look can start with a load packed. The stock is packed once, when the vehicle is first built,
 so unpacking it is not undone by a load; see `packages/engine/src/core/layoutVehicles.ts`, `registerLayoutVehicles`.
+Stock is ordinary stock, so craft escrow is refused. A `state` whose draw could take a stocked part, or what it rests
+on, is refused too, or a start would fail for some seeds only; naming the part in `wear` keeps it.
 
 ### Moving parts carry what rests on them
 

@@ -3,6 +3,7 @@ import { batteryCapacityMicrojoules } from './consumable.ts';
 import type { Registry } from './content.ts';
 import { ItemFactory } from './items.ts';
 import { vesselAccepts } from './liquids.ts';
+import { escrowIssue } from './loot.ts';
 import type { LayoutVehicle, VehicleFittingDef } from './schema.ts';
 import { fallenWith, loadVehicleBlueprint, supportProblems } from './vehicleBlueprint.ts';
 import { buildProblem, copyVehiclePlacement } from './vehicleInstances.ts';
@@ -132,7 +133,34 @@ const stateIssues = (registry: Registry, vehicle: ParkedVehicle): [path: string,
   }
   const worst = mostItCouldLose(registry, state, blueprint, vehicle);
   const problem = buildWithout(registry, blueprint, worst, vehicle.open ?? []);
-  return problem === undefined ? [] : [['.state', `"${state.id}" can leave no build of "${blueprint.id}": ${problem}`]];
+  // Stock has nowhere to go on a part the draw took, and only some seeds would take it.
+  const stocked = Object.keys(vehicle.stock ?? {})
+    .filter((id) => worst.has(id))
+    .map((id): [string, string] => [`.stock.${id}`, `"${state.id}" can take "${id}", so it cannot be stocked`]);
+  return [
+    ...stocked,
+    ...(problem === undefined
+      ? []
+      : [['.state', `"${state.id}" can leave no build of "${blueprint.id}": ${problem}`] as [string, string]]),
+  ];
+};
+
+/** Why `count` of `item` cannot be packed as ordinary stock, if it cannot. */
+const stockIssue = (registry: Registry, item: string, count = 1): string | undefined => {
+  const def = registry.items.get(item);
+  if (!def) {
+    return `no item "${item}"`;
+  }
+  const escrow = escrowIssue(def);
+  if (escrow) {
+    return escrow;
+  }
+  try {
+    new ItemFactory().create(registry, item, count);
+  } catch (error) {
+    return error instanceof Error ? error.message : String(error);
+  }
+  return undefined;
 };
 
 /**
@@ -180,9 +208,10 @@ const vehicleIssues = (registry: Registry, vehicle: ParkedVehicle): [path: strin
       if (!(fitting.cargo || registry.items.get(fitting.part)?.container)) {
         return [[path, `"${fitting.part}" holds no items`]];
       }
-      return entries.flatMap(({ item }): [string, string][] =>
-        registry.items.has(item) ? [] : [[path, `no item "${item}"`]],
-      );
+      return entries.flatMap(({ item, count }): [string, string][] => {
+        const issue = stockIssue(registry, item, count);
+        return issue ? [[path, issue]] : [];
+      });
     }),
     ...removedIssues(vehicle, blueprint),
     ...wholenessProblems(registry, blueprint.id).map((why): [string, string] => [
