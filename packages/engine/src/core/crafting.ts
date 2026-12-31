@@ -5,6 +5,7 @@ import { compareCodeUnits } from './codeUnitOrder.ts';
 import { consumableCovers, consumableRefusal, drainOver } from './consumableSlot.ts';
 import type { RecipeDef, Registry } from './content.ts';
 import { coreRefusal, type Refusal } from './coreText.ts';
+import { heatInReach } from './heat.ts';
 import { allocateLiquids, type CraftLiquid, type LiquidDemand } from './craftLiquids.ts';
 import type { DisassemblyPlan, PieceDisassemblyPlan } from './disassembly.ts';
 import type { Location } from './inventory.ts';
@@ -45,6 +46,8 @@ interface CraftMissing {
   workstation?: string;
   /** Why the station in reach can't serve, where there is one. */
   stationRefusal?: Refusal;
+  /** Why no fire in reach gives the heat the recipe needs. */
+  heatRefusal?: Refusal;
   /** Raw stock per alternative; groups and tools may compete for it. */
   components: { group: number; alternatives: (AlternativeRef & { needed: bigint; available: bigint })[] }[];
 }
@@ -257,8 +260,28 @@ const equipmentStatus = (recipe: RecipeDef, snapshot: ReachSnapshot, character: 
   knowledge: !character.knownRecipes.has(recipe.id),
   ...toolSkillStatus(recipe, snapshot, character, recipe.consumeFitted),
   ...stationStatus(recipe, snapshot),
+  ...heatStatus(recipe, snapshot),
   components: [],
 });
+
+/** A missing heat, telling a fire that isn't lit from none hot enough in reach. */
+const heatStatus = (recipe: RecipeDef, snapshot: ReachSnapshot): Pick<CraftRequirements, 'heatRefusal'> => {
+  if (!recipe.heat) {
+    return {};
+  }
+  const { inventory } = snapshot.player;
+  const { until, unlit } = heatInReach(inventory, recipe.heat.level);
+  // A fire that is out but not yet settled is as good as unlit. Outside a game there is no time for it to run out in.
+  if (until !== undefined && until > (inventory.foodClock() ?? Number.NEGATIVE_INFINITY)) {
+    return {};
+  }
+  const piece = unlit && inventory.entities.defOf(unlit).name.toLowerCase();
+  return {
+    heatRefusal: piece
+      ? coreRefusal(inventory.registry, 'heatNotLit', { piece })
+      : coreRefusal(inventory.registry, 'heatNotInReach'),
+  };
+};
 
 /** The stations in reach a recipe can use now, of its kind and powered where the kind needs it, the best first. */
 export const usableStations = (recipe: RecipeDef, snapshot: ReachSnapshot) =>
@@ -667,7 +690,7 @@ const refusalReason = (
   if (missing.workstation) {
     return missing.stationRefusal ?? coreRefusal(registry, 'workstationNotInReach');
   }
-  return undefined;
+  return missing.heatRefusal;
 };
 
 const componentRefusal = (snapshot: ReachSnapshot, status: CraftRequirements, prefer: CraftPreference): Refusal => {

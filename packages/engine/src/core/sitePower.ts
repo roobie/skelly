@@ -12,6 +12,7 @@ import { coreMessage, coreRefusal, type Refusal } from './coreText.ts';
 import type { DayCycle } from './dayPhase.ts';
 import { foodMillisecondsAt, foodRateParts } from './food.ts';
 import type { FurniturePart } from './furniturePick.ts';
+import { heatInReach } from './heat.ts';
 import { requirementFailures } from './housing.ts';
 import type { HandSide, Inventory } from './inventory.ts';
 import { type ConditionBand, conditionBand, type Item } from './items.ts';
@@ -395,6 +396,18 @@ export class SitePower {
       }
     });
     const startFood = foodMillisecondsAt(clock.start);
+    // Fires burn on the food calendar, which the network's time counts from the clock's start.
+    this.machines.heat = {
+      now: () => this.network.gameMilliseconds,
+      until: (job) => {
+        const level = registry.recipes.get(job.recipe)!.heat?.level;
+        if (level === undefined) {
+          return undefined;
+        }
+        const out = inventory && heatInReach(inventory, level).until;
+        return out === undefined ? Number.NEGATIVE_INFINITY : out - startFood;
+      },
+    };
     this.cold = new ColdStorage((uid, rate) => {
       const entity = inventory?.entities.byUid(uid);
       if (entity) {
@@ -1216,7 +1229,7 @@ export class SitePower {
     return this.cold.rate(uid);
   }
 
-  /** Binds the running craft job, which says which machine asks for power. */
+  /** Binds the running craft job, which says which machine asks for power and what heat the job needs. */
   bindMachineJob(job: MachineWork['job']): void {
     this.machines.job = job;
   }

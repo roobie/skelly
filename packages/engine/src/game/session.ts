@@ -987,8 +987,10 @@ const createSessionPower = (
   columnSupply: ReturnType<typeof createColumnSupply>,
 ): SitePower | undefined => {
   const saved = options.restore?.world.power;
-  // A site without authored power still has it where its content has powered pieces, since the player can build one.
-  if (![...options.registry.furniture.values()].some((def) => def.power !== undefined)) {
+  // A site without authored power still has it where its content has powered pieces, since the player can build one,
+  // and where a recipe needs heat, since the power network's time is what moves such work.
+  const powered = [...options.registry.furniture.values()].some((def) => def.power !== undefined);
+  if (!(powered || [...options.registry.recipes.values()].some((recipe) => recipe.heat !== undefined))) {
     if (saved) {
       throw new Error('Saved power has no powered pieces');
     }

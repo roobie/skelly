@@ -329,6 +329,7 @@ const UiScreenTextSchema = strictObject({
     skill: ['skill', 'level', 'required'],
     station: ['station'],
     poweredStation: ['station', 'watts'],
+    heat: ['level'],
     craft: ['item'],
     repair: ['item'],
     repairName: ['item'],

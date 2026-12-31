@@ -251,6 +251,7 @@
     skill: '{skill}: level {level} / needs {required}',
     station: 'Station: {station}',
     poweredStation: 'Station: {station} · {watts} W',
+    heat: 'Heat: level {level}',
     craft: 'Craft {item}',
     repair: 'Repair {item}',
     repairName: 'Repair: {item}',

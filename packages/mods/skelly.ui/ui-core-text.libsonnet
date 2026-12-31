@@ -177,6 +177,8 @@
     skillTooLow: 'Skill level too low',
     toolNotInReach: 'Required {quality} tool is not in reach',
     workstationNotInReach: 'Required workstation not in reach',
+    heatNotInReach: 'No fire hot enough in reach',
+    heatNotLit: 'The {piece} is not lit',
     machineOff: 'The {piece} is switched off',
     machineNotWired: "The {piece} isn't wired in",
     machineNoPower: 'The {piece} has no power',

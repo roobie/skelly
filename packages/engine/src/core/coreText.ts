@@ -185,6 +185,8 @@ export const CORE_MESSAGE_SLOTS = {
   skillTooLow: [],
   toolNotInReach: ['quality'],
   workstationNotInReach: [],
+  heatNotInReach: [],
+  heatNotLit: ['piece'],
   machineOff: ['piece'],
   machineNotWired: ['piece'],
   machineNoPower: ['piece'],

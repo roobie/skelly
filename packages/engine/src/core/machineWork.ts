@@ -15,13 +15,25 @@ export const isMachineStation = (registry: Pick<Registry, 'furniture'>, station:
 /** A craft job's work, which names the machine whose power moves it. */
 export type MachineJob = Extract<NonNullable<Item['work']>, { kind: 'craft' }>;
 
+/** The heat a job needs, in the network's time. */
+export interface JobHeat {
+  now: () => number;
+  /** Until when the job has its heat: undefined if it needs none, no later than `now` if it is without. */
+  until: (job: MachineJob) => number | undefined;
+}
+
+const jobLeft = (job: MachineJob): number =>
+  Math.ceil((job.duration - job.elapsed) * POWER_UNITS.gameMillisecondsPerGameSecond);
+
 /**
- * The machines' share of the network's work. A machine asks for power only while a running job names it, and only
- * served time moves that job: the work item alone owns the progress.
+ * The share of the network's work that moves jobs: those on a machine and those that need heat. A machine asks for power
+ * only while a running job names it and has its heat, and only time with every such service moves the job: the work
+ * item alone owns the progress.
  */
 export class MachineWork implements PowerWork {
   /** The job a worker is running now, if any; absent outside a game, where no job runs. */
   job: () => MachineJob | undefined = () => undefined;
+  heat: JobHeat = { now: () => 0, until: () => undefined };
   private readonly pieces = new Map<string, () => number | undefined>();
   private readonly moved: () => void;
 
@@ -48,24 +60,45 @@ export class MachineWork implements PowerWork {
       return undefined;
     }
     const job = this.jobAt(consumerId);
-    return job ? Math.ceil((job.duration - job.elapsed) * POWER_UNITS.gameMillisecondsPerGameSecond) : 0;
+    if (!job) {
+      return 0;
+    }
+    const until = this.heat.until(job);
+    return until === undefined || until > this.heat.now() ? jobLeft(job) : 0;
+  }
+
+  boundary(): number | undefined {
+    const job = this.job();
+    const until = job && jobLeft(job) > 0 ? this.heat.until(job) : undefined;
+    const left = until === undefined ? 0 : until - this.heat.now();
+    return left > 0 ? left : undefined;
   }
 
   settle(elapsedGameMilliseconds: number, served: readonly string[]): void {
     if (elapsedGameMilliseconds === 0) {
       return;
     }
+    // A served machine had its heat all interval: it asked only while it had some, and `boundary` ended the interval.
     for (const id of served) {
       const job = this.jobAt(id);
-      if (!job) {
-        continue;
+      if (job) {
+        this.credit(job, elapsedGameMilliseconds);
       }
-      // Whole milliseconds reach the end exactly, whatever fraction of one the job had left.
-      job.elapsed =
-        elapsedGameMilliseconds >= this.remainingGameMilliseconds(id)!
-          ? job.duration
-          : job.elapsed + elapsedGameMilliseconds / POWER_UNITS.gameMillisecondsPerGameSecond;
-      this.moved();
     }
+    // Heat alone moves a job on no machine. The interval ends no later than a fire that burned in it.
+    const job = this.job();
+    const until = job && job.machine === undefined ? this.heat.until(job) : undefined;
+    if (until !== undefined && until >= this.heat.now()) {
+      this.credit(job!, elapsedGameMilliseconds);
+    }
+  }
+
+  private credit(job: MachineJob, elapsedGameMilliseconds: number): void {
+    // Whole milliseconds reach the end exactly, whatever fraction of one the job had left.
+    job.elapsed =
+      elapsedGameMilliseconds >= jobLeft(job)
+        ? job.duration
+        : job.elapsed + elapsedGameMilliseconds / POWER_UNITS.gameMillisecondsPerGameSecond;
+    this.moved();
   }
 }

@@ -150,6 +150,8 @@ export interface CraftRow {
   skills: { name: string; required: number; available: number }[];
   /** The piece that serves as the station, and what it draws if it is a machine. */
   workstation: { readonly name: string; readonly watts?: number } | null;
+  /** The level of heat the recipe needs, for the whole of its work. */
+  heat?: number;
 }
 /** An activation or world repair recipe never starts from the catalogue; the all-known view says where it does. */
 const startsElsewhere = (recipe: RecipeDef, text: ScreenText['crafting'], allKnown: boolean): string | undefined => {
@@ -445,6 +447,7 @@ export const craftRows = ({
           'plan' in result ? result.plan.workstation?.type : undefined,
           reach,
         ),
+        ...(recipe.heat ? { heat: recipe.heat.level } : {}),
       };
     });
 };

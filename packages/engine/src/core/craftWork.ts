@@ -448,11 +448,22 @@ const craftWorkRefusal = (
   character: Character,
 ): ActionRefusal | undefined => {
   const recipe = inventory.registry.recipes.get(work.recipe)!;
-  // A machine that has done its work is no longer needed to hand it over.
-  const { workstation: _, ...handed } = recipe;
-  const needed = work.machine !== undefined && work.elapsed === work.duration ? handed : recipe;
+  // Work that is done needs no more heat to be handed over, nor the machine that did it.
+  const { heat: _, ...handed } = recipe;
+  const done = work.elapsed === work.duration;
+  const needed = done
+    ? { ...handed, workstation: work.machine === undefined ? handed.workstation : undefined }
+    : recipe;
   return admissionRefusal(needed, snapshot, character) ?? fuelShortage(recipe, snapshot, work.duration);
 };
+
+/**
+ * Whether the power network's time moves the work instead of the worker's seconds: a machine's work and work that needs
+ * heat (`src/core/machineWork.ts`, `MachineWork`).
+ */
+const movedByNetwork = (inventory: Inventory, work: NonNullable<Item['work']>): boolean =>
+  work.kind === 'craft' &&
+  (work.machine !== undefined || inventory.registry.recipes.get(work.recipe)!.heat !== undefined);
 
 /** Why the machine a job runs on can't move it now: out of reach, gone or without power. */
 const runningMachineRefusal = (inventory: Inventory, work: Item['work'], reach: ReachSnapshot): Refusal | undefined => {
@@ -645,8 +656,7 @@ export const craftActionHooks = (
     },
     advance: (uid, seconds) => {
       const work = inventory.itemByUid(uid)!.work!;
-      // A machine's job moves by the power it is served (`src/core/machineWork.ts`, `MachineWork`), not by this.
-      if (!(work.kind === 'craft' && work.machine !== undefined)) {
+      if (!movedByNetwork(inventory, work)) {
         work.elapsed = workedTo(work.elapsed + seconds, work.duration);
         inventory.version += 1;
       }
@@ -658,10 +668,10 @@ export const craftActionHooks = (
         return;
       }
       const gameSeconds = work.duration - work.elapsed;
-      if (!(work.kind === 'craft' && work.machine !== undefined)) {
+      if (!movedByNetwork(inventory, work)) {
         return { gameSeconds };
       }
-      // Power counts to the nearest whole Game millisecond, which may fall short of the end, so it asks for one more.
+      // The network counts to the nearest whole Game millisecond, which may fall short of the end, so it asks for one more.
       return {
         gameSeconds: gameSeconds + 1 / POWER_UNITS.gameMillisecondsPerGameSecond,
         since: inventory.machinesSettledAt(),

@@ -85,8 +85,12 @@ export const settleFire = (inventory: Inventory, entity: BlockEntity, at: number
   entity.fire = { lit: true, remainingGameMilliseconds: remaining - elapsed, atGameMilliseconds: at };
 };
 
-/** Brings every standing and carried fire to the command's game time. */
+/**
+ * Brings every standing and carried fire to the command's game time. Power goes first: settling drops a fire that has
+ * burnt out, and work it heated must be credited up to that time while the fire is still there to read.
+ */
 export const settleFires = (inventory: Inventory): void => {
+  inventory.settlePower();
   const at = inventory.foodClock();
   if (at === undefined) {
     return;
@@ -105,6 +109,35 @@ export const burnsOutAt = (inventory: Inventory, entity: BlockEntity): number | 
         fire.atGameMilliseconds + fire.remainingGameMilliseconds,
       )
     : undefined;
+};
+
+/** The standing heat sources of at least a level that the player can reach, seen together. */
+export interface HeatInReach {
+  /** When the last of their lit fires goes out; absent with none lit. */
+  until?: number;
+  /** One that could be lit, to name when none is. */
+  unlit?: BlockEntity;
+}
+
+/** Any one hot enough fire carries the work, so it goes on until the last of them is out. */
+export const heatInReach = (inventory: Inventory, level: number): HeatInReach => {
+  const found: HeatInReach = {};
+  for (const entity of inventory.entities.heatSources()) {
+    if (
+      entity.carried ||
+      inventory.entities.defOf(entity).heatSource!.level < level ||
+      !inventory.canReachEntity(entity)
+    ) {
+      continue;
+    }
+    const out = burnsOutAt(inventory, entity);
+    if (out !== undefined) {
+      found.until = Math.max(found.until ?? out, out);
+    } else if (!found.unlit || entity.uid < found.unlit.uid) {
+      found.unlit = entity;
+    }
+  }
+  return found;
 };
 
 /** How long what is in a heat source would still burn from `at`, lit or not. */
