@@ -5,7 +5,7 @@
 
 import type { Registry } from '@skelly/engine/content';
 import { refusalText } from '@skelly/engine/internal/core/coreText.ts';
-import { applyPose } from '@skelly/engine/internal/core/vehiclePose.ts';
+import { applyPose, invertPose } from '@skelly/engine/internal/core/vehiclePose.ts';
 import { buildFramePose, parkedBoxes, projectBuild } from '@skelly/engine/internal/core/vehicleProjection.ts';
 import type { Item } from '@skelly/engine/inventory';
 import { decodeSave, type SaveSnapshot } from '@skelly/engine/save';
@@ -15,21 +15,26 @@ import { contentLookup } from '@skelly/presentation/ui';
 import { Ray, World } from '../src/core/rapier.ts';
 import { patchOf } from '../src/vehicleMotion/terrainSurfaces.ts';
 import { ownDoorway } from './seatDoorwaySupport.ts';
-import { encodeFixture, formatVersion } from './snapshotTestSupport.ts';
-import { type DriveGame, driveGame, type Floor, ORIGIN, registry, scale } from './vehicleDriveReplaySupport.ts';
+import { encodeFixture, formatVersion, scale } from './snapshotTestSupport.ts';
+import { type DriveGame, driveGame, type Floor, ORIGIN, registry } from './vehicleDriveReplaySupport.ts';
 import { colliderDescsOf } from './vehicleTestSupport.ts';
 
 const s = scale.blockSize;
+
 /** Ground that eases its steps into slopes. */
 const soil = registry.blocks.findIndex(({ rampLength, solid }) => solid && rampLength !== undefined);
 
 /** A block up in every `RUN` cells: a little over ten degrees. */
 const RUN = 5;
+
 const risen = (cells: number): number => Math.min(50, Math.max(0, 10 + Math.floor(cells / RUN)));
+
 /** A slope lying across a car, which its tyres' side grip holds it on. */
 export const SLOPE: Floor = { block: soil, top: (_x, z) => risen(ORIGIN[2] - z) };
+
 /** A slope running along a car, which only its brakes hold it on. */
 export const SLOPE_ALONG: Floor = { block: soil, top: (x) => risen(ORIGIN[0] - x) };
+
 export const FLAT: Floor = { block: soil, top: () => 0 };
 
 /** The cell a player stands in behind a parked `blueprint`, where a drive forward leaves their things clear of it. */
@@ -98,6 +103,7 @@ export const carGame = (
   };
   return { ...game, layTools, inHand };
 };
+
 export type CarGame = ReturnType<typeof carGame>;
 
 /** `snapshot` as a written and read save gives it back. */
@@ -143,12 +149,38 @@ export const planFor = (game: Pick<DriveGame, 'inventory' | 'id'>, fittingId: st
 export const run = (game: DriveGame, done: () => boolean, limit = 3000): void => {
   for (let count = 0; !done(); count++) {
     if (count >= limit) {
+      const { interruption } = game.session.sim.compression;
       throw new Error(
-        `Not reached: ${game.session.crafting.previewVehicleWork(game.id)?.refusal ?? game.notices.at(-1)}`,
+        `Not reached: ${game.session.crafting.previewVehicleWork(game.id)?.refusal ?? interruption ?? game.notices.at(-1)}`,
       );
     }
     game.frame(0.1);
   }
+};
+
+/**
+ * Runs the begun job out. A long one outlasts the player's needs, and the game's warning holds it until Continue,
+ * so that is pressed as long as the job got on since the last press.
+ */
+const workOut = (game: DriveGame): void => {
+  let answeredAt = -1;
+  run(
+    game,
+    () => {
+      const work = vehicleOf(game).work?.work;
+      const { interruption } = game.session.sim.compression;
+      if (work && interruption !== undefined) {
+        if (work.elapsed <= answeredAt) {
+          throw new Error(`The job does not go on: ${interruption}`);
+        }
+        answeredAt = work.elapsed;
+        game.tap('compression.continue');
+      }
+      return work === undefined;
+    },
+    // A track takes far more of the clock than a wheel.
+    40_000,
+  );
 };
 
 /** Runs the job through; throws with the refusal where it may not start or end. */
@@ -159,8 +191,7 @@ export const job = (game: DriveGame, fittingId: string, spare?: Item): void => {
   if (refusal !== undefined) {
     throw new Error(refusalText(refusal));
   }
-  // A track takes far more of the clock than a wheel.
-  run(game, () => vehicleOf(game).work === undefined, 40_000);
+  workOut(game);
 };
 
 /** A build with more of these than the ground in reach holds: the player carries each off as it comes. */
@@ -380,3 +411,161 @@ export const getOut = (game: DriveGame): void => {
     throw new Error(`The fixture driver did not get out: ${JSON.stringify(outcome)}`);
   }
 };
+
+/** The bounds the rule is held to, in metres and degrees. */
+export const TOUCHING = 0.02;
+
+export const LEVEL = 1;
+
+const JUMP = 0.1;
+
+const DRIVE = 20;
+
+/** A car left on two wheels leans at least this much, and drives at least this far, or the case tests nothing. */
+const LEANT = 1;
+
+const LIMPED = 3;
+
+export type Start = 'flat' | 'slope' | 'leaning';
+
+/** The two wheels a car can still drive on, one at each end. */
+export const KEPT = ['front_wheel_near', 'rear_wheel_far'];
+
+/** The wheels and tracks still on the car, by what the fitted parts can do. */
+const wheelsOn = ({ inventory, id }: CarGame) =>
+  inventory.vehicles
+    .get(id)!
+    .fittings.filter(
+      (fitting) =>
+        inventory.registry.items
+          .get(fitting.item.type)
+          ?.vehicle?.capabilities.some((capability) => capability === 'wheel' || capability === 'track') === true,
+    ).length;
+
+export interface Stood {
+  readonly game: CarGame;
+  readonly ground: (x: number, z: number) => number;
+  readonly figures: Record<string, number>;
+  readonly ids: readonly string[];
+  readonly wheels: ReturnType<typeof takeOff>;
+  /** The places whose wheel lies where the car was before it was driven away. */
+  readonly leftBehind?: ReadonlySet<string>;
+}
+
+/** A car as `start` leaves it, with the wheels already off that it took to get there. */
+export const leftAs = (blueprint: string, start: Start, content: Registry = registry): Stood => {
+  const floor = start === 'slope' ? SLOPE : FLAT;
+  const game = carGame(blueprint, floor, undefined, content);
+  const ground = surfaceOf(floor);
+  const ids = wheelSites(game).map(({ id }) => id);
+  const figures: Record<string, number> = {};
+  if (start === 'flat') {
+    return { game, ground, figures, ids, wheels: new Map() };
+  }
+  // Let down onto the ground by the physics, as a player leaves it.
+  const wheels =
+    start === 'leaning'
+      ? takeOff(
+          game,
+          ids.filter((id) => !KEPT.includes(id)),
+        )
+      : new Map<string, Item>();
+  sit(game);
+  game.press('drive.brake');
+  game.frames(120);
+  game.release('drive.brake');
+  if (start === 'leaning') {
+    if (wheelsOn(game) !== 2) {
+      throw new Error(`Fixture would drive on ${wheelsOn(game)} wheels, not two`);
+    }
+    startEngine(game);
+    figures.droveLeaning = driveFor(game, { metres: LIMPED, seconds: 20 }).distance;
+    stop(game);
+    // Parked for good, so it is the starter that first wakes it once its wheels are back.
+    game.press('drive.starter');
+    game.frames(120);
+    game.release('drive.starter');
+    game.frames(600);
+  } else {
+    game.tap('drive.handbrake');
+    game.frames(600);
+  }
+  game.until(() => carried(game)?.moving !== true, 1200);
+  getOut(game);
+  game.frames(240);
+  figures.startLean = lean(game, ground);
+  // The tools stayed where the drive began; these are set down clear of the car, away from its middle.
+  const feet = game.inventory.dropFeet()![2] * scale.blockSize;
+  game.layTools(feet < middle(game)[1] ? -2 : 2);
+  return { game, ground, figures, ids, wheels, ...(start === 'leaning' && { leftBehind: new Set(wheels.keys()) }) };
+};
+
+/** From a car with its wheels off: measures it, puts them on, wakes it and drives it. */
+export const finish = ({ game, ground, figures, ids, wheels, leftBehind }: Stood) => {
+  const wheelIds = new Set(wheelSites(game).map(({ id }) => id));
+  figures.wheelsLeft = wheelsOn(game);
+  figures.bellyGap = gap(corners(game), ground);
+  figures.bellyLean = lean(game, ground);
+  // Back in the order opposite to the one they came off in: a track goes on over its wheels.
+  putOn(game, ids.toReversed(), wheels, leftBehind);
+  figures.tyreGap = gap(
+    corners(game, (id) => wheelIds.has(id)),
+    ground,
+  );
+  // The parts keep their places in the car's frame, so the frame's pose carries the corners. One to each cube of 10 cm.
+  const frame = () => buildFramePose(game.inventory.vehicles, scale.blockSize, game.id);
+  const intoCar = invertPose(frame());
+  const points = [
+    ...new Map(corners(game).map((point) => [point.map((value) => value.toFixed(1)).join(), point])).values(),
+  ];
+  const before = points.map(([x, y, z]) => y - ground(x, z));
+  const inCar = points.map((point) => applyPose(intoCar, point));
+  let [rise, woke] = [0, 0];
+  const watch = () => {
+    woke ||= Number(carried(game)?.moving === true);
+    const pose = frame();
+    inCar.forEach((point, at) => {
+      const [x, y, z] = applyPose(pose, point);
+      rise = Math.max(rise, y - ground(x, z) - before[at]!);
+    });
+  };
+  sit(game);
+  watch();
+  startEngine(game, watch);
+  for (let step = 0; step < 240; step++) {
+    game.frame();
+    watch();
+  }
+  figures.wokeRise = rise;
+  figures.woke = woke;
+  const drive = driveFor(game, { metres: DRIVE, seconds: 60 });
+  figures.drove = drive.distance;
+  stop(game);
+  figures.parked = Number(carried(game)?.moving !== true);
+  return figures;
+};
+
+/** The same car after a save and a load, with what came off it. */
+export const reloaded = async (stood: Stood, blueprint: string): Promise<Stood> => {
+  const game = carGame(blueprint, FLAT, { restore: await loaded(stood.game.capture()) });
+  const piled = new Map(
+    [...game.inventory.piles.values()].flatMap(({ items }) => items.map(({ item }) => [item.uid, item])),
+  );
+  const wheels = new Map([...stood.wheels].map(([id, item]) => [id, piled.get(item.uid)!]));
+  return { ...stood, game, wheels };
+};
+
+/** The bounds the figures miss, by name. */
+export const misses = (figures: Record<string, number>): string[] =>
+  Object.entries({
+    'leans and limps before the job':
+      !('droveLeaning' in figures) || (figures.startLean! > LEANT && figures.droveLeaning! >= LIMPED),
+    'every wheel off': figures.wheelsLeft === 0,
+    'belly on the ground': Math.abs(figures.bellyGap!) <= TOUCHING,
+    'lying along the ground': figures.bellyLean! <= LEVEL,
+    'no tyre in the ground': figures.tyreGap! >= -TOUCHING,
+    'wakes at all': figures.woke === 1,
+    'no jump on waking': figures.wokeRise! <= JUMP,
+    'drives away': figures.drove! >= DRIVE,
+    parks: figures.parked === 1,
+  }).flatMap(([name, met]) => (met ? [] : [name]));
