@@ -78,6 +78,7 @@ const buildVehicleSinkOverlay = (base: Registry) => {
       { id: 'fx_r6_m4b', name: 'R6 Site High Mount', capability: 'storage' },
       { id: 'fx_r6_m4c', name: 'R6 Shell Unsup Mount', capability: 'storage' },
       { id: 'fx_r6_am5', name: 'R6 No-Svc Addon Mount', capability: 'storage' },
+      { id: 'fx_r8_m_floor', name: 'R8 Floor Mount', capability: 'structure' },
     ],
     models: [
       partModel('fx_r5_floor_m', [4 * cell, cell, 3 * cell]),
@@ -226,6 +227,36 @@ const buildVehicleSinkOverlay = (base: Registry) => {
           addon: { requires: 'load_floor' },
         },
       },
+      {
+        id: 'fx_r8_svc_floor',
+        name: 'Serviceable Floor',
+        category: 'misc',
+        size: [2, 2],
+        workInProgress: false,
+        model: 'fx_r5_floor_m',
+        vehicle: {
+          mount: 'fx_r8_m_floor',
+          capabilities: ['load_floor', 'structure'],
+          obstruction: NO_OBSTRUCTION,
+          drops,
+          service: { mount: 'fx_r8_m_floor', qualities: {}, timeGameMinutes: 1 },
+        },
+      },
+      {
+        id: 'fx_r8_nonfloor_alt',
+        name: 'Non-Floor Strut',
+        category: 'misc',
+        size: [2, 2],
+        workInProgress: false,
+        model: 'fx_r5_floor_m',
+        vehicle: {
+          mount: 'fx_r8_m_floor',
+          capabilities: ['structure'],
+          obstruction: NO_OBSTRUCTION,
+          drops,
+          service: { mount: 'fx_r8_m_floor', qualities: {}, timeGameMinutes: 1 },
+        },
+      },
     ],
     vehicleBlueprints: [
       {
@@ -282,6 +313,30 @@ const buildVehicleSinkOverlay = (base: Registry) => {
             supportedBy: [baseShellFitting.id],
             site: { provider: 'fx_r6_shell_sinks', key: 'fxr6sinks', position: 'a' },
             service: { mount: 'fx_r6_m4c', qualities: {}, timeGameMinutes: gameMinutes(1) },
+          },
+        ],
+      },
+      {
+        id: 'fx_r8_mixed_sup_bp',
+        name: 'Mixed Retained and Restored Support Car',
+        fittings: [
+          ...clonedHatchbackFittings,
+          { id: 'floor', part: 'fx_r5_floor', at: [0, floorY, 0], supportedBy: [baseShellFitting.id] },
+          {
+            id: 'f2',
+            part: 'fx_r8_svc_floor',
+            at: [5 * cell, floorY, 0],
+            supportedBy: [baseShellFitting.id],
+            site: { provider: 'fx_r6_shell_sinks', key: 'fxr6sinks', position: 'a' },
+            service: { mount: 'fx_r8_m_floor', qualities: {}, timeGameMinutes: 1 },
+          },
+          {
+            id: 'slot_mixed',
+            part: 'fx_r6_nosvc_addon',
+            at: [0, floorY + cell, 0],
+            supportedBy: ['floor', 'f2'],
+            site: { provider: 'fx_r5_floor', key: 'bay', position: 'a' },
+            service: { mount: 'fx_r6_am5', qualities: {}, timeGameMinutes: 1 },
           },
         ],
       },
@@ -1712,5 +1767,102 @@ describe('evidence-based source and sink lints (Contract D)', () => {
     const siteLints = checkSourceSinkLints(reg, { bounds: siteBounds, closure: siteClosure });
     expect(siteLints.filter((i) => i.code === 'reachability-internal')).toEqual([]);
     expect(siteLints.find((i) => i.path === 'items:fx_r6_nosvc_addon')).toBeUndefined();
+  });
+
+  it('credits add-on mounts with mixed retained and restored direct supports without requiring loose copies of retained parts (R8 Finding 1)', () => {
+    const { built, cell, floorY, shellId } = getVehicleSinkOverlay();
+    expect(built.issues).toEqual([]);
+    const reg = built.registry;
+    expect(
+      parkedVehicleIssues(reg, [
+        { blueprint: 'fx_r8_mixed_sup_bp', placementKey: 'pk8', removed: ['f2', 'slot_mixed'] },
+      ]),
+    ).toEqual([]);
+
+    // Runtime verification: restoring only f2 with a load_floor part lets slot_mixed install cleanly
+    // beside the already-installed nonremovable floor; a non-load_floor replacement for f2 refuses slot_mixed.
+    const invPass = new Inventory(reg);
+    const vehPass = invPass.registerVehicle(
+      { blueprint: 'fx_r8_mixed_sup_bp', placementKey: 'pk8a', origin: [0, 0, 0], facing: 'n' },
+      ['f2', 'slot_mixed'],
+    );
+    const f2Floor = invPass.create('fx_r8_svc_floor');
+    const addonPass = invPass.create('fx_r6_nosvc_addon');
+    invPass.add(f2Floor, { kind: 'pile', pos: [0, 0, 0] });
+    invPass.add(addonPass, { kind: 'pile', pos: [0, 0, 0] });
+    expect(
+      invPass.vehicleTransfer({
+        kind: 'install',
+        vehicleId: vehPass,
+        fittingId: 'f2',
+        itemUid: f2Floor.uid,
+        placement: { at: [5 * cell, floorY, 0], supportedBy: [shellId] },
+      }),
+    ).toBeUndefined();
+    expect(
+      invPass.vehicleTransfer({
+        kind: 'install',
+        vehicleId: vehPass,
+        fittingId: 'slot_mixed',
+        itemUid: addonPass.uid,
+        placement: { at: [0, floorY + cell, 0], supportedBy: ['floor', 'f2'] },
+      }),
+    ).toBeUndefined();
+
+    const invFail = new Inventory(reg);
+    const vehFail = invFail.registerVehicle(
+      { blueprint: 'fx_r8_mixed_sup_bp', placementKey: 'pk8b', origin: [0, 0, 0], facing: 'n' },
+      ['f2', 'slot_mixed'],
+    );
+    const f2NonFloor = invFail.create('fx_r8_nonfloor_alt');
+    const addonFail = invFail.create('fx_r6_nosvc_addon');
+    invFail.add(f2NonFloor, { kind: 'pile', pos: [0, 0, 0] });
+    invFail.add(addonFail, { kind: 'pile', pos: [0, 0, 0] });
+    expect(
+      invFail.vehicleTransfer({
+        kind: 'install',
+        vehicleId: vehFail,
+        fittingId: 'f2',
+        itemUid: f2NonFloor.uid,
+        placement: { at: [5 * cell, floorY, 0], supportedBy: [shellId] },
+      }),
+    ).toBeUndefined();
+    expect(
+      invFail.vehiclePlacementRefusal(
+        vehFail,
+        { id: 'slot_mixed', at: [0, floorY + cell, 0], supportedBy: ['floor', 'f2'] },
+        addonFail.uid,
+      ),
+    ).toBeDefined();
+
+    const runWithReplacement = (replacementId?: string) => {
+      const bounds = createWorldBounds();
+      addVehicleToBounds(bounds, { blueprint: 'fx_r8_mixed_sup_bp', removed: ['f2', 'slot_mixed'] }, 1);
+      addItemToBounds(bounds, { type: 'fx_r6_nosvc_addon', count: 1, origin: 'test' });
+      if (replacementId) {
+        addItemToBounds(bounds, { type: replacementId, count: 1, origin: 'test' });
+      }
+      const closure = computeClosure(buildWorldClosureInput({ registry: reg, bounds, recipeIds: new Set() }));
+      const lints = checkSourceSinkLints(reg, { bounds, closure });
+      return { closure, lints };
+    };
+
+    // 1. Missing f2 replacement: add-on stays orphan.
+    const missing = runWithReplacement();
+    expect(missing.closure.getInternalError()).toBeUndefined();
+    expect(missing.lints.filter((i) => i.code === 'reachability-internal')).toEqual([]);
+    expect(missing.lints.map((i) => i.path)).toContain('items:fx_r6_nosvc_addon');
+
+    // 2. Replacement for f2 lacks load_floor: add-on still stays orphan.
+    const nonFloor = runWithReplacement('fx_r8_nonfloor_alt');
+    expect(nonFloor.closure.getInternalError()).toBeUndefined();
+    expect(nonFloor.lints.filter((i) => i.code === 'reachability-internal')).toEqual([]);
+    expect(nonFloor.lints.map((i) => i.path)).toContain('items:fx_r6_nosvc_addon');
+
+    // 3. Replacement for f2 carries load_floor (without any loose copy of retained fx_r5_floor): add-on is credited.
+    const credited = runWithReplacement('fx_r8_svc_floor');
+    expect(credited.closure.getInternalError()).toBeUndefined();
+    expect(credited.lints.filter((i) => i.code === 'reachability-internal')).toEqual([]);
+    expect(credited.lints.find((i) => i.path === 'items:fx_r6_nosvc_addon')).toBeUndefined();
   });
 });

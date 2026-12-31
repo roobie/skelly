@@ -1814,9 +1814,6 @@ describe('capability vehicles: cargo, covers, supports, grouped wreck losses, an
     const built = getR6VehicleOverlay();
     expect(built.issues).toEqual([]);
     const reg = built.registry;
-    expect(
-      parkedVehicleIssues(reg, [{ blueprint: 'fx_r6_bp3', placementKey: 'pk3', state: 'fx_r6_state_cond3' }]),
-    ).toEqual([]);
 
     // Merged parked-vehicle check: authored charge on rechargeable non-battery storage part is legal.
     expect(

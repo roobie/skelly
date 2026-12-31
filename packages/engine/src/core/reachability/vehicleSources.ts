@@ -1309,7 +1309,9 @@ const buildMountSinkDescriptor = (params: {
   }
   const directSupportGroups = sup.staying
     ? undefined
-    : fitting.supportedBy.map((supId) => ctx.restorable.get(supId)?.parts ?? []);
+    : fitting.supportedBy
+        .filter((supId) => !ctx.restorable.get(supId)?.canStayPresent)
+        .map((supId) => ctx.restorable.get(supId)?.parts ?? []);
   return {
     fittingId: fitting.id,
     mount: fitting.service.mount,

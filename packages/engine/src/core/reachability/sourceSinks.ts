@@ -541,11 +541,9 @@ const mountSupportsAddon = (ctx: SinkContext, mount: VehicleMountSinkDescriptor,
   if (!addonReq || mount.supportsCanStay) {
     return true;
   }
-  return Boolean(
-    mount.directSupportGroups?.every((g) =>
-      g.some(
-        (p) => ctx.closure.presentItems.has(p) && ctx.registry.items.get(p)?.vehicle?.capabilities.includes(addonReq),
-      ),
+  return (mount.directSupportGroups ?? []).every((g) =>
+    g.some(
+      (p) => ctx.closure.presentItems.has(p) && ctx.registry.items.get(p)?.vehicle?.capabilities.includes(addonReq),
     ),
   );
 };
