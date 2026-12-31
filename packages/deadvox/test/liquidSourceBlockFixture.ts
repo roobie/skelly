@@ -1,20 +1,19 @@
 // A fixture registry of liquid media beside a solid ground block, for what may be collected.
 
-import type { BlockDef } from '@skelly/engine/content';
-import { baseRegistry } from './baseRegistry.ts';
+import type { BlockDef } from '@skelly/engine/internal/core/schema.ts';
 import { fixtureBlockMaterial } from './blockMaterialFixture.ts';
 import { buildFixtureRegistry } from './economyFixtures.ts';
+import { fixtureLiquid } from './fixtures/liquidBlock.ts';
 
-const base = baseRegistry();
-const water = base.blocks[base.blockIds.get('water')!]!;
+const color = '#336699';
 
 export const medium = (id: string, over: Partial<BlockDef> = {}) => ({
   id,
   name: id,
-  color: water.color,
+  color,
   solid: false,
   opaque: false,
-  liquid: water.liquid,
+  liquid: fixtureLiquid,
   ...over,
 });
 
@@ -25,7 +24,7 @@ export const withBlocks = (blocks: readonly object[]) =>
       data: {
         liquids: [{ id: 'fixture_brew', name: 'Fixture brew', densityGramsPerMillilitre: 1 }],
         blockMaterials: [fixtureBlockMaterial('fixture_ground')],
-        blocks: [{ id: 'fixture_ground', name: 'Fixture ground', color: water.color, solid: true }, ...blocks],
+        blocks: [{ id: 'fixture_ground', name: 'Fixture ground', color, solid: true }, ...blocks],
       },
     },
   ]);
