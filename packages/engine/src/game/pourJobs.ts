@@ -1,6 +1,7 @@
 // Pouring as handling jobs, a step at a time: between two vessels, or from a held one into the tank behind a filler, a
 // generator's or a vehicle's, while the hand's use is held (`packages/deadvox/docs/electricity.md`, "Refuelling";
-// `packages/deadvox/docs/vehicles.md`, "Fuel tanks hold liquid").
+// `packages/deadvox/docs/vehicles.md`, "Fuel tanks hold liquid"). A held vessel fills from liquid in the terrain the
+// same way, and the terrain holds no account of it: only the vessel's contents record what was taken.
 
 import type { BlockEntity } from '../core/blockEntities.ts';
 import { coreLabel, coreMessage } from '../core/coreText.ts';
@@ -8,11 +9,13 @@ import type { HandlingQueue, Job, JobParams } from '../core/handling.ts';
 import type { InteractionTarget } from '../core/interactionPick.ts';
 import type { HandSide, Inventory } from '../core/inventory.ts';
 import { defOf, type Item } from '../core/items.ts';
+import type { LiquidSurfaceHit } from '../core/liquidSurfacePick.ts';
 import { type LiquidEnd, type LiquidTransferPlan, vesselEnd } from '../core/liquids.ts';
 import { liquidPlanRefusal, pourRefusal, pourTuning } from '../core/options.ts';
 import { FILLER_PART } from '../core/powerInstruments.ts';
 import type { ReachSnapshot } from '../core/reach.ts';
 import type { SitePower } from '../core/sitePower.ts';
+import { isTerrainReceiver, planTerrainFill, type TerrainFillStep } from '../core/terrainFill.ts';
 import type { SimTimestamp } from '../core/time.ts';
 import { shutAway, underRemoval } from '../core/vehicleInstances.ts';
 import { handParam, releaseHeldJobs } from './heldJobs.ts';
@@ -20,6 +23,15 @@ import { selectPrimaryAction } from './primaryAction.ts';
 
 export const VESSEL_POUR = 'pour.vessel';
 export const FILLER_POUR = 'pour.filler';
+export const TERRAIN_FILL = 'fill.terrain';
+
+/** What filling from the terrain asks of the world. */
+export interface TerrainFillSource {
+  /** The label of the running action. */
+  readonly label: string;
+  /** Why the pinned surface can't be taken from now: gone, covered, hidden, unloaded or out of reach. */
+  readonly refusal: (surface: LiquidSurfaceHit) => string | undefined;
+}
 
 /** A filler a held vessel can pour at: a generator's, or a vehicle's cap on the part in `fittingId`. */
 export type FillerEnd =
@@ -47,7 +59,24 @@ export interface PourJobsOptions {
   readonly bodyRefusal: () => string | undefined;
   /** Why the body can't use this hand now. */
   readonly handRefusal: (hand: HandSide) => string | undefined;
+  /** Without it nothing fills from the terrain. */
+  readonly terrain?: TerrainFillSource | undefined;
 }
+
+/** A pinned surface as a job keeps it. */
+const surfaceParam = ({ cell, block, liquid, point }: LiquidSurfaceHit): JobParams => ({
+  cell: [...cell],
+  block,
+  liquid,
+  point: [...point],
+});
+
+const surfaceFrom = ({ surface }: JobParams): LiquidSurfaceHit => {
+  if (typeof surface !== 'object' || surface === null || Array.isArray(surface)) {
+    throw new Error('Invalid fill job surface');
+  }
+  return surface as unknown as LiquidSurfaceHit;
+};
 
 const numberParam = (params: JobParams, name: string): number => {
   const value = params[name];
@@ -101,7 +130,15 @@ interface FillerTank {
   readonly brimmed: (stepMicrolitres: number) => boolean;
 }
 
-export const createPourJobs = ({ inventory, power, reach, now, bodyRefusal, handRefusal }: PourJobsOptions) => {
+export const createPourJobs = ({
+  inventory,
+  power,
+  reach,
+  now,
+  bodyRefusal,
+  handRefusal,
+  terrain,
+}: PourJobsOptions) => {
   /** The controlled character's handling queue, which `bind` sets and a new character replaces. */
   let queue: HandlingQueue;
   const { registry, entities, vehicles } = inventory;
@@ -292,8 +329,98 @@ export const createPourJobs = ({ inventory, power, reach, now, bodyRefusal, hand
     return admission?.refusal;
   };
 
+  /** The next step into the vessel `receiverUid` in `hand`, asked afresh of everything that can change. */
+  const fillStep = (
+    hand: HandSide,
+    receiverUid: number,
+    surface: LiquidSurfaceHit,
+    limitMicrolitres?: number,
+  ): TerrainFillStep => {
+    const item = inventory.hands[hand];
+    if (!(terrain && item?.uid === receiverUid)) {
+      return refused(gone());
+    }
+    const barred =
+      bodyRefusal() ??
+      handRefusal(hand) ??
+      (selectPrimaryAction(inventory, hand).kind === 'none'
+        ? terrain.refusal(surface)
+        : coreMessage(registry, 'liquidTransferRefused'));
+    return barred ? refused(barred) : planTerrainFill(inventory, item, surface.liquid, limitMicrolitres);
+  };
+
+  /**
+   * What a press of this hand's use at a liquid surface would do; undefined when the press is not a fill's: the hand
+   * holds no pouring vessel, or the vessel's own use comes first.
+   */
+  const fillAdmission = (hand: HandSide, surface: LiquidSurfaceHit): { refusal: string | undefined } | undefined => {
+    const item = inventory.hands[hand];
+    const fills =
+      terrain && item && isTerrainReceiver(registry, item.type) && selectPrimaryAction(inventory, hand).kind === 'none';
+    if (!fills) {
+      return undefined;
+    }
+    const step = fillStep(hand, item.uid, surface);
+    return { refusal: step.ok ? undefined : step.refusal };
+  };
+
+  /** Queues a step for the vessel in `hand`, unless it can take none; a full one ends the chain here, quietly. */
+  const enqueueFill = (
+    hand: HandSide,
+    surface: LiquidSurfaceHit,
+    position: 'last' | 'next',
+    beforeSimSeconds: number,
+  ): void => {
+    const receiverUid = inventory.hands[hand]!.uid;
+    const step = fillStep(hand, receiverUid, surface);
+    if (!step.ok) {
+      return;
+    }
+    const enqueue = position === 'next' ? 'enqueueNextAction' : 'enqueueAction';
+    queue[enqueue](TERRAIN_FILL, terrain!.label, step.durationSimSeconds, {
+      hand,
+      held: true,
+      receiverUid,
+      surface: surfaceParam(surface),
+      limitMicrolitres: step.volumeMicrolitres,
+      beforeSimSeconds,
+    });
+  };
+
+  /** A press of a held vessel at a liquid surface: starts filling, or says why not. */
+  const pressFill = (hand: HandSide, surface: LiquidSurfaceHit): string | undefined => {
+    const admission = fillAdmission(hand, surface);
+    if (admission && !admission.refusal) {
+      enqueueFill(hand, surface, 'last', 0);
+    }
+    return admission?.refusal;
+  };
+
+  const completeFill = (params: JobParams): string | undefined => {
+    const hand = handParam(params);
+    const receiverUid = numberParam(params, 'receiverUid');
+    const surface = surfaceFrom(params);
+    const limit = numberParam(params, 'limitMicrolitres');
+    const step = fillStep(hand, receiverUid, surface, limit);
+    if (!step.ok) {
+      return step.refusal;
+    }
+    const { liquid } = surface;
+    const receipt = inventory.receiveLiquids([{ liquid, volumeMicrolitres: step.volumeMicrolitres }], {
+      receivers: [{ liquid, uid: receiverUid }],
+    });
+    if (!receipt.ok) {
+      return coreMessage(registry, 'liquidTransferRefused');
+    }
+    // The time the step was given, though the room may since have taken less.
+    const timed = limit / stepOf(inventory.hands[hand]!).microlitresPerSimSecond;
+    enqueueFill(hand, surface, 'next', beforeOf(params) + timed);
+    return undefined;
+  };
+
   const bind = (next: HandlingQueue): void => {
     queue = next;
+    queue.registerAction(TERRAIN_FILL, completeFill);
     queue.registerAction(VESSEL_POUR, (params): string | undefined => {
       const sourceUid = numberParam(params, 'sourceUid');
       const receiverUid = numberParam(params, 'receiverUid');
@@ -351,8 +478,26 @@ export const createPourJobs = ({ inventory, power, reach, now, bodyRefusal, hand
     return item && tank && !('absent' in tank) ? tank.plan(item) : undefined;
   };
 
-  /** The whole pour `job` is a step of, in seconds, for the handling gauge; undefined for any other job. */
+  /** The gauge of a fill: its finished steps and this one, against the room left to fill. */
+  const fillProgress = ({ params, elapsed }: Extract<Job, { kind: 'action' }>) => {
+    const item = inventory.itemByUid(numberParam(params, 'receiverUid'));
+    const end = vesselEnd(registry, item);
+    const room = end.ok ? roomOf(end.end) : 0;
+    if (!(item && room > 0)) {
+      return;
+    }
+    const before = beforeOf(params);
+    return {
+      elapsedSimSeconds: before + elapsed,
+      durationSimSeconds: before + room / stepOf(item).microlitresPerSimSecond,
+    };
+  };
+
+  /** The whole pour or fill `job` is a step of, in seconds, for the handling gauge; undefined for any other job. */
   const progress = (job: Job): { elapsedSimSeconds: number; durationSimSeconds: number } | undefined => {
+    if (job.kind === 'action' && job.jobType === TERRAIN_FILL) {
+      return fillProgress(job);
+    }
     if (!(job.kind === 'action' && (job.jobType === VESSEL_POUR || job.jobType === FILLER_POUR))) {
       return undefined;
     }
@@ -387,12 +532,24 @@ export const createPourJobs = ({ inventory, power, reach, now, bodyRefusal, hand
     },
     fillerAdmission,
     pressFiller,
+    fillAdmission,
+    pressFill,
     /**
-     * Stops each pour at a filler whose hand let go of its use, keeping the finished steps. The press picked the tank,
-     * so looking elsewhere goes on; each step asks reach again.
+     * Stops each pour at a filler, and each fill, whose hand let go of its use, keeping the finished steps. The press
+     * picked the tank or surface, so looking elsewhere goes on; each step asks reach again. A fill also ends once its
+     * vessel has left the hand.
      */
     releaseUnheld: (held: (hand: HandSide) => boolean): void => {
-      releaseHeldJobs(queue, [FILLER_POUR], held);
+      releaseHeldJobs(queue, [FILLER_POUR, TERRAIN_FILL], held);
+      for (const job of [...queue.jobs]) {
+        if (
+          job.kind === 'action' &&
+          job.jobType === TERRAIN_FILL &&
+          inventory.hands[handParam(job.params)]?.uid !== numberParam(job.params, 'receiverUid')
+        ) {
+          queue.cancelJob(job);
+        }
+      }
     },
   };
 };

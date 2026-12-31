@@ -1,0 +1,243 @@
+import { type LiquidSurfaceHit, liquidSurfaceLoss } from '@skelly/engine/internal/core/liquidSurfacePick.ts';
+import { raycast } from '@skelly/engine/internal/core/raycast.ts';
+import { simTimestamp } from '@skelly/engine/internal/core/time.ts';
+import { createPourJobs } from '@skelly/engine/internal/game/pourJobs.ts';
+import { HandlingQueue, Inventory, type Item } from '@skelly/engine/inventory';
+import { bindReach } from '@skelly/engine/sim';
+import { coreMessage } from '@skelly/engine/text';
+import { World } from '@skelly/engine/world';
+import { describe, expect, it } from 'vitest';
+import { baseRegistry } from './baseRegistry.ts';
+import { BASE_CLOCK } from './dayPhaseFixture.ts';
+import { buildFixtureRegistry } from './economyFixtures.ts';
+import { FIXTURE_CHEST_METRES } from './fixtures/reacher.ts';
+import { medium, withBlocks } from './liquidSourceBlockFixture.ts';
+
+const RATE = 4;
+const STEP = 2;
+/** Two whole steps and half of a third. */
+const CAPACITY = 5;
+const STEP_SECONDS = STEP / RATE;
+
+const vessel = (id: string, accepts = 'fixture_brew', initial = 0) => ({
+  id,
+  name: id,
+  category: 'tool',
+  size: [1, 1],
+  weight: 10,
+  vessel: {
+    capacityMicrolitres: CAPACITY,
+    accepts: [accepts],
+    initialContents: initial ? { kind: 'filled', liquid: accepts, volumeMicrolitres: initial } : { kind: 'empty' },
+    pour: { incrementMicrolitres: STEP, microlitresPerSimSecond: RATE },
+  },
+});
+const items = buildFixtureRegistry([
+  {
+    source: 'fixture-fill.json',
+    data: {
+      liquids: [
+        { id: 'fixture_brew', name: 'Fixture brew', densityGramsPerMillilitre: 1 },
+        { id: 'fixture_oil', name: 'Fixture oil', densityGramsPerMillilitre: 1 },
+      ],
+      items: [
+        vessel('fixture_flask'),
+        vessel('fixture_supply', 'fixture_brew', CAPACITY),
+        vessel('fixture_oil_flask', 'fixture_oil'),
+        vessel('fixture_both', 'fixture_oil', 1),
+        {
+          ...vessel('fixture_lamp'),
+          light: {
+            radius: 2,
+            seenFrom: 10,
+            color: '#ffffff',
+            intensity: 1,
+            liquidFuel: { accepts: ['fixture_brew'], microlitresPerGameSecond: 1 },
+            burning: { ignition: 'manual', douse: true, sprint: 'douse', stow: 'douse', drop: 'stay', relight: true },
+          },
+        },
+      ],
+    },
+  },
+]);
+const terrain = withBlocks([medium('fixture_pool', { collectsLiquid: 'fixture_brew' })]);
+const issues = [...items.issues, ...terrain.issues];
+if (issues.length > 0) {
+  throw new Error(JSON.stringify(issues));
+}
+const base = baseRegistry();
+const registry = {
+  ...base,
+  items: new Map([...base.items, ...items.registry.items]),
+  liquids: new Map([...base.liquids, ...items.registry.liquids]),
+};
+const POOL = terrain.registry.blockIds.get('fixture_pool')!;
+const SURFACE: LiquidSurfaceHit = {
+  cell: [1, 0, 0],
+  block: 'fixture_pool',
+  liquid: 'fixture_brew',
+  point: [1.5, 1, 0.5],
+};
+const LOST = 'fixture: the pool is lost';
+
+const volume = (item: Item) => (item.liquidContents?.kind === 'filled' ? item.liquidContents.volumeMicrolitres : 0);
+
+const fixture = () => {
+  const inventory = new Inventory(registry);
+  const queue = new HandlingQueue(inventory);
+  const world = new World();
+  world.setBlock(...SURFACE.cell, POOL);
+  const body = { refusal: undefined as string | undefined };
+  const jobs = createPourJobs({
+    inventory,
+    power: undefined,
+    reach: bindReach({
+      chestHeightMetres: FIXTURE_CHEST_METRES,
+      inventory,
+      position: [0, 0, 0],
+      blockSize: 1,
+      clock: BASE_CLOCK,
+    }),
+    now: () => simTimestamp(0),
+    bodyRefusal: () => body.refusal,
+    handRefusal: () => undefined,
+    terrain: {
+      label: 'Fill',
+      refusal: (surface) => {
+        const loss = liquidSurfaceLoss(surface, {
+          origin: [0.5, 2.5, 0.5],
+          maxDistance: 5,
+          blocks: terrain.registry.blocks,
+          blockAt: (x, y, z) => world.getBlock(x, y, z),
+          obstructionAlong: (origin, direction, maxDistance) =>
+            raycast(origin, direction, maxDistance, () => false)?.distance,
+        });
+        return loss && LOST;
+      },
+    },
+  });
+  jobs.bind(queue);
+  const hold = (type: string, side: 'left' | 'right' = 'right') => {
+    const item = inventory.create(type);
+    if (!inventory.add(item, { kind: 'hand', side })) {
+      throw new Error('Fixture admission failed');
+    }
+    return item;
+  };
+  /** Lets queued time pass, answering the refusals. */
+  const pass = (simSeconds: number) => queue.tick(simSeconds).failed.map(({ reason }) => reason);
+  return { inventory, queue, world, body, jobs, hold, pass, press: () => jobs.pressFill('right', SURFACE) };
+};
+/** A fill with one step finished and half of the next behind it. */
+const midFill = () => {
+  const f = fixture();
+  const flask = f.hold('fixture_flask');
+  const refusal = f.press();
+  f.pass(1.5 * STEP_SECONDS);
+  if (refusal !== undefined || volume(flask) !== STEP) {
+    throw new Error(`Fixture fill did not get half way through its second step: ${refusal}`);
+  }
+  return { ...f, flask };
+};
+
+describe('filling a held vessel from the terrain', () => {
+  it('takes a step at a time, a shorter last one, and stops quietly when full', () => {
+    const f = fixture();
+    const flask = f.hold('fixture_flask');
+    expect(f.press()).toBeUndefined();
+    const seen = [volume(flask)];
+    for (const duration of [STEP_SECONDS, STEP_SECONDS, STEP_SECONDS / 2]) {
+      expect(f.queue.jobs[0]!.duration).toBe(duration);
+      expect(f.pass(duration)).toEqual([]);
+      seen.push(volume(flask));
+    }
+    expect(seen).toEqual([0, STEP, 2 * STEP, CAPACITY]);
+    expect(f.queue.busy).toBe(false);
+  });
+
+  it('gauges the whole fill across its steps', () => {
+    const { queue, jobs } = midFill();
+    expect(jobs.progress(queue.jobs[0]!)).toEqual({
+      elapsedSimSeconds: 1.5 * STEP_SECONDS,
+      durationSimSeconds: CAPACITY / RATE,
+    });
+  });
+
+  it('keeps only the finished steps when the hand lets go in the middle of one', () => {
+    const { flask, queue, jobs, pass } = midFill();
+    jobs.releaseUnheld(() => false);
+    pass(10);
+    expect(queue.busy).toBe(false);
+    expect(volume(flask)).toBe(STEP);
+  });
+
+  it('ends once the vessel has left the hand, with the use still held', () => {
+    const { flask, inventory, queue, jobs } = midFill();
+    expect(inventory.move(flask, { kind: 'pile', pos: [0, 0, 0] }).ok).toBe(true);
+    jobs.releaseUnheld(() => true);
+    expect(queue.busy).toBe(false);
+    expect(volume(flask)).toBe(STEP);
+  });
+
+  it('gives a vessel of the same type that replaced the pinned one nothing', () => {
+    const { flask, inventory, pass, hold } = midFill();
+    expect(inventory.move(flask, { kind: 'pile', pos: [0, 0, 0] }).ok).toBe(true);
+    const twin = hold('fixture_flask');
+    expect(pass(10)).toEqual([coreMessage(registry, 'gone')]);
+    expect([volume(flask), volume(twin)]).toEqual([STEP, 0]);
+  });
+
+  it.each([
+    ['the pool is drained', (f: ReturnType<typeof fixture>) => f.world.setBlock(...SURFACE.cell, 0), LOST],
+    ['the body can no longer act', (f: ReturnType<typeof fixture>) => Object.assign(f.body, { refusal: 'out' }), 'out'],
+  ])('commits nothing of the running step once %s', (_, change, reason) => {
+    const f = midFill();
+    change(f);
+    expect(f.pass(10)).toEqual([reason]);
+    expect(volume(f.flask)).toBe(STEP);
+    expect(f.queue.busy).toBe(false);
+  });
+
+  it('takes less than it timed when room shrank during the step', () => {
+    const { flask, inventory, pass, hold } = midFill();
+    const supply = hold('fixture_supply', 'left');
+    expect(inventory.transferLiquid(supply.uid, flask.uid, CAPACITY - STEP - 1).ok).toBe(true);
+    expect(pass(STEP_SECONDS)).toEqual([]);
+    expect([volume(flask), volume(supply)]).toEqual([CAPACITY, STEP + 1]);
+  });
+
+  it('takes no more than it timed when room grew during the step', () => {
+    const { flask, inventory, pass, queue } = midFill();
+    pass(STEP_SECONDS / 2);
+    // The short last step is under way.
+    expect(queue.jobs[0]!.duration).toBe(STEP_SECONDS / 2);
+    expect(inventory.drawLiquids([{ uid: flask.uid, liquid: 'fixture_brew', volumeMicrolitres: STEP }]).ok).toBe(true);
+    pass(queue.jobs[0]!.duration - queue.jobs[0]!.elapsed);
+    expect(volume(flask)).toBe(2 * STEP - STEP + (CAPACITY - 2 * STEP));
+  });
+
+  it.each([
+    ['is full', 'fixture_supply', 'liquidReceiverFull'],
+    ['holds another liquid', 'fixture_both', 'liquidWrongKind'],
+    ['does not take this liquid', 'fixture_oil_flask', 'liquidWrongKind'],
+    ['is broken', 'fixture_flask', 'broken'],
+  ] as const)('refuses, writing and queueing nothing, a vessel that %s', (_, type, message) => {
+    const f = fixture();
+    const item = f.hold(type);
+    if (message === 'broken') {
+      item.condition = 0;
+    }
+    const before = f.inventory.snapshotState();
+    expect(f.press()).toBe(coreMessage(registry, message, { liquid: 'fixture brew' }));
+    expect(f.queue.busy).toBe(false);
+    expect(f.inventory.snapshotState()).toEqual(before);
+  });
+
+  it('leaves the press to a vessel whose own use comes first', () => {
+    const f = fixture();
+    f.hold('fixture_lamp');
+    expect(f.jobs.fillAdmission('right', SURFACE)).toBeUndefined();
+    expect(f.press()).toBeUndefined();
+    expect(f.queue.busy).toBe(false);
+  });
+});
