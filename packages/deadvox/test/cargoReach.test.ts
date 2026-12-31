@@ -1,3 +1,4 @@
+import { sizedAs } from '@skelly/engine/internal/core/cargoSpace.ts';
 import { coreMessage } from '@skelly/engine/internal/core/coreText.ts';
 import { playerTuning } from '@skelly/engine/internal/core/playerTuning.ts';
 import { cargoAccess, stanceChests } from '@skelly/engine/internal/core/reach.ts';
@@ -8,7 +9,7 @@ import { reachTuning } from '@skelly/engine/sim';
 import { copyVehicleWorkPlacement } from '@skelly/engine/vehicles';
 import type { Vec3 } from '@skelly/engine/world';
 import { describe, expect, it } from 'vitest';
-import { fitCargo } from './cargoFitSupport.ts';
+import { fitCargo, sizedPlacement } from './cargoFitSupport.ts';
 import { blockId, createRuntime, registry, scale } from './snapshotTestSupport.ts';
 
 const s = scale.blockSize;
@@ -54,6 +55,8 @@ const park = (blueprint: string, absent: readonly string[] = []) => {
   };
   return { runtime, inventory, id, ground, parts, partOf, stand, listed, fittingItem, pave };
 };
+
+// The military builds are parked without their factory spaces, so a test's own space takes the floor it names.
 
 /** The box van and its factory cargo space, with stands behind the open end and beside a wall. */
 const boxVan = () => {
@@ -170,7 +173,7 @@ describe('reaching a cargo space', () => {
   });
 
   it('says a paused job on a space is shut away behind a tailgate shut since, and takes it up again', () => {
-    const truck = park('military_cargo_truck');
+    const truck = park('military_cargo_truck', ['bed_cargo']);
     const { inventory, id, runtime } = truck;
     truck.pave();
     fitCargo(inventory, id, [6, 4, 6]);
@@ -202,16 +205,14 @@ describe('reaching a cargo space', () => {
     const van = park('box_van', ['box_cargo']);
     const { inventory, id } = van;
     const spare = inventory.create('cargo_space', 1);
-    spare.cargo = [6, 4, 6];
-    spare.pockets = [[]];
+    const cells = [6, 4, 6] as const;
     const floor = van.partOf('box_floor').boxes;
-    const [placement] = legalAddonPlacements(registry, spare, inventory.vehicles.get(id)!).flatMap(
-      (region) => region.cells,
-    );
+    const [region] = legalAddonPlacements(registry, sizedAs(spare, [...cells]), inventory.vehicles.get(id)!);
+    const placement = sizedPlacement(inventory, id, { support: region!.support, at: region!.cells[0]!.at }, cells);
     expect(inventory.add(spare, { kind: 'hand', side: 'right' })).toBe(true);
     const refusal = () =>
       van.runtime.session.crafting.previewPartService({
-        target: { kind: 'vehicle', vehicleId: id, site: { id: 'fitted_cargo', ...placement! } },
+        target: { kind: 'vehicle', vehicleId: id, site: { id: 'fitted_cargo', ...placement } },
         operation: 'fit',
         itemUid: spare.uid,
       })!.refusal;
@@ -225,7 +226,7 @@ describe('reaching a cargo space', () => {
   });
 
   it('looks over a lowered tailgate into a bed above the chest, and not past a shut one or a side', () => {
-    const truck = park('military_cargo_truck');
+    const truck = park('military_cargo_truck', ['bed_cargo']);
     fitCargo(truck.inventory, truck.id, [6, 4, 6]);
     const [floor] = truck.partOf('bed_floor').boxes;
     const middle = (floor!.min[2] + floor!.max[2]) / 2;
@@ -258,7 +259,7 @@ describe('reaching a cargo space', () => {
   });
 
   it('reaches over a shut tailgate too low to hide the floor from the eyes', () => {
-    const truck = park('light_tactical_vehicle');
+    const truck = park('light_tactical_vehicle', ['bed_cargo']);
     fitCargo(truck.inventory, truck.id, [6, 4, 6]);
     const gate = truck.partOf('tailgate').boxes;
     truck.stand(Math.min(...gate.map(({ min }) => min[0])) - GAP, 0);
@@ -313,7 +314,7 @@ describe('reaching a cargo space', () => {
   });
 
   it('leaves a hold that is no cargo space reached as before, beside a shut one', () => {
-    const truck = park('military_cargo_truck');
+    const truck = park('military_cargo_truck', ['bed_cargo']);
     fitCargo(truck.inventory, truck.id, [6, 4, 6]);
     const floor = truck.partOf('bed_floor').boxes;
     truck.stand(Math.max(...floor.map(({ max }) => max[0])), Math.max(...floor.map(({ max }) => max[2])) + GAP);

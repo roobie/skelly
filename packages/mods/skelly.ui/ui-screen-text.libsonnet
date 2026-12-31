@@ -56,6 +56,12 @@
     noPart: 'No part in reach fits',
     noWork: 'No work available',
     cancel: 'Cancel',
+    planLabel: 'Floor plan',
+    planFront: 'Front',
+    planCell: 'Column {column}, row {row}',
+    planSize: '{across} wide, {along} long, {height} high',
+    planNoArea: 'No area marked',
+    planStopped: '{part} in the way',
   },
   attachmentSlot: {
     'rail-top': 'Top rail {number}',

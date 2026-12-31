@@ -26,7 +26,7 @@ import {
 } from './disassembly.ts';
 import type { HandlingQueue } from './handling.ts';
 import { housingBlueprint } from './housing.ts';
-import type { Inventory, Plan } from './inventory.ts';
+import type { CargoPlace, Inventory, Plan } from './inventory.ts';
 import { type ConditionBand, conditionBand, type Item, type PartServiceOperation, repairCeiling } from './items.ts';
 import type { LiquidAmount, LiquidRecoveryChoices } from './liquids.ts';
 import {
@@ -631,6 +631,24 @@ export class CraftCommands {
   vehicleFitSpares(target: Extract<PartServiceTarget, { kind: 'vehicle' }>): number[] {
     return this.vehicleSpares(target, this.reach()).fits.map(({ uid }) => uid);
   }
+  /**
+   * The loaded cargo spaces loose in reach, with where each load floor of `vehicleId` takes it. An empty space has no
+   * size, so it is offered nowhere.
+   */
+  vehicleCargoOffers(vehicleId: number): (CargoPlace & { readonly itemUid: number })[] {
+    return this.looseParts(this.reach())
+      .filter(({ cargo }) => cargo)
+      .flatMap(({ uid }) => this.inventory.cargoPlaces(vehicleId, uid).map((place) => ({ ...place, itemUid: uid })));
+  }
+  /** The empty cargo spaces loose in reach, one of each type: any of them marks out the same space. */
+  vehicleEmptyCargo(): number[] {
+    const byType = new Map(
+      this.looseParts(this.reach())
+        .filter(({ type, cargo }) => !cargo && this.inventory.registry.items.get(type)!.vehicle!.cargoSpace)
+        .map(({ type, uid }) => [type, uid]),
+    );
+    return [...byType.values()];
+  }
   private vehicleSpares(
     target: Extract<PartServiceTarget, { kind: 'vehicle' }>,
     snapshot: ReturnType<CraftCommands['reach']>,
@@ -756,7 +774,7 @@ export class CraftCommands {
     { slot, housed, never }: { slot: string; housed: { condition: number } | undefined; never?: string | undefined },
   ): PlannedService {
     const location = plan.spare && this.inventory.locate(plan.spare);
-    const where = location && spareWhere(this.inventory.registry, location);
+    const where = location && spareWhere(this.inventory, location);
     return {
       plan,
       refused: never ?? this.startReason(plan.spare),

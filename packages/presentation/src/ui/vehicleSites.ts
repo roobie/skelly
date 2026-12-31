@@ -14,11 +14,17 @@ import {
 import type { Session } from '@skelly/engine/session';
 import { coreLabel, coreMessage, countText, fillText, tankText, volumeText } from '@skelly/engine/text';
 import {
+  type CargoFloor,
+  type CargoPlacement,
+  type CargoSizing,
+  cargoCorner,
   copyVehicleWorkPlacement,
   type DrivePlace,
   type EngineJob,
   emptyPlaces,
   engineOf,
+  type FloorCell,
+  floorSquares,
   type MissingForControl,
   type MissingForDrive,
   missingForControl,
@@ -37,6 +43,7 @@ import {
 } from '@skelly/engine/vehicles';
 import type { Triple } from '../render/slotSockets.ts';
 import { type CraftRow, craftingText, craftTime, heldWorkRow } from './craftReadout.ts';
+import type { FloorPlanSource, PlanCell, PlanOutline, PlanSquare } from './floorPlan.ts';
 import { partServiceRow } from './partServiceRow.ts';
 import type { SiteAnchor, SiteService, WorkSite, WorkSiteProducer, WorkTarget } from './workSite.ts';
 
@@ -58,6 +65,24 @@ export interface VehicleSiteSource {
   readonly fits: Session['crafting']['vehicleFitOptions'];
   /** The items of those fits, which nothing has to judge to mark the place. */
   readonly spares: Session['crafting']['vehicleFitSpares'];
+  /** The loose loaded cargo spaces in reach, with where each load floor of the build takes them. */
+  readonly cargoOffers: Session['crafting']['vehicleCargoOffers'];
+  /** The empty cargo spaces in reach, which have no size until they are marked out on a floor. */
+  readonly emptyCargo: Session['crafting']['vehicleEmptyCargo'];
+  /**
+   * The map of the load floor `support` for a cargo space of item type `type`; none where `support` is no load floor.
+   * The same object answers for as long as the build stands.
+   */
+  readonly floor: (vehicleId: number, support: string, type: string) => CargoFloor | undefined;
+  /** Changes whenever an item does, so what was read of one can be kept until it has. */
+  readonly itemsVersion: () => number;
+  /** What a drag from floor cell `anchor` to `to` comes to (`Inventory.cargoSizing`). */
+  readonly sizing: (
+    vehicleId: number,
+    support: string,
+    itemUid: number,
+    drag: { readonly anchor: FloorCell; readonly to: FloorCell },
+  ) => CargoSizing | undefined;
   /** The command owner's judgement of one part service. */
   readonly service: (request: PartServiceRequest) => PartServiceOption | undefined;
   /** The job a vehicle holds. */
@@ -66,12 +91,15 @@ export interface VehicleSiteSource {
   readonly cancelRefusal: (workUid: number) => string | undefined;
   /**
    * The box, in world metres where the build is placed, that a part takes up at a place: the one fitted there, else
-   * the given spare or part type would.
+   * the given spare or part type would. `cargo` is the size a spare cargo space would take there.
    */
   readonly box: (
     vehicleId: number,
     placement: Placement,
-    part: { readonly itemUid: number } | { readonly type: string } | { readonly mount: string },
+    part:
+      | { readonly itemUid: number; readonly cargo?: [number, number, number] }
+      | { readonly type: string }
+      | { readonly mount: string },
   ) => { readonly position: Triple; readonly size: Triple } | undefined;
   /** Why the starter would be refused; a running engine never is. */
   readonly refusal: (vehicleId: number) => StarterRefusal | undefined;
@@ -127,7 +155,13 @@ const holding = (registry: Registry, item: ReadonlyView<Item>, start: number): s
 type SiteSession = Pick<Session, 'inventory'> & {
   crafting: Pick<
     Session['crafting'],
-    'previewPartService' | 'previewVehicleWork' | 'vehicleFitOptions' | 'vehicleFitSpares' | 'options'
+    | 'previewPartService'
+    | 'previewVehicleWork'
+    | 'vehicleCargoOffers'
+    | 'vehicleEmptyCargo'
+    | 'vehicleFitOptions'
+    | 'vehicleFitSpares'
+    | 'options'
   >;
 };
 
@@ -198,7 +232,8 @@ export const vehicleSiteSource = (
   /** What gives an empty place its shape: the spare or part type named, else any part that goes on the mount. */
   const standIn = (part: Parameters<VehicleSiteSource['box']>[2]): Item | undefined => {
     if ('itemUid' in part) {
-      return inventory.itemByUid(part.itemUid);
+      const item = inventory.itemByUid(part.itemUid);
+      return item && part.cargo ? { ...item, cargo: part.cargo } : item;
     }
     if ('type' in part) {
       return shaped(part.type);
@@ -218,6 +253,11 @@ export const vehicleSiteSource = (
     item: (itemUid) => inventory.itemByUid(itemUid)!,
     fits: (target) => crafting.vehicleFitOptions(target),
     spares: (target) => crafting.vehicleFitSpares(target),
+    cargoOffers: (vehicleId) => crafting.vehicleCargoOffers(vehicleId),
+    emptyCargo: () => crafting.vehicleEmptyCargo(),
+    floor: (vehicleId, support, type) => inventory.cargoFloorOf(vehicleId, support, type),
+    itemsVersion: () => inventory.version,
+    sizing: (vehicleId, support, itemUid, drag) => inventory.cargoSizing(vehicleId, support, itemUid, drag),
     service: (request) => crafting.previewPartService(request),
     job: (vehicleId) => crafting.previewVehicleWork(vehicleId),
     cancelRefusal: (workUid) => {
@@ -284,6 +324,17 @@ interface Context {
   readonly source: VehicleSiteSource;
   readonly vehicleId: number;
   readonly vehicle: VehicleView;
+  /** The empty cargo spaces in reach, gathered once for every floor. */
+  readonly empties: () => readonly { readonly uid: number; readonly type: string }[];
+  readonly plan: ReturnType<typeof keptPlans>;
+}
+
+/** Which floor's plan is asked for, and for which item. */
+interface PlanAsk {
+  readonly support: string;
+  readonly itemUid: number;
+  /** Where a loaded space is offered. */
+  readonly at?: CargoPlacement | undefined;
 }
 
 const anchorAt =
@@ -324,10 +375,14 @@ const readLater = (
   };
 };
 
-const targetAt = ({ vehicleId }: Context, placement: Placement): FitTarget => ({
+const targetAt = (
+  { vehicleId }: Context,
+  placement: Placement,
+  cargo?: [number, number, number] | undefined,
+): FitTarget => ({
   kind: 'vehicle',
   vehicleId,
-  site: { id: placement.id, ...copyVehicleWorkPlacement(placement) },
+  site: { id: placement.id, ...copyVehicleWorkPlacement(placement), ...(cargo ? { cargo } : {}) },
 });
 
 /** A removal of the part at a place, judged as the command would judge it. */
@@ -373,7 +428,149 @@ const heldServices = ({ source, vehicleId }: Context): SiteService[] => {
   ];
 };
 
+/** A floor's plan, nose up and the vehicle's left on the left, for one cargo space. */
+const projectPlan = (
+  context: Context,
+  floor: CargoFloor,
+  { support, itemUid, at, stamp }: PlanAsk & { readonly stamp: number },
+): FloorPlanSource => {
+  const { source, vehicle, vehicleId } = context;
+  const { registry } = source;
+  const text = vehicleText(registry);
+  const squares = floorSquares(floor);
+  // A load floor's cells count along the vehicle's x, its left, and then z, its front.
+  const xs = squares.map(({ cell }) => cell[0]);
+  const zs = squares.map(({ cell }) => cell[1]);
+  const [left, right, front, back] = [Math.max(...xs), Math.min(...xs), Math.max(...zs), Math.min(...zs)];
+  const toPlan = ([x, z]: FloorCell): PlanCell => ({ column: left - x, row: front - z });
+  const toFloor = ({ column, row }: PlanCell): FloorCell => [left - column, front - row];
+  // A part takes many cells and its name is a search through every item, so each is read once.
+  const parts = new Map<string, NonNullable<PlanSquare['part']>>();
+  const partAt = (fittingId: string): NonNullable<PlanSquare['part']> => {
+    let part = parts.get(fittingId);
+    if (!part) {
+      const { item } = vehicle.fittings.find(({ id }) => id === fittingId)!;
+      part = { name: source.partName(item.uid), cargo: Boolean(registry.items.get(item.type)!.vehicle!.cargoSpace) };
+      parts.set(fittingId, part);
+    }
+    return part;
+  };
+  const { cargo } = source.item(itemUid);
+  /** A loaded space's footprint across the floor and along it. */
+  const size = cargo && ([cargo[0], cargo[2]] as const);
+  const about = (pointed: PlanCell): FloorCell => {
+    const [x, z] = toFloor(pointed);
+    const [across, along] = size!;
+    const within = (value: number, low: number, high: number) => Math.max(low, Math.min(value, high));
+    return [
+      within(x - Math.floor((across - 1) / 2), right, left - across + 1),
+      within(z - Math.floor((along - 1) / 2), back, front - along + 1),
+    ];
+  };
+  const outline = (anchor: PlanCell, to: PlanCell): PlanOutline | undefined => {
+    const drag = size ? { anchor: about(anchor), to: about(anchor) } : { anchor: toFloor(anchor), to: toFloor(to) };
+    const sizing = source.sizing(vehicleId, support, itemUid, drag);
+    return (
+      sizing && {
+        topLeft: toPlan(sizing.high),
+        bottomRight: toPlan(sizing.low),
+        across: sizing.cells[0],
+        height: sizing.cells[1],
+        along: sizing.cells[2],
+        stopped: [...new Set(sizing.stopped.flatMap(({ part }) => (part ? [partAt(part).name] : [])))],
+        placement: sizing.placement,
+      }
+    );
+  };
+  /** The cell the outline of a loaded space is offered about. */
+  const offered = (): PlanCell | undefined => {
+    if (!(at && size)) {
+      return undefined;
+    }
+    const [x, z] = cargoCorner(floor, at.at, at.cargo);
+    return toPlan([x + Math.floor((size[0] - 1) / 2), z + Math.floor((size[1] - 1) / 2)]);
+  };
+  const spaceId = `cargo_${itemUid}_${support}`;
+  return {
+    text,
+    key: spaceId,
+    stamp,
+    columns: left - right + 1,
+    rows: front - back + 1,
+    squares: squares.map(({ cell, free, part }) => ({
+      ...toPlan(cell),
+      free,
+      part: part === undefined ? undefined : partAt(part),
+    })),
+    fixed: size !== undefined,
+    initial: offered(),
+    outline,
+    judge: (placement) => {
+      const target = targetAt(context, { id: spaceId, ...placement }, placement.cargo);
+      const option = source.service({ target, operation: 'fit', itemUid });
+      const rowId = markId(spaceId);
+      return {
+        row: option
+          ? { ...partServiceRow(registry, option), id: rowId }
+          : plainRow({
+              id: rowId,
+              itemName: source.partName(itemUid),
+              kind: 'fit_part',
+              reason: coreMessage(registry, 'gone'),
+            }),
+        start: { kind: 'craft.service-part', target, operation: 'fit', itemUid },
+      };
+    },
+  };
+};
+
+/**
+ * The plan last asked for. The screen asks on every redraw and a plan reads every cell of its floor, so it is kept
+ * until the floor's map, an item or the question changes.
+ */
+const keptPlans = () => {
+  let kept: { floor: CargoFloor; of: string; plan: FloorPlanSource } | undefined;
+  let stamp = 0;
+  return (context: Context, ask: PlanAsk): FloorPlanSource | undefined => {
+    const { source, vehicleId } = context;
+    const floor = source.floor(vehicleId, ask.support, source.item(ask.itemUid).type);
+    if (!floor) {
+      return undefined;
+    }
+    const of = JSON.stringify([vehicleId, ask.support, ask.itemUid, ask.at, source.itemsVersion()]);
+    if (kept?.floor !== floor || kept.of !== of) {
+      stamp += 1;
+      kept = { floor, of, plan: projectPlan(context, floor, { ...ask, stamp }) };
+    }
+    return kept.plan;
+  };
+};
+
+/** The one row a cargo space has on a floor, whatever rectangle is drawn. */
+const markId = (fittingId: string): string => `part:${fittingId}:mark`;
+
+/** The fit of an empty cargo space on the load floor `support`, marked out on its plan. */
+const marking = (context: Context, support: string, itemUid: number): SiteService => {
+  const { source } = context;
+  return {
+    row: plainRow({
+      id: markId(`cargo_${itemUid}_${support}`),
+      itemName: source.partName(itemUid),
+      kind: 'fit_part',
+      reason: vehicleText(source.registry).planNoArea,
+    }),
+    start: undefined,
+    plan: () => context.plan(context, { support, itemUid }),
+  };
+};
+
 type Fitting = VehicleView['fittings'][number];
+/** Whether an add-on's part asks for work of its own. */
+const addOnWork = (registry: Registry, { item }: Fitting): boolean => {
+  const part = registry.items.get(item.type)?.vehicle;
+  return part?.addon !== undefined && part.service !== undefined;
+};
+
 /** The part a site holds, as the site shows it. */
 const shownPart = ({ source }: Context, { item }: Fitting): NonNullable<WorkSite['part']> => ({
   name: source.partName(item.uid),
@@ -400,12 +597,17 @@ const filledSite = (
   const part = shownPart(context, fitted);
   const { uid: itemUid } = fitted.item;
   const holds = holding(registry, fitted.item, start);
+  const { source, vehicle, vehicleId } = context;
+  // A build holds one job at a time, so nothing is marked out while it holds one.
+  const sets = vehicle.work
+    ? []
+    : context.empties().filter(({ type }) => source.floor(vehicleId, placement.id, type) !== undefined);
   const site = {
     id: placement.id,
     name: name ?? part.name,
     part,
     ...(holds === undefined ? {} : { holds }),
-    ...(holds !== undefined || workable || held ? { kept: true } : {}),
+    ...(holds !== undefined || workable || held || sets.length > 0 ? { kept: true } : {}),
   };
   return readLater(
     site,
@@ -414,7 +616,8 @@ const filledSite = (
       if (held) {
         return heldServices(context);
       }
-      return workable ? [removal(context, placement, itemUid)] : [];
+      const marks = sets.map(({ uid }) => marking(context, placement.id, uid));
+      return workable ? [...marks, removal(context, placement, itemUid)] : marks;
     },
   );
 };
@@ -463,6 +666,49 @@ const vacantSite = (
     });
     return [{ row, start: undefined }, ...services];
   });
+};
+
+/** A loose loaded cargo space offered a place on one of the build's load floors, or told that floor has no room. */
+const cargoSite = (
+  context: Context,
+  { id, itemUid, support, placement }: ReturnType<VehicleSiteSource['cargoOffers']>[number],
+): WorkSite => {
+  const { source } = context;
+  const { registry } = source;
+  const site = { id, name: source.partName(itemUid), kept: true };
+  const plan = () => context.plan(context, { support, itemUid, at: placement });
+  if (!placement) {
+    const row = plainRow({
+      id: `part:${id}:fit`,
+      itemName: site.name,
+      kind: 'fit_part',
+      reason: coreMessage(registry, 'noFloorRoom'),
+    });
+    return readLater(
+      site,
+      () => undefined,
+      () => [{ row, start: undefined, plan }],
+    );
+  }
+  const { cargo } = placement;
+  const at = { id, ...placement };
+  const target = targetAt(context, at, cargo);
+  return readLater(
+    site,
+    anchorAt(context, at, () => ({ itemUid, cargo })),
+    () => {
+      const option = source.service({ target, operation: 'fit', itemUid });
+      return option
+        ? [
+            {
+              row: { ...partServiceRow(registry, option), id: markId(id) },
+              start: { kind: 'craft.service-part', target, operation: 'fit', itemUid },
+              plan,
+            },
+          ]
+        : [];
+    },
+  );
 };
 
 /** The part the factory fits at a place. */
@@ -604,15 +850,25 @@ const statusOf = (context: Context): string[] => {
 };
 
 /**
- * A build's work sites: its authored sites, the fitted add-ons no authored site covers, and the place of a held job
- * neither covers. The held job's site leads. An empty site that takes no parts is listed only where the status lines
- * name its part, and a place the factory left empty only while a spare for it is offered.
+ * A build's work sites: its authored sites, the fitted add-ons no authored site covers, the places offered to a loose
+ * loaded cargo space, and the place of a held job none of those covers. The held job's site leads. An empty site that
+ * takes no parts is listed only where the status lines name its part, and a place the factory left empty only while a
+ * spare for it is offered.
  */
 const sitesOf = (context: Context): WorkSite[] => {
-  const { source, vehicle } = context;
+  const { source, vehicle, vehicleId } = context;
   const { registry } = source;
   const job = vehicle.work?.work;
   const held = job?.kind === 'partService' && job.site.kind === 'vehicle' ? { ...job, target: job.site.target } : null;
+  /** A held fit's escrowed spare, at the size it will have once in; else the part leaving, by its type. */
+  const heldPart = () => {
+    const [spare] = held!.components;
+    if (!spare) {
+      return { type: held!.part };
+    }
+    const { cargo } = held!.target;
+    return { itemUid: spare.uid, ...(cargo ? { cargo: [...cargo] as [number, number, number] } : {}) };
+  };
   const fittings = new Map(vehicle.fittings.map((fitting) => [fitting.id, fitting]));
   const start = startOf(registry, vehicle);
   const faultAt = partFaults(context);
@@ -624,17 +880,17 @@ const sitesOf = (context: Context): WorkSite[] => {
     const name = service && site.site ? vehicleSiteName(registry, site.site) : undefined;
     const isHeld = held?.target.id === site.id;
     if (fitted) {
-      return [filledSite(context, { placement: site, fitted, name, workable: service !== undefined, start }, isHeld)];
+      // A factory add-on has no work of its site's own, so it comes off by its part's.
+      const workable = service !== undefined || addOnWork(registry, fitted);
+      return [filledSite(context, { placement: site, fitted, name, workable, start }, isHeld)];
     }
     if (!(service && name)) {
       return unworked(site);
     }
     if (isHeld) {
       return [
-        readLater(
-          { id: site.id, name, ...faultAt(site.id), kept: true },
-          anchorAt(context, site, () => ({ type: held.part })),
-          () => heldServices(context),
+        readLater({ id: site.id, name, ...faultAt(site.id), kept: true }, anchorAt(context, site, heldPart), () =>
+          heldServices(context),
         ),
       ];
     }
@@ -661,7 +917,8 @@ const sitesOf = (context: Context): WorkSite[] => {
         held?.target.id === fitted.id,
       ),
     );
-  const sites = [...authored, ...addOns];
+  const offers = vehicle.work ? [] : source.cargoOffers(vehicleId).map((offer) => cargoSite(context, offer));
+  const sites = [...authored, ...addOns, ...offers];
   if (held && !sites.some(({ id }) => id === held.target.id)) {
     const site = {
       id: held.target.id,
@@ -671,22 +928,18 @@ const sitesOf = (context: Context): WorkSite[] => {
       ...faultAt(held.target.id),
       kept: true,
     };
-    sites.push(
-      readLater(
-        site,
-        anchorAt(context, held.target, () => ({ type: held.part })),
-        () => heldServices(context),
-      ),
-    );
+    sites.push(readLater(site, anchorAt(context, held.target, heldPart), () => heldServices(context)));
   }
   return sites.sort((a, b) => Number(b.id === held?.target.id) - Number(a.id === held?.target.id));
 };
 
 /** The vehicle producer of work sites. */
 export const vehicleSites = (source: VehicleSiteSource): WorkSiteProducer => {
+  const plan = keptPlans();
   const contextOf = (target: WorkTarget): Context | undefined => {
     const vehicle = target.kind === 'vehicle' ? source.vehicle(target.id) : undefined;
-    return vehicle && { source, vehicleId: target.id, vehicle };
+    const empties = once(() => source.emptyCargo().map((uid) => ({ uid, type: source.item(uid).type })));
+    return vehicle && { source, vehicleId: target.id, vehicle, empties, plan };
   };
   return {
     serves: (target) => contextOf(target) !== undefined,

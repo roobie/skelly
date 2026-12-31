@@ -1,5 +1,5 @@
 import { claimed } from './capabilities.ts';
-import { fitIssue } from './cargoSpace.ts';
+import { cargoFloor, fitIssue, madeBySizing } from './cargoSpace.ts';
 import { ChangeJournal } from './changeJournal.ts';
 import type { Registry } from './content.ts';
 import type { Vec3 } from './coords.ts';
@@ -25,7 +25,9 @@ type VehicleService = NonNullable<VehicleFittingDef['service']>;
 /** Which part-provided site a placement is; saved as this reference, never as the text it resolves to. */
 export type VehicleSiteRef = NonNullable<VehicleFittingDef['site']>;
 export type VehicleWorkPlacement = Pick<VehicleFittingDef, 'at' | 'mirror' | 'supportedBy'>;
-export type VehicleWorkTarget = VehicleWorkPlacement & { id: string };
+/** Where a fit puts its part, with the size a cargo space takes there: it has none until the fit commits. */
+export type VehicleInstallPlacement = VehicleWorkPlacement & { cargo?: [number, number, number] | undefined };
+export type VehicleWorkTarget = VehicleInstallPlacement & { id: string };
 
 export const sameVehiclePlacement = (a: VehicleWorkPlacement, b: VehicleWorkPlacement): boolean =>
   a.at.every((value, axis) => value === b.at[axis]) &&
@@ -33,12 +35,20 @@ export const sameVehiclePlacement = (a: VehicleWorkPlacement, b: VehicleWorkPlac
   a.supportedBy.length === b.supportedBy.length &&
   a.supportedBy.every((id) => b.supportedBy.includes(id));
 
-export const validVehicleWorkPlacement = (value: unknown): value is VehicleWorkPlacement => {
+export const sameCargoSize = (a: VehicleInstallPlacement, b: VehicleInstallPlacement): boolean =>
+  a.cargo?.join() === b.cargo?.join();
+
+export const validVehicleWorkPlacement = (value: unknown): value is VehicleInstallPlacement => {
   if (!value || typeof value !== 'object') {
     return false;
   }
-  const placement = value as VehicleWorkPlacement;
+  const placement = value as VehicleInstallPlacement;
+  const { cargo } = placement;
+  const sized =
+    cargo === undefined ||
+    (Array.isArray(cargo) && cargo.length === 3 && cargo.every((cells) => Number.isSafeInteger(cells) && cells >= 1));
   return (
+    sized &&
     Array.isArray(placement.at) &&
     placement.at.length === 3 &&
     placement.at.every(Number.isFinite) &&
@@ -49,7 +59,7 @@ export const validVehicleWorkPlacement = (value: unknown): value is VehicleWorkP
   );
 };
 
-const WORK_TARGET_KEYS: ReadonlySet<string> = new Set(['id', 'at', 'mirror', 'supportedBy']);
+const WORK_TARGET_KEYS: ReadonlySet<string> = new Set(['id', 'at', 'mirror', 'supportedBy', 'cargo']);
 
 /** Whether a site from outside the game can go into a held job: a save takes these fields, ids in its form, and no more. */
 export const validVehicleWorkTarget = (value: unknown): value is VehicleWorkTarget => {
@@ -547,6 +557,9 @@ export const holdsOwnJob = (registry: Registry, { sites, fittings, work }: Vehic
     return false;
   }
   const { target } = job.site;
+  if (!validVehicleWorkPlacement(target)) {
+    return false;
+  }
   const part = registry.items.get(job.part)?.vehicle;
   const site = sites.find(({ id }) => id === target.id);
   const service = site?.service ?? part?.service;
@@ -557,7 +570,36 @@ export const holdsOwnJob = (registry: Registry, { sites, fittings, work }: Vehic
     return false;
   }
   const fitted = fittings.find(({ id }) => id === target.id);
-  return job.operation === 'fit' || (fitted?.item.type === job.part && sameVehiclePlacement(fitted, target));
+  if (job.operation === 'fit') {
+    return !fitted && holdsProposedSize(registry, fittings, target, job.components[0]);
+  }
+  return !target.cargo && fitted?.item.type === job.part && sameVehiclePlacement(fitted, target);
+};
+
+/** Whether a held fit's placement and size are ones sizing makes on the build for the spare it holds. */
+const holdsProposedSize = (
+  registry: Registry,
+  fittings: VehicleBuild<ItemState>['fittings'],
+  target: VehicleWorkTarget,
+  spare: ItemState | undefined,
+): boolean => {
+  const part = spare && registry.items.get(spare.type)?.vehicle;
+  if (!(part?.cargoSpace && part.addon)) {
+    return !target.cargo;
+  }
+  const [support, ...more] = target.supportedBy;
+  if (!(target.cargo && support !== undefined && more.length === 0)) {
+    return false;
+  }
+  const placed = fittings.map(({ service: _service, item, ...placement }) =>
+    placedAsBuilt(registry, {
+      ...placement,
+      part: item.type,
+      ...(item.cargo ? { cargo: [...item.cargo] } : {}),
+    }),
+  );
+  const floor = cargoFloor(placed, support, part.addon, claimed(registry.inventory, 'player')!.cellMetres);
+  return floor !== undefined && madeBySizing(floor, { at: target.at, cargo: target.cargo }, spare!.cargo);
 };
 
 /** A plain copy of a build, its items settled to `foodAt` when given. */

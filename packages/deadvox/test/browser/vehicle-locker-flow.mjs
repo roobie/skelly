@@ -7,6 +7,7 @@ import process from 'node:process';
 import { aimVehiclePart, drawnAtRest, drawnPlace, drawnToMove, parkCursorOn } from './craft-catalogue-flow.mjs';
 import { inlineStartMod } from './gameUrl.mjs';
 import { holdAction, pressAction, tapAction } from './input-actions.mjs';
+import { bareSurface, dispatchMenuPointerClick, dispatchMenuPointerMove } from './menu-pointer.mjs';
 
 /** @import { Locator, Page } from 'playwright' */
 
@@ -17,6 +18,80 @@ const locker = { shutter: 'locker_shutter_mid_near', stowed: 'crowbar' };
 const car = { seat: 'front_seat_near', beside: 'front_seat_far', door: 'front_door_near', metres: 3 };
 
 const ground = 20;
+
+/** The parked truck's placement key. */
+const cargoTruck = 'fixture.vehicle-cargo.truck';
+
+/**
+ * The same flat site with a cargo truck alone and the player at its tail, its bed's cargo space in reach. A second
+ * start, since the truck fits no further into the locker's.
+ */
+export const vehicleCargoStart = {
+  ...inlineStartMod('fixture.vehicle-cargo', {
+    allSkills: 10,
+    debugOnly: true,
+    density: null,
+    id: 'vehicle_cargo_start',
+    kit: [{ id: 'light', item: 'flashlight', destination: { kind: 'hand', role: 'dominant' } }],
+    recipes: [],
+    seed: 1,
+    site: 'vehicleCargo',
+    skills: {},
+    startTimeGameTimeOfDay: '12:00',
+    wounds: [],
+  }),
+  layouts: [
+    {
+      id: 'vehicleCargo',
+      demo: true,
+      lootContext: { usage: ['Residential'], tier: 'Tier1' },
+      bounds: { x0: -32, z0: -32, x1: 32, z1: 32 },
+      ground,
+      terrain: [],
+      buildings: [],
+      woodlands: [],
+      tracks: [],
+      player: { position: [-5.4, ground + 0.5, 0], bearing: 90 },
+      actors: [],
+      // A lowered tailgate, or the bed's floor is hidden and the space is out of reach.
+      vehicles: [
+        {
+          blueprint: 'military_cargo_truck',
+          placementKey: cargoTruck,
+          position: [0, ground + 0.5, 0],
+          facing: 'n',
+          open: ['tailgate'],
+        },
+      ],
+    },
+  ],
+};
+
+const [cargoLayout] = vehicleCargoStart.layouts;
+
+/** The same truck with its bed's factory space off, so the floor is free, and a set of tie-downs in hand. */
+export const vehicleMarkStart = {
+  ...inlineStartMod('fixture.vehicle-mark', {
+    allSkills: 10,
+    debugOnly: true,
+    density: null,
+    id: 'vehicle_mark_start',
+    kit: [{ id: 'ties', item: 'cargo_space', destination: { kind: 'hand', role: 'dominant' } }],
+    recipes: [],
+    seed: 1,
+    site: 'vehicleMark',
+    skills: {},
+    startTimeGameTimeOfDay: '12:00',
+    wounds: [],
+  }),
+  layouts: [
+    {
+      ...cargoLayout,
+      id: 'vehicleMark',
+      vehicles: cargoLayout?.vehicles.map((vehicle) => ({ ...vehicle, removed: ['bed_cargo'] })),
+    },
+  ],
+};
 
 /**
  * A quiet flat site with a fire engine and a hatchback on it, and the player standing between the engine's near mid
@@ -527,11 +602,318 @@ const partWearShows = async (page, vehicleId) => {
 };
 
 /**
- * A raised shutter opens the locker behind it as a container in "Around you", and its stowed item goes to the hands.
- * With `output`, shots show the raised shutter, the listed locker and the take.
- * @param {{ page: Page; url: string; output: string | undefined }} options
+ * Moves the drawn cursor as a locked mouse does, so whatever follows the pointer hears of it.
+ * @param {Page} page
+ * @param {{ x: number; y: number }} to
  */
-export const vehicleLockerFlow = async ({ page, url, output }) => {
+const moveDrawnCursor = async (page, to) => {
+  const from = await page.evaluate(() => ({
+    x: globalThis.skellyPlayTest.input.cursorX,
+    y: globalThis.skellyPlayTest.input.cursorY,
+  }));
+  await page.evaluate(dispatchMenuPointerMove, {
+    canvasSelector: '#view',
+    movementX: to.x - from.x,
+    movementY: to.y - from.y,
+  });
+};
+
+/**
+ * Turns the wheel with Shift held, far enough to reach the end of a grid on that side.
+ * @param {Page} page
+ * @param {number} direction
+ */
+const wheelSideways = async (page, direction) => {
+  await page.keyboard.down('ShiftLeft');
+  await page.mouse.wheel(0, direction * 10_000);
+  await page.keyboard.up('ShiftLeft');
+};
+
+/**
+ * With a locked pointer, a grid wider than its pane is crossed by Shift+wheel and by a drag held at its edge, an item
+ * dropped on a column outside the first view lands there, and keyboard selection brings it back into view.
+ * @param {Page} page
+ * @param {Locator} listed
+ * @param {{ space: number; columns: number; output: string | undefined }} grid
+ */
+const crossCargoGrid = async (page, listed, { space, columns, output }) => {
+  const pocket = listed.locator('.inv-pocket');
+  await listed.scrollIntoViewIfNeeded();
+  const view = await pocket.boundingBox();
+  assert.ok(view, 'the cargo space is laid out');
+  const cell = await page.evaluate(() => 3 * Number.parseFloat(getComputedStyle(document.documentElement).fontSize));
+  const shown = Math.floor(view.width / cell);
+  assert.ok(shown < columns, 'the grid is wider than its first view');
+  /** @param {'start' | 'end'} side */
+  const scrolledTo = (side) =>
+    page.waitForFunction(
+      ({ uid, end }) => {
+        const node = document.querySelector(`#inventory [data-put-container="item:${uid}"] .inv-pocket`);
+        return node && Math.abs(node.scrollLeft - (end ? node.scrollWidth - node.clientWidth : 0)) < 1;
+      },
+      { uid: space, end: side === 'end' },
+    );
+
+  const held = await page.evaluate(() => {
+    const { hands } = globalThis.skellyPlayTest.session.inventory;
+    return Object.values(hands).find((item) => item)?.uid;
+  });
+  assert.ok(held !== undefined, 'the start puts an item in a hand');
+  const top = view.y + cell / 2;
+  const row = page.locator(`#inventory [data-uid="${held}"]`);
+  /** @param {number} column */
+  const landedAt = (column) =>
+    page.waitForFunction(
+      ({ uid, owner, x }) => {
+        const { inventory } = globalThis.skellyPlayTest.session;
+        const item = inventory.itemByUid(uid);
+        const at = item && inventory.locate(item);
+        return at?.kind === 'pocket' && at.owner.uid === owner && at.placed.x === x;
+      },
+      { uid: held, owner: space, x: column },
+    );
+  const whollyInView = () =>
+    page.waitForFunction((uid) => {
+      const item = document.querySelector(`#inventory [data-uid="${uid}"]`);
+      const frame = item?.closest('.inv-pocket')?.getBoundingClientRect();
+      const box = item?.getBoundingClientRect();
+      return frame && box && box.left >= frame.left - 1 && box.right <= frame.right + 1;
+    }, held);
+
+  // A drop on the column the pane's edge cuts, clear of the margin that scrolls.
+  const cut = { x: view.x + shown * cell + 8, column: shown };
+  assert.ok(view.width - shown * cell > 1, 'the pane cuts a column');
+  assert.ok(cut.x < view.x + view.width - cell / 2, 'the cut column is reached without scrolling');
+  await parkCursorOn(page, row);
+  await page.mouse.down();
+  await moveDrawnCursor(page, { x: cut.x, y: top });
+  await page.mouse.up();
+  await landedAt(cut.column);
+  await whollyInView();
+
+  /**
+   * Holds the drag in the right half of the last column until the grid has scrolled to its far side, where a refused
+   * preview must leave it at rest. Returns the column the preview starts in.
+   * @param {string} shot
+   */
+  const restsRefused = async (shot) => {
+    await moveDrawnCursor(page, { x: view.x + view.width - cell / 4, y: top });
+    const own = await pocket.evaluate((/** @type {HTMLElement} */ node) => {
+      const grid = /** @type {HTMLElement} */ (node.querySelector('.inv-grid'));
+      return grid.offsetWidth - node.clientWidth;
+    });
+    await page.waitForFunction(
+      ({ uid, end }) => {
+        const node = document.querySelector(`#inventory [data-put-container="item:${uid}"] .inv-pocket`);
+        return node && node.scrollLeft >= end - 1;
+      },
+      { uid: space, end: own },
+    );
+    const rested = await pocket.evaluate(async (/** @type {HTMLElement} */ node) => {
+      const grid = /** @type {HTMLElement} */ (node.querySelector('.inv-grid'));
+      const seen = [];
+      for (let frame = 0; frame < 30; frame++) {
+        await new Promise(requestAnimationFrame);
+        seen.push(Math.round(node.scrollLeft));
+      }
+      /** @param {string} name */
+      const cells = (name) => Number.parseFloat(grid.style.getPropertyValue(name)) / 3;
+      const start = cells('--preview-left');
+      return { seen, refused: grid.classList.contains('drop-no'), start, reach: start + cells('--preview-width') };
+    });
+    assert.ok(rested.refused && rested.reach > columns, 'a refused preview reaches past the last column');
+    assert.deepEqual([...new Set(rested.seen)], [Math.round(own)], 'the grid rests at its own far side');
+    if (output) {
+      await page.screenshot({ path: join(output, shot) });
+    }
+    return rested.start;
+  };
+
+  // Held by its left edge, so that the preview starts past the last column.
+  const box = await row.boundingBox();
+  assert.ok(box, 'the dropped item is drawn');
+  await moveDrawnCursor(page, { x: box.x + 3, y: box.y + box.height / 2 });
+  await page.mouse.down();
+  await moveDrawnCursor(page, { x: view.x + view.width / 2, y: top });
+  assert.equal(await restsRefused('vehicle-cargo-refused-past.png'), columns, 'the preview starts past the grid');
+  await page.mouse.up();
+  await wheelSideways(page, -1);
+  await scrolledTo('start');
+
+  // Turned, which centres the grab, so that it starts on the last column and cannot fit there.
+  await parkCursorOn(page, row);
+  await page.mouse.down();
+  await moveDrawnCursor(page, { x: view.x + view.width / 2, y: top });
+  await tapAction(page, 'inventory.rotate');
+  await restsRefused('vehicle-cargo-refused.png');
+  await tapAction(page, 'inventory.rotate');
+  await moveDrawnCursor(page, { x: view.x + cell / 4, y: top });
+  await scrolledTo('start');
+  await moveDrawnCursor(page, { x: view.x + view.width / 2, y: top });
+  await wheelSideways(page, 1);
+  await scrolledTo('end');
+  const ghost = await page.locator('#inventory-drag-root .inv-ghost').boundingBox();
+  assert.ok(ghost, 'the drag draws its item');
+  const wide = Math.round(ghost.width / cell);
+  await moveDrawnCursor(page, { x: view.x + view.width - wide * cell + cell / 2, y: top });
+  await page.mouse.up();
+  // The item lands on the last columns.
+  await landedAt(columns - wide);
+
+  await wheelSideways(page, -1);
+  await scrolledTo('start');
+  // The dropped item is still selected, so the selection steps away and back to it.
+  /** @param {boolean} on */
+  const selected = (on) =>
+    page.waitForFunction(
+      ({ uid, want }) => Boolean(document.querySelector(`#inventory [data-uid="${uid}"].selected`)) === want,
+      { uid: held, want: on },
+    );
+  await selected(true);
+  await tapAction(page, 'inventory.next');
+  await selected(false);
+  // The selection goes all the way round; the list is short, so a lost row ends the loop rather than the step.
+  for (let step = 0; step < 20 && !(await page.locator(`#inventory [data-uid="${held}"].selected`).count()); step++) {
+    await tapAction(page, 'inventory.next');
+  }
+  await selected(true);
+  await whollyInView();
+};
+
+/**
+ * The truck's cargo space is listed among the containers around with the grid its own instance gives it, each cell
+ * the size every pocket's is, and is crossed where that is wider than the pane.
+ * @param {Page} page
+ * @param {string | undefined} output
+ */
+const cargoSpaceListed = async (page, output) => {
+  const space = await page.evaluate(async (key) => {
+    const probe = await import('/test/browser/cargo-grid-probe.ts');
+    const { inventory } = globalThis.skellyPlayTest.session;
+    return probe.fittedSpace(inventory, inventory.vehicles.idForPlacementKey(key) ?? -1);
+  }, cargoTruck);
+  assert.ok(space?.grid, 'the truck has a cargo space with a grid');
+  const listed = page.locator(`#inventory [data-pane="around"] [data-put-container="item:${space.uid}"]`);
+  await listed.waitFor();
+  assert.equal(await listed.locator('.inv-grid').count(), 1, 'the cargo space shows its one pocket');
+  const drawn = await listed.locator('.inv-grid').evaluate((/** @type {HTMLElement} */ grid) => {
+    const cell = 3 * Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
+    const { width, height } = grid.getBoundingClientRect();
+    return [Math.round(width / cell), Math.round(height / cell)];
+  });
+  assert.deepEqual(drawn, space.grid);
+  await crossCargoGrid(page, listed, { space: space.uid, columns: space.grid[0], output });
+  if (output) {
+    await page.screenshot({ path: join(output, 'vehicle-cargo-space.png') });
+  }
+};
+
+/**
+ * The first free corner of two-by-three free cells on the shown plan.
+ * @param {Page} page
+ */
+const freeCorner = (page) =>
+  page.evaluate(() => {
+    const free = new Set(
+      [...document.querySelectorAll('#crafting .floor-plan-cell')]
+        .filter((cell) => cell.className === 'floor-plan-cell')
+        .map((cell) => cell.getAttribute('data-plan-cell')),
+    );
+    for (const name of free) {
+      const [column = 0, row = 0] = (name ?? '').split(',').map(Number);
+      if ([0, 1].every((across) => [0, 1, 2].every((along) => free.has(`${column + across},${row + along}`)))) {
+        return { column, row };
+      }
+    }
+    throw new Error('The plan has no free two by three');
+  });
+
+/**
+ * A rectangle is marked out on the truck's floor from "Work on", by the keys and then by a drag of the drawn cursor,
+ * and the tie-downs are fitted at the dragged size.
+ * @param {Page} page
+ * @param {string | undefined} output
+ */
+const markOutSpace = async (page, output) => {
+  const { support, uid } = await page.evaluate((key) => {
+    const { inventory } = globalThis.skellyPlayTest.session;
+    const id = inventory.vehicles.idForPlacementKey(key) ?? -1;
+    const held = Object.values(inventory.hands).find((item) => item?.type === 'cargo_space');
+    const floor = inventory.vehicles
+      .get(id)
+      ?.fittings.find((fitting) => inventory.cargoFloorOf(id, fitting.id, 'cargo_space'));
+    return { support: floor?.id ?? '', uid: held?.uid ?? -1 };
+  }, cargoTruck);
+  // A bumper neither opens nor shuts, so a tap on it opens "Work on" at the truck.
+  await aimVehiclePart(page, { fittingId: 'rear_bumper' });
+  await tapAction(page, 'world.interact');
+  const floorSite = page.locator(`#crafting button[data-craft-slot="${support}"]`);
+  await floorSite.focus();
+  await pressAction(page, 'inventory.control-activate');
+  await page.locator(`#crafting button[data-craft-slot="${support}"][aria-pressed="true"]`).waitFor();
+  const corner = await freeCorner(page);
+  const cell = (/** @type {number} */ across, /** @type {number} */ along) =>
+    page.locator(`#crafting [data-plan-cell="${corner.column + across},${corner.row + along}"]`);
+  const start = page.locator('#crafting .craft-start');
+  assert.equal(await start.getAttribute('aria-disabled'), 'true', 'nothing starts before an area is marked');
+
+  // By the keys: a corner, a step aside and the other corner.
+  await cell(0, 0).focus();
+  await pressAction(page, 'inventory.control-activate');
+  await page.keyboard.press('ArrowRight');
+  assert.ok(await cell(1, 0).evaluate((node) => node === document.activeElement), 'an arrow moves along the plan');
+  await pressAction(page, 'inventory.control-activate');
+  await page.locator('#crafting .craft-start[aria-disabled="false"]').waitFor();
+  // The inventory's key drops the drawn area before it leaves the review.
+  await pressAction(page, 'ui.inventory-toggle');
+  await page.waitForFunction(() => document.querySelectorAll('#crafting [data-plan-marked]').length === 0);
+  assert.ok(await start.isVisible(), 'the review stays up');
+
+  await cell(1, 2).scrollIntoViewIfNeeded();
+  const to = await cell(1, 2).boundingBox();
+  assert.ok(to, 'the plan is laid out');
+  // The real mouse stays on bare surface, so the press and its click land on the lock element.
+  const surface = await bareSurface(page);
+  await page.mouse.move(surface.x, surface.y);
+  await parkCursorOn(page, cell(0, 0));
+  await page.mouse.down();
+  await moveDrawnCursor(page, { x: to.x + to.width / 2, y: to.y + to.height / 2 });
+  // Let go over another site's button: the drag ends there, and its click presses nothing.
+  const other = await page.evaluate((floor) => {
+    for (const button of document.querySelectorAll('#crafting button[data-craft-slot]')) {
+      const box = button.getBoundingClientRect();
+      const at = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+      if (button.getAttribute('data-craft-slot') !== floor && button.contains(document.elementFromPoint(at.x, at.y))) {
+        return at;
+      }
+    }
+    return null;
+  }, support);
+  assert.ok(other, 'another site is on screen');
+  await moveDrawnCursor(page, other);
+  await page.mouse.up();
+  assert.equal(await floorSite.getAttribute('aria-pressed'), 'true', 'the floor stays picked');
+  await page.waitForFunction(() => document.querySelectorAll('#crafting [data-plan-marked="yes"]').length === 6);
+  if (output) {
+    await page.screenshot({ path: join(output, 'vehicle-cargo-plan.png') });
+  }
+  await parkCursorOn(page, start, { drawn: true });
+  await page.evaluate(dispatchMenuPointerClick, { canvasSelector: '#view' });
+  const fitted = await page.waitForFunction((item) => {
+    const cargo = globalThis.skellyPlayTest.session.inventory.itemByUid(item)?.cargo;
+    return cargo && [cargo[0], cargo[2]];
+  }, uid);
+  assert.deepEqual(await fitted.jsonValue(), [2, 3], 'the tie-downs are fitted at the dragged size');
+};
+
+/**
+ * A raised shutter opens the locker behind it as a container in "Around you", and its stowed item goes to the hands.
+ * Then, at the truck of `cargoUrl`, a cargo space is listed with its own grid, and at that of `markUrl` one is
+ * marked out on the bed's floor.
+ * With `output`, shots show the raised shutter, the listed locker, the take, the cargo space and the floor's plan.
+ * @param {{ page: Page; url: string; cargoUrl: string; markUrl: string; output: string | undefined }} options
+ */
+export const vehicleLockerFlow = async ({ page, url, cargoUrl, markUrl, output }) => {
   // Every wait follows a world boot or a frame, whose duration scales with machine load, so a hung wait ends at the
   // CI step's timeout instead of a Playwright timer.
   page.setDefaultTimeout(0);
@@ -597,4 +979,14 @@ export const vehicleLockerFlow = async ({ page, url, output }) => {
   }
   reached(`the ${locker.stowed} in hand`);
   await driveAndLoad({ page, reached });
+  await bootToPlay(page, cargoUrl);
+  await page.evaluate(() => globalThis.skellyPlayTest.input.lock());
+  await pressAction(page, 'ui.inventory-toggle');
+  await pressAction(page, 'ui.inventory-tab-items');
+  await cargoSpaceListed(page, output);
+  reached('cargo space listed');
+  await bootToPlay(page, markUrl);
+  await page.evaluate(() => globalThis.skellyPlayTest.input.lock());
+  await markOutSpace(page, output);
+  reached('cargo space marked out');
 };

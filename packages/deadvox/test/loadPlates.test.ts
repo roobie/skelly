@@ -2,7 +2,7 @@
 
 import { buildRegistry, type ContentSource } from '@skelly/engine/content';
 import { actionText } from '@skelly/engine/internal/core/actionText.ts';
-import { cargoSpaceItem } from '@skelly/engine/internal/core/cargoSpace.ts';
+import { sizedAs } from '@skelly/engine/internal/core/cargoSpace.ts';
 import type { Vec3 } from '@skelly/engine/internal/core/coords.ts';
 import { legalAddonPlacements } from '@skelly/engine/internal/core/vehicleBlueprint.ts';
 import { vehiclePartCellsAt } from '@skelly/engine/internal/core/vehicleProjection.ts';
@@ -13,6 +13,7 @@ import { copyVehicleWorkPlacement, missingForDrive, type VehicleWorkPlacement } 
 import { CHUNK } from '@skelly/engine/world';
 import { describe, expect, it } from 'vitest';
 import { baseSources } from '../src/product/content.ts';
+import { sizedPlacement } from './cargoFitSupport.ts';
 import { vehicleContent } from './fixtures/vehicleContent.ts';
 import {
   blockId,
@@ -123,12 +124,13 @@ const service = (
   runtime: Runtime,
   id: number,
   siteId: string,
-  { placement, fit }: { placement: VehicleWorkPlacement; fit?: Item },
+  { placement, fit }: { placement: VehicleWorkPlacement & { cargo?: [number, number, number] }; fit?: Item },
 ) => {
+  const { cargo } = placement;
   const target = {
     kind: 'vehicle' as const,
     vehicleId: id,
-    site: { id: siteId, ...copyVehicleWorkPlacement(placement) },
+    site: { id: siteId, ...copyVehicleWorkPlacement(placement), ...(cargo ? { cargo } : {}) },
   };
   return runtime.session.crafting.servicePart(
     fit ? { target, operation: 'fit', itemUid: fit.uid } : { target, operation: 'remove' },
@@ -165,12 +167,12 @@ describe('load plates', () => {
     const second = atFeet(runtime, 'mounting_plate');
     expect(legalAddonPlacements(inventory.registry, second, vehicleOf(runtime, id))).toEqual([]);
 
-    // Nothing marks out a new space, so the fixture gives the loose one its size: as wide as a plate.
-    const space = cargoSpaceItem(inventory.factory, inventory.registry, 'cargo_space', [5, 3, 5]);
-    expect(inventory.add(space, { kind: 'pile', pos: inventory.dropFeet()! })).toBe(true);
-    const cell = legalAddonPlacements(inventory.registry, space, vehicleOf(runtime, id)).find(
+    // An empty set has no size, so the fit marks one out: as wide as a plate.
+    const space = atFeet(runtime, 'cargo_space');
+    const spot = legalAddonPlacements(inventory.registry, sizedAs(space, [5, 3, 5]), vehicleOf(runtime, id)).find(
       ({ support }) => support === PLACE,
     )!.cells[0]!;
+    const cell = sizedPlacement(inventory, id, { support: PLACE, at: spot.at }, [5, 3, 5]);
     worked(runtime, id, 'space', { placement: cell, fit: space });
     const load = atFeet(runtime, 'rag');
     expect(inventory.move(load, { kind: 'pocket', owner: space, pocket: 0 }).ok).toBe(true);
@@ -181,7 +183,7 @@ describe('load plates', () => {
     expect(fitted(runtime, id, PLACE)).toBeDefined();
 
     expect(inventory.move(load, { kind: 'pile', pos: inventory.dropFeet()! }).ok).toBe(true);
-    worked(runtime, id, 'space', { placement: cell });
+    worked(runtime, id, 'space', { placement: copyVehicleWorkPlacement(cell) });
     // A pile holds only so much, so both loose parts go aside before the plate lands at the feet.
     const [x, y, z] = inventory.dropFeet()!;
     expect(inventory.move(space, { kind: 'pile', pos: [x, y, z - 2] }).ok).toBe(true);

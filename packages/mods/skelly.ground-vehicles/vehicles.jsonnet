@@ -64,9 +64,7 @@ local batteryBay(tray, at, supportedBy=[]) = [
   fitting('battery', 'car_battery', [at[0], at[1] + 0.03, at[2]], ['battery_tray']),
 ];
 local headlamps(x, y, z, supportedBy=[]) = pair('headlamp', 'car_headlamp', [x, y, z], on(supportedBy));
-// A factory cargo space: `at` is the centre of its footprint on the load floor, `cells` its size in inventory
-// cells along x, y and z (`packages/engine/src/core/cargoSpace.ts`).
-local cargoSpace(id, at, cells, floor) = fitting(id, 'cargo_space', at, [floor]) + { cargo: cells };
+local cargoSpace = vehicles.cargoSpace;
 // A wheel turns about its axle, the model's x axis through its place, as the vehicle travels.
 local rolling(fittings) = [fitting { spin: true } for fitting in fittings];
 // A host's own panels are pressed for its body and authored where they sit on it, so they fit at its origin; shared
@@ -368,7 +366,7 @@ local lightTacticalVehicle = releasedFittings(tacticalSites, tacticalSupports, '
   front_prop_shaft: kindWork('shaft', 'prop_shaft_short', 'gearbox_truck_4wd', 'front_prop_shaft'),
   engine: kindWork('power', 'engine_tactical', 'light_tactical_vehicle_frame', 'engine', 'bonnet'),
   exhaust: kindWork('exhaust', 'exhaust_military', 'light_tactical_vehicle_frame', 'exhaust'),
-});
+}) + [cargoSpace('bed_cargo', [0, 0.90625, -2], [14, 20, 8], 'bed_floor')];
 // The tracked fighting vehicle's hull is welded plate, so its panels rest on the belly; the running gear hangs from
 // the hull on each side, and each track rests on the sprocket, idler and road wheels it wraps. What a track rests on is
 // what it runs round, and resting on the driven sprocket is what makes it driven, so the supports say how the vehicle
@@ -1478,7 +1476,7 @@ local cabOverBeam(wheel, arch) = {
     part('hoist_winch', 'Crane winch', [4, 3], []),
     part('hoist_hook_block', 'Crane hook block', [2, 3], []),
     part('hoist_boom_rest', 'Crane boom rest', [3, 4], ['structure']),
-    part('cargo_space', 'Cargo space', [1, 1], ['storage'], 'Room marked out on a load floor for what the vehicle carries.') + {
+    part('cargo_space', 'Cargo tie-downs', [1, 1], ['storage'], 'Cords and loops that mark out a cargo space on a load floor.') + {
       vehicle+: {
         mount: 'cargo_space',
         service: { mount: 'cargo_space', timeGameMinutes: 80 / 60, qualities: {} },
@@ -1486,6 +1484,7 @@ local cabOverBeam(wheel, arch) = {
         // A fitted space is a reservation with nothing to meet, so it blocks no channel.
         obstruction: { sight: false, light: 0, sound: false, combat: false },
         cargoSpace: {
+          fittedName: 'Cargo space',
           handlingSimSeconds: 1.2,
           wideReason: 'A cargo space is as wide as the floor it covers, not a carried bag.',
           loadedSize: pileSize,

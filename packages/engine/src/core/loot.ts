@@ -208,6 +208,10 @@ const installedLootTypes = (
 const neverSpawns = (economy: ItemEconomy | undefined): boolean =>
   economy === undefined || economy.tiers.length === 0 || economy.usage.length === 0;
 
+/** Why no content may place this item itself: craft escrow is made only by the craft it holds. */
+export const escrowIssue = (item: ItemDef): string | undefined =>
+  item.workInProgress ? `"${item.id}" is craft escrow, which only a craft creates` : undefined;
+
 /** Why one item is refused; authored placement also admits an item that never spawns, but not craft escrow. */
 const admissionIssue = (
   item: ItemDef,
@@ -215,8 +219,9 @@ const admissionIssue = (
   context: LootContext,
   placed: boolean,
 ): string | undefined => {
-  if (placed && item.workInProgress) {
-    return `"${item.id}" is craft escrow, which only a craft creates`;
+  const escrow = placed ? escrowIssue(item) : undefined;
+  if (escrow) {
+    return escrow;
   }
   return (economy !== undefined && economyEligible(economy, context)) || (placed && neverSpawns(economy))
     ? undefined

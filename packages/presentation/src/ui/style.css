@@ -1172,9 +1172,11 @@ body:not(.menu-pointer-locked) #inventory .inv-body[data-tab-panel="items"] .inv
   min-width: min(100%, var(--inv-around-container-width-cap, 100%));
   max-width: min(100%, var(--inv-around-container-width-cap, 100%));
 }
+/* A grid wider than its pane, as a cargo space's may be, scrolls and keeps its cells' size. */
 #inventory .inv-pocket {
   min-width: 0;
   max-width: 100%;
+  overflow-x: auto;
 }
 .inv-pocket-label,
 .inv-pile-label {
@@ -1311,14 +1313,25 @@ body:not(.menu-pointer-locked) #inventory .inv-body[data-tab-panel="items"] .inv
 .inv-service-target {
   position: relative;
 }
+/*
+ * A preview stays on the grid's far sides, or a refused one would give the grid's pane more to scroll to. One that
+ * starts past a side is shown on the last cell there, so it can still be seen.
+ */
+.inv-grid.drop-ok,
+.inv-grid.drop-no {
+  --shown-left: min(var(--preview-left), 100% - 3rem);
+  --shown-top: min(var(--preview-top), 100% - 3rem);
+  --shown-width: min(var(--preview-width), 100% - var(--shown-left));
+  --shown-height: min(var(--preview-height), 100% - var(--shown-top));
+}
 .inv-grid.drop-ok::after,
 .inv-grid.drop-no::after {
   content: "";
   position: absolute;
-  left: var(--preview-left);
-  top: var(--preview-top);
-  width: var(--preview-width);
-  height: var(--preview-height);
+  left: var(--shown-left);
+  top: var(--shown-top);
+  width: var(--shown-width);
+  height: var(--shown-height);
   box-sizing: border-box;
   pointer-events: none;
   border-radius: var(--control-corner-rem);
@@ -1361,8 +1374,8 @@ body:not(.menu-pointer-locked) #inventory .inv-body[data-tab-panel="items"] .inv
 .inv-grid[data-drop-mark]::before {
   content: attr(data-drop-mark);
   position: absolute;
-  left: calc(var(--preview-left) + (var(--preview-width) - (1.5rem + 4px)) / 2);
-  top: calc(var(--preview-top) + (var(--preview-height) - (1.5rem + 4px)) / 2);
+  left: calc(var(--shown-left) + (var(--shown-width) - (1.5rem + 4px)) / 2);
+  top: calc(var(--shown-top) + (var(--shown-height) - (1.5rem + 4px)) / 2);
   z-index: var(--ui-layer-inventory);
   width: 1.5rem;
   height: 1.5rem;
@@ -2058,6 +2071,53 @@ body.inventory-open:is(.inventory-tab-crafting, .inventory-tab-repair) #crafting
 }
 .craft-target-stage {
   position: relative;
+}
+/* A load floor's plan under the model. Its cells stay large enough to point at, so a long or wide floor scrolls. */
+.craft-parts-view {
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--ui-spacing) * 0.375rem);
+  min-width: 0;
+}
+.floor-plan-front,
+.floor-plan-size {
+  color: var(--muted);
+}
+.floor-plan-scroll {
+  max-height: 20rem;
+  overflow: auto;
+  /* Room for a focused cell's ring at the edge of the floor. */
+  padding: 0.375rem;
+}
+/* The plan takes a wider column than the model alone, so a truck's bed shows from side to side. */
+.craft-parts-pane:has(.floor-plan) {
+  grid-template-columns: minmax(0, 38rem) minmax(0, 22rem);
+}
+.floor-plan {
+  --floor-plan-cell: 1.25rem;
+  display: grid;
+  gap: 2px;
+  width: max-content;
+  touch-action: none;
+  user-select: none;
+}
+.floor-plan .floor-plan-cell {
+  padding: 0;
+}
+/* Bodywork is hatched and another space dotted, so neither is told by colour alone. */
+.floor-plan .floor-plan-taken {
+  background-image: repeating-linear-gradient(45deg, transparent 0 3px, var(--control-edge) 3px 5px);
+}
+.floor-plan .floor-plan-load {
+  background-image: radial-gradient(circle, var(--control-muted-ink) 2px, transparent 2.5px);
+  background-size: 0.5rem 0.5rem;
+}
+.floor-plan [data-plan-marked="yes"] {
+  border-color: var(--accent);
+  background-color: color-mix(in srgb, var(--accent) 55%, var(--control-surface));
+}
+.floor-plan [data-plan-marked="refused"] {
+  border: 2px dashed var(--control-refusal-edge);
 }
 .craft-target-stage .craft-target-canvas {
   display: block;

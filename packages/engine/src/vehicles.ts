@@ -1,3 +1,12 @@
+export {
+  type CargoFloor,
+  type CargoPlacement,
+  type CargoSizing,
+  cargoCorner,
+  type FloorCell,
+  type FloorSquare,
+  floorSquares,
+} from './core/cargoSpace.ts';
 export type { VehicleTyre } from './core/schema.ts';
 export { seatedPose, stowedKit } from './core/stowage.ts';
 export { startMicrojoules } from './core/vehicleBattery.ts';

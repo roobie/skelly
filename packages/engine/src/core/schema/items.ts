@@ -1436,6 +1436,8 @@ export const ItemSchema = strictObject({
        */
       cargoSpace: optional(
         strictObject({
+          /** What it is called while fitted: the item's name says what is carried about, not the room it marks out. */
+          fittedName: pipe(string(), nonEmpty('must not be empty')),
           /** Sim seconds to take an item out or put one in, before the per-cell part. */
           handlingSimSeconds: SimSeconds,
           /** Why its pocket may be wider than the inventory width tuning allows. */

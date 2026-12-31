@@ -7,7 +7,6 @@ import type { Registry } from './content.ts';
 import type { Vec3 } from './coords.ts';
 import { coreMessage } from './coreText.ts';
 import { type CraftRequirements, toolSkillStatus } from './crafting.ts';
-import { instanceName } from './holders.ts';
 import { housingBlueprint, slotAccepts } from './housing.ts';
 import type { Inventory, Location } from './inventory.ts';
 import type { Item, PartJobSite, PartServiceOperation } from './items.ts';
@@ -158,7 +157,7 @@ export const fittingSpares = (
 export type SpareWhere = { kind: 'hand' } | { kind: 'worn' } | { kind: 'ground' } | { kind: 'in'; container: string };
 
 /** Where a spare free to fit lies; undefined for a place no free spare can be, such as fitted or in work. */
-export const spareWhere = (registry: Registry, location: Location): SpareWhere | undefined => {
+export const spareWhere = (inventory: Inventory, location: Location): SpareWhere | undefined => {
   switch (location.kind) {
     case 'hand':
     case 'worn':
@@ -166,9 +165,9 @@ export const spareWhere = (registry: Registry, location: Location): SpareWhere |
     case 'pile':
       return { kind: 'ground' };
     case 'pocket':
-      return { kind: 'in', container: instanceName(registry, location.owner) };
+      return { kind: 'in', container: inventory.name(location.owner) };
     case 'furniture':
-      return { kind: 'in', container: registry.furniture.get(location.entity.type)!.name };
+      return { kind: 'in', container: inventory.registry.furniture.get(location.entity.type)!.name };
     default:
       return undefined;
   }

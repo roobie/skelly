@@ -613,6 +613,18 @@
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.cabins/templates-cabins.json"
     },
     {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.cargo-spaces-look/layouts.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.cargo-spaces-look/layouts.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.cargo-spaces-look/pack/manifest.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.cargo-spaces-look/pack/manifest.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.cargo-spaces-look/starts.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.cargo-spaces-look/starts.json"
+    },
+    {
       "source": "packages/deadvox/mods/skelly.deadvox.scenario.charger-instruments-dark-look/pack/manifest.content.ts",
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.charger-instruments-dark-look/pack/manifest.json"
     },
@@ -2763,6 +2775,18 @@
     {
       "source": "packages/deadvox/mods/skelly.deadvox.scenario.test-house/templates-test-house.jsonnet",
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.test-house/templates-test-house.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.tie-downs-look/layouts.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.tie-downs-look/layouts.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.tie-downs-look/pack/manifest.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.tie-downs-look/pack/manifest.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.tie-downs-look/starts.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.tie-downs-look/starts.json"
     },
     {
       "source": "packages/deadvox/mods/skelly.deadvox.scenario.truck-controls-look/pack/manifest.content.ts",

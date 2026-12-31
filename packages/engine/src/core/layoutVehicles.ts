@@ -33,6 +33,8 @@ export interface ResolvedVehicle {
   readonly placement: FactoryVehicleSpec;
   readonly removed: readonly string[] | undefined;
   readonly inputs: FactoryVehicleInputs;
+  /** What its fitted parts come packed with. */
+  readonly stock?: LayoutVehicle['stock'] | undefined;
 }
 
 export interface ResolvedVehicles {
@@ -226,7 +228,7 @@ const opensByState = (registry: Registry, vehicle: Placed, seed: number): readon
 
 /** Registers `vehicle` with every part its state opens shut, resting as it then is. */
 const parkShut = (inventory: Inventory, vehicle: Placed, { blockSize, seed }: ParkingSite) => {
-  const { wear, liquids, charge, open, removed, state, ...placement } = vehicle;
+  const { wear, liquids, charge, open, removed, state, stock, ...placement } = vehicle;
   const inputs = {
     ...(state && { state }),
     ...(wear && { wear }),
@@ -247,6 +249,7 @@ const parkShut = (inventory: Inventory, vehicle: Placed, { blockSize, seed }: Pa
     placement,
     removed,
     inputs,
+    stock,
   };
 };
 
@@ -301,6 +304,7 @@ export const resolveLayoutVehicles = (
       placement: { ...placement, origin: inventory.vehicles.get(vehicleId)!.origin },
       removed,
       inputs: { ...inputs, ...(shut.length > 0 && { shut }) },
+      ...(build.stock && { stock: build.stock }),
     };
   });
   return {
@@ -446,12 +450,31 @@ export const cityVehicleIssues = (
   );
 };
 
-/** Builds each parked vehicle not yet built, as world setup resolved it. */
+/** Packs what a placement stocks its fitted parts with. */
+const packStock = (inventory: Inventory, vehicleId: number, stock: NonNullable<LayoutVehicle['stock']>): void => {
+  const { fittings } = inventory.vehicles.get(vehicleId)!;
+  for (const [fittingId, entries] of Object.entries(stock)) {
+    const owner = fittings.find(({ id }) => id === fittingId)?.item;
+    for (const { item, count } of entries) {
+      const packed = inventory.create(item, count ?? 1);
+      if (!owner?.pockets?.some((_, pocket) => inventory.add(packed, { kind: 'pocket', owner, pocket }))) {
+        throw new Error(`Parked vehicle fitting "${fittingId}" cannot take its stocked "${item}"`);
+      }
+    }
+  }
+};
+
+/** Builds each parked vehicle not yet built, as world setup resolved it, and packs its stock once. */
 export const registerLayoutVehicles = (inventory: Inventory, vehicles: readonly ResolvedVehicle[]): void => {
-  for (const { placement, removed, inputs } of vehicles) {
+  for (const { placement, removed, inputs, stock } of vehicles) {
     // A build whose last part left has ended, so its placement stays empty rather than being built anew.
-    if (!inventory.vehicles.hasEnded(placement.placementKey)) {
-      inventory.registerVehicle(placement, removed, inputs);
+    if (inventory.vehicles.hasEnded(placement.placementKey)) {
+      continue;
+    }
+    const built = inventory.vehicles.idForPlacementKey(placement.placementKey) !== undefined;
+    const vehicleId = inventory.registerVehicle(placement, removed, inputs);
+    if (stock && !built) {
+      packStock(inventory, vehicleId, stock);
     }
   }
 };

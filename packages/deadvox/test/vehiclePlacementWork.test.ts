@@ -40,6 +40,7 @@ import {
 import { CHUNK } from '@skelly/engine/world';
 import { describe, expect, it } from 'vitest';
 import { baseRegistry } from './baseRegistry.ts';
+import { sizedPlacement } from './cargoFitSupport.ts';
 import { BASE_CLOCK } from './dayPhaseFixture.ts';
 import { fixtureIds } from './fixtures/capabilityIds.ts';
 import {
@@ -203,8 +204,15 @@ const fixture = (registry = fixtureRegistry()) => {
     ['part'],
   );
   const part = inventory.vehicles.get(hatchback)!.fittings.find(({ id }) => id === 'part')!.item;
-  const payload = (work: 'install' | 'remove', vehicleId: number, chosen = placement, itemUid = part.uid) =>
-    servicePayload(work, vehicleId, { id: 'part', ...copyVehicleWorkPlacement(chosen) }, itemUid);
+  const payload = (
+    work: 'install' | 'remove',
+    vehicleId: number,
+    chosen: VehicleWorkPlacement & { cargo?: [number, number, number] } = placement,
+    itemUid = part.uid,
+  ) => {
+    const size = chosen.cargo ? { cargo: chosen.cargo } : {};
+    return servicePayload(work, vehicleId, { id: 'part', ...copyVehicleWorkPlacement(chosen), ...size }, itemUid);
+  };
   return { runtime, registry, inventory, hatchback, pickup, part, payload };
 };
 
@@ -373,8 +381,9 @@ describe('placement-carrying vehicle commands', () => {
     work('remove', original);
     expect(inventory.locate(part)?.kind).toBe('pile');
     const listed = legalAddonPlacements(inventory.registry, part, inventory.vehicles.get(hatchback)!);
-    const chosen = listed.flatMap(({ cells }) => cells).find(({ at }) => at[0] !== original.at[0])!;
-    expect(chosen).toBeDefined();
+    const spot = listed.flatMap(({ cells }) => cells).find(({ at }) => at[0] !== original.at[0])!;
+    expect(spot).toBeDefined();
+    const chosen = sizedPlacement(inventory, hatchback, { support: 'support', at: spot.at }, part.cargo!);
     type Reason = 'gone' | 'partDoesNotFit' | 'partNeedsSupport';
     // The command finds a filled site gone before the transfer can judge the part for it.
     const refusals: [VehicleWorkTarget, command: Reason, transfer: Reason][] = [
@@ -404,11 +413,12 @@ describe('placement-carrying vehicle commands', () => {
     const pile = inventory.pileAt(runtime.player.body.pos.map(Math.floor) as [number, number, number]);
     expect(pile?.items.some(({ item }) => item.uid === part.uid) ?? false).toBe(false);
     const fitted = inventory.vehicles.get(hatchback)!.fittings.find(({ item }) => item.uid === part.uid)!;
-    expect(copyVehicleWorkPlacement(fitted)).toEqual(chosen);
-    work('remove', chosen);
+    expect(copyVehicleWorkPlacement(fitted)).toEqual(spot);
+    work('remove', spot);
     expect(inventory.locate(part)?.kind).toBe('pile');
     expect(inventory.vehicles.get(hatchback)!.fittings.some(({ item }) => item.uid === part.uid)).toBe(false);
-    expect(part.cargo).toEqual([1, 1, 1]);
+    // It keeps its footprint; in the open its height is as much as the fixture's space asks to be clear.
+    expect(part.cargo).toEqual([1, 3, 1]);
   });
   it('moves one service UID hatchback to inventory to pickup with exactly one owner, retaining placement through save', async () => {
     const { runtime, registry, inventory, hatchback, pickup, part, payload } = fixture();

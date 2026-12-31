@@ -727,7 +727,12 @@ describe('a loaded cargo space', () => {
     const target = { id: fittingId, ...copyVehicleWorkPlacement(at) };
     const plan = (operation: 'fit' | 'remove') => ({
       kind: 'partService' as const,
-      site: { kind: 'vehicle' as const, vehicleId: id, target },
+      site: {
+        kind: 'vehicle' as const,
+        vehicleId: id,
+        // A fit says the size it marks out; a removal has none to say.
+        target: operation === 'fit' ? { ...target, cargo: [...space.cargo!] as [number, number, number] } : target,
+      },
       operation,
       part: space.type,
       ...(operation === 'fit' && { spare: space }),

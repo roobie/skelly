@@ -3,6 +3,7 @@ import { batteryCapacityMicrojoules } from './consumable.ts';
 import type { Registry } from './content.ts';
 import { ItemFactory } from './items.ts';
 import { vesselAccepts } from './liquids.ts';
+import { escrowIssue } from './loot.ts';
 import type { LayoutVehicle, VehicleBlueprintDef, VehicleFittingDef } from './schema.ts';
 import { fallenWith, loadVehicleBlueprint, supportProblems } from './vehicleBlueprint.ts';
 import { blueprintSites, buildProblem, copyVehiclePlacement } from './vehicleInstances.ts';
@@ -11,7 +12,7 @@ import { keepsAllItMustLose, mostItCouldLose } from './vehicleState.ts';
 
 type ParkedVehicle = Pick<
   LayoutVehicle,
-  'blueprint' | 'placementKey' | 'wear' | 'liquids' | 'charge' | 'open' | 'removed' | 'state'
+  'blueprint' | 'placementKey' | 'wear' | 'liquids' | 'charge' | 'open' | 'stock' | 'removed' | 'state'
 >;
 
 /** Why a parked vehicle's fitted vessel cannot hold what its placement fills it with, if it cannot. */
@@ -39,7 +40,7 @@ const liquidIssue = (
  * state loses what rests on a part with it, as its draw has it, so only one the placement also keeps is refused.
  */
 const removedIssues = (
-  vehicle: Pick<ParkedVehicle, 'wear' | 'liquids' | 'charge' | 'open' | 'removed' | 'state'>,
+  vehicle: Pick<ParkedVehicle, 'wear' | 'liquids' | 'charge' | 'open' | 'stock' | 'removed' | 'state'>,
   blueprint: { readonly id: string; readonly fittings: readonly VehicleFittingDef[] },
 ): [path: string, message: string][] => {
   const removed = vehicle.removed ?? [];
@@ -49,6 +50,7 @@ const removedIssues = (
     ['filled', Object.keys(vehicle.liquids ?? {})],
     ['charged', Object.keys(vehicle.charge ?? {})],
     ['open', vehicle.open ?? []],
+    ['stocked', Object.keys(vehicle.stock ?? {})],
   ] as const;
   const issues = removed.flatMap((fittingId, index): [string, string][] => {
     const path = `.removed[${index}]`;
@@ -132,7 +134,34 @@ const stateIssues = (registry: Registry, vehicle: ParkedVehicle): [path: string,
   }
   const worst = mostItCouldLose(registry, state, blueprint, vehicle);
   const problem = buildWithout(registry, blueprint, worst, vehicle.open ?? []);
-  return problem === undefined ? [] : [['.state', `"${state.id}" can leave no build of "${blueprint.id}": ${problem}`]];
+  // Stock has nowhere to go on a part the draw took, and only some seeds would take it.
+  const stocked = Object.keys(vehicle.stock ?? {})
+    .filter((id) => worst.has(id))
+    .map((id): [string, string] => [`.stock.${id}`, `"${state.id}" can take "${id}", so it cannot be stocked`]);
+  return [
+    ...stocked,
+    ...(problem === undefined
+      ? []
+      : [['.state', `"${state.id}" can leave no build of "${blueprint.id}": ${problem}`] as [string, string]]),
+  ];
+};
+
+/** Why `count` of `item` cannot be packed as ordinary stock, if it cannot. */
+const stockIssue = (registry: Registry, item: string, count = 1): string | undefined => {
+  const def = registry.items.get(item);
+  if (!def) {
+    return `no item "${item}"`;
+  }
+  const escrow = escrowIssue(def);
+  if (escrow) {
+    return escrow;
+  }
+  try {
+    new ItemFactory().create(registry, item, count);
+  } catch (error) {
+    return error instanceof Error ? error.message : String(error);
+  }
+  return undefined;
 };
 
 /**
@@ -170,6 +199,20 @@ const vehicleIssues = (registry: Registry, vehicle: ParkedVehicle): [path: strin
         return [[`.open[${index}]`, missing(fittingId)]];
       }
       return registry.items.get(part)?.vehicle?.opening ? [] : [[`.open[${index}]`, `"${part}" does not open`]];
+    }),
+    ...Object.entries(vehicle.stock ?? {}).flatMap(([fittingId, entries]): [string, string][] => {
+      const fitting = blueprint.fittings.find(({ id }) => id === fittingId);
+      const path = `.stock.${fittingId}`;
+      if (!fitting) {
+        return [[path, missing(fittingId)]];
+      }
+      if (!(fitting.cargo || registry.items.get(fitting.part)?.container)) {
+        return [[path, `"${fitting.part}" holds no items`]];
+      }
+      return entries.flatMap(({ item, count }): [string, string][] => {
+        const issue = stockIssue(registry, item, count);
+        return issue ? [[path, issue]] : [];
+      });
     }),
     ...removedIssues(vehicle, blueprint),
     ...wholenessProblems(registry, blueprint.id).map((why): [string, string] => [

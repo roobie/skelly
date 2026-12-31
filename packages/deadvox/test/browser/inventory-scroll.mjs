@@ -12,7 +12,7 @@ import { holdAction, pressAction, tapAction } from './input-actions.mjs';
 import { dispatchMenuPointerMove } from './menu-pointer.mjs';
 import { browserStageUrl } from './stage-mode.mjs';
 import { createStageServer, listeningPort } from './stageServer.mjs';
-import { vehicleLockerFlow, vehicleLockerStart } from './vehicle-locker-flow.mjs';
+import { vehicleCargoStart, vehicleLockerFlow, vehicleLockerStart, vehicleMarkStart } from './vehicle-locker-flow.mjs';
 import { waitForWorldLoaded } from './world-loading.mjs';
 
 /** @import { Locator, Page, ViewportSize } from 'playwright' */
@@ -2617,6 +2617,24 @@ try {
           startMod: vehicleLockerStart,
           harness: { 'play-test': 1, 'save-test': 1 },
           hash: { debug: true, radius: 32, save: true },
+        }),
+        'render-free',
+      ),
+      cargoUrl: browserStageUrl(
+        'inventory-scroll',
+        gameUrl(`http://127.0.0.1:${serverPort}`, {
+          startMod: vehicleCargoStart,
+          harness: { 'play-test': 1 },
+          hash: { debug: true, radius: 32 },
+        }),
+        'render-free',
+      ),
+      markUrl: browserStageUrl(
+        'inventory-scroll',
+        gameUrl(`http://127.0.0.1:${serverPort}`, {
+          startMod: vehicleMarkStart,
+          harness: { 'play-test': 1 },
+          hash: { debug: true, radius: 32 },
         }),
         'render-free',
       ),

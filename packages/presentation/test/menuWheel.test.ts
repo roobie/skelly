@@ -96,6 +96,30 @@ describe('shared menu wheel routing', () => {
     expect(gameplayWheels).toBe(2);
   });
 
+  it('turns a Shift wheel sideways only where something under the cursor can scroll that way', () => {
+    const shiftWheel = () => {
+      const event = new WheelEvent('wheel', { bubbles: true, cancelable: true, deltaY: 1, deltaMode: 2 });
+      // happy-dom's WheelEvent drops the modifier keys of its init.
+      Object.defineProperty(event, 'shiftKey', { value: true });
+      canvas.dispatchEvent(event);
+    };
+    shiftWheel();
+    expect([pane.scrollTop, pane.scrollLeft]).toEqual([100, 0]);
+
+    pane.scrollTop = 0;
+    pane.style.overflowX = 'auto';
+    Object.defineProperty(pane, 'clientWidth', { configurable: true, value: 100 });
+    Object.defineProperty(pane, 'scrollWidth', { configurable: true, value: 600 });
+    try {
+      shiftWheel();
+      expect([pane.scrollTop, pane.scrollLeft]).toEqual([0, 100]);
+    } finally {
+      pane.style.overflowX = '';
+      pane.scrollLeft = 0;
+      Object.defineProperty(pane, 'scrollWidth', { configurable: true, value: 100 });
+    }
+  });
+
   it('converts line and page wheel units to pixels', () => {
     expect(wheelPixels(3, 1, 400)).toBe(48);
     expect(wheelPixels(1, 2, 400)).toBe(400);

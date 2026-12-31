@@ -476,6 +476,51 @@ costs performance, the cost is what gets solved.
   so another box starts in neutral. See `packages/engine/src/core/vehiclePartJob.ts`, `partServiceRefusal`, and
   `packages/engine/src/core/vehicleInstances.ts`, `forgetEngineState` and `forgetGearState`.
 
+### Factory spaces and moving a load
+
+Some vehicles whose beds exist to carry a load come with an empty space over most of the bed floor, leaving clear what
+the roof or canopy sinks too low over and what other parts' work needs. See
+`packages/mods/skelly.ground-vehicles/vehicles.libsonnet`, `cargoSpace`, and `test/factoryCargo.test.ts`.
+
+A loaded space goes onto another floor at its own size: its footprint, orientation and contents are what the load is
+packed in, so they stay, and only its height is worked out again for the new roof. Where a floor has several places for
+it, the work list offers the one that keeps the most height, the first in lattice order among equals, so a load is not
+squeezed under a low edge while the rest of the bed has room. A floor with no place says so before any time is spent.
+An empty space has no size until one is marked out, so the list offers it a plan and no place; see
+`packages/deadvox/docs/vehicles.md`, "Marking out a space".
+
+A screen lays out a space's grid from the space itself, not from its item's definition, which has none
+(`packages/engine/src/core/cargoSpace.ts`, `itemContainer`).
+
+### Marking out a space
+
+One set of tie-downs marks out one space of any size on one floor. Nothing is charged or paid back by area, so trying
+another size costs only the work of fitting it; no space stretches across two floors, so each floor's own reach rule
+holds for all of it. While fitted it is named for the room it makes, and off the vehicle for what is carried.
+
+- **The rectangle follows the two cells alone,** not the path of the pointer, so dragging back frees an edge a part
+  stopped. A part stops only the direction it is in. See `packages/engine/src/core/cargoSpace.ts`, `sizeCargo`.
+- **It takes all the height the whole rectangle clears,** and a loaded one keeps its footprint. There is one size for
+  each outline, so a preview, the held job and a save can be checked against the floor.
+- **The item keeps no proposed size.** Place and size travel in the job's target, and the item takes them as the fit
+  commits, so a pause, a cancel, a refusal and a load leave it as it was.
+- **Nobody may be in the room it marks out, or sit aboard,** at Start, resume and completion: it has no collision to
+  keep it off a body, and a seated body is left out of those it would meet. See
+  `packages/engine/src/core/vehicleSettling.ts`, `somebodyInRoom`.
+- **It is marked out on a plan of the floor in "Work on",** not in the world: the floor of a truck is mostly out of
+  sight from where a player stands to reach it. The plan is nose up, shows what takes each cell, and works by drag or
+  by setting two corners with the keys. A loaded space shows the same plan and only moves its outline. A rectangle is
+  judged by the command once it is drawn, and nothing drawn is saved. See `packages/presentation/src/ui/floorPlan.ts`
+  and `packages/presentation/src/ui/vehicleSites.ts`, `projectPlan`.
+- **A drag marks and does nothing else.** It belongs to the pointer that began it, and the click its release makes is
+  spent, so letting go over Start cannot begin the job. A drag cut off before its release leaves
+  only the outline the plan opened with, so Start never holds a place no outline shows.
+- **Backing out drops the drawn rectangle before it leaves the review:** the inventory's key, and Escape where the game
+  receives it, keep the floor and the place in it, so a wrong corner does not cost finding the floor again. An offered
+  outline nobody has moved is not a drawn one.
+- **An empty set has one row on each floor,** listed only while a set is within reach, so a floor offers marking
+  whatever rectangle will be drawn.
+
 ### Places the factory leaves empty
 
 A blueprint can name places no factory part fills, so a player can fit one there: a steel load plate on a deck, to
@@ -562,7 +607,11 @@ through a car; see `packages/engine/src/core/scenarioRoute.ts`.
 
 A parked vehicle may stand with parts open, such as a locker's shutters up, so a site or a look fixture can show what a
 closure hides without a play step. Validation refuses a fitting its blueprint lacks or a part that does not open; see
-`packages/engine/src/core/parkedVehicles.ts`, `parkedVehicleIssues`.
+`packages/engine/src/core/parkedVehicles.ts`, `parkedVehicleIssues`. It may also stock a fitted part that holds items,
+such as a cargo space, so a look can start with a load packed. The stock is packed once, when the vehicle is first built,
+so unpacking it is not undone by a load; see `packages/engine/src/core/layoutVehicles.ts`, `registerLayoutVehicles`.
+Stock is ordinary stock, so craft escrow is refused. A `state` whose draw could take a stocked part, or what it rests
+on, is refused too, or a start would fail for some seeds only; naming the part in `wear` keeps it.
 
 ### Moving parts carry what rests on them
 

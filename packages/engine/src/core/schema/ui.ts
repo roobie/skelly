@@ -115,6 +115,15 @@ const UiScreenTextSchema = strictObject({
     /** An empty place named as missing that offers no work. */
     noWork: [],
     cancel: [],
+    /** The plan of a load floor, on which a cargo space is marked out: its name and which end is the vehicle's front. */
+    planLabel: [],
+    planFront: [],
+    /** A free cell of that plan, for those who cannot see it; a taken one goes by the part in its way. */
+    planCell: ['column', 'row'],
+    /** The marked space in cells: across the vehicle, along it and up. */
+    planSize: ['across', 'along', 'height'],
+    planNoArea: [],
+    planStopped: ['part'],
   }),
   /**
    * Firearm slot names: one per exported mount kind, numbered in export order among slots of that kind, plus the

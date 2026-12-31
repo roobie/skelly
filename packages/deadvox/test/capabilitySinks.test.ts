@@ -1350,6 +1350,58 @@ describe('evidence-based source and sink lints (Contract D)', () => {
     expect(posLints.find((i) => i.path === 'items:fx_addon_p4')).toBeUndefined();
   });
 
+  it('finds a use for a set of tie-downs wherever one cell of floor is left beside the factory space', () => {
+    const reg = baseRegistry();
+    reg.recipes.clear();
+    // The fixture's own builds alone, so no other build's factory space has a say.
+    reg.vehicleBlueprints.clear();
+    const cell = claimed(reg.inventory, 'player')!.cellMetres;
+    const baseModel = structuredClone(reg.models.get(reg.items.get('car_battery')!.model!)!);
+    reg.models.set('fx_floor_m', {
+      ...baseModel,
+      id: 'fx_floor_m',
+      parts: {
+        body: {
+          massKg: 1,
+          centreOfMass: [0, 0, 0],
+          voxelGrain: cell,
+          collision: [{ min: [0, 0, 0], max: [4 * cell, cell, 3 * cell] }],
+        },
+      },
+    });
+    addItem(reg, 'fx_floor', {
+      model: 'fx_floor_m',
+      vehicle: { capabilities: ['load_floor'], obstruction: NO_OBSTRUCTION },
+    });
+    const floor = { id: 'floor', part: 'fx_floor', at: [0, 0, 0] as [number, number, number], supportedBy: [] };
+    const factorySpace = {
+      id: 'factory_space',
+      part: 'cargo_space',
+      at: [1.5 * cell, cell, 1.5 * cell] as [number, number, number],
+      supportedBy: ['floor'],
+      cargo: [3, 2, 3] as [number, number, number],
+    };
+    reg.vehicleBlueprints.set('fx_bp_strip', { id: 'fx_bp_strip', name: 'Strip', fittings: [floor, factorySpace] });
+    reg.vehicleBlueprints.set('fx_bp_floorless', {
+      id: 'fx_bp_floorless',
+      name: 'Floorless',
+      fittings: [{ ...floor, part: 'car_battery' }],
+    });
+    const orphaned = (blueprint: string): boolean => {
+      const bounds = createWorldBounds();
+      addVehicleToBounds(bounds, { blueprint }, 1);
+      addItemToBounds(bounds, { type: 'cargo_space', count: 1, origin: 'test' });
+      const closure = computeClosure(buildWorldClosureInput({ registry: reg, bounds }));
+      expect(closure.getInternalError()).toBeUndefined();
+      const lints = checkSourceSinkLints(reg, { bounds, closure });
+      expect(lints.filter((i) => i.code === 'reachability-internal')).toEqual([]);
+      return lints.some((i) => i.path === 'items:cargo_space');
+    };
+
+    expect(orphaned('fx_bp_strip')).toBe(false);
+    expect(orphaned('fx_bp_floorless')).toBe(true);
+  });
+
   it('uses attained vessel fill provenance rather than factory initialContents defaults for Contract D (R5 Finding 2)', () => {
     const reg = baseRegistry();
     reg.recipes.clear();

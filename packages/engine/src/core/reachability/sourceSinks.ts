@@ -4,7 +4,7 @@
 
 import { bashBlock } from '../blockDamage.ts';
 import type { DamageKind } from '../body.ts';
-import { type CargoCells, cargoSpaceItem } from '../cargoSpace.ts';
+import { cargoSpaceItem } from '../cargoSpace.ts';
 import { compareCodeUnits } from '../codeUnitOrder.ts';
 import { batteryMicrojoulesCovers, consumableFits } from '../consumable.ts';
 import type { FurnitureDef, ItemDef, Registry } from '../content.ts';
@@ -484,15 +484,12 @@ const buildAddonStubFittings = (
   return kept;
 };
 
-const createAddonStubItem = (factory: ItemFactory, registry: Registry, addonDef: ItemDef) => {
-  if (!addonDef.vehicle?.cargoSpace) {
-    return factory.create(registry, addonDef.id, 1);
-  }
-  const sampleCargo: CargoCells = [...registry.vehicleBlueprints.values()]
-    .flatMap((bp) => bp.fittings)
-    .find((f) => f.part === addonDef.id && f.cargo)?.cargo ?? [1, 1, 1];
-  return cargoSpaceItem(factory, registry, addonDef.id, sampleCargo);
-};
+const createAddonStubItem = (factory: ItemFactory, registry: Registry, addonDef: ItemDef) =>
+  addonDef.vehicle?.cargoSpace
+    ? // An empty set has no size until a player marks one out, so it is tried at the smallest: any floor that takes
+      // some size takes one cell.
+      cargoSpaceItem(factory, registry, addonDef.id, [1, 1, 1])
+    : factory.create(registry, addonDef.id, 1);
 
 const collectVehicleAddonSinks = (ctx: SinkContext, descriptors: readonly VehicleRuntimeDescriptor[]): void => {
   const { registry, bounds, closure } = ctx;

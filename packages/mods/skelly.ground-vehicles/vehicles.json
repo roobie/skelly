@@ -6228,10 +6228,10 @@
     {
       "buoyancy": "metal",
       "category": "misc",
-      "description": "Room marked out on a load floor for what the vehicle carries.",
+      "description": "Cords and loops that mark out a cargo space on a load floor.",
       "id": "cargo_space",
       "model": "cargo_space",
-      "name": "Cargo space",
+      "name": "Cargo tie-downs",
       "size": [1, 1],
       "vehicle": {
         "addon": {
@@ -6240,6 +6240,7 @@
         },
         "capabilities": ["storage"],
         "cargoSpace": {
+          "fittedName": "Cargo space",
           "handLimitKg": 30,
           "handlingSimSeconds": 1.2,
           "loadedSize": [12, 6],
@@ -189078,6 +189079,13 @@
             "provider": "truck_battery_tray"
           },
           "supportedBy": ["battery_tray"]
+        },
+        {
+          "at": [0, 0.90625, -2],
+          "cargo": [14, 20, 8],
+          "id": "bed_cargo",
+          "part": "cargo_space",
+          "supportedBy": ["bed_floor"]
         }
       ],
       "id": "light_tactical_vehicle",

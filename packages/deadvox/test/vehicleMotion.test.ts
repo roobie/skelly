@@ -26,7 +26,6 @@ import { beforeAll, describe, expect, it, onTestFinished } from 'vitest';
 import { createRapierPort, type RapierPort, type RapierPortState } from '../src/vehicleMotion/rapierPort.ts';
 import { simulationTerrainSource } from '../src/vehicleMotion/terrainSource.ts';
 import { stackActorFigureFiles } from './baseContentFiles.ts';
-import { fitCargo, holdsCargo } from './cargoFitSupport.ts';
 import { fixtureIds } from './fixtures/capabilityIds.ts';
 import { registerFuelled } from './fixtures/fuelledVehicle.ts';
 import { fixtureTerrain } from './fixtures/terrain.ts';
@@ -107,13 +106,14 @@ const MANUAL_BUILD = [...registry.vehicleBlueprints.keys()].find((blueprint) => 
   return driverSeatOf(registry, vehicle) && carModelOf(registry, vehicle).drive?.gearbox?.shift === 'manual';
 })!;
 
-const CARGO_CELLS = [2, 1, 2] as const;
+const factorySpaceOf = (inventory: Inventory, id: number): Item | undefined =>
+  inventory.vehicles.get(id)!.fittings.find(({ item }) => item.cargo !== undefined)?.item;
 
-/** A build a driver can sit in with a load floor that takes a small cargo space. */
+/** A build a driver can sit in that comes with a cargo space. */
 const CARGO_BUILD = [...registry.vehicleBlueprints.keys()].find((blueprint) => {
   const probe = new Inventory(registry, undefined, new BlockEntities(registry, 1));
   const id = probe.registerVehicle({ blueprint, placementKey: 'motion.probe', origin: ORIGIN, facing: 'n' });
-  return driverSeatOf(registry, probe.vehicles.get(id)!) && holdsCargo(probe, id, CARGO_CELLS);
+  return driverSeatOf(registry, probe.vehicles.get(id)!) && factorySpaceOf(probe, id);
 })!;
 
 /** A fitted container of build `id` that holds things outside any slot, open to reach, and that pocket. */
@@ -852,7 +852,7 @@ describe('a moving car does not change', () => {
   it('drives with its cargo’s weight, and lets nothing into or out of the cargo space while it moves', () => {
     const f = fixture({ blueprint: CARGO_BUILD });
     const { inventory, id, session } = f;
-    const space = fitCargo(inventory, id, CARGO_CELLS);
+    const space = factorySpaceOf(inventory, id)!;
     const empty = carModelOf(registry, inventory.vehicles.get(id)!).massKg;
     const device = inventory.create('flashlight', 1);
     const bandage = inventory.create('bandage', 1);

@@ -1,4 +1,18 @@
-import { array, check, maxValue, minValue, nonEmpty, number, optional, picklist, pipe, record, string } from 'valibot';
+import {
+  array,
+  check,
+  integer,
+  maxValue,
+  minValue,
+  nonEmpty,
+  number,
+  optional,
+  picklist,
+  pipe,
+  record,
+  strictObject,
+  string,
+} from 'valibot';
 import { LiquidAmountSchema } from './items.ts';
 import { Fraction, Id } from './primitives.ts';
 
@@ -34,6 +48,13 @@ export const ParkedVehicleFields = {
   charge: optional(record(Id, Fraction)),
   /** Fitted parts that open, such as a locker's shutter, that stand open in place of shut. */
   open: optional(array(Id)),
+  /**
+   * Items that stand packed in a fitted part that holds them, such as a cargo space, in place of an empty one. A part
+   * that cannot take them all refuses the start.
+   */
+  stock: optional(
+    record(Id, array(strictObject({ item: Id, count: optional(pipe(number(), integer(), minValue(1))) }))),
+  ),
   /** Parts that are gone: their sites stand empty, and the room kept for the vehicle stays that of the whole one. */
   removed: optional(array(Id)),
   /** The `vehicleStates` row that says what else is gone and how the rest has fared; what is named above stands. */

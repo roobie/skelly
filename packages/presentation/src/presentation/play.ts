@@ -2547,12 +2547,13 @@ const startPlayWith = (
     syncMenuState();
   };
   const toggleInventory = () => {
-    if (screen.isOpen) {
+    if (!screen.isOpen) {
+      openInventory();
+    } else if (!craftPanel.back()) {
+      // A rectangle drawn on a floor plan goes first; leaving takes the next press.
       quickbarInput.cancel();
       closeInventoryScreen();
       syncMenuState();
-    } else {
-      openInventory();
     }
   };
 
@@ -2685,6 +2686,16 @@ const startPlayWith = (
   };
   const escapeClosesDebugMenu = (): boolean =>
     Boolean(debugTools?.menuOpen && (!input.locked || document.fullscreenElement));
+  /** Escape with no menu of its own open; a rectangle drawn on a floor plan takes it first. */
+  const escapeFromPlay = (): void => {
+    if (screen.isOpen && craftPanel.back()) {
+      return;
+    }
+    reading.close();
+    if (document.fullscreenElement) {
+      input.unlock();
+    }
+  };
   keyboardInput.escape = () => {
     if (actionMenu.opened) {
       heldActionPress.cancel();
@@ -2700,10 +2711,7 @@ const startPlayWith = (
       debugTools?.closeMenus();
       syncMenuState();
     } else {
-      reading.close();
-      if (document.fullscreenElement) {
-        input.unlock();
-      }
+      escapeFromPlay();
     }
   };
   const handleDebugRelease = (action: string): boolean =>
