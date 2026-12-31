@@ -11,6 +11,8 @@ export interface DriveKeys {
   readonly left: boolean;
   readonly right: boolean;
   readonly starter: boolean;
+  /** The locks key, which is a tap or a hold by how many steps it is down. */
+  readonly locks?: boolean;
 }
 
 export const DRIVE_KEYS = {
@@ -19,7 +21,14 @@ export const DRIVE_KEYS = {
   left: 'drive.steer-left',
   right: 'drive.steer-right',
   starter: 'drive.starter',
+  locks: 'drive.locks',
 } as const satisfies Record<keyof DriveKeys, string>;
+
+/**
+ * The steps the locks key is down before it releases every lock rather than asking for the next stage.
+ * @internal Exported for tests.
+ */
+export const LOCKS_HOLD_STEPS = Math.round(0.5 / STEP_SECONDS);
 
 const HANDBRAKE_ACTION = 'drive.handbrake';
 const THROTTLE_UP_ACTION = 'drive.throttle-up';
@@ -47,6 +56,9 @@ export class DriveControls {
   private steer = 0;
   private asked: number | undefined;
   private rangeAsked = false;
+  private locksAsked = false;
+  /** Set while the locks key is down and has been neither a tap nor a hold: see `DriveControlsState.locksHeld`. */
+  private locksHeld: number | undefined;
   private handbrake = false;
   private readonly pedal: ThrottlePedal;
   /** The raise key was pressed since the last reset, so its release may step the setting. */
@@ -61,17 +73,21 @@ export class DriveControls {
       this.steer = saved.steer;
       this.asked = saved.asked;
       this.rangeAsked = saved.rangeAsked;
+      this.locksAsked = saved.locksAsked === true;
+      this.locksHeld = saved.locksHeld;
       this.handbrake = saved.handbrake;
       this.raiseArmed = saved.raiseArmed;
     }
   }
 
   state(): DriveControlsState {
-    const { steer, asked, rangeAsked, handbrake, raiseArmed } = this;
+    const { steer, asked, rangeAsked, locksAsked, locksHeld, handbrake, raiseArmed } = this;
     return {
       steer,
       ...(asked === undefined ? {} : { asked }),
       rangeAsked,
+      ...(locksAsked ? { locksAsked: true } : {}),
+      ...(locksHeld === undefined ? {} : { locksHeld }),
       handbrake,
       raiseArmed,
       pedal: this.pedal.state(),
@@ -95,6 +111,11 @@ export class DriveControls {
   /** Asks for the other range on the next step. */
   changeRange(): void {
     this.rangeAsked = true;
+  }
+
+  /** Asks for the next stage of the locks on the next step. */
+  changeLocks(): void {
+    this.locksAsked = true;
   }
 
   /** Whether `action` is a driving key these controls take. */
@@ -130,6 +151,8 @@ export class DriveControls {
       this.pedal.lower();
     } else if (action === THROTTLE_UP_ACTION) {
       this.raiseArmed = true;
+    } else if (action === DRIVE_KEYS.locks) {
+      this.locksHeld = 0;
     }
   }
 
@@ -144,8 +167,28 @@ export class DriveControls {
         this.pedal.raise();
       }
       this.raiseArmed = false;
+    } else if (action === DRIVE_KEYS.locks) {
+      // A release after the hold has fired asks nothing.
+      if (this.locksHeld !== undefined) {
+        this.changeLocks();
+      }
+      this.locksHeld = undefined;
     }
     return this.owns(action);
+  }
+
+  /** Counts a step of the locks key, and says whether this one makes it a hold. */
+  private holdsLocks(down: boolean): boolean {
+    if (this.locksHeld === undefined) {
+      return false;
+    }
+    // A key let go with no release, as on losing focus, is neither a tap nor a hold.
+    this.locksHeld = down ? this.locksHeld + 1 : undefined;
+    if (this.locksHeld !== LOCKS_HOLD_STEPS) {
+      return false;
+    }
+    this.locksHeld = undefined;
+    return true;
   }
 
   step(keys: DriveKeys): DriveInput {
@@ -153,9 +196,11 @@ export class DriveControls {
     const outward = target !== 0 && Math.sign(target) !== -Math.sign(this.steer);
     const rate = outward ? this.steering.turnPerSimSecond : this.steering.centrePerSimSecond;
     this.steer = approach(this.steer, target, rate * STEP_SECONDS);
-    const [shift, changeRange] = [this.asked, this.rangeAsked];
+    const [shift, changeRange, changeLocks] = [this.asked, this.rangeAsked, this.locksAsked];
     this.asked = undefined;
     this.rangeAsked = false;
+    this.locksAsked = false;
+    const releaseLocks = this.holdsLocks(keys.locks === true);
     return {
       throttle: this.pedal.step(keys.throttle),
       brake: keys.brake ? 1 : 0,
@@ -163,18 +208,22 @@ export class DriveControls {
       handbrake: this.handbrake,
       ...(shift === undefined ? {} : { shift }),
       ...(changeRange ? { changeRange: true } : {}),
+      ...(changeLocks ? { changeLocks: true } : {}),
+      ...(releaseLocks ? { releaseLocks: true } : {}),
       starter: keys.starter,
     };
   }
 
   /**
-   * Centres the wheel, closes the pedal and forgets a shift, a change of range or a raise key not yet acted on, as for a
-   * car just put down or a driver who has let go. The throttle setting and the handbrake stay.
+   * Centres the wheel, closes the pedal and forgets a shift, a change of range or of locks, or a raise key not yet acted
+   * on, as for a car just put down or a driver who has let go. The throttle setting and the handbrake stay.
    */
   reset(): void {
     this.steer = 0;
     this.asked = undefined;
     this.rangeAsked = false;
+    this.locksAsked = false;
+    this.locksHeld = undefined;
     this.raiseArmed = false;
     this.pedal.reset();
   }

@@ -86,10 +86,12 @@ describe('the raycast model climbs a bare one-block step', () => {
   const climbSeconds = 8;
 
   /** Builds whose front and rear axles turn together and whose wheels stand as tall as the step, by those properties. */
+  /** The couplings a build stands in as it comes: those of the stage it is built locked in, or its permanent ones. */
+  const coupledAsBuilt = ({ drive }: CarModel) =>
+    drive?.locks?.steps.find(({ role }) => role === drive.locks?.factory)?.couplings ?? drive?.couplings ?? [];
   const climbers = parkedCars().filter(
     ({ model }) =>
-      (model.drive?.couplings.length ?? 0) > 0 &&
-      model.wheels.every(({ rollingRadiusMetres }) => rollingRadiusMetres >= block),
+      coupledAsBuilt(model).length > 0 && model.wheels.every(({ rollingRadiusMetres }) => rollingRadiusMetres >= block),
   );
 
   it('has such builds to drive', () => {

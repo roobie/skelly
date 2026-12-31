@@ -85,8 +85,21 @@ A part that divides the drive says whether it couples its outputs
 torque shares alone leaves every shaft free to turn at its own speed: a wheel that lifts
 or slips races, the engine's revs follow it to the redline, and the limiter there passes
 only the torque that holds the racing wheel, which leaves the wheels that grip as little.
-A transfer case with no differential has no such freedom, so it is the case that says so,
-and a lockable differential is the same datum on another part. The coupling passes torque
+A transfer case with no differential has no such freedom, so it is the case that says so.
+
+A differential the driver can lock is a different datum on the part that holds it
+(`packages/engine/src/core/schema/items.ts`, `lockable`): between the outputs of a split, or
+between the ends of an axle, which belong to one leg and so cannot be coupled by any split.
+The part states which of the three it is, because a build's geometry does not: an axle
+stripped of its steering is still the front one. It is a choice and not a fixed coupling
+because a locked differential gets a build off ground that leaves a wheel hanging and makes it
+fight a tight turn, which is the driver's trade to make. The fleet's centre differentials come
+locked, as four-wheel drive for the rough, and a part says what it comes with. The locks are
+one selector that takes them in a fixed order and releases them all at any speed. A stage
+engages only while every shaft it joins, taken by itself, turns too slowly to turn the engine
+at its idle, the bound a range change has below and for the same dogs
+(`packages/engine/src/core/vehicleDriveline.ts`, `Powertrain`, `changeLocks`). A locked differential and a
+fixed coupling are settled alike. The coupling passes torque
 between the outputs and adds none (`packages/engine/src/core/vehicleDriveline.ts`,
 `couplingsOf`), so the engine's torque at the wheels and a lifted wheel's bound stay what
 the open driveline gives. It asks the contact model how each wheel answers to torque

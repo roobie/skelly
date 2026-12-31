@@ -43,7 +43,7 @@ export const powertrainFor = (
 
 /**
  * One step of the car on `port` as the motion owner steps it (`packages/engine/src/game/vehicleMotion.ts`, `advance`): a
- * shift and a change of range reach the powertrain once, and the port is stepped with neither.
+ * shift, a change of range and a change of locks reach the powertrain once, and the port is stepped with none.
  */
 export const stepAsOwner = (
   port: VehicleMotionPort,
@@ -51,7 +51,13 @@ export const stepAsOwner = (
   input: DriveInput,
 ): MotionStep => {
   passCommands(powertrain, input, () => port.wheelSpeeds());
-  const { shift: _shift, changeRange: _changeRange, ...held } = input;
+  const {
+    shift: _shift,
+    changeRange: _changeRange,
+    changeLocks: _changeLocks,
+    releaseLocks: _releaseLocks,
+    ...held
+  } = input;
   return port.step({ input: held, powertrain, stepSimSeconds: STEP_SECONDS });
 };
 

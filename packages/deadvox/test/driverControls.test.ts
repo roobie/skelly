@@ -1,4 +1,5 @@
 import { DriveControls, type DriveKeys } from '@skelly/engine/input';
+import { LOCKS_HOLD_STEPS } from '@skelly/engine/internal/game/driverControls.ts';
 import {
   DOUBLE_PRESS_STEPS,
   SETTING_MAX_PERCENT,
@@ -71,6 +72,33 @@ describe('drive controls', () => {
 
     expect(controls.step(NO_KEYS).changeRange).toBe(true);
     expect(controls.step(NO_KEYS).changeRange).toBeUndefined();
+  });
+
+  it('asks once of the locks, for the next stage on a tap’s release and for a release of all by a hold', () => {
+    const controls = new DriveControls(STEERING);
+    const asked = (steps: number, down: boolean) =>
+      held({ locks: down }, steps, controls).flatMap(({ changeLocks, releaseLocks }) => [
+        ...(changeLocks ? ['next'] : []),
+        ...(releaseLocks ? ['release'] : []),
+      ]);
+
+    controls.press('drive.locks');
+    expect(asked(LOCKS_HOLD_STEPS - 1, true), 'while the key is down').toEqual([]);
+    controls.release('drive.locks');
+    expect(asked(3, false), 'a tap').toEqual(['next']);
+
+    controls.press('drive.locks');
+    expect(asked(LOCKS_HOLD_STEPS + 3, true), 'a hold').toEqual(['release']);
+    controls.release('drive.locks');
+    expect(asked(3, false), 'the key coming up after a hold').toEqual([]);
+
+    controls.press('drive.locks');
+    controls.reset();
+    controls.release('drive.locks');
+    expect(asked(3, false), 'a press forgotten by a reset').toEqual([]);
+
+    controls.press('drive.locks');
+    expect([...asked(1, true), ...asked(LOCKS_HOLD_STEPS, false)], 'a key let go of with no release').toEqual([]);
   });
 
   it('centres the wheel, closes the pedal, forgets an unsent shift and a throttle press, and keeps the setting on reset', () => {

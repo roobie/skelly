@@ -1,4 +1,4 @@
-import { check, type InferOutput, pipe, strictObject } from 'valibot';
+import { check, type InferOutput, pipe, strictObject, strictTuple } from 'valibot';
 import {
   ACTION_MENU_ACTIONS,
   ActionMenuTuningSchema,
@@ -689,6 +689,8 @@ export const UiTuningSchema = strictObject({
   actionMenu: ActionMenuTuningSchema,
   /** The sound event played when the player tries an action that cannot be completed. */
   refusalSound: Id,
+  /** What a driver hears as a car's differential locks let go, or take one, two or three stages. */
+  diffLockSounds: strictObject({ release: Id, engage: strictTuple([Id, Id, Id]) }),
   /** The audio options' volumes before the player saves any. */
   audioVolumes: strictObject({ master: Fraction, world: Fraction, body: Fraction, ui: Fraction }),
   /** What the rest card calls each kind of rest. */

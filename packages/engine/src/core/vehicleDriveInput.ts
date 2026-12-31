@@ -23,6 +23,10 @@ export interface DriveInput {
    * refuses at speed is gone like a refused shift.
    */
   readonly changeRange?: true;
+  /** Set on the step the driver asks for the next stage of the locks, and on that step alone, like `changeRange`. */
+  readonly changeLocks?: true;
+  /** Set on the step the driver asks for every lock to be released, and on that step alone. */
+  readonly releaseLocks?: true;
   /** Whether the starter is held, which starts a stopped engine or stops a running one. */
   readonly starter: boolean;
 }
@@ -46,6 +50,10 @@ export interface DriveControlsState {
   /** A gear asked for and not yet passed to a step. */
   readonly asked?: number;
   readonly rangeAsked: boolean;
+  /** The next stage of the locks asked for and not yet passed to a step. */
+  readonly locksAsked?: true;
+  /** Steps the locks key has been down, while it is neither a tap nor a hold yet. */
+  readonly locksHeld?: number;
   readonly handbrake: boolean;
   readonly raiseArmed: boolean;
   readonly pedal: ThrottlePedalState;

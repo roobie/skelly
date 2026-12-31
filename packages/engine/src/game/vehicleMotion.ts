@@ -3,8 +3,10 @@
  * that blocks no cells, and the owner carries the build by it each physics step.
  */
 
+import { claimed } from '../core/capabilities.ts';
 import type { Registry } from '../core/content.ts';
 import type { Vec3 } from '../core/coords.ts';
+import { type CoreMessageKey, coreMessage } from '../core/coreText.ts';
 import type { Body } from '../core/physics.ts';
 import { playerTuning } from '../core/playerTuning.ts';
 import { payStart } from '../core/vehicleBattery.ts';
@@ -15,6 +17,8 @@ import {
   type DriveReading,
   drivesAWheel,
   type EngineWork,
+  type LockChange,
+  type LockStage,
   Powertrain,
   type PowertrainState,
 } from '../core/vehicleDriveline.ts';
@@ -42,6 +46,30 @@ const DEAD_DRIVER_SIM_SECONDS = 10;
 const AT_REST: Velocity = { x: 0, y: 0, z: 0 };
 const NO_KEYS: DriveKeys = { throttle: false, brake: false, left: false, right: false, starter: false };
 
+/** What says which differentials are locked, by their roles in the order they are engaged in. */
+const LOCKED_WORDS: Readonly<Record<string, CoreMessageKey>> = {
+  '': 'diffLocksOpen',
+  centre: 'diffLocksCentre',
+  rear: 'diffLocksRear',
+  front: 'diffLocksFront',
+  'centre rear': 'diffLocksCentreRear',
+  'centre front': 'diffLocksCentreFront',
+  'rear front': 'diffLocksFrontRear',
+  'centre rear front': 'diffLocksAll',
+};
+
+const LOCK_REFUSALS = {
+  unfitted: 'diffLocksUnfitted',
+  incomplete: 'diffLocksIncomplete',
+  tooFast: 'diffLocksTooFast',
+} as const satisfies Record<string, CoreMessageKey>;
+
+/** The differentials `stage` has locked on `car`. */
+const lockedRoles = ({ drive }: CarModel, stage: LockStage): readonly string[] => {
+  const roles: readonly string[] = drive?.locks?.steps.map(({ role }) => role) ?? [];
+  return roles.slice(0, roles.indexOf(stage) + 1);
+};
+
 export interface VehicleMotionOptions {
   readonly registry: Registry;
   readonly vehicles: VehicleInstances;
@@ -65,8 +93,10 @@ export interface VehicleMotionOptions {
   readonly vacated: (cells: readonly Readonly<Vec3>[]) => void;
   /** Tells the player what happened to the car they sit in. */
   readonly notice: (text: string) => void;
-  /** Answers a starter press the car refused. */
+  /** Answers a press the car refused. */
   readonly refuse: (text: string) => void;
+  /** Sounds what a driver's own hand did to the car, heard by them alone. */
+  readonly play: (sound: string) => void;
 }
 
 /** What a drawing and a sound read of a build a driver may work. Reading it changes nothing. */
@@ -323,10 +353,41 @@ export class VehicleMotion {
       this.starterRefused = false;
       if (at !== undefined) {
         this.controls.setHandbrake(this.lever(at));
+        this.sayLocksLeftIn(at);
       }
       this.atWheel = at;
     }
     return at;
+  }
+
+  /** Someone taking a wheel is told once of the locks left in, which they may not have set. */
+  private sayLocksLeftIn(vehicleId: number): void {
+    const car = this.shapeOf(vehicleId);
+    if (!car.drive?.locks) {
+      return;
+    }
+    const moving = this.moving?.vehicleId === vehicleId ? this.moving.powertrain : undefined;
+    const stage = (moving ?? this.powertrainOf(vehicleId, car))?.selected.locks ?? 'open';
+    if (stage !== 'open') {
+      const { registry, notice } = this.options;
+      notice(coreMessage(registry, LOCKED_WORDS[lockedRoles(car, stage).join(' ')]!));
+    }
+  }
+
+  /** Says and sounds what a step or release of the locks did, on the one step that asked; one that changed nothing is silent. */
+  private answerLocks(car: CarModel, change: LockChange | undefined): void {
+    if (!change || (change.ok && change.unchanged)) {
+      return;
+    }
+    const { registry, notice, refuse, play } = this.options;
+    if (!change.ok) {
+      refuse(coreMessage(registry, LOCK_REFUSALS[change.refusal]));
+      return;
+    }
+    const roles = lockedRoles(car, change.stage);
+    notice(coreMessage(registry, LOCKED_WORDS[roles.join(' ')]!));
+    const { release, engage } = claimed(registry.ui, 'interface')!.diffLockSounds;
+    play(engage[roles.length - 1] ?? release);
   }
 
   /** A driver who leaves a wheel lets go of its key, so a half-cranked start is dropped. */
@@ -440,10 +501,13 @@ export class VehicleMotion {
       return this.freeStep(vehicleId, car, input);
     }
     // Commands reach the powertrain whether or not there is a body for it to move. A car nobody has asked anything of
-    // gets no engine state.
+    // gets no engine state, and a change of locks is kept in that state.
     const saved = vehicles.driven(vehicleId)?.powertrain;
-    const powertrain = saved && this.powertrainOf(vehicleId, car);
-    passCommands(powertrain, input, () => car.wheels.map(() => 0));
+    const powertrain = (saved || input.changeLocks || input.releaseLocks) && this.powertrainOf(vehicleId, car);
+    this.answerLocks(
+      car,
+      passCommands(powertrain, input, () => car.wheels.map(() => 0)),
+    );
     this.keep(vehicleId, { handbrake: input.handbrake, powertrain: powertrain?.state() });
     return undefined;
   }
@@ -462,11 +526,18 @@ export class VehicleMotion {
     const { registry, vehicles } = this.options;
     const powertrain = this.powertrainOf(vehicleId, car);
     if (!powertrain) {
+      // A build with no drive has nothing for a lock to join.
+      if (input.changeLocks || input.releaseLocks) {
+        this.answerLocks(car, { ok: false, refusal: 'incomplete' });
+      }
       this.keep(vehicleId, { handbrake: input.handbrake, powertrain: vehicles.driven(vehicleId)?.powertrain });
       return undefined;
     }
     const still = car.wheels.map(() => 0);
-    passCommands(powertrain, input, () => still);
+    this.answerLocks(
+      car,
+      passCommands(powertrain, input, () => still),
+    );
     const { stopped } = powertrain;
     const reading = powertrain.step(
       { throttle: input.throttle, starter: input.starter },
@@ -590,8 +661,17 @@ export class VehicleMotion {
     const { vehicleId, powertrain, car, parked } = moving;
     const input = sampled ?? this.idle(vehicleId);
     const asked = this.asks(vehicleId, car, sampled);
-    passCommands(powertrain, input, () => port.wheelSpeeds());
-    const { shift: _shift, changeRange: _changeRange, ...held } = input;
+    this.answerLocks(
+      car,
+      passCommands(powertrain, input, () => port.wheelSpeeds()),
+    );
+    const {
+      shift: _shift,
+      changeRange: _changeRange,
+      changeLocks: _changeLocks,
+      releaseLocks: _releaseLocks,
+      ...held
+    } = input;
     const stopped = powertrain?.stopped === true;
     const step = port.step({ input: held, powertrain, stepSimSeconds });
     // The step that catches pays, here where every catch happens, so none goes unpaid.

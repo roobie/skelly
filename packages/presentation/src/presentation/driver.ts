@@ -110,6 +110,7 @@ export const createDriver = (ports: DriverPorts): Driver => {
       left: held(DRIVE_KEYS.left),
       right: held(DRIVE_KEYS.right),
       starter: held(DRIVE_KEYS.starter),
+      locks: held(DRIVE_KEYS.locks),
     };
   };
 

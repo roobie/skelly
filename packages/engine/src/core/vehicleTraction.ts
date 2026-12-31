@@ -13,7 +13,15 @@
  * (`packages/deadvox/docs/decisions/0008-deterministic-world.md`, "Decision"): a grade is its rise over its run.
  */
 import type { VehicleTyre } from './schema.ts';
-import { curveAt, type DrivePlan, type DriveRange, peakRevsOf, REVS_PER_RADIAN } from './vehicleDriveline.ts';
+import {
+  type CoupledOutput,
+  curveAt,
+  type DrivePlan,
+  type DriveRange,
+  peakRevsOf,
+  REVS_PER_RADIAN,
+  type SelectedCoupling,
+} from './vehicleDriveline.ts';
 import { mostLoadShares, type RestingWheel, restingLoadShares, standingAtRest } from './vehicleWeight.ts';
 
 type Vec3 = readonly [number, number, number];
@@ -113,50 +121,61 @@ const sumOf = (indices: readonly number[], of: readonly number[]): number =>
   indices.reduce((total, index) => total + of[index]!, 0);
 
 /**
- * The wheels couplings tie together, as groups of shafts: each shaft the wheels of the legs that every coupling sends
- * the same way. A wheel in no group grips on its own. A coupling nested in another's output locks its own outputs as
- * well, so the group's shafts are the finest its couplings make.
+ * The wheels couplings tie together as the build comes, its factory locks engaged, as groups of shafts: each shaft the
+ * wheels that every coupling sends the same way. A wheel in no group grips on its own. A coupling nested in another's
+ * output locks its own outputs as well, so the group's shafts are the finest its couplings make.
  */
 const coupledGroups = ({ drive, wheels }: TractionBuild): readonly (readonly (readonly number[])[])[] => {
-  const groupOfLeg = new Map<number, number>();
+  const { locks } = drive;
+  const couplings: readonly SelectedCoupling[] =
+    locks?.steps.find(({ role }) => role === locks.factory)?.couplings ?? drive.couplings;
+  /** Whether `output` turns the wheel at `index`: a locked axle's output is one of its ends. */
+  const turns = (output: CoupledOutput, index: number): boolean => {
+    const { leg } = wheels[index]!;
+    if (leg === undefined) {
+      return false;
+    }
+    return 'leg' in output ? output.leg === leg && locks?.ends[index] === output.end : output.includes(leg);
+  };
+  const groupOfWheel = new Map<number, number>();
   const groups: Set<number>[] = [];
-  const outputsOfLeg = new Map<number, string[]>();
-  drive.couplings.forEach(({ outputs }, coupling) => {
-    outputs.forEach((shaftLegs, output) => {
-      for (const leg of shaftLegs) {
-        outputsOfLeg.set(leg, [...(outputsOfLeg.get(leg) ?? []), `${coupling}.${output}`]);
+  const outputsOfWheel = new Map<number, string[]>();
+  couplings.forEach(({ outputs }, coupling) => {
+    const turned = outputs.map((output) => wheels.flatMap((_, index) => (turns(output, index) ? [index] : [])));
+    turned.forEach((shaft, output) => {
+      for (const index of shaft) {
+        outputsOfWheel.set(index, [...(outputsOfWheel.get(index) ?? []), `${coupling}.${output}`]);
       }
     });
-    const legs = outputs.flat();
-    const joined = new Set(legs.flatMap((leg) => groupOfLeg.get(leg) ?? []));
+    const members = turned.flat();
+    const joined = new Set(members.flatMap((index) => groupOfWheel.get(index) ?? []));
     const into = joined.size > 0 ? Math.min(...joined) : groups.push(new Set()) - 1;
     for (const other of joined) {
-      for (const leg of groups[other]!) {
-        groups[into]!.add(leg);
-        groupOfLeg.set(leg, into);
+      for (const index of groups[other]!) {
+        groups[into]!.add(index);
+        groupOfWheel.set(index, into);
       }
       if (other !== into) {
         groups[other]!.clear();
       }
     }
-    for (const leg of legs) {
-      groups[into]!.add(leg);
-      groupOfLeg.set(leg, into);
+    for (const index of members) {
+      groups[into]!.add(index);
+      groupOfWheel.set(index, into);
     }
   });
   return groups
     .filter((group) => group.size > 0)
     .map((group) => {
       const shafts = new Map<string, number[]>();
-      wheels.forEach(({ leg }, index) => {
-        if (leg !== undefined && group.has(leg)) {
-          const key = outputsOfLeg.get(leg)!.join(' ');
+      wheels.forEach((_, index) => {
+        if (group.has(index)) {
+          const key = outputsOfWheel.get(index)!.join(' ');
           shafts.set(key, [...(shafts.get(key) ?? []), index]);
         }
       });
       return [...shafts.values()];
-    })
-    .filter((shafts) => shafts.length > 0);
+    });
 };
 
 /** How far apart, as a share, two coupled shafts' gearing may be and still count as one. */

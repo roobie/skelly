@@ -471,10 +471,13 @@
       "twoHanded": true,
       "vehicle": {
         "capabilities": ["transmission", "structure"],
-        "coupled": true,
         "drops": {
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
+        },
+        "lockable": {
+          "initiallyLocked": true,
+          "role": "centre"
         },
         "lowRange": 1.6538461538461537,
         "mount": "transfer_military",

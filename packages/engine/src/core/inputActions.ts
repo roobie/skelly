@@ -284,6 +284,13 @@ export const INPUT_ACTIONS: readonly Action[] = [
     listed('drive', 'High / low range', 'Range'),
   ),
   row(
+    'drive.locks',
+    'Drive: tap for the next differential lock, hold to release all',
+    driving,
+    'tap-or-hold',
+    listed('drive', 'Differential locks', 'Locks', 'Tap: next; hold: release all'),
+  ),
+  row(
     'drive.starter',
     'Drive: hold to start or stop the engine',
     driving,

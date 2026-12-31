@@ -4,7 +4,7 @@ import type { Registry } from './content.ts';
 import type { VehicleTyre } from './schema.ts';
 import { type MassBody, type PlacedFitting, rollingRadius } from './vehicleBlueprint.ts';
 import { brakesOf, type WheelBrake } from './vehicleBrakes.ts';
-import { type DrivePlan, type DriveTopology, drivePlanOf } from './vehicleDriveline.ts';
+import { type DrivePlan, driveLocksOf, driveReachOf, lockWheelsOf } from './vehicleDriveline.ts';
 import { buildDrive, type VehicleInstance } from './vehicleInstances.ts';
 import { unfilledPlaces } from './vehicleNeeds.ts';
 import type { ParkedPlacement } from './vehiclePose.ts';
@@ -195,35 +195,6 @@ const hubPartsOf = (
   return hubs;
 };
 
-/** What the reach of a build's drive reads of a fitting besides its drive data. */
-type RunningPart = Pick<PlacedFitting, 'id' | 'supportedBy' | 'capabilities'>;
-
-/**
- * Where a build's admitted drive gets to on the ground: its plan, the road wheels and the track runs it stands on, and
- * the leg that drives each, if any. It reads `parts` alone, so it answers without the build being assembled.
- */
-export const driveReachOf = <Part extends RunningPart>(drive: DriveTopology, parts: readonly Part[]) => {
-  const plan = drivePlanOf(drive);
-  const legOf = (id: string): number | undefined => {
-    const leg = plan?.legs.findIndex(({ carries }) => carries.has(id));
-    return leg === undefined || leg < 0 ? undefined : leg;
-  };
-  const tracks = parts.filter(({ capabilities }) => capabilities.includes('track'));
-  // A track wraps what it rests on: its sprocket, its idler and its road wheels.
-  const trackOf = new Map(tracks.flatMap((track) => track.supportedBy.map((id) => [id, track] as const)));
-  return {
-    plan,
-    roadWheels: parts.flatMap((part) =>
-      !trackOf.has(part.id) && part.capabilities.includes('wheel') ? [{ part, leg: legOf(part.id) }] : [],
-    ),
-    // The sprocket drives the band, and the band every wheel it runs under, so a run takes the band's leg.
-    runs: tracks.flatMap((track) => {
-      const wrapped = parts.filter(({ id }) => trackOf.get(id) === track);
-      return wrapped.length > 0 ? [{ track, wrapped, leg: legOf(track.id) }] : [];
-    }),
-  };
-};
-
 /**
  * Reads a parked build as a body at rest, in the vehicle frame: its fittings' own collision, and the mass, mass centre
  * and inertia of the build with what it holds and the `aboard` masses, as `assembledBuild` reads them.
@@ -244,7 +215,8 @@ export const carModelOf = (
     }),
     'steered',
   );
-  const { plan: drive, roadWheels: onRoad, runs: onTracks } = driveReachOf(buildDrive(vehicle, placed), placed);
+  const topology = buildDrive(vehicle, placed);
+  const { plan: drive, roadWheels: onRoad, runs: onTracks } = driveReachOf(topology, placed);
   const authored = registry.vehicleBlueprints.get(vehicle.blueprint ?? '')?.fittings ?? [];
   const tracks = placed.filter(({ capabilities }) => capabilities.includes('track'));
   const at = new Map(vehicle.fittings.map((fitting) => [fitting.id, fitting.at]));
@@ -311,6 +283,18 @@ export const carModelOf = (
     ...bands.flatMap(({ track, stations }) => stations.map(() => track.id)),
   ];
   const { beams, bars } = suspensionOf(placed, wheels);
+  // In the order of `wheels`, which the locks' ends are read by.
+  const locks =
+    drive && topology.some(({ lockable }) => lockable)
+      ? driveLocksOf(
+          topology,
+          lockWheelsOf(
+            vehicle.sites,
+            roadWheels,
+            bands.flatMap(({ stations }) => stations),
+          ),
+        )
+      : undefined;
   return {
     massKg,
     centreOfMass,
@@ -320,7 +304,7 @@ export const carModelOf = (
       .filter(({ id, capabilities }) => !(capabilities.includes('wheel') || runningGear.has(id)))
       .flatMap(({ collision }) => collision),
     wheels,
-    drive,
+    drive: locks ? { ...drive!, locks } : drive,
     beams,
     bars,
     brakes: brakesOf(placed, turning, (holder, wheel) => {

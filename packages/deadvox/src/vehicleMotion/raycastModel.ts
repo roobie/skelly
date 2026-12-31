@@ -20,7 +20,6 @@ import {
   barDamping,
   beltHeld,
   brakeTorque,
-  couplingsOf,
   creepPush,
   creepRecovery,
   type DriveInput,
@@ -32,6 +31,7 @@ import {
   readingNow,
   resistanceOf,
   restingLoadShares,
+  selectableCouplingsOf,
   steeringOf,
   type TyreCreep,
   type TyreMotion,
@@ -191,9 +191,9 @@ export const createRaycastModel = (context: ContactContext): ContactModel => {
   const { api, world, body, car, gravity } = context;
   const shares = restingLoadShares(car.wheels, car.centreOfMass);
   const resistance = resistanceOf(car, gravity);
-  const coupled =
+  const couplingWith =
     car.drive &&
-    couplingsOf(
+    selectableCouplingsOf(
       car.drive,
       car.wheels.map(({ leg }) => leg),
     );
@@ -752,6 +752,7 @@ export const createRaycastModel = (context: ContactContext): ContactModel => {
         grounds[contact.index] = groundUnder(frame, contact, grabs[at]!);
       });
       const turned = answerUnder(input, grounds);
+      const coupled = couplingWith?.(context.powertrain?.selected.locks);
       const dealt = (driven: readonly number[]) => (coupled ? coupled(driven, turned) : driven);
       reading = context.powertrain?.step(demand, {
         speeds: spinRates,

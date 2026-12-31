@@ -4,8 +4,7 @@
  */
 import type { Registry } from './content.ts';
 import { driveFittingOf } from './vehicleBlueprint.ts';
-import { driveReachOf } from './vehicleCarModel.ts';
-import { admitDrive, type DriveSite, drivesAWheel } from './vehicleDriveline.ts';
+import { admitDrive, type DriveSite, driveReachOf, drivesAWheel } from './vehicleDriveline.ts';
 import type { VehicleInstance } from './vehicleInstances.ts';
 
 /** An empty place, and the part the factory fits there. */
