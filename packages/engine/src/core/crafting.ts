@@ -270,15 +270,18 @@ const heatStatus = (recipe: RecipeDef, snapshot: ReachSnapshot): Pick<CraftRequi
     return {};
   }
   const { inventory } = snapshot.player;
-  const { until, unlit } = heatInReach(inventory, recipe.heat.level);
-  // A fire that is out but not yet settled is as good as unlit. Outside a game there is no time for it to run out in.
+  const { until, unlit, weak } = heatInReach(inventory, recipe.heat.level);
+  // Outside a game there is no time for a fire to run out in.
   if (until !== undefined && until > (inventory.foodClock() ?? Number.NEGATIVE_INFINITY)) {
     return {};
   }
-  const piece = unlit && inventory.entities.defOf(unlit).name.toLowerCase();
+  const piece = (entity: BlockEntity) => ({ piece: inventory.entities.defOf(entity).name.toLowerCase() });
+  if (unlit) {
+    return { heatRefusal: coreRefusal(inventory.registry, 'heatNotLit', piece(unlit)) };
+  }
   return {
-    heatRefusal: piece
-      ? coreRefusal(inventory.registry, 'heatNotLit', { piece })
+    heatRefusal: weak
+      ? coreRefusal(inventory.registry, 'heatTooWeak', piece(weak))
       : coreRefusal(inventory.registry, 'heatNotInReach'),
   };
 };

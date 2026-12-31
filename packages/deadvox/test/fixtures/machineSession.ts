@@ -106,6 +106,7 @@ export const machineSession = ({
   content = machineContent,
   recipes = [MILL],
   pieces = [],
+  startAt,
 }: {
   restore?: SaveSnapshot;
   extra?: readonly PlacedPowerDevice[];
@@ -114,6 +115,8 @@ export const machineSession = ({
   recipes?: string[];
   /** Furniture with no power device, standing beside the plant's. */
   pieces?: NonNullable<PlacedPowerDevice['entitySpec']>[];
+  /** When a new game begins, in game seconds of the calendar. */
+  startAt?: number;
 } = {}) => {
   const start = {
     ...[...base.starts.values()][0]!,
@@ -125,6 +128,7 @@ export const machineSession = ({
   const made = fixture(restore, start, placements, {
     content,
     furniture: [...placements.map(({ entitySpec }) => entitySpec!), ...pieces],
+    ...(startAt === undefined ? {} : { startAt }),
   });
   const { session, piece: pieceAt } = made;
   const press = (placed: PlacedPowerDevice, on: boolean) =>

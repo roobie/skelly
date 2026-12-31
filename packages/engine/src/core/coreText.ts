@@ -187,6 +187,7 @@ export const CORE_MESSAGE_SLOTS = {
   workstationNotInReach: [],
   heatNotInReach: [],
   heatNotLit: ['piece'],
+  heatTooWeak: ['piece'],
   machineOff: ['piece'],
   machineNotWired: ['piece'],
   machineNoPower: ['piece'],

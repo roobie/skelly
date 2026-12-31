@@ -119,26 +119,33 @@ export const burnsOutAt = (inventory: Inventory, entity: BlockEntity): number | 
 export interface HeatInReach {
   /** When the last of their lit fires goes out; absent with none lit. */
   until?: number;
-  /** One that could be lit, to name when none is. */
+  /** One that could be lit, to name when none is; a burnt-out fire not yet settled counts. */
   unlit?: BlockEntity;
+  /** One too weak for the level, to name when none is hot enough. */
+  weak?: BlockEntity;
 }
+
+const lowerUid = (found: BlockEntity | undefined, entity: BlockEntity): BlockEntity =>
+  found && found.uid < entity.uid ? found : entity;
 
 /** Any one hot enough fire carries the work, so it goes on until the last of them is out. */
 export const heatInReach = (inventory: Inventory, level: number): HeatInReach => {
   const found: HeatInReach = {};
+  const now = inventory.foodClock() ?? Number.NEGATIVE_INFINITY;
   for (const entity of inventory.entities.heatSources()) {
-    if (
-      entity.carried ||
-      inventory.entities.defOf(entity).heatSource!.level < level ||
-      !inventory.canReachEntity(entity)
-    ) {
+    if (entity.carried || !inventory.canReachEntity(entity)) {
+      continue;
+    }
+    if (inventory.entities.defOf(entity).heatSource!.level < level) {
+      found.weak = lowerUid(found.weak, entity);
       continue;
     }
     const out = burnsOutAt(inventory, entity);
     if (out !== undefined) {
       found.until = Math.max(found.until ?? out, out);
-    } else if (!found.unlit || entity.uid < found.unlit.uid) {
-      found.unlit = entity;
+    }
+    if (out === undefined || out <= now) {
+      found.unlit = lowerUid(found.unlit, entity);
     }
   }
   return found;

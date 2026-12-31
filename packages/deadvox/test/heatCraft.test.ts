@@ -1,6 +1,7 @@
 // Recipes that need heat, alone and beside a powered machine (`docs/heat.md`, "Heat for recipes").
 
 import type { Registry } from '@skelly/engine/content';
+import { requirementStatus } from '@skelly/engine/internal/core/crafting.ts';
 import {
   addItemToBounds,
   addPlacedToBounds,
@@ -9,14 +10,16 @@ import {
 import { computeClosure } from '@skelly/engine/internal/core/reachability/closure.ts';
 import { buildWorldClosureInput } from '@skelly/engine/internal/core/reachability/siteFold.ts';
 import type { PlacedPowerDevice } from '@skelly/engine/internal/core/sitePower.ts';
-import { gameSeconds, simSeconds } from '@skelly/engine/internal/core/time.ts';
+import { gameSeconds, simSeconds, simTimestamp } from '@skelly/engine/internal/core/time.ts';
 import type { SaveSnapshot } from '@skelly/engine/save';
 import { decodeSave } from '@skelly/engine/save';
+import { dayPhaseAt } from '@skelly/engine/sim';
 import type { BlockEntity, Vec3 } from '@skelly/engine/world';
 import { contentLookup as lookupSaveContent } from '@skelly/presentation/ui';
 import { describe, expect, it } from 'vitest';
 import { overlayContent } from './baseRegistry.ts';
-import { MILL_MINUTES, machine, machineContent, machineSession } from './fixtures/machineSession.ts';
+import { BASE_DAY_CYCLE } from './dayPhaseFixture.ts';
+import { MACHINE, MILL_MINUTES, machine, machineContent, machineSession } from './fixtures/machineSession.ts';
 import { batteryType, device, generator, generatorType, plantLamp } from './powerCableFixture.ts';
 import { encodeFixture, formatVersion } from './snapshotTestSupport.ts';
 
@@ -27,6 +30,9 @@ const STARTER = 'heat_fixture_starter';
 const CHARCOAL = 'heat_fixture_charcoal';
 /** A consumer the generator cannot carry beside the machine, admitted after it. */
 const LATE = 'heat_fixture_late';
+/** A panel that gives nothing at night and, from dawn, more than the machine draws. */
+const SUN = 'heat_fixture_sun';
+const SUN_WATTS = 1800;
 /** Heat alone, by hand. */
 const ROAST = 'heat_fixture_roast';
 /** Heat and the powered machine together. */
@@ -38,14 +44,14 @@ const UNIT = 60;
 const ROAST_SECONDS = 300;
 const MILL_SECONDS = MILL_MINUTES * 60;
 
-const heatSource = (id: string, level: number) => ({
+const heatSource = (id: string, level: number, breach = { minimumStrength: 1, durability: 100_000 }) => ({
   id,
   name: id,
   size: [1, 1, 1],
   color: '#777777',
   material: 'steel',
   massKg: 80,
-  breach: { minimumStrength: 1, durability: 100_000 },
+  breach,
   container: { pockets: [{ grid: [4, 4], handlingSimSeconds: 0.5 }] },
   heatSource: { level, pocket: 0, fuels: ['wood'] },
   ruin: { debris: [] },
@@ -106,8 +112,19 @@ const content: Registry = overlayContent(
           },
         ],
         furniture: [
-          heatSource(STOVE, 1),
+          // A single blow ruins the stove.
+          heatSource(STOVE, 1, { minimumStrength: 0.1, durability: 1 }),
           heatSource(KILN, 2),
+          {
+            id: SUN,
+            name: SUN,
+            size: [1, 1, 1],
+            color: '#777777',
+            material: 'steel',
+            massKg: 80,
+            breach: { minimumStrength: 0.1, durability: 100_000 },
+            power: { device: SUN, fuelLitres: 0, enabled: true },
+          },
           {
             id: LATE,
             name: LATE,
@@ -119,7 +136,10 @@ const content: Registry = overlayContent(
             power: { device: LATE, fuelLitres: 0, enabled: false },
           },
         ],
-        powerDevices: [{ id: LATE, kind: 'consumer', priority: 5, demandWatts: 900 }],
+        powerDevices: [
+          { id: LATE, kind: 'consumer', priority: 5, demandWatts: 900 },
+          { id: SUN, kind: 'solar', priority: 0, outputWatts: { night: 0, dawn: SUN_WATTS, day: SUN_WATTS, dusk: 0 } },
+        ],
       },
     },
   ],
@@ -136,7 +156,9 @@ const bench = ({
   pieces = [stove],
   extra = [],
   litres,
+  startAt,
 }: {
+  startAt?: number;
   restore?: SaveSnapshot;
   pieces?: ReturnType<typeof piece>[];
   extra?: PlacedPowerDevice[];
@@ -159,6 +181,7 @@ const bench = ({
     recipes: [ROAST, FIRE_MILL, SMELT],
     pieces,
     extra,
+    ...(startAt === undefined ? {} : { startAt }),
   });
   const { session } = made;
   const { inventory } = session;
@@ -230,8 +253,8 @@ const watts = (type: string) => {
   return spec.demandWatts;
 };
 /** The plant run from its battery alone, so that what is drawn can be read from it. */
-const onBattery = (options: Parameters<typeof bench>[0] = {}) => {
-  const f = bench({ ...options, extra: [cell, ...(options.extra ?? [])] });
+const onBattery = ({ stored = 1, ...options }: Parameters<typeof bench>[0] & { stored?: number } = {}) => {
+  const f = bench({ ...options, extra: [{ ...cell, stored }, ...(options.extra ?? [])] });
   if (!options.restore) {
     f.press(generator, false);
     // The plant's lamp would draw from the battery too.
@@ -302,21 +325,49 @@ describe('a recipe that needs heat alone', () => {
     f.run(ROAST_SECONDS + UNIT);
     expect(f.planks()).toBe(1);
   });
+
+  it('is done when its last moments are credited in fractions of a second', () => {
+    const f = bench();
+    const units = ROAST_SECONDS / UNIT + 1;
+    f.light(units);
+    f.start(ROAST);
+    f.endWithFire(units);
+    f.run(f.work().duration - 1);
+    for (let step = 0; step < 100 && f.planks() === 0; step += 1) {
+      f.run(0.01);
+      f.session.inventory.settlePower();
+    }
+    f.run(UNIT);
+    expect(f.planks()).toBe(1);
+  });
 });
 
 describe('what a refusal for heat says', () => {
-  it('tells no fire hot enough from one that is not lit', () => {
+  it('tells no source from one too weak and from one that is not lit', () => {
     const none = bench({ pieces: [] });
-    expect(none.session.crafting.start(ROAST)).toMatchObject({ key: 'heatNotInReach' });
+    expect(none.session.crafting.start(SMELT)).toMatchObject({ key: 'heatNotInReach' });
+
+    const weak = bench();
+    expect(weak.session.crafting.start(SMELT)).toMatchObject({ key: 'heatTooWeak' });
 
     const cold = bench();
     expect(cold.session.crafting.start(ROAST)).toMatchObject({ key: 'heatNotLit' });
   });
 
+  it('calls a fire that has burnt out, but is not yet settled, not lit', () => {
+    const f = bench();
+    f.light(1);
+    // Past the fire's end and short of the next tick that would settle it.
+    f.run(UNIT + 2);
+    expect(f.session.entities.atOrigin(stove.pos)!.fire?.lit).toBe(true);
+    const status = requirementStatus(content.recipes.get(ROAST)!, f.session.reach(), f.session.character);
+    expect(status.heatRefusal).toMatchObject({ key: 'heatNotLit' });
+  });
+
   it('counts no lower fire towards a hotter one', () => {
     const low = bench();
     low.light(5);
-    expect(low.session.crafting.start(SMELT)).toMatchObject({ key: 'heatNotInReach' });
+    expect(low.session.crafting.start(SMELT)).toMatchObject({ key: 'heatTooWeak' });
 
     const both = bench({ pieces: [stove, piece(KILN, [6, 1, 4])] });
     both.light(5);
@@ -436,6 +487,49 @@ describe('a job that needs both heat and a powered machine', () => {
     f.endWithFire(units);
     f.run(MILL_SECONDS + UNIT);
     expect(f.planks()).toBe(1);
+  });
+
+  it.each([
+    { supply: 'only after the fire is out', units: 8 },
+    { supply: 'while the fire still burns', units: 12 },
+  ])('counts only the time it had both, with the supply lost and back $supply by itself', ({ units }) => {
+    // The battery runs dry under the work, and the panel takes over at dawn.
+    const stored = 0.05;
+    const spec = content.powerDevices.get(batteryType)!;
+    if (spec.kind !== 'battery') {
+      throw new Error('Not a battery');
+    }
+    const { dawn } = dayPhaseAt(BASE_DAY_CYCLE, 0);
+    const span = 900;
+    // A game starts on a whole second, ten minutes short of dawn.
+    const f = onBattery({ stored, startAt: Math.round(dawn) - 600, extra: [device(SUN, [2, 1, 5], 'plant')] });
+    const battery = () => f.session.power!.network.snapshot().devices.find((entry) => entry.type === batteryType)!;
+    f.light(units);
+    f.start(FIRE_MILL);
+    const dryAfter = ((battery().storedMicrojoules / 1_000_000) * spec.dischargeEfficiency) / watts(MACHINE);
+    const dawnAfter = dawn - f.session.sim.calendar;
+    // One advance of the network over the whole span, so nothing looks at the job in between.
+    f.session.power!.network.advance(simTimestamp(f.session.sim.time + span / f.session.sim.clock.ratio));
+
+    const both = Math.max(0, units * UNIT - dawnAfter);
+    expect(f.elapsed()).toBeCloseTo(dryAfter + both, 1);
+    const charged = (SUN_WATTS * (span - dawnAfter) - watts(MACHINE) * both) * spec.chargeEfficiency;
+    expect(battery().storedMicrojoules / 1_000_000).toBeCloseTo(charged, -1);
+  });
+
+  it('keeps and charges for the work done when its last-unit stove is destroyed between ticks', () => {
+    const f = onBattery();
+    f.light(1);
+    f.start(FIRE_MILL);
+    const tick = f.session.sim.clock.ratio;
+    f.run(3 * tick);
+    const before = f.elapsed();
+    f.run(tick / 2);
+    const target = f.session.entities.atOrigin(stove.pos)!;
+    expect(f.session.bashFurniture(target, { strength: 100, kind: 'blunt' })).toBe('ruined');
+
+    expect(f.elapsed()).toBeCloseTo(before + tick / 2, 2);
+    expect(drawn(f)).toBeCloseTo(watts(MACHINE) * f.elapsed(), -1);
   });
 
   it('comes back from a save made within a step the fire ends in', async () => {
