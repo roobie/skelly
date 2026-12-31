@@ -73,6 +73,7 @@ import {
   itemAt,
   itemStackLimit,
   liftOf,
+  loadBundle,
   type Placed,
   type PlacedState,
   repairCeiling,
@@ -84,6 +85,8 @@ import {
   snapshotItem,
   snapshotPlaced,
   stackRoom,
+  takesBothHands,
+  tooHeavyForHands,
   weightOf,
 } from './items.ts';
 import {
@@ -706,6 +709,8 @@ export class Inventory {
   }) => string | undefined = () => undefined;
   /** Where a pile put down in a block comes to rest, or undefined with nowhere to land; the game sets it. */
   landing: (pos: Vec3) => Vec3 | undefined = (pos) => pos;
+  /** Whether a block is on or under a standing vehicle, where a cargo space is never put down; the game sets it. */
+  underVehicle: (pos: Readonly<Vec3>) => boolean = () => false;
   /** The block a drop is made from, at the player's feet; the game sets it. */
   dropFeet: () => Vec3 | undefined = () => undefined;
   /** Where the actor stands, in blocks; the game sets it. Undefined means no side is known. */
@@ -1167,8 +1172,64 @@ export class Inventory {
     const root = this.rootOf(from, lookup);
     return (
       heldInPlace(this.registry, item, from, root) ??
-      (this.inJobPart(root) ? coreMessage(this.registry, 'inWork') : undefined)
+      (this.inJobPart(root) ? coreMessage(this.registry, 'inWork') : undefined) ??
+      (this.inHeldLoad(item) ? coreMessage(this.registry, 'setLoadDown') : undefined)
     );
+  }
+
+  /** What a load in the hands holds, which stays in it until it is set down. */
+  private heldLoadContents(): Set<Item> {
+    const loads = Object.fromEntries(
+      Object.entries(this.hands).filter(([, held]) => held && loadBundle(this.registry, held)),
+    );
+    const roots = new Set<Item>(Object.values(loads));
+    const tree = walkItemTree(itemRoots<Item, Pile, BlockEntity>({ hands: loads, worn: {}, piles: [], entities: [] }));
+    return new Set([...tree].map(({ item }) => item).filter((item) => !roots.has(item)));
+  }
+
+  inHeldLoad(item: Item): boolean {
+    return this.heldLoadContents().has(item);
+  }
+
+  /**
+   * Why nothing goes into `item`: it is, or is held in, a cargo space that is off its vehicle. Every way of adding to a
+   * container, a vessel or a device asks here.
+   */
+  takesNothing(
+    item: Item,
+    lookup: (item: Item) => Location | undefined = (owned) => this.locate(owned),
+  ): string | undefined {
+    for (let around: Item | undefined = item; around; ) {
+      const at = lookup(around);
+      if (at && at.kind !== 'vehicle' && defOf(this.registry, around.type).vehicle?.cargoSpace) {
+        return coreMessage(this.registry, 'takesNothingOffVehicle');
+      }
+      around = at && 'owner' in at ? at.owner : undefined;
+    }
+    return undefined;
+  }
+
+  private targetTakesNothing(target: Target): string | undefined {
+    return target.kind === 'pocket' ? this.takesNothing(target.owner) : undefined;
+  }
+
+  /** Why `item` can't go into a container, for what either is as a cargo space off its vehicle. */
+  private looseCargoRefusal(item: Item, target: Target): string | undefined {
+    const stowed = target.kind !== 'pile' && loadBundle(this.registry, item);
+    return this.targetTakesNothing(target) ?? (stowed ? coreMessage(this.registry, 'loadNotStowed') : undefined);
+  }
+
+  /** Why an item can't leave where it is, or can't go into the target whatever room it has. */
+  private moveEndsRefusal(item: Item, from: Location, target: Target): string | undefined {
+    return this.heldRefusal(item, from) ?? this.targetTakesNothing(target);
+  }
+
+  /** Why a cargo space itself can't be handled onto or off a vehicle. */
+  private handledCargoRefusal(item: Item): string | undefined {
+    if (defOf(this.registry, item.type).vehicle?.cargoSpace && !item.cargo) {
+      return coreMessage(this.registry, 'partDoesNotFit');
+    }
+    return tooHeavyForHands(this.registry, item) ? coreMessage(this.registry, 'loadTooHeavy') : undefined;
   }
 
   /** Engine validation text names internals, so a rejected build is refused with the operation's content line. */
@@ -1269,6 +1330,7 @@ export class Inventory {
     if (refusal) {
       return refusal;
     }
+    this.forgetEmptiedSize(item);
     if (placement.merge) {
       this.mergeStack(placement.merge, item);
     } else {
@@ -1358,9 +1420,9 @@ export class Inventory {
     if (!(vehicle && item && service)) {
       return coreMessage(this.registry, 'gone');
     }
-    const moving = this.movingRefusal(vehicleId);
-    if (moving) {
-      return moving;
+    const refusal = this.movingRefusal(vehicleId) ?? this.handledCargoRefusal(item);
+    if (refusal) {
+      return refusal;
     }
     if (
       !validVehicleWorkPlacement(target) ||
@@ -1788,8 +1850,7 @@ export class Inventory {
 
   /** Items in hand or worn, with what they carry: the ones a tool job can use, in definition-id order so the pick is stable. */
   carriedTools(): Item[] {
-    return [...this.items()]
-      .filter(({ path }) => path.startsWith('inventory.hands.') || path.startsWith('inventory.worn.'))
+    return this.carriedTree()
       .map(({ item }) => item)
       .sort((a, b) => compareCodeUnits(a.type, b.type));
   }
@@ -2143,9 +2204,12 @@ export class Inventory {
 
   /** Items held or worn, with everything inside them. */
   carriedTree() {
-    return walkItemTree(
-      itemRoots<Item, Pile, BlockEntity>({ hands: this.hands, worn: this.worn, piles: [], entities: [] }),
-    );
+    const shut = this.heldLoadContents();
+    return [
+      ...walkItemTree(
+        itemRoots<Item, Pile, BlockEntity>({ hands: this.hands, worn: this.worn, piles: [], entities: [] }),
+      ),
+    ].filter(({ item }) => !shut.has(item));
   }
 
   carriedByUid(uid: number): Item | undefined {
@@ -2211,6 +2275,10 @@ export class Inventory {
       return 'inaccessible';
     }
     return undefined;
+  }
+
+  private liquidReceiverRefusal(item: Item): LiquidTransferRefusal | undefined {
+    return this.liquidEndpointRefusal(item) ?? (this.takesNothing(item) ? 'inaccessible' : undefined);
   }
 
   /**
@@ -2302,7 +2370,7 @@ export class Inventory {
         if (!plan.ok) {
           return { ...plan, liquid: amount.liquid };
         }
-        const reason = this.liquidEndpointRefusal(item!);
+        const reason = this.liquidReceiverRefusal(item!);
         if (reason) {
           return { ok: false, reason, liquid: amount.liquid };
         }
@@ -2397,8 +2465,8 @@ export class Inventory {
       return plan;
     }
     const reason = this.transferEndpointRefusal(source!) ?? this.transferEndpointRefusal(receiver!);
-    if (reason) {
-      return { ok: false, reason };
+    if (reason || this.takesNothing(receiver!)) {
+      return { ok: false, reason: reason ?? 'inaccessible' };
     }
     if (this.accessRefusal(this.placeOf(this.locate(source!)!), this.placeOf(this.locate(receiver!)!))) {
       return { ok: false, reason: 'inaccessible' };
@@ -2481,7 +2549,7 @@ export class Inventory {
     if (!from) {
       return coreRefusal(this.registry, 'gone');
     }
-    const held = this.heldRefusal(item, from);
+    const held = this.moveEndsRefusal(item, from, target);
     if (held) {
       return refuse(held);
     }
@@ -2573,11 +2641,20 @@ export class Inventory {
     if (this.inJobPart(this.targetPlace(target))) {
       return refuse(coreMessage(this.registry, 'inWork'));
     }
+    const shut = this.targetTakesNothing(target);
+    if (shut) {
+      return refuse(shut);
+    }
     switch (target.kind) {
       case 'face':
         return this.facePlacement(item, target.anchor, item.count);
-      case 'hand':
-        return this.hands[target.side] ? refuse('full') : { ok: true, durationSimSeconds: 0 };
+      case 'hand': {
+        if (this.hands[target.side]) {
+          return refuse('full');
+        }
+        const grip = this.loadGripRefusal(item, this.hands[other(target.side)]);
+        return grip ? refuse(grip) : { ok: true, durationSimSeconds: 0 };
+      }
       case 'worn': {
         const slot = wornSlotOf(this.registry, item);
         return slot && !this.worn[slot] && !this.wearRefusal(slot, item)
@@ -2998,7 +3075,10 @@ export class Inventory {
     }
     for (const item of outputs) {
       let found = false;
-      for (const pos of landings) {
+      const open = defOf(this.registry, item.type).vehicle?.cargoSpace
+        ? landings.filter((pos) => !this.underVehicle(pos))
+        : landings;
+      for (const pos of open) {
         const placed = this.pilePlacements(pos).filter(({ item: existing }) => existing !== work);
         const spot = this.reserveSpot(grids, pileKey(pos), { size: PILE_GRID, placed }, item);
         if (spot) {
@@ -3983,7 +4063,8 @@ export class Inventory {
   }
 
   private quickbarOriginOf(item: Item, from: Location): TargetState | undefined {
-    if (bodyKit(from)) {
+    // Nothing can go back into a cargo space off its vehicle, so it is no place to return to.
+    if (bodyKit(from) || (from.kind === 'pocket' && this.takesNothing(from.owner))) {
       return undefined;
     }
     if (from.kind === 'hand') {
@@ -4022,12 +4103,24 @@ export class Inventory {
     return conflict ? refuse(conflict) : { ok: true, durationSimSeconds: 0 };
   }
 
+  /**
+   * The grip rules for a hand something is added to, which bind only where a load is concerned: an addition states what
+   * is held, and only a move asks whether the hands could get there.
+   */
+  private loadGripRefusal(item: Item, otherHeld: Item | undefined): string | undefined {
+    const loaded = loadBundle(this.registry, item) || (otherHeld && loadBundle(this.registry, otherHeld));
+    return loaded ? this.handPairRefusal(item, otherHeld) : undefined;
+  }
+
   private handPairRefusal(item: Item, otherHeld: Item | undefined): string | undefined {
+    if (tooHeavyForHands(this.registry, item)) {
+      return coreMessage(this.registry, 'loadTooHeavy');
+    }
     const busy = otherHeld && otherHeld !== item;
-    if (busy && defOf(this.registry, otherHeld.type).twoHanded) {
+    if (busy && takesBothHands(this.registry, otherHeld)) {
       return coreMessage(this.registry, 'otherNeedsBothHands', { item: this.name(otherHeld).toLowerCase() });
     }
-    if (busy && defOf(this.registry, item.type).twoHanded) {
+    if (busy && takesBothHands(this.registry, item)) {
       return coreMessage(this.registry, 'needsBothHands');
     }
     return undefined;
@@ -4152,6 +4245,7 @@ export class Inventory {
       held = target.owner.pockets ?? [];
     }
     const admission =
+      this.looseCargoRefusal(item, target) ??
       this.admissionRefusal(item, container, { held, count, leaving }) ??
       this.slotAdmissionRefusal(item, target, count, leaving);
     if (admission) {
@@ -4377,7 +4471,15 @@ export class Inventory {
 
   private consumeItem(item: Item, count: number): boolean {
     const at = this.locate(item);
-    return !(at && this.inJobPart(this.rootOf(at))) && this.useUp(item, count);
+    return !((at && this.inJobPart(this.rootOf(at))) || this.inHeldLoad(item)) && this.useUp(item, count);
+  }
+
+  /** An emptied cargo space off its vehicle forgets its size, and with it its pocket. */
+  private forgetEmptiedSize(space: Item): void {
+    if (space.cargo && !loadBundle(this.registry, space) && !this.vehicles.fittingOf(space)) {
+      Reflect.deleteProperty(space, 'cargo');
+      Reflect.deleteProperty(space, 'pockets');
+    }
   }
 
   /**
@@ -4526,6 +4628,7 @@ export class Inventory {
         const grid = from.owner.pockets![from.pocket]!;
         grid.splice(grid.indexOf(from.placed), 1);
         this.slotChanged(from.owner, from.pocket);
+        this.forgetEmptiedSize(from.owner);
         return;
       }
       case 'furniture': {
@@ -4788,6 +4891,44 @@ const expandVehicles = (
   return { state: { ...saved, instances }, factories };
 };
 
+/** Where a cargo space off its vehicle can be while it holds something. */
+const BUNDLE_PLACES: ReadonlySet<Location['kind']> = new Set([
+  'hand',
+  'pile',
+  'vehicleWork',
+  // A part a job holds, and a pile rubble came down on.
+  'work',
+  'buried',
+  'pendingPile',
+  'bodyCarry',
+  'actorCarry',
+]);
+
+/** A cargo space off its vehicle has a size exactly while it holds something, and then is one bundle. */
+const assertLooseCargo = (
+  registry: Registry,
+  state: InventoryState,
+  item: ItemState,
+  place: Location['kind'],
+): void => {
+  if (!defOf(registry, item.type).vehicle?.cargoSpace || place === 'vehicle') {
+    return;
+  }
+  const loaded = loadBundle(registry, item) !== undefined;
+  if (loaded !== (item.cargo !== undefined)) {
+    throw new Error('A cargo space off its vehicle has a size only while it holds something');
+  }
+  if (!loaded) {
+    return;
+  }
+  if (!BUNDLE_PLACES.has(place)) {
+    throw new Error('A loaded cargo space cannot be stowed');
+  }
+  if (place === 'hand' && (Object.keys(state.hands).length > 1 || tooHeavyForHands(registry, item))) {
+    throw new Error('A loaded cargo space takes both hands and no more than they can carry');
+  }
+};
+
 const validateInventoryTree = (
   registry: Registry,
   state: InventoryState,
@@ -4853,6 +4994,7 @@ const validateInventoryTree = (
     const container =
       item.cargo && def.vehicle?.cargoSpace ? cargoGrid(item.cargo, def.vehicle.cargoSpace) : def.container;
     pockets(item.type, item.pockets, container?.pockets, def.container);
+    assertLooseCargo(registry, state, item, location.kind);
     if (defOf(registry, item.type).workInProgress && !item.work) {
       throw new Error('Missing craft work payload');
     }

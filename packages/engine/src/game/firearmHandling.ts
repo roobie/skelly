@@ -1051,7 +1051,7 @@ export class FirearmMechanics {
     while (location?.kind === 'pocket') {
       location = this.inventory.locate(location.owner);
     }
-    return location?.kind === 'hand' || location?.kind === 'worn';
+    return (location?.kind === 'hand' || location?.kind === 'worn') && !this.inventory.inHeldLoad(item);
   }
 
   private heldMagazineFed(): Item | undefined {

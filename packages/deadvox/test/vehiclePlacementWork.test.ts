@@ -329,6 +329,7 @@ describe('placement-carrying vehicle commands', () => {
       id: 'fixture_structure',
       vehicle: { ...floor.vehicle!, capabilities: ['structure'] },
     });
+    items.set('fixture_load', { ...floor, id: 'fixture_load', size: [1, 1], vehicle: undefined });
     const cargo = items.get('cargo_space')!;
     items.set(cargo.id, {
       ...cargo,
@@ -364,6 +365,8 @@ describe('placement-carrying vehicle commands', () => {
       runtime.sim.scheduler.advance(duration + 1);
       outputOwner();
     };
+    // Off the vehicle only a loaded one keeps its size, so it has one to be fitted again by.
+    expect(inventory.add(inventory.create('fixture_load', 1), { kind: 'pocket', owner: part, pocket: 0 })).toBe(true);
     work('remove', original);
     expect(inventory.locate(part)?.kind).toBe('pile');
     const listed = legalAddonPlacements(inventory.registry, part, inventory.vehicles.get(hatchback)!);

@@ -9,7 +9,7 @@ import { claimed } from './capabilities.ts';
 import { dominantSide, offSide } from './character.ts';
 import { coreMessage } from './coreText.ts';
 import type { HandHold, HandSide, Inventory } from './inventory.ts';
-import { defOf, type Item } from './items.ts';
+import { type Item, takesBothHands } from './items.ts';
 import { type Body, CONTACT_SKIN } from './physics.ts';
 import type { Facing } from './templates.ts';
 
@@ -216,7 +216,7 @@ export class LadderHold implements HandHold {
   }
 
   private bothHands(item: Item): boolean {
-    return this.on && defOf(this.options.inventory.registry, item.type).twoHanded === true;
+    return this.on && takesBothHands(this.options.inventory.registry, item);
   }
 
   /**

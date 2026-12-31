@@ -94,8 +94,10 @@ export {
   type Item,
   ItemFactory,
   type ItemState,
+  itemSize,
   type Placed,
   repairCeiling,
+  takesBothHands,
   typeWeightGrams,
   weightOf,
 } from './core/items.ts';

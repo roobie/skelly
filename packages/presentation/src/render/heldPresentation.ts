@@ -6,7 +6,7 @@ import {
   mountedArmSegments,
   type Registry,
 } from '@skelly/engine/content';
-import { defOf, type HandSide, type Item } from '@skelly/engine/inventory';
+import { defOf, type HandSide, type Item, takesBothHands } from '@skelly/engine/inventory';
 import {
   type AimFrame,
   type HandPose,
@@ -341,7 +341,7 @@ export class HeldPresentation {
     const model = def.model === undefined ? undefined : this.registry.models.get(def.model);
     const heldAt: Vec3 =
       def.heldDisplay === undefined
-        ? heldGripOffset({ side, twoHanded: Boolean(def.twoHanded), model, holds: this.figure.holds })
+        ? heldGripOffset({ side, twoHanded: takesBothHands(this.registry, item), model, holds: this.figure.holds })
         : this.mirror(side, this.figure.holds.display);
     const held = new Group();
     held.name = `held-item-${side}`;
@@ -361,7 +361,7 @@ export class HeldPresentation {
     this.addArm(side, heldAt, model?.hands?.firing.pose ?? (this.displayPalms.has(side) ? 'open' : 'holding'), {
       ...(model?.hands ? { hold: heldHoldFrame(model, side, 'firing') } : {}),
     });
-    if (def.twoHanded) {
+    if (takesBothHands(this.registry, item)) {
       this.addSupport(side, heldAt, model, held);
     }
     return held;

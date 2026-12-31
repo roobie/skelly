@@ -1440,6 +1440,10 @@ export const ItemSchema = strictObject({
           handlingSimSeconds: SimSeconds,
           /** Why its pocket may be wider than the inventory width tuning allows. */
           wideReason: optional(pipe(string(), nonEmpty('must not be empty'))),
+          /** The footprint one has off a vehicle while it holds something (`loadBundle`). */
+          loadedSize: Area,
+          /** The most it weighs, holdings included, and still comes off or goes onto a vehicle by hand. */
+          handLimitKg: Positive,
         }),
       ),
     }),

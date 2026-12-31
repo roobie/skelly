@@ -14,6 +14,7 @@ import { vehicleOffers } from '@skelly/presentation/internal/ui/vehicleActions.t
 import { contentLookup } from '@skelly/presentation/ui';
 import { describe, expect, it } from 'vitest';
 import { baseRegistry } from './baseRegistry.ts';
+import { fitCargo } from './cargoFitSupport.ts';
 import { BASE_CLOCK } from './dayPhaseFixture.ts';
 import {
   blockId,
@@ -25,6 +26,7 @@ import {
   type Runtime,
   scale,
 } from './snapshotTestSupport.ts';
+import { terrainDestruction } from './vehicleLyingSupport.ts';
 import { listedVehicle } from './vehicleSitesSupport.ts';
 
 const mount = 'held_mount';
@@ -142,8 +144,13 @@ const placeFloor = (runtime: Runtime) => {
 };
 
 /** A vehicle parked beside the player, clear of the feet so things can land there, and the player's hands empty. */
-const stage = ({ blueprint = 'hatchback', absent = [] as string[] } = {}) => {
-  const runtime = createRuntime(undefined, false, undefined, { registry, spawn });
+const stage = ({ blueprint = 'hatchback', absent = [] as string[], asInPlay = false } = {}) => {
+  const runtime = createRuntime(undefined, false, undefined, {
+    registry,
+    spawn,
+    // A removal's part is laid by the world's own transfer, not put at the feet.
+    ...(asInPlay && { terrainDestruction }),
+  });
   placeFloor(runtime);
   const { inventory } = runtime;
   for (const held of [inventory.hands.left, inventory.hands.right]) {
@@ -695,6 +702,91 @@ describe('the part under work', () => {
     started(taken.runtime, taken.id, driver);
     taken.runtime.sim.actions.stop();
     expect(taken.runtime.session.seat.sit(taken.id)).toBe('inWork');
+  });
+});
+
+describe('a loaded cargo space', () => {
+  const fittingId = 'fixture_cargo';
+  /** A box van with a loaded space of the player's own, and the plans that take it off and put it back. */
+  const loadedVan = () => {
+    const { runtime, id } = stage({ blueprint: 'box_van', absent: ['box_cargo'], asInPlay: true });
+    const { inventory } = runtime;
+    const space = fitCargo(inventory, id, [2, 2, 2]);
+    if (!inventory.add(inventory.create(fillerType), { kind: 'pocket', owner: space, pocket: 0 })) {
+      throw new Error('Fixture load did not fit');
+    }
+    const at = vehicleOf(runtime, id).fittings.find((fitting) => fitting.id === fittingId)!;
+    const target = { id: fittingId, ...copyVehicleWorkPlacement(at) };
+    const plan = (operation: 'fit' | 'remove') => ({
+      kind: 'partService' as const,
+      site: { kind: 'vehicle' as const, vehicleId: id, target },
+      operation,
+      part: space.type,
+      ...(operation === 'fit' && { spare: space }),
+      timeGameMinutes: inventory.vehiclePlacementService(id, target, space.uid)!.timeGameMinutes,
+    });
+    return { runtime, inventory, id, space, plan };
+  };
+  type Van = ReturnType<typeof loadedVan>;
+  /** Every block of the laid floor that lies clear of all vehicles, filled until nothing more goes in. */
+  const fillOpenGround = ({ inventory }: Van['runtime'], around: readonly (readonly [number, number, number])[]) => {
+    for (const spot of around.filter((pos) => !inventory.underVehicle(pos))) {
+      let filled = true;
+      while (filled) {
+        filled = inventory.add(inventory.create('wheel_205_55r16'), { kind: 'pile', pos: [...spot] });
+      }
+    }
+  };
+  const floorAround = (): [number, number, number][] => {
+    const cells: [number, number, number][] = [];
+    for (let dx = -6; dx <= 6; dx++) {
+      for (let dz = -6; dz <= 6; dz++) {
+        cells.push([Math.floor(spawn[0]) + dx, Math.floor(spawn[1]), Math.floor(spawn[2]) + dz]);
+      }
+    }
+    return cells;
+  };
+  const pileOf = (runtime: Runtime, item: Item) => {
+    const at = whereIs(runtime, item);
+    if (at?.kind !== 'pile') {
+      throw new Error('The space is not on the ground');
+    }
+    return at.pile.pos;
+  };
+
+  it('comes off clear of the finished vehicle, and is refused before any time with no such ground', () => {
+    const van = loadedVan();
+    const { runtime, space, plan, id } = van;
+    expect(runtime.sim.actions.beginCraft(plan('remove'))).toBeUndefined();
+    runFor(runtime, jobOn(runtime, id)!, 1);
+    expect(runtime.inventory.underVehicle(pileOf(runtime, space))).toBe(false);
+
+    const blocked = loadedVan();
+    fillOpenGround(blocked.runtime, floorAround());
+    expect(floorAround().some((pos) => blocked.inventory.underVehicle(pos))).toBe(true);
+    expect(blocked.runtime.sim.actions.beginCraft(blocked.plan('remove'))).toBe(coreMessage(registry, 'noGroundRoom'));
+    expect(jobOn(blocked.runtime, blocked.id)).toBeUndefined();
+    expect(fitted(blocked.runtime, blocked.id, fittingId)).toBe(blocked.space);
+  });
+
+  it('stays in a cancelled fit rather than land under the vehicle', () => {
+    const van = loadedVan();
+    const { runtime, inventory, space, plan, id } = van;
+    const fit = plan('fit');
+    expect(runtime.sim.actions.beginCraft(plan('remove'))).toBeUndefined();
+    runFor(runtime, jobOn(runtime, id)!, 1);
+    expect(runtime.sim.actions.beginCraft(fit)).toBeUndefined();
+    const work = jobOn(runtime, id)!;
+    runtime.sim.actions.stop();
+
+    // A spot the drop would take, said to be under a vehicle, with every other one full.
+    const [under, ...others] = dropSpots(inventory.dropFeet()!);
+    const standing = inventory.underVehicle;
+    inventory.underVehicle = (pos) => standing(pos) || pos.every((value, axis) => value === under![axis]);
+    fillOpenGround(runtime, others);
+    expect(cancel(runtime, work)).toBe(coreMessage(registry, 'noGroundRoom'));
+    expect(jobOn(runtime, id)).toBe(work);
+    expect(work.work!.components).toEqual([space]);
   });
 });
 

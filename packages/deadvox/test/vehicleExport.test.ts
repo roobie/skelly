@@ -306,19 +306,20 @@ describe('vehicle export contract', () => {
   const bare = { ...battery, id: 'fixture_cell', parts: { body: { massKg: 1, centreOfMass: [0, 0, 0] } } };
   const solidAxle = { kind: 'solid', articulationMetres: 0.3, springTrackMetres: 1 };
   const antiRoll = { stiffnessNewtonsPerMetre: 1, dampingNewtonSimSecondsPerMetre: 1 };
+  const cargoSpace = { handlingSimSeconds: 1, loadedSize: [1, 1], handLimitKg: 1 };
   // Each row names the path its issue must point at, so a refusal can't pass for another reason.
   const refusals: [string, object, string][] = [
     ['an unsupported capability', modPart('fixture_cell', ['teleport']), '.vehicle.capabilities[0]'],
     [
       'cargo without an add-on face requirement',
-      modPart('fixture_cell', ['storage'], undefined, { cargoSpace: { handlingSimSeconds: 1 } }),
+      modPart('fixture_cell', ['storage'], undefined, { cargoSpace }),
       '.vehicle.addon',
     ],
     [
       'cargo with a pocket of its own',
       (() => {
         const space = modPart('fixture_cell', ['storage'], undefined, {
-          cargoSpace: { handlingSimSeconds: 1 },
+          cargoSpace,
           addon: { requires: 'load_floor' },
         });
         const container = { pockets: [{ grid: [2, 2], handlingSimSeconds: 1 }] };

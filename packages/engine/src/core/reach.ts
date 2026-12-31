@@ -427,6 +427,7 @@ export const reach = (player: ReachPlayer): ReachSnapshot => {
   });
   for (const { item, location } of walkItemTree(roots)) {
     if (
+      inventory.inHeldLoad(item) ||
       location.kind === 'vehicle' ||
       location.kind === 'work' ||
       location.kind === 'pieceWork' ||

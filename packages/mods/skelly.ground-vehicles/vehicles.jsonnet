@@ -1464,6 +1464,8 @@ local cabOverBeam(wheel, arch) = {
         cargoSpace: {
           handlingSimSeconds: 1.2,
           wideReason: 'A cargo space is as wide as the floor it covers, not a carried bag.',
+          loadedSize: pileSize,
+          handLimitKg: 30,
         },
       },
     },

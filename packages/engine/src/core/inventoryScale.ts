@@ -92,4 +92,6 @@ export const rolledFitIssue = (registry: Registry, furniture: FurnitureDef, tabl
 
 /** Dropping puts an item in a floor pile, so every item has to fit one. */
 export const pileFitIssue = (item: ItemDef, pile: GridSize): string | undefined =>
-  sizeFits(item.size, pile) ? undefined : 'footprint is larger than a floor pile';
+  [item.size, item.vehicle?.cargoSpace?.loadedSize].every((size) => !size || sizeFits(size, pile))
+    ? undefined
+    : 'footprint is larger than a floor pile';

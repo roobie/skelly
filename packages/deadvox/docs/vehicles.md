@@ -473,6 +473,24 @@ costs performance, the cost is what gets solved.
   so another box starts in neutral. See `packages/engine/src/core/vehiclePartJob.ts`, `partServiceRefusal`, and
   `packages/engine/src/core/vehicleInstances.ts`, `forgetEngineState` and `forgetGearState`.
 
+### A cargo space off the vehicle
+
+Off its vehicle a cargo space is for moving a load, not for storing one, or it would be a bigger bag than any bag.
+
+- **Nothing goes in**, empty or loaded, by any route, and nor into what it holds. The inventory that owns items decides
+  this, so no command or screen can differ (`packages/engine/src/core/inventory.ts`, `takesNothing`).
+- **Empty, it has no size of its own** and is a small item with no pocket, the same as a fresh one.
+- **Loaded, it is one bundle** that keeps its grid and contents as they were. It takes both hands and a large room on
+  the ground, and goes into nothing and nobody's clothing. Its load can be unpacked on the ground, not out of the
+  hands, and the last thing out leaves the small empty item. Size and grip follow from the instance, so every reader
+  asks the same place (`packages/engine/src/core/items.ts`, `loadBundle`).
+- **The hands have a weight limit**, contents and fastenings together, set by content. Over it the space can't come off
+  a vehicle, be picked up or go onto one until it is lightened. Putting it down is never refused.
+- **It comes off clear of the finished vehicle**, never on or under it, and the work is refused before any time is spent
+  when no ground will take it, as is cancelling a fitting. A space that lands under a car could not be got at again.
+
+A save holding a space in a state these rules can't produce is refused.
+
 ### Parked vehicles hold level ground
 
 A parked vehicle holds a lot of its own, as a building does: its outline at the floor its wheels stand on, blended into
