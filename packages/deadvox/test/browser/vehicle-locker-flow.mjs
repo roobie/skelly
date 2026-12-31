@@ -874,7 +874,8 @@ const markOutSpace = async (page, output) => {
   await page.mouse.up();
   await page.waitForFunction(() => document.querySelectorAll('#crafting [data-plan-marked="yes"]').length === 6);
   if (output) {
-    await page.screenshot({ path: join(output, 'vehicle-cargo-plan.png') });  }
+    await page.screenshot({ path: join(output, 'vehicle-cargo-plan.png') });
+  }
   await parkCursorOn(page, start, { drawn: true });
   await page.evaluate(dispatchMenuPointerClick, { canvasSelector: '#view' });
   const fitted = await page.waitForFunction((item) => {

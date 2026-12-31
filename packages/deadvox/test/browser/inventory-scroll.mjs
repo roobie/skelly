@@ -12,12 +12,7 @@ import { holdAction, pressAction, tapAction } from './input-actions.mjs';
 import { dispatchMenuPointerMove } from './menu-pointer.mjs';
 import { browserStageUrl } from './stage-mode.mjs';
 import { createStageServer, listeningPort } from './stageServer.mjs';
-import {
-  vehicleCargoStart,
-  vehicleLockerFlow,
-  vehicleLockerStart,
-  vehicleMarkStart,
-} from './vehicle-locker-flow.mjs';
+import { vehicleCargoStart, vehicleLockerFlow, vehicleLockerStart, vehicleMarkStart } from './vehicle-locker-flow.mjs';
 import { waitForWorldLoaded } from './world-loading.mjs';
 
 /** @import { Locator, Page, ViewportSize } from 'playwright' */
