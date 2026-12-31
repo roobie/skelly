@@ -30,7 +30,7 @@ import { BLOCK_FOOTSTEP_FAMILY, footstepEventForBlock } from './footsteps.ts';
 import { liftableFurniture } from './furnitureMove.ts';
 import { FUSED_MASS_FIGURE_SEED, fusedMassCollisionEnvelope } from './fusedMassFigure.ts';
 import { guidanceIssues } from './guidance.ts';
-import { burnGameMilliseconds, takesAsFuel } from './heat.ts';
+import { burnGameMilliseconds, fitsFirebox } from './heat.ts';
 import { admitsType, holderRefusal } from './holders.ts';
 import {
   housingBlueprint,
@@ -902,18 +902,11 @@ const checkFurnitureHeat = (registry: Registry, furniture: FurnitureDef, report:
   if (furniture.door) {
     report('furniture', furniture.id, '.heatSource', 'a door is not a heat source');
   }
-  const grid = furniture.container?.pockets[source.pocket]?.grid;
-  if (!grid) {
+  if (!furniture.container?.pockets[source.pocket]?.grid) {
     report('furniture', furniture.id, '.heatSource.pocket', 'must name a grid pocket of this furniture');
     return;
   }
-  const [w, h] = grid;
-  const fits = [...registry.items.values()].some(
-    (item) =>
-      takesAsFuel(source, item) &&
-      ((item.size[0] <= w && item.size[1] <= h) || (item.size[1] <= w && item.size[0] <= h)),
-  );
-  if (!fits) {
+  if (![...registry.items.values()].some((item) => fitsFirebox(furniture, item))) {
     report('furniture', furniture.id, '.heatSource.fuels', 'no fuel of these kinds fits the firebox');
   }
 };

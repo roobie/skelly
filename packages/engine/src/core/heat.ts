@@ -23,6 +23,18 @@ type HeatSource = NonNullable<FurnitureDef['heatSource']>;
 export const takesAsFuel = (source: HeatSource, def: ItemDef): boolean =>
   def.fuel !== undefined && source.fuels.includes(def.fuel.kind);
 
+/** Whether the piece's firebox takes a unit of `def`: a kind it burns, small enough to go in. */
+export const fitsFirebox = (furniture: FurnitureDef, def: ItemDef): boolean => {
+  const source = furniture.heatSource;
+  const grid = source && furniture.container?.pockets[source.pocket]?.grid;
+  if (!(grid && takesAsFuel(source, def))) {
+    return false;
+  }
+  const [w, h] = grid;
+  const [iw, ih] = def.size;
+  return (iw <= w && ih <= h) || (ih <= w && iw <= h);
+};
+
 /** The firebox's fuel in the order it burns. A piece being worked on waits. */
 const queuedFuel = (inventory: Inventory, entity: BlockEntity): Item[] => {
   const source = inventory.entities.defOf(entity).heatSource!;
