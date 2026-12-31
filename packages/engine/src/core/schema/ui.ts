@@ -49,6 +49,18 @@ const UiScreenTextSchema = strictObject({
     litExact: ['gameMinutes', 'gameSeconds'],
     outExact: ['gameMinutes', 'gameSeconds'],
   }),
+  /** A processor's opened chamber and its two actions, each with its consequence; exact times show only there. */
+  process: slottedTable({
+    fire: [],
+    abort: [],
+    fireDetail: [],
+    abortDetail: [],
+    hint: [],
+    finished: [],
+    firing: ['gameMinutes', 'gameSeconds'],
+    part: ['count', 'name'],
+    charge: ['charge', 'result', 'gameMinutes', 'gameSeconds'],
+  }),
   /** A cold store's status detail, with its food rate as a share of the usual one. */
   coldStore: slottedTable({ detail: ['percent'] }),
   /** A consumer's supply, by `packages/engine/src/core/sitePower.ts`, `ConsumerSupply`. */
@@ -726,6 +738,7 @@ export const UiTuningSchema = strictObject({
     cabled: Name,
     barricaded: Name,
     reserved: Name,
+    firing: Name,
     fallsOnPlayer: Name,
     fallsOnOther: Name,
     nowhereToLand: Name,

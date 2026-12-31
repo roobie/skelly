@@ -252,6 +252,11 @@ export const ActionTextSchema = strictObject({
     firestarterSpent: Line,
     noFuel: Line,
     alreadyLit: Line,
+    notACharge: Line,
+    processUnknown: Line,
+    processSkill: Line,
+    chargeInUse: Line,
+    processRuined: Line,
   }),
   /** Labels in the held-item action menu whose wording does not depend on the item or wound. */
   itemActions: strictObject({ stripRound: Line, swing: Line, use: Line, openCan: Line, place: Line }),

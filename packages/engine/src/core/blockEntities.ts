@@ -2676,7 +2676,7 @@ export class BlockEntities {
    */
   /** A fired processor stays where it stands, whole, until its batch is over. */
   firingRefusal(entity: BlockEntity): string | undefined {
-    return entity.process ? claimed(this.registry.ui, 'interface')!.furnitureMoveMessages.reserved : undefined;
+    return entity.process ? claimed(this.registry.ui, 'interface')!.furnitureMoveMessages.firing : undefined;
   }
 
   useRefusal(entity: BlockEntity, asking?: Item): string | undefined {

@@ -1528,6 +1528,10 @@ export function createCommandRouter(ports: CommandRouterPorts): CommandRouter {
         const entity = entities.byUid(uid);
         return entity ? session.survival.setFire(entity, lit) : lines.common.gone;
       },
+      process: (uid, fire) => {
+        const entity = entities.byUid(uid);
+        return entity ? session.survival.setProcess(entity, fire, session.character) : lines.common.gone;
+      },
       place: (pos) => session.placeFurniture(pos),
       turn: () => session.turnFurniture(),
       tip: () => session.tipFurniture(),

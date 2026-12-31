@@ -13,6 +13,10 @@ export interface PowerControlPanel {
   readonly status?: string;
   /** What the status means for what the piece holds, on hover or focus. */
   readonly detail?: string;
+  /** Plain lines shown under the status. */
+  readonly lines?: readonly string[];
+  /** What pressing the button costs, on the button's own hover, focus and description. */
+  readonly consequence?: string;
   readonly label: string;
   readonly payload: ReplayActionPayload;
 }

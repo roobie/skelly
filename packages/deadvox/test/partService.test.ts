@@ -80,6 +80,7 @@ const command = (runtime: Runtime, payload: ReplayActionPayload) => {
     lift: unexpected,
     useFurniture: unexpected,
     fire: unexpected,
+    process: unexpected,
     slide: unexpected,
     place: unexpected,
     turn: unexpected,

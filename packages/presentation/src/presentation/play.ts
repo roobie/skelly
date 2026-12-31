@@ -262,6 +262,7 @@ import { playReadout } from '../ui/playReadout.ts';
 import { pourHint } from '../ui/pourHint.ts';
 import { powerControlPanel } from '../ui/powerControlPanel.ts';
 import { primaryActionHint } from '../ui/primaryActionHint.ts';
+import { processControlPanel, processHint } from '../ui/processPanel.ts';
 import { mountReading } from '../ui/reading.ts';
 import { renderRest, type WaitViewAction } from '../ui/rest.ts';
 import { contentLookup, type SaveController } from '../ui/saveController.ts';
@@ -1880,7 +1881,9 @@ const startPlayWith = (
     activeFind: () => (screen.activeTab === 'crafting' ? craftPanel.find() : undefined),
     charger: (entity) => chargerPanel(entity, session.power, session.reach()),
     powerControl: (entity) =>
-      powerControlPanel(entity, session.power, inventory) ?? fireControlPanel(entity, inventory),
+      powerControlPanel(entity, session.power, inventory) ??
+      fireControlPanel(entity, inventory) ??
+      processControlPanel(entity, inventory, session.character.knownRecipes),
     housingFaults: (entity) => housingFaults(registry, entity, session.power),
     chargerRevision: () => Math.floor(sim.time),
     pictures: view.pictures,
@@ -3867,7 +3870,7 @@ const startPlayWith = (
       pourHint({ ...sources, pours: session.pours }, target, () => piece.switchHint() ?? piece.name()) ??
       cableHint({ ...sources, cables: session.cables }, target, piece);
     const hint = held ?? powerControlHint(target) ?? furnitureInteractionHint(target.entity, target.part);
-    const fire = fireHint(target.entity, inventory);
+    const fire = fireHint(target.entity, inventory) ?? processHint(target.entity, inventory);
     if (fire !== undefined) {
       return html`${hint} · ${fire}`;
     }

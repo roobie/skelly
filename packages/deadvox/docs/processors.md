@@ -44,3 +44,13 @@ live transitions in `packages/engine/src/core/processors.ts`.
   so uids do not depend on when anybody looked. A copy of the world made to plan a command never finishes
   one.
 - **A save holds no due batch**, and no finish further off than its recipe takes.
+
+## The opened chamber
+
+- **The warning is on the button.** Fire and Abort firing cannot be undone, and the cost cannot be seen
+  beforehand, so each button states it on its own hover, focus and description
+  (`packages/deadvox/INTERFACE.md`, "Text"). A second press would slow every batch for the same words.
+- **Time is told only here.** The opened panel gives the exact time left; the world hint says only that
+  the piece is firing.
+- **Charges are discoverable at the piece**, as a chamber takes nothing by hand crafting: it lists the
+  charges the character knows.

@@ -3,10 +3,13 @@ import { createColumnSupply } from '@skelly/engine/internal/core/columnSupply.ts
 import type { WorkPlan } from '@skelly/engine/internal/core/crafting.ts';
 import { abortProcessor, fireProcessor } from '@skelly/engine/internal/core/processors.ts';
 import { gameMinutes } from '@skelly/engine/internal/core/time.ts';
+import { createCommandRouter } from '@skelly/engine/internal/game/commandRouter.ts';
 import { Inventory } from '@skelly/engine/inventory';
 import type { SaveSnapshot } from '@skelly/engine/save';
 import type { Vec3 } from '@skelly/engine/world';
+import { processControlPanel } from '@skelly/presentation/internal/ui/processPanel.ts';
 import { describe, expect, it } from 'vitest';
+import { routerPorts } from './commandRouterPorts.ts';
 import {
   BURN,
   BURN_MINUTES,
@@ -148,6 +151,34 @@ describe('firing', () => {
     expect(chamber(first)).toEqual([]);
     expect([...inventory.items()].map(({ item }) => item.type)).not.toContain(CHAR);
     expect(abortProcessor(inventory, first)).toBe('notFiring');
+  });
+});
+
+describe('the opened chamber', () => {
+  it('fires and gives up by command, each button saying what it costs', () => {
+    const { session, inventory, first, load } = scene();
+    const router = createCommandRouter(
+      routerPorts({ registry, session: () => session, inventory: () => inventory, sim: () => session.sim }),
+    );
+    load(first, LOG, 5);
+    const panel = () => processControlPanel(first, inventory, session.character.knownRecipes)!;
+    const before = panel();
+    expect(before.consequence).toBeTruthy();
+    expect(router.applyScreenCommand(before.payload)).toBeUndefined();
+    expect(first.process).toBeDefined();
+    const during = panel();
+    expect(during.consequence).toBeTruthy();
+    expect(during.consequence).not.toBe(before.consequence);
+    expect(router.applyScreenCommand(during.payload)).toBeUndefined();
+    expect(first.process).toBeUndefined();
+    // With the charge gone the same button's press is refused.
+    expect(router.applyScreenCommand(panel().payload)).toBeTruthy();
+  });
+
+  it('lists only the charges of this piece that the character knows', () => {
+    const { session, inventory, first } = scene(undefined, { recipes: [SHORT, SPLIT] });
+    inventory.entities.markSearched(first);
+    expect(processControlPanel(first, inventory, session.character.knownRecipes)!.lines).toHaveLength(1);
   });
 });
 
