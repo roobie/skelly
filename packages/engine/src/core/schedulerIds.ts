@@ -18,4 +18,5 @@ export const KNOWN_SCHEDULER_IDS: ReadonlySet<string> = new Set([
   'firearms',
   'support',
   'fire',
+  'heat',
 ]);

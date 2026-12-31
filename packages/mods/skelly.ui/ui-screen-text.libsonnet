@@ -3,6 +3,15 @@
 {
   powerControl: { on: 'Switch on', off: 'Switch off' },
   fence: { live: 'Live', dead: 'Dead' },
+  fire: {
+    light: 'Light',
+    putOut: 'Put out',
+    lit: 'Lit, about {gameMinutes} min left',
+    out: 'Out',
+    outFuelled: 'Out, about {gameMinutes} min of fuel',
+    litExact: 'Lit, {gameMinutes} min {gameSeconds} s left',
+    outExact: 'Out, {gameMinutes} min {gameSeconds} s of fuel',
+  },
   coldStore: { detail: 'Food inside ages at {percent}% of the usual speed while this has power.' },
   consumerSupply: {
     powered: 'Powered', off: 'Off', unwired: 'Not wired in', idle: 'Idle', overloaded: 'Overloaded',
@@ -242,6 +251,7 @@
     skill: '{skill}: level {level} / needs {required}',
     station: 'Station: {station}',
     poweredStation: 'Station: {station} · {watts} W',
+    heat: 'Heat: level {level}',
     craft: 'Craft {item}',
     repair: 'Repair {item}',
     repairName: 'Repair: {item}',

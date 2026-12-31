@@ -751,6 +751,7 @@ export const removalRefusal = (mover: FurnitureMover, entity: BlockEntity): stri
  * work that names it first.
  */
 export const removeFurniture = (mover: FurnitureMover, entity: BlockEntity): string | undefined => {
+  mover.inventory.settleStanding();
   const refusal = removalRefusal(mover, entity);
   if (refusal) {
     return refusal;
@@ -809,6 +810,7 @@ const carriedContents = (
 
 /** Refuse before owner writes when drops have no room, because destruction must conserve supplies. */
 export const ruinFurniture = (mover: FurnitureMover, entity: BlockEntity): BlockEntity[] | undefined => {
+  mover.inventory.settleStanding();
   const plan = planRuin(mover, [entity]);
   return plan && commitRuin(mover, plan);
 };
@@ -1042,6 +1044,7 @@ export const releaseFaceSupports = (mover: FurnitureMover, loss: FaceSupportLoss
   if (mover.inventory.mountsOn(loss).length === 0) {
     return true;
   }
+  mover.inventory.settlePower();
   const plan = planRuin(mover, [], [], { supportLosses: [loss] });
   if (!plan) {
     return false;
@@ -1091,6 +1094,7 @@ export const liftFurniture = (
 ): string | undefined => {
   const { inventory } = mover;
   const messages = messagesOf(inventory);
+  inventory.settleStanding();
   const blocked = liftCheck(mover, entity, floorLocked);
   if (blocked) {
     return blocked;
@@ -1183,6 +1187,9 @@ export const slideFurniture = (
   const pos = slideDestination(mover.player, entity);
   if (destination && pos.some((value, axis) => value !== destination[axis])) {
     return messages.outOfReach;
+  }
+  if (commit) {
+    inventory.settleStanding();
   }
   const context = spatialContext(mover);
   const plan = planFurnitureSlide(context, entity, [pos[0] - entity.pos[0], pos[2] - entity.pos[2]]);
@@ -1296,6 +1303,7 @@ export const shoveFurniture = (
   if (direction[0] === 0 && direction[1] === 0) {
     return false;
   }
+  inventory.settleStanding();
   const context = spatialContext(mover);
   const plan = planFurnitureSlide(context, entity, direction);
   if (typeof plan === 'string') {

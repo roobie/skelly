@@ -23,6 +23,7 @@
             "board_up": 315,
             "continue": 135,
             "drag": 180,
+            "fire": 45,
             "lift": 225,
             "lift_bar": 45,
             "push": 0,
@@ -275,11 +276,13 @@
           "pull": "Trigger pull"
         },
         "survival": {
+          "alreadyLit": "It's already lit",
           "burnedOut": "It has burned out",
           "cantUseFromHere": "I can't use the {item} from here",
           "fillDetail": "{percent}% left",
+          "firestarterSpent": "The firestarter is used up",
           "freshnessDetail": "It's {freshness}",
-          "igniterDetail": "Fuel for lighting a light held in the other hand",
+          "igniterDetail": "Lights a stove, or a light held in the other hand",
           "itemGone": "The {item} isn't there any more",
           "itemMoved": "The {item} moved before I could use it",
           "itemNotInHands": "The {item} isn't in my hands",
@@ -289,11 +292,13 @@
           "lightOffDetail": "{charge} · off",
           "lightOnDetail": "{charge} · on",
           "needFirestarter": "I need a firestarter in my other hand",
+          "noFuel": "There is no fuel in it",
           "noWound": "No wound needs the {item}",
           "notInHands": "It isn't in my hands",
           "nothingLeft": "There's nothing left",
           "outOfFuel": "It's out of fuel",
-          "rotten": "The {item} was rotten"
+          "rotten": "The {item} was rotten",
+          "stoveNeedsFirestarter": "I need a firestarter in my hand"
         },
         "trap": {
           "noGround": "There's no ground to set it on",
@@ -477,6 +482,9 @@
         "handsBusy": "My hands are busy",
         "handsFull": "My hands are full",
         "headlampOnHead": "I can't change its battery on my head",
+        "heatNotInReach": "No fire in reach",
+        "heatNotLit": "The {piece} is not lit",
+        "heatTooWeak": "The {piece} can't get hot enough",
         "holderHoldsOther": "That has {item} in it",
         "holderNoRefill": "That can't be filled again",
         "hurt": "I'm hurt",
@@ -588,6 +596,7 @@
         "trapSet": "It's set",
         "trapShut": "It's shut on a leg",
         "trunkHoldsCanopy": "The trunk is too thick to break",
+        "unsuitableFuel": "That doesn't burn in here",
         "wearingOther": "I'm already wearing the {item} there",
         "windowLatchInside": "The latch is inside",
         "windowLatched": "It's latched",
@@ -779,6 +788,7 @@
           "found": "{item}: {found} found / {needed} needed",
           "heading": "Crafting",
           "headingFact": "Starting a recipe requires both hands free.",
+          "heat": "Heat: level {level}",
           "inProgress": "{item} in progress",
           "length": "{span} game time",
           "liquidDraw": "{liquid}: {volume} ml — {vessel}",
@@ -859,6 +869,15 @@
         "fence": {
           "dead": "Dead",
           "live": "Live"
+        },
+        "fire": {
+          "light": "Light",
+          "lit": "Lit, about {gameMinutes} min left",
+          "litExact": "Lit, {gameMinutes} min {gameSeconds} s left",
+          "out": "Out",
+          "outExact": "Out, {gameMinutes} min {gameSeconds} s of fuel",
+          "outFuelled": "Out, about {gameMinutes} min of fuel",
+          "putOut": "Put out"
         },
         "handling": {
           "castPreparing": "Preparing {spell}",

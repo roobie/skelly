@@ -7,7 +7,7 @@ import { Positive } from './schema/primitives.ts';
  * a position chosen at run time and move the others.
  */
 export const ACTION_MENU_ACTIONS = {
-  furniture: ['push', 'drag', 'lift', 'lift_bar', 'repair', 'continue', 'take_apart', 'board_up'],
+  furniture: ['push', 'drag', 'lift', 'lift_bar', 'repair', 'continue', 'take_apart', 'board_up', 'fire'],
   cell: ['cut', 'repair', 'take_apart'],
   /** What a hold offers on an actor that cannot resist; a tap searches it. */
   body: ['finish-off', 'dismember'],
@@ -75,6 +75,11 @@ const angularGapDegrees = (a: number, b: number): number => {
   return Math.min(gap, 360 - gap);
 };
 
+/** Entries no one target ever offers together, so they may take one place: a door is never a heat source. */
+const NEVER_TOGETHER: Readonly<Partial<Record<string, readonly (readonly [string, string])[]>>> = {
+  furniture: [['lift_bar', 'fire']],
+};
+
 /**
  * Two directions closer than two half-angles would share pointer positions, so one entry could never be picked
  * there; more directions than the cap would not fit on one ring. A dead zone reaching the entry radius would leave
@@ -89,10 +94,16 @@ export const actionMenuIssues = (tuning: ActionMenuTuning, path: string): [strin
     const entries = Object.entries<number | undefined>(directions).filter(
       (entry): entry is [string, number] => entry[1] !== undefined,
     );
+    const shared = NEVER_TOGETHER[menu] ?? [];
+    const exclusive = (a: string, b: string): boolean =>
+      shared.some(([first, second]) => (a === first && b === second) || (a === second && b === first));
     entries.forEach(([action, degrees], index) => {
       const crowded = entries
         .slice(0, index)
-        .find(([, other]) => angularGapDegrees(degrees, other) < 2 * tuning.selectionHalfAngleDegrees);
+        .find(
+          ([name, other]) =>
+            !exclusive(name, action) && angularGapDegrees(degrees, other) < 2 * tuning.selectionHalfAngleDegrees,
+        );
       if (crowded) {
         out.push([
           `${path}.directions.${menu}.${action}`,
@@ -100,7 +111,8 @@ export const actionMenuIssues = (tuning: ActionMenuTuning, path: string): [strin
         ]);
       }
     });
-    if (entries.length > tuning.entryCap) {
+    const together = entries.length - shared.filter((pair) => pair.every((id) => directions[id] !== undefined)).length;
+    if (together > tuning.entryCap) {
       out.push([`${path}.directions.${menu}`, `has more directions than entryCap ${tuning.entryCap}`]);
     }
   }

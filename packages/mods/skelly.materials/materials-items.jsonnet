@@ -77,7 +77,16 @@
       size: [1, 1],
       stack: 6,
     },
-    { id: 'stick', name: 'Stick', category: 'material', buoyancy: 'wood', model: 'stick', size: [1, 4], stack: 6 },
+    {
+      id: 'stick',
+      name: 'Stick',
+      category: 'material',
+      buoyancy: 'wood',
+      model: 'stick',
+      size: [1, 4],
+      stack: 6,
+      fuel: { kind: 'wood', burnTimeGameMinutes: 5 },
+    },
     { id: 'wax', name: 'Wax lump', category: 'material', model: 'wax', size: [1, 1], stack: 10 },
     {
       id: 'glass_shards',
@@ -139,6 +148,7 @@
       size: [1, 2],
       stack: 4,
       model: 'wood_offcut',
+      fuel: { kind: 'wood', burnTimeGameMinutes: 8 },
       disassembly: {
         timeGameMinutes: 3,
         skill: 'crafting',

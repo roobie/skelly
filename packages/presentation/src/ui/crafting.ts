@@ -289,7 +289,8 @@ const spotRow = (row: CraftRow, actions: CraftPanelActions, text: CraftingText) 
 const toolRows = (row: CraftRow, text: CraftingText) =>
   html`${row.qualities.map((q) => html`<div class=${q.best < q.required ? 'craft-gap' : ''}>${fillText(text.quality, { quality: q.name, best: countText(q.best), required: countText(q.required) })}</div>`)}
     ${row.skills.map((s) => html`<div class=${s.available < s.required ? 'craft-gap' : ''}>${fillText(text.skill, { skill: s.name, level: countText(s.available), required: countText(s.required) })}</div>`)}
-    ${stationRow(row.workstation, text)}`;
+    ${stationRow(row.workstation, text)}
+    ${row.heat === undefined ? nothing : html`<div>${fillText(text.heat, { level: countText(row.heat) })}</div>`}`;
 const stationRow = (station: CraftRow['workstation'], text: CraftingText) => {
   if (!station) {
     return nothing;
