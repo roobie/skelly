@@ -10,7 +10,7 @@ const category = (id: string, label: string, order: number, parent?: string) => 
 const tag = (id: string, label: string, searchTerms: readonly string[] = []) => ({ id, label, searchTerms });
 
 export default {
-  skills: [skill('crafting', 'Crafting'), skill('mechanics', 'Mechanics'), skill('metalworking', 'Metalworking')],
+  skills: [skill('crafting', 'Crafting'), skill('mechanics', 'Mechanics')],
   recipeCategories: [
     category('supplies', 'Supplies', 10),
     category('materials', 'Materials', 10, 'supplies'),
@@ -31,14 +31,6 @@ export default {
     tag('electrical', 'Electrical', ['wiring']),
     tag('edge', 'Sharpening', ['blade', 'edge']),
     tag('carpentry', 'Carpentry', ['joinery', 'woodwork']),
-    tag('masonry', 'Masonry', ['brickwork', 'stonework']),
     tag('tailoring', 'Tailoring', ['sewing', 'needlework']),
-    tag('cooking', 'Cooking', ['food', 'kitchen']),
-    tag('smithing', 'Smithing', ['blacksmith', 'forging']),
-    tag('casting', 'Casting', ['foundry', 'moulding']),
-    tag('welding', 'Welding', ['welder']),
-    tag('machining', 'Machining', ['lathe', 'milling']),
-    tag('reloading', 'Reloading', ['ammunition', 'handloading']),
-    tag('electronics', 'Electronics', ['circuits']),
   ],
 };

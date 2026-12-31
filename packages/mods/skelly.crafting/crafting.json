@@ -96,49 +96,9 @@
       "searchTerms": ["joinery", "woodwork"]
     },
     {
-      "id": "masonry",
-      "label": "Masonry",
-      "searchTerms": ["brickwork", "stonework"]
-    },
-    {
       "id": "tailoring",
       "label": "Tailoring",
       "searchTerms": ["sewing", "needlework"]
-    },
-    {
-      "id": "cooking",
-      "label": "Cooking",
-      "searchTerms": ["food", "kitchen"]
-    },
-    {
-      "id": "smithing",
-      "label": "Smithing",
-      "searchTerms": ["blacksmith", "forging"]
-    },
-    {
-      "id": "casting",
-      "label": "Casting",
-      "searchTerms": ["foundry", "moulding"]
-    },
-    {
-      "id": "welding",
-      "label": "Welding",
-      "searchTerms": ["welder"]
-    },
-    {
-      "id": "machining",
-      "label": "Machining",
-      "searchTerms": ["lathe", "milling"]
-    },
-    {
-      "id": "reloading",
-      "label": "Reloading",
-      "searchTerms": ["ammunition", "handloading"]
-    },
-    {
-      "id": "electronics",
-      "label": "Electronics",
-      "searchTerms": ["circuits"]
     }
   ],
   "skills": [
@@ -154,14 +114,6 @@
       "capability": "mechanics",
       "id": "mechanics",
       "name": "Mechanics",
-      "training": {
-        "craftingTierOffset": 1
-      }
-    },
-    {
-      "capability": "metalworking",
-      "id": "metalworking",
-      "name": "Metalworking",
       "training": {
         "craftingTierOffset": 1
       }
