@@ -88,8 +88,9 @@ if (baseAdmitted.issues.length > 0) {
   throw new Error(`Failed to admit base product packs: ${JSON.stringify(baseAdmitted.issues)}`);
 }
 const baseSources: readonly ContentSource[] = baseAdmitted.sources;
-// Each fixture brings its own site and start, and the shipped ones are walked again for every fixture that adds an
-// item, which is most of a case's build. Raw lookups still read them from `baseSources`.
+// Each fixture supplies its own site and start, so the shipped layouts, scenarios and starts are left out: they would
+// be validated again for every fixture that adds an item. Scenario fixtures still clone raw entries from
+// `baseSources`.
 const fixtureBaseSources: readonly ContentSource[] = baseSources.map(({ source, data }) => {
   const { layouts, scenarios, starts, ...rows } = data as Record<string, unknown>;
   return { source, data: rows };
