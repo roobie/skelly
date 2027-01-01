@@ -2,13 +2,15 @@ import { actionText } from '@skelly/engine/input';
 import { claimed } from '@skelly/engine/internal/core/capabilities.ts';
 import { boxSource, convexPiece } from '@skelly/engine/internal/core/convexQuery.ts';
 import { coreMessage } from '@skelly/engine/internal/core/coreText.ts';
+import { hullOf, reachesInto } from '@skelly/engine/internal/core/passageClearance.ts';
 import { bodyOverlapsBlock, bodyOverlapsPieces, bodyOverlapsVehicles } from '@skelly/engine/internal/core/physics.ts';
 import { settledEyeMetres } from '@skelly/engine/internal/core/playerLookPose.ts';
 import { rayBoxDistance } from '@skelly/engine/internal/core/rayBox.ts';
 import { vehicleContentIssues } from '@skelly/engine/internal/core/vehicleBlueprint.ts';
 import { VehicleOccupancy } from '@skelly/engine/internal/core/vehicleOccupancy.ts';
-import { boundsOf } from '@skelly/engine/internal/core/vehiclePose.ts';
+import { applyPose, boundsOf } from '@skelly/engine/internal/core/vehiclePose.ts';
 import {
+  buildFramePose,
   livePartBoxes,
   placedFittings,
   vehiclePartHullsAt,
@@ -319,6 +321,18 @@ const seatAcross = (f: ReturnType<typeof fixture>): string => {
   return found.id;
 };
 
+/** Fills the ground above the floor from `from` blocks on, counted out along `axis` the way `sign` points. */
+const wallOff = (world: World, { axis, sign }: { readonly axis: 0 | 2; readonly sign: number }, from: number) => {
+  for (let beyond = from; beyond < from + 8; beyond++) {
+    const cell = sign > 0 ? beyond : -beyond - 1;
+    for (let across = FIRST_CZ * CHUNK; across < (LAST_CZ + 1) * CHUNK; across++) {
+      for (let y = 1; y < 8; y++) {
+        world.setBlock(...((axis === 0 ? [cell, y, across] : [across, y, cell]) as Vec3), SOLID);
+      }
+    }
+  }
+};
+
 /**
  * A body the player's size walked along x through `through`, meeting the session's solids and the player's body as
  * another walker meets them; how far past `through` it got.
@@ -441,6 +455,26 @@ describe('a driver who takes the wheel and drives off', () => {
       }
     };
 
+    /** Whether the body's footprint at `feet` reaches into the plan outline of any piece of the build, as it stands. */
+    const underOrOver = (f: ReturnType<typeof fixture>, [x, , z]: Readonly<Vec3>): boolean => {
+      const { vehicles } = f.session.inventory;
+      const frame = buildFramePose(vehicles, blockSize, f.id);
+      const { halfWidth, halfDepth = halfWidth } = f.session.body;
+      return [...livePartBoxes(registry, vehicles.get(f.id)!, new Map()).values()]
+        .flatMap(({ pieces }) => pieces)
+        .some(({ vertices }) =>
+          reachesInto(
+            hullOf(
+              vertices.map((vertex): [number, number] => {
+                const [worldX, , worldZ] = applyPose(frame, vertex);
+                return [worldX / blockSize, worldZ / blockSize];
+              }),
+            ),
+            { min: [x - halfWidth, z - halfDepth], max: [x + halfWidth, z + halfDepth] },
+          ),
+        );
+    };
+
     // Every build, because whether the whole blocks its cells round out to trap the driver depends on its shape.
     // Two turns off the axes, so the opening faces two different ways in the world.
     it.each([0.4, 2.2])(
@@ -460,6 +494,18 @@ describe('a driver who takes the wheel and drives off', () => {
         expect(refused, 'builds the driver did not get out of onto the floor by the door').toEqual([]);
       },
     );
+
+    // A build perched this far up leaves room for a body beneath parts of it, where only its plan keeps a driver out.
+    it('perched above the floor, never out underneath the build, from every build with a side door', () => {
+      const left = sideEntryBlueprints.flatMap((blueprint) => {
+        const f = fixture(undefined, blueprint);
+        const { outcome, stood } = stopAndLeave(f, stoppedAt(f, turned(0.4), [0.13, 0.75, -9.37]));
+        return outcome === 'left' ? [{ blueprint, beneath: underOrOver(f, stood) }] : [];
+      });
+
+      expect(left, 'builds the driver got out of').not.toEqual([]);
+      expect(left.filter(({ beneath }) => beneath)).toEqual([]);
+    });
 
     /**
      * Builds a wall on the build's seat side and the move that stops the build a tenth of a block short of it, too close
@@ -731,6 +777,61 @@ describe('a driver who takes the wheel and drives off', () => {
     f.run(SECONDS_TO_SWING * 60);
 
     expect(vehicles.get(f.id)!.fittings.find(({ id }) => id === fittingId)!.open).not.toBe(true);
+  });
+
+  /** A driver of the fire engine, whose nearest way out ends in its door's way, with that door open. */
+  const atFireEngineDoor = () => {
+    const f = fixture(undefined, 'fire_engine');
+    f.session.seat.sit(f.id);
+    const { vehicles } = f.session.inventory;
+    const fittingId = doorOf(vehicles, f.id, f.session.seat.occupied!.fittingId);
+    openSeatDoor(f);
+    const shutPieces = () =>
+      vehiclePartHullsAt(registry, vehicles, blockSize, { vehicleId: f.id, fittingId, clock: 0 });
+    /** Gets out, then shuts the door from where the body landed: what each answered, and whether it shut. */
+    const leaveAndShut = () => {
+      const left = leaveBy(f);
+      f.run();
+      const refusal = f.session.operateVehiclePart(f.id, fittingId);
+      f.run(SECONDS_TO_SWING * 60);
+      const shut = vehicles.get(f.id)!.fittings.find(({ id }) => id === fittingId)!.open !== true;
+      return { left, refusal, shut };
+    };
+    return { f, shutPieces, leaveAndShut };
+  };
+
+  it('lands a driver who gets out through a door clear of where it shuts, so it shuts at once', () => {
+    const { leaveAndShut } = atFireEngineDoor();
+
+    expect(leaveAndShut()).toEqual({ left: 'left', refusal: undefined, shut: true });
+  });
+
+  it('still lets a driver out where the only free ground is in the way of the door', () => {
+    const { f, shutPieces, leaveAndShut } = atFireEngineDoor();
+    const { outward } = driverRoute(f.session.inventory.vehicles, f.id);
+    const axis = Math.abs(outward[0]) > 0.5 ? 0 : 2;
+    const sign = Math.sign(outward[axis]!);
+    /** How far out the door's outer face is when shut, in blocks, measured outwards. */
+    const face = Math.max(
+      ...shutPieces().flatMap(({ vertices }) => vertices.map((v) => (sign * v[axis]!) / blockSize)),
+    );
+    // A wall a little short of a body's width beyond that face, so that no body fits between the two. Walls stand on
+    // whole cells, so the build is moved until the place for it is a cell boundary.
+    const wanted = face + 2 * f.session.body.halfWidth - 0.01;
+    const wall = Math.ceil(wanted);
+    const translation: Vec3 = [0, 0, 0];
+    translation[axis] = sign * (wall - wanted) * blockSize;
+    f.carry(false, { rotation: UNTURNED, translation });
+    wallOff(f.world, { axis, sign }, wall);
+
+    expect(leaveAndShut(), 'the door does not shut on the body').toEqual({
+      left: 'left',
+      refusal: undefined,
+      shut: false,
+    });
+    expect(bodyOverlapsPieces(f.session.body, shutPieces(), blockSize), 'the body stands where the door shuts').toBe(
+      true,
+    );
   });
 
   it('keeps the driver seated while the door by the seat opens or shuts, and says why', () => {

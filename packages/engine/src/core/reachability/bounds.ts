@@ -197,6 +197,7 @@ export const findCountOverflow = (bounds: WorldBounds): string | undefined => {
   return (
     countMapOverflow('liquid', bounds.liquids) ??
     countMapOverflow('block', bounds.blocks) ??
+    countMapOverflow('tree', bounds.trees) ??
     countMapOverflow('actor', bounds.actors)
   );
 };
@@ -300,6 +301,8 @@ export interface WorldBounds {
   readonly embeddedLiquids: Map<string, EmbeddedLiquidEntry[]>;
   readonly placed: Map<string, PlacedPieceBound>;
   readonly blocks: Map<string, CountBound>;
+  /** Planted trees by `treeKind`. A block of wood is not a tree, so none of these derive from `blocks`. */
+  readonly trees: Map<string, CountBound>;
   readonly actors: Map<string, CountBound>;
   readonly actorOutfitMixes: Map<string, Set<string>>;
   readonly vehicles: Map<string, { readonly spec: VehiclePlacementSpec; count: CountBound }>;
@@ -316,6 +319,7 @@ export const createWorldBounds = (): WorldBounds => ({
   embeddedLiquids: new Map(),
   placed: new Map(),
   blocks: new Map(),
+  trees: new Map(),
   actors: new Map(),
   actorOutfitMixes: new Map(),
   vehicles: new Map(),
@@ -703,6 +707,7 @@ export const mergeWorldBounds = (dst: WorldBounds, src: WorldBounds, op: 'add' |
   }
   mergeCountMap(dst.liquids, src.liquids, op);
   mergeCountMap(dst.blocks, src.blocks, op);
+  mergeCountMap(dst.trees, src.trees, op);
   mergeCountMap(dst.actors, src.actors, op);
   mergeVehiclesAndDevices(dst, src, combine);
   mergeAuxiliaryBounds(dst, src);
@@ -724,6 +729,9 @@ export const scaleWorldBounds = (src: WorldBounds, factor: CountBound): WorldBou
   }
   for (const [block, cnt] of src.blocks) {
     out.blocks.set(block, mulCount(cnt, factor));
+  }
+  for (const [kind, cnt] of src.trees) {
+    out.trees.set(kind, mulCount(cnt, factor));
   }
   for (const [actor, cnt] of src.actors) {
     out.actors.set(actor, mulCount(cnt, factor));

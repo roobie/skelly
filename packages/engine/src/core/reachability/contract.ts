@@ -2,6 +2,7 @@
 
 import type { Rational } from '../exactLinear.ts';
 import type { RegistryReadMemo } from '../registryReads.ts';
+import type { TreeShape } from '../treeShapes.ts';
 
 export interface Threshold {
   readonly value: number;
@@ -83,6 +84,12 @@ export const repairOpportunityStock = (
   recipe,
 });
 
+/** A standing tree the world planted: one stock shared by every shape, and one per shape it may be. */
+export const treeKind = (shape?: TreeShape): string => (shape ? `tree:${shape}` : 'tree');
+
+/** The operation that burns fuel in a heat source, admitted only where one can be made to burn. */
+export const fuelBurnOpId = (furniture: string): string => `fuelBurn:${furniture}`;
+
 export const placedStock = (type: string): Extract<Stock, { dim: 'placed' }> => ({
   dim: 'placed',
   type,
@@ -137,6 +144,8 @@ export type AtomicRequirement =
   | { readonly kind: 'litLight'; readonly item: string }
   /** An igniter with an ignition left. */
   | { readonly kind: 'firestarter' }
+  /** A fire of at least this level: a heat source that hot, placed, with fuel it takes obtained and lit. */
+  | { readonly kind: 'heat'; readonly level: number }
   | { readonly kind: 'vehicleEngine'; readonly vehicle: string; readonly fuel?: string | undefined };
 
 export type Requirement = AtomicRequirement | { readonly anyOf: readonly AtomicRequirement[] };
@@ -193,6 +202,7 @@ export type OperationKind =
   | 'craft'
   | 'repair'
   | 'sharpen'
+  | 'process'
   | 'disassembly'
   | 'salvage'
   | 'liquidRecover'
@@ -200,12 +210,14 @@ export type OperationKind =
   | 'furnitureRuin'
   | 'boardingRemove'
   | 'rubbleClear'
+  | 'fell'
   | 'blockBreak'
   | 'blockBurn'
   | 'unpack'
   | 'liquidBurn'
   | 'fuelBurn'
   | 'liquidPour'
+  | 'liquidCollect'
   | 'liquidDrain'
   | 'generatorRefuel'
   | 'partRemove'

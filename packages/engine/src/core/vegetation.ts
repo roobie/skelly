@@ -24,11 +24,17 @@ export const densityFieldAt = (
   x: number,
   z: number,
 ): number =>
-  Math.min(
-    field.ceiling,
-    field.floor +
-      field.gain * valueNoise2(seed + field.seedSalt, x / field.wavelengthMetres, z / field.wavelengthMetres),
-  );
+  fieldValue(field, valueNoise2(seed + field.seedSalt, x / field.wavelengthMetres, z / field.wavelengthMetres));
+
+const fieldValue = (
+  { floor, gain, ceiling }: ReturnType<typeof siteGenerationOf>['vegetation']['forestDensityField'],
+  noise: number,
+): number => Math.min(ceiling, floor + gain * noise);
+
+/** Whether any seed could give the field a positive density anywhere: noise never passes 1. */
+export const densityFieldCanBePositive = (
+  field: ReturnType<typeof siteGenerationOf>['vegetation']['forestDensityField'],
+): boolean => fieldValue(field, 1) > 0;
 
 /** One placed prototype, whatever scatters it: trees, rock knobs. */
 export interface Placed<Shape extends string> {
@@ -64,7 +70,7 @@ const cone = (leaf: number, { baseMetres, topMetres, taper, minHalfWidthMetres }
 };
 
 /** Metre-authored shapes reuse structure rasterization and chunk clipping, not another stamping engine. */
-const treeShapes = (registry: Registry, scale: Scale): Readonly<Record<TreeShape, readonly BlockBox[]>> => {
+export const treeShapes = (registry: Registry, scale: Scale): Readonly<Record<TreeShape, readonly BlockBox[]>> => {
   const { trunk, branch, leaves: leaf } = sitePalette(registry).trees;
   const { trunkHalfWidthMetres: half, branchLayer, shapes } = siteGenerationOf(registry).vegetation.trees;
   const upper = branchLayer.topDropMetres;

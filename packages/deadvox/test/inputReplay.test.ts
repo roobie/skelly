@@ -217,6 +217,7 @@ const applyCommand = (
     lift: (uid) => runtime.session.liftFurniture(uid),
     useFurniture: () => undefined,
     fire: () => undefined,
+    process: () => undefined,
     slide: (uid, way) => runtime.session.slideFurniture(uid, way),
     place: (pos) => runtime.session.placeFurniture(pos),
     turn: () => runtime.session.turnFurniture(),
@@ -979,6 +980,7 @@ describe('input replay', () => {
       'furniture.lift': { kind: 'furniture.lift', entityUid: 1 },
       'furniture.use': { kind: 'furniture.use', entityUid: 1 },
       'furniture.fire': { kind: 'furniture.fire', entityUid: 1, lit: true },
+      'furniture.process': { kind: 'furniture.process', entityUid: 1, fire: true },
       'furniture.slide': { kind: 'furniture.slide', entityUid: 1, way: 'push' },
       'furniture.place': { kind: 'furniture.place', pos: [0, 0, 0] },
       'cell.cut': { kind: 'cell.cut', cell: [0, 0, 0] },
@@ -1027,7 +1029,7 @@ describe('input replay', () => {
       'craft.take-apart-cell': {
         kind: 'craft.take-apart-cell',
         cell: [0, 0, 0],
-        expected: { block: 'fixture', epoch: 0 },
+        expected: { kind: 'rubble', block: 'fixture', epoch: 0 },
       },
       'craft.service-part': {
         kind: 'craft.service-part',

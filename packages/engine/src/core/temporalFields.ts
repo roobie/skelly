@@ -262,6 +262,7 @@ export const TEMPORAL_FIELDS = [
   { path: 'boardings[].curtain.handlingSimSeconds', clock: 'Sim', unit: 'Seconds', dimension: 'duration' },
   { path: 'partBlueprints[].slots[].service.timeGameMinutes', clock: 'Game', unit: 'Minutes', dimension: 'duration' },
   { path: 'blockMaterials.rubbleClearTimeGameMinutes', clock: 'Game', unit: 'Minutes', dimension: 'duration' },
+  { path: 'blocks.fell.shapes.*.timeGameMinutes', clock: 'Game', unit: 'Minutes', dimension: 'duration' },
   {
     path: 'blockMaterials.flammability.burnDurationGameMinutes',
     clock: 'Game',

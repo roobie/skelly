@@ -167,6 +167,7 @@ const foldScopeBounds = (
     const folded = foldSiteBounds(registry, siteId, {
       withoutSources: scope.withoutSources,
       memo: scope.memo,
+      startDensities: starts.filter((s) => s.site === siteId).map((s) => s.density),
     });
     mergeWorldBounds(bounds, folded.bounds, 'add');
     for (const mix of folded.defaultOutfitMixes) {

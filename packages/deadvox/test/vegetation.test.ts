@@ -5,6 +5,7 @@ import { footstepEventForBlock } from '@skelly/engine/internal/core/footsteps.ts
 import { PlayerCombat } from '@skelly/engine/internal/core/playerCombat.ts';
 import { rectsOverlap } from '@skelly/engine/internal/core/site.ts';
 import { soundOcclusion } from '@skelly/engine/internal/core/soundOcclusion.ts';
+import { createSupport } from '@skelly/engine/internal/core/structureSupport.ts';
 import { simSeconds } from '@skelly/engine/internal/core/time.ts';
 import {
   forestDensityAt,
@@ -13,6 +14,7 @@ import {
   scatterGrid,
   stampTrees,
   TreeIndex,
+  treeShapes,
   vegetationPlacements,
 } from '@skelly/engine/internal/core/vegetation.ts';
 import { actorPoseInputFor } from '@skelly/engine/pose';
@@ -34,6 +36,7 @@ import { ActorSystem } from './actorSystemFixture.ts';
 import { stackActorFigureFiles } from './baseContentFiles.ts';
 import { baseRegistry } from './baseRegistry.ts';
 import { dayStateAtHour } from './dayPhaseFixture.ts';
+import { boxCells } from './fixtures/boxCells.ts';
 import { FIXTURE_CHEST_METRES } from './fixtures/reacher.ts';
 import { physicsFor } from './playerFixture.ts';
 
@@ -489,5 +492,21 @@ describe('passable but opaque vegetation', () => {
     expect(sparse.trees.every((tree) => placements.has(`${tree.shape}:${tree.origin}`))).toBe(true);
     expect(dense.bounds).toEqual(sparse.bounds);
     expect(dense.trees.some((tree) => rectsOverlap(tree.bounds, { x0: -8, z0: -8, x1: 8, z1: 8 }))).toBe(false);
+  });
+
+  // A cell the support rules would not hold stays up only until something nearby changes, and refuses its neighbours' felling.
+  it.each(Object.entries(treeShapes(registry, scale)))('grows a %s that holds itself up', (_, boxes) => {
+    const cells = new Map([...boxCells(boxes)].map((found) => [found.cell.join(','), found]));
+    const ground = sitePalette(registry).terrain.grass;
+    const support = createSupport(registry, {
+      blockSize: scale.blockSize,
+      minY: -1,
+      maxY: Number.POSITIVE_INFINITY,
+      block: (x, y, z) => (y < 0 ? ground : (cells.get(`${x},${y},${z}`)?.block ?? 0)),
+      natural: (_x, y) => y < 0,
+    });
+    const solid = [...cells.values()].filter(({ block }) => registry.blocks[block]!.solid);
+    expect(solid.length).toBeGreaterThan(0);
+    expect(solid.filter(({ cell }) => !support.supported(cell)).map(({ cell }) => cell)).toEqual([]);
   });
 });

@@ -501,6 +501,8 @@ export const FurnitureSchema = pipe(
         ),
       }),
     ),
+    /** A place a batch is fired and left to finish: `pocket` is the chamber that holds its charge and then its output. */
+    processor: optional(strictObject({ pocket: pipe(number(), safeInteger(), minValue(0)) })),
     /** A place a fire burns: `level` says how hot, and `pocket` is the firebox that holds its fuel. */
     heatSource: optional(
       strictObject({

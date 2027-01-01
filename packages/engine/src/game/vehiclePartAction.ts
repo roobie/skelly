@@ -5,7 +5,7 @@ import { boxSource, type ConvexPiece, convexPiece } from '../core/convexQuery.ts
 import type { Vec3 } from '../core/coords.ts';
 import type { HandlingQueue, JobValue } from '../core/handling.ts';
 import type { Inventory } from '../core/inventory.ts';
-import { bodyOverlapsPieces } from '../core/physics.ts';
+import { type Body, bodyOverlapsPieces } from '../core/physics.ts';
 import type { SlopeAt } from '../core/rampGround.ts';
 import type { SolidAt } from '../core/raycast.ts';
 import type { VehicleInstances } from '../core/vehicleInstances.ts';
@@ -120,6 +120,20 @@ const centreOf = (boxes: readonly ModelBox[]): Vec3 =>
     (axis) => (Math.min(...boxes.map(({ min }) => min[axis]!)) + Math.max(...boxes.map(({ max }) => max[axis]!))) / 2,
   ) as Vec3;
 
+/**
+ * Whether a body stands where the part shuts, which is all that a body can refuse of shutting a parked car's part.
+ * The part is looked at once, for however many bodies are asked after.
+ */
+export const shutPlaceHolds = (
+  registry: Inventory['registry'],
+  vehicles: VehicleInstances,
+  blockSize: number,
+  part: { readonly vehicleId: number; readonly fittingId: string },
+): ((body: Body) => boolean) => {
+  const pieces = vehiclePartHullsAt(registry, vehicles, blockSize, { ...part, clock: 0 });
+  return (body) => bodyOverlapsPieces(body, pieces, blockSize);
+};
+
 /** What decides whether a part can swing. */
 export type VehiclePartWorld = Pick<
   VehiclePartActionOptions,
@@ -157,16 +171,11 @@ export const judgeVehiclePart = (
   // What a part is solid with is its pieces, as for every body that meets them.
   const sweep = vehiclePartSweep(registry, vehicles, blockSize, { vehicleId, fittingId });
   // A player who gets out lands against the open door or in its path, so shutting a parked part asks only where it shuts.
-  const shutPlace = (): typeof sweep.meets => {
-    const pieces = vehiclePartHullsAt(registry, vehicles, blockSize, { vehicleId, fittingId, clock: 0 });
-    return (meets) => pieces.some((piece) => meets(piece, 0));
-  };
-  const goes = plan.opening || vehicles.carried(vehicleId)?.moving ? sweep.meets : shutPlace();
-  const body = bodyInTheWay(
-    (standing) => goes((piece, margin) => bodyOverlapsPieces(standing, [piece], blockSize, margin)),
-    player(),
-    others(),
-  );
+  const inTheWay =
+    plan.opening || vehicles.carried(vehicleId)?.moving
+      ? (standing: Body) => sweep.meets((piece, margin) => bodyOverlapsPieces(standing, [piece], blockSize, margin))
+      : shutPlaceHolds(registry, vehicles, blockSize, { vehicleId, fittingId });
+  const body = bodyInTheWay(inTheWay, player(), others());
   const blocker =
     body ??
     (sweep.passes([...groundPieces(world, sweep.bounds), ...standingPieces(sweep.bounds, vehicleId)], plan.opening)

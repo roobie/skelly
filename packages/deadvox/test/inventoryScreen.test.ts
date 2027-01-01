@@ -42,6 +42,7 @@ import { afterAll, describe, expect, it, vi } from 'vitest';
 import { INPUT_BINDINGS } from '../src/product/controls.ts';
 import { baseRegistry, baseRegistryWith } from './baseRegistry.ts';
 import { BASE_CLOCK } from './dayPhaseFixture.ts';
+import { fixtureSources } from './economyFixtures.ts';
 import {
   firearmCertifying,
   firearmCertifyingItem,
@@ -49,6 +50,7 @@ import {
   withDefaultMountedLight,
 } from './firearmAttachmentFixture.ts';
 import { fixtureIds } from './fixtures/capabilityIds.ts';
+import { noTerrain } from './fixtures/noTerrain.ts';
 import { FIXTURE_CHEST_METRES } from './fixtures/reacher.ts';
 import { BODY_TUNING_FIXTURE, Simulation } from './simulationFixture.ts';
 import { wearSlotsLookRegistry } from './wearSlotsLookFixture.ts';
@@ -355,6 +357,7 @@ function setup(
     lift: () => undefined,
     useFurniture: () => undefined,
     fire: () => undefined,
+    process: () => undefined,
     slide: () => undefined,
     place: () => undefined,
     turn: () => undefined,
@@ -441,6 +444,64 @@ function setup(
     },
   };
 }
+
+it.each(['craft', 'repair'])('names the product of inspected paused %s work, never the recipe id', (kind) => {
+  const id = 'fixture_paused_recipe';
+  const product = 'fixture_paused_product';
+  const stock = 'fixture_paused_stock';
+  const content = baseRegistryWith(
+    fixtureSources([
+      {
+        source: 'paused-work',
+        data: {
+          items: [
+            { id: product, name: 'Fixture thing', category: 'material', size: [1, 1], weight: 1 },
+            { id: stock, name: 'Fixture stock', category: 'material', size: [1, 1], weight: 1 },
+          ],
+          recipes: [
+            {
+              id,
+              ...(kind === 'repair' ? { kind, repair: { skill: 'crafting', amount: 0.2, perSkill: 0 } } : {}),
+              result: { item: product, count: 1 },
+              timeGameMinutes: 1,
+              skills: {},
+              qualities: {},
+              components: [[{ item: stock, count: 1 }]],
+            },
+          ],
+        },
+      },
+    ]),
+  );
+  const character = new Character(content);
+  character.initializeProgression({}, [id]);
+  const { screen, inv, root, hooks } = setup(content, 'right', character);
+  // Starting work needs free hands.
+  expect(inv.move(inv.hands.right!, { kind: 'pile', pos: [0, 0, 0] }).ok).toBe(true);
+  expect(inv.add(inv.create(stock), { kind: 'pile', pos: [0, 0, 0] })).toBe(true);
+  const target = inv.create(product);
+  target.condition = 0.5;
+  expect(inv.add(target, { kind: 'pile', pos: [0, 0, 0] })).toBe(true);
+  const result = planCraft(content.recipes.get(id)!, hooks.reach(), character);
+  if (!('plan' in result)) {
+    throw new Error(result.missing.reason);
+  }
+  // The inventory refuses work a save could not hold; with no action started, it is paused.
+  const work = inv.beginWork(
+    result.plan,
+    kind === 'repair' ? { target: { kind: 'item', uid: target.uid }, amount: 0.2 } : undefined,
+  )!;
+  expect(work).toBeDefined();
+
+  screen.selected = work;
+  screen.update();
+
+  const details = root.querySelector('.inv-details')!.textContent;
+  const text = claimed(content.ui, 'interface')!.screenText;
+  const name = kind === 'repair' ? fillText(text.crafting.repairName, { item: 'Fixture thing' }) : 'Fixture thing';
+  expect(details).not.toContain(id);
+  expect(details).toContain(fillText(text.inventory.recipe, { recipe: name }));
+});
 
 it('derives wear slot labels, visibility and code-unit tie order from registry metadata', () => {
   const slots = [
@@ -1415,6 +1476,7 @@ describe('inventory screen Lit rendering', () => {
       now: () => simTimestamp(0),
       bodyRefusal: () => undefined,
       handRefusal: () => undefined,
+      terrain: noTerrain,
     });
     jobs.bind(t.queue);
     const survival = new Survival(new Simulation({ seed: 1 }), t.inv, t.queue, {
@@ -1626,6 +1688,7 @@ describe('inventory screen Lit rendering', () => {
         lift: () => undefined,
         useFurniture: () => undefined,
         fire: () => undefined,
+        process: () => undefined,
         slide: () => undefined,
         place: () => undefined,
         turn: () => undefined,
