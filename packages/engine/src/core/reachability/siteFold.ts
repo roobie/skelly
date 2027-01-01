@@ -1448,7 +1448,7 @@ const foldGeneratedSite = (view: Registry, siteId: string, opts: SiteFoldInterna
     addNaturalPaletteBlocks(view, bounds, {
       origin: 'generated:forest',
       includeTrees: true,
-      includeWater: true,
+      includeWater: false,
       withoutSources: opts.withoutSources,
     });
     const vegetation = claimed(view.siteGeneration, 'authoredSite')?.vegetation;

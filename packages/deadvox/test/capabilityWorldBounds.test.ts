@@ -1090,4 +1090,12 @@ describe('capability world-source upper bounds', () => {
     const noTracks = foldSiteBounds(reg, 'fx_appr_lay_no_track');
     expect(noTracks.bounds.blocks.has('fx_appr_surf')).toBe(false);
   });
+
+  it('offers a forest no water, as its terrain places none', () => {
+    const reg = baseRegistry();
+    const { terrain } = sitePalette(reg);
+    const { blocks } = foldSiteBounds(reg, 'forest').bounds;
+    expect(blocks.has(reg.blocks[terrain.grass]!.id)).toBe(true);
+    expect(blocks.has(reg.blocks[terrain.water]!.id)).toBe(false);
+  });
 });
