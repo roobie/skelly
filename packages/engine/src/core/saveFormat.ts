@@ -204,7 +204,7 @@ interface Envelope {
 }
 
 const MAGIC = 'SKELLY_SAVE';
-export const SAVE_SCHEMA_VERSION = 124;
+export const SAVE_SCHEMA_VERSION = 125;
 export const DEFAULT_MAX_PAYLOAD_BYTES = 50 * 1024 * 1024;
 const ID = /^[a-z0-9_]+$/;
 const HASH = /^[0-9a-f]{64}$/;
@@ -652,9 +652,14 @@ const workSchemas = {
   } satisfies WorkFields<'pieceDisassembly'>),
   cellDisassembly: obj({
     kind: enumeration(['cellDisassembly']),
-    cell: tuple(safeInt, safeInt, safeInt),
-    block: str({ id: true }),
-    epoch: positiveInt,
+    target: union(
+      obj({
+        kind: enumeration(['rubble']),
+        cell: tuple(safeInt, safeInt, safeInt),
+        block: str({ id: true }),
+        epoch: positiveInt,
+      }),
+    ),
     outputs: arr(obj({ item: str({ id: true }), count: positiveInt })),
     ...workProgress,
     components: arr(lazy(() => itemSchema)),
@@ -2485,7 +2490,7 @@ function validateItemContentReferences(
     } else if (item.work?.kind === 'pieceDisassembly') {
       validatePieceDisassemblyReferences(item.work, `${path}.work`, check);
     } else if (item.work?.kind === 'cellDisassembly') {
-      check('block', item.work.block, `${path}.work.block`);
+      check('block', item.work.target.block, `${path}.work.target.block`);
       item.work.outputs.forEach((output, index) => {
         check('item', output.item, `${path}.work.outputs[${index}].item`);
       });

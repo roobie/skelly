@@ -1,5 +1,6 @@
 import { actionText } from '../core/actionText.ts';
 import { isCastRay } from '../core/castRules.ts';
+import type { CellWorkReview } from '../core/cellWork.ts';
 import type { RecoveryChoices, WorkOperation } from '../core/craftCommands.ts';
 import type { CraftPreference, CraftSources } from '../core/crafting.ts';
 import { type FaceAnchor, validFaceAnchor } from '../core/faceAnchor.ts';
@@ -84,7 +85,7 @@ export type ReplayActionPayload =
   | {
       kind: 'craft.take-apart-cell';
       cell: [number, number, number];
-      expected: Readonly<{ block: string; epoch: number }>;
+      expected: CellWorkReview;
     }
   | ({ kind: 'craft.service-part' } & PartServiceRequest)
   | { kind: 'craft.continue' }
@@ -174,8 +175,13 @@ const isCellExpected = (value: unknown, rubble: boolean): boolean => {
   return (
     Number.isSafeInteger(value.epoch) &&
     (value.epoch as number) >= (rubble ? 0 : 1) &&
-    (!rubble || ('block' in value && typeof value.block === 'string' && value.block.length > 0)) &&
-    Object.keys(value).every((key) => key === 'epoch' || (rubble && key === 'block'))
+    (!rubble ||
+      ('kind' in value &&
+        value.kind === 'rubble' &&
+        'block' in value &&
+        typeof value.block === 'string' &&
+        value.block.length > 0)) &&
+    Object.keys(value).every((key) => key === 'epoch' || (rubble && (key === 'block' || key === 'kind')))
   );
 };
 
@@ -690,10 +696,7 @@ export interface ReplayCommandOwners {
   /** Starts taking a world piece apart where it stands, as work hosted on the piece. */
   craftTakeApartEntity: (entityUid: number) => ActionRefusal | undefined;
   /** Starts clearing the rubble cell aimed at, as work held in the dominant hand; the command revalidates the cell. */
-  craftTakeApartCell: (
-    cell: [number, number, number],
-    expected: Readonly<{ block: string; epoch: number }>,
-  ) => ActionRefusal | undefined;
+  craftTakeApartCell: (cell: [number, number, number], expected: CellWorkReview) => ActionRefusal | undefined;
   /** Starts removing or fitting one housing slot's part, as work hosted on the piece; the command revalidates. */
   craftServicePart: (request: PartServiceRequest) => ActionRefusal | undefined;
   craftContinue: () => ActionRefusal | undefined;

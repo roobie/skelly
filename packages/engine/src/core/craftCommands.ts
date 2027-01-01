@@ -1,5 +1,6 @@
 // Craft intents revalidate live ownership; views never execute a previously displayed plan.
 import type { BlockEntity } from './blockEntities.ts';
+import type { CellDisassemblyPlan, CellWorkReview } from './cellWork.ts';
 import { type CraftCharacter, dominantSide } from './character.ts';
 import { blockId, type ItemDef, type RecipeDef, type Registry, repairTargetName } from './content.ts';
 import type { Vec3 } from './coords.ts';
@@ -47,7 +48,7 @@ import {
 } from './partService.ts';
 import type { ReachSnapshot } from './reach.ts';
 import { recipeSkillLevel } from './recipeSkills.ts';
-import { type CellDisassemblyPlan, type RubbleClearWork, rubbleClearWork } from './rubble.ts';
+import { type RubbleClearWork, rubbleClearWork } from './rubble.ts';
 import type { Simulation } from './sim.ts';
 import {
   copyWorldDestination,
@@ -91,7 +92,7 @@ export const jobName = (registry: Registry, work: NonNullable<Item['work']>): st
         ? registry.furniture.get(work.furniture)!.name
         : registry.boardings.get(work.boarding)!.name;
     case 'cellDisassembly':
-      return registry.blocks[registry.blockIds.get(work.block)!]!.name;
+      return registry.blocks[registry.blockIds.get(work.target.block)!]!.name;
     case 'partService':
       return partServiceName(registry, work);
     default:
@@ -539,7 +540,7 @@ export class CraftCommands {
   }
   /** What clearing a rubble cell would give now, with why it can't start; a job's start pins the cell's episode. */
   previewTakeApartCell(cell: Vec3): {
-    identity: Readonly<{ block: string; epoch: number }> | undefined;
+    identity: CellWorkReview | undefined;
     work: (RubbleClearWork & { block: string }) | undefined;
     refusal: ActionRefusal | undefined;
   } {
@@ -554,8 +555,9 @@ export class CraftCommands {
       };
     }
     const { craft } = this.sim.actions;
+    const review = rubble?.review(cell);
     return {
-      identity: rubble?.review(cell),
+      identity: review && { kind: 'rubble', ...review },
       work: { block, ...work },
       refusal:
         this.startReason() ??
@@ -563,7 +565,7 @@ export class CraftCommands {
         (craft ? undefined : 'Missing craft action owner'),
     };
   }
-  takeApartCell(cell: Vec3, expected: Readonly<{ block: string; epoch: number }>): ActionRefusal | undefined {
+  takeApartCell(cell: Vec3, expected: CellWorkReview): ActionRefusal | undefined {
     this.inventory.settleProcesses();
     const identity = this.inventory.rubble?.review(cell);
     if (identity?.block !== expected.block || identity.epoch !== expected.epoch) {
@@ -583,9 +585,7 @@ export class CraftCommands {
     }
     const plan: CellDisassemblyPlan = {
       kind: 'cellDisassembly',
-      cell: [...cell],
-      block: identity.block,
-      epoch: pinned.epoch,
+      target: { kind: 'rubble', cell: [...cell] as Vec3, block: identity.block, epoch: pinned.epoch },
       outputs: work.outputs.map((output) => ({ ...output })),
       timeGameMinutes: work.timeGameMinutes,
     };

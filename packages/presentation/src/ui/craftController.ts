@@ -204,7 +204,7 @@ export const mountCraftPanel = (
       return {
         kind: 'craft.take-apart-cell',
         cell: cellWorld.cell,
-        expected: { block: cellWorld.block, epoch: cellWorld.epoch },
+        expected: { kind: 'rubble', block: cellWorld.block, epoch: cellWorld.epoch },
       };
     }
     if (cellWorld) {

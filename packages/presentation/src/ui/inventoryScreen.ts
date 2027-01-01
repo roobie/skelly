@@ -2471,7 +2471,7 @@ export class InventoryScreen {
         });
       case 'cellDisassembly':
         return fillText(text.takingApart, {
-          item: this.inv.registry.blocks[this.inv.registry.blockIds.get(work.block)!]!.name,
+          item: this.inv.registry.blocks[this.inv.registry.blockIds.get(work.target.block)!]!.name,
         });
       case 'partService':
         return jobName(this.inv.registry, work);

@@ -2,6 +2,7 @@
 
 import type { BlockEntity } from './blockEntities.ts';
 import { claimed } from './capabilities.ts';
+import type { CellDisassemblyPlan } from './cellWork.ts';
 import { type Character, dominantSide, offSide } from './character.ts';
 import { spendConsumable } from './consumableSlot.ts';
 import type { RecipeDef } from './content.ts';
@@ -24,7 +25,7 @@ import type { PartHosts, PartJob, PartJobContext, PartServiceWork } from './part
 import { POWER_UNITS } from './powerContent.ts';
 import type { ReachSnapshot } from './reach.ts';
 import { recipeSkillRequirements } from './recipeSkills.ts';
-import { type CellDisassemblyPlan, rubbleClearWork } from './rubble.ts';
+import { rubbleClearWork } from './rubble.ts';
 import { craftingActivityTier } from './skillTraining.ts';
 import { gameSecondsToMinutes } from './time.ts';
 import { validWorldDestination, type WorldDestination } from './worldDestination.ts';
@@ -116,12 +117,13 @@ export const cellTakeApartRefusal = (
  * must still match what the standing block's content gives.
  */
 const cellDisassemblyAdmission = (inventory: Inventory, plan: CellDisassemblyPlan): ActionRefusal | undefined => {
-  const standing = inventory.rubble?.standing(plan.cell);
+  const { target } = plan;
+  const standing = inventory.rubble?.standing(target.cell);
   const current = standing ? rubbleClearWork(inventory.registry, standing) : undefined;
   return (
-    cellTakeApartRefusal(inventory, { cell: plan.cell }) ??
+    cellTakeApartRefusal(inventory, target) ??
     (current &&
-    standing === plan.block &&
+    standing === target.block &&
     current.timeGameMinutes === plan.timeGameMinutes &&
     sameDisassemblyOutputs(current.outputs, plan.outputs)
       ? undefined
@@ -141,7 +143,7 @@ const releaseCellClear = (
   },
 ): void => {
   const blocked =
-    cellTakeApartRefusal(inventory, { cell: work.cell, epoch: work.epoch }) ??
+    cellTakeApartRefusal(inventory, work.target) ??
     (release.clear ? undefined : 'No rubble owner for a cell taken apart');
   if (blocked) {
     if (typeof blocked === 'string') {
@@ -503,7 +505,7 @@ const finishFuelledWork = (
 const worldWorkRefusal = (inventory: Inventory, item: Item): Refusal | undefined => {
   const work = item.work!;
   if (work.kind === 'cellDisassembly') {
-    return cellTakeApartRefusal(inventory, { cell: work.cell, epoch: work.epoch });
+    return cellTakeApartRefusal(inventory, work.target);
   }
   return work.kind === 'craft' ? placementRefusal(inventory, work.recipe, work.destination, item) : undefined;
 };

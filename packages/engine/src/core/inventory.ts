@@ -8,6 +8,7 @@ import type { CellRepair } from './blockDamage.ts';
 import { BlockEntities, type BlockEntity, type EntitySpec } from './blockEntities.ts';
 import { claimed } from './capabilities.ts';
 import { cargoGrid, cargoSpaceItem, fitIssue } from './cargoSpace.ts';
+import { type CellDisassemblyPlan, copyCellWorkTarget } from './cellWork.ts';
 import { DEFAULT_HANDED_CHARACTER, dominantSide, type HandedCharacter, offSide } from './character.ts';
 import { compareCodeUnits } from './codeUnitOrder.ts';
 import { batteryCapacityMicrojoules } from './consumable.ts';
@@ -121,7 +122,7 @@ import { type PartHosts, type PartServicePlan, savedSite } from './partService.t
 import { Rng } from './random.ts';
 import type { SolidAt } from './raycast.ts';
 import type { CargoReach } from './reach.ts';
-import { type CellDisassemblyPlan, type RubbleClearing, rubbleClearWork, type SavedRubble } from './rubble.ts';
+import { type RubbleClearing, rubbleClearWork, type SavedRubble } from './rubble.ts';
 import type { VehicleFittingDef, WearSlot } from './schema.ts';
 import type { FurnitureSpawn } from './site.ts';
 import type { UnplugPlan } from './sitePower.ts';
@@ -2889,9 +2890,8 @@ export class Inventory {
 
   /** Admission has already asked the world; escrow owns references, not a second reach or episode check. */
   private validCellDisassemblyPlan(plan: CellDisassemblyPlan): boolean {
-    return Boolean(
-      this.rubble && this.registry.blockIds.has(plan.block) && Number.isSafeInteger(plan.epoch) && plan.epoch > 0,
-    );
+    const { block, epoch } = plan.target;
+    return Boolean(this.rubble && this.registry.blockIds.has(block) && Number.isSafeInteger(epoch) && epoch > 0);
   }
 
   private validWorkPlan(plan: WorkPlan, repair?: import('./longAction.ts').CraftRepair, parts?: PartHosts): boolean {
@@ -2961,9 +2961,7 @@ export class Inventory {
     if (plan.kind === 'cellDisassembly') {
       return {
         kind: 'cellDisassembly',
-        cell: [...plan.cell] as Vec3,
-        block: plan.block,
-        epoch: plan.epoch,
+        target: copyCellWorkTarget(plan.target),
         outputs: plan.outputs.map((output) => ({ ...output })),
         ...unstarted(plan.timeGameMinutes),
         components,
@@ -3285,7 +3283,7 @@ export class Inventory {
       const outputs = payload.outputs.flatMap(({ item, count }) => this.createMany(item, count, 1, calendar));
       if (payload.kind === 'cellDisassembly') {
         outputs.push(
-          ...(this.rubble?.contents(payload.cell) ?? []).map(({ item }) => restoreItem(this.registry, item)),
+          ...(this.rubble?.contents(payload.target.cell) ?? []).map(({ item }) => restoreItem(this.registry, item)),
         );
       }
       return outputs;
@@ -3419,7 +3417,9 @@ export class Inventory {
     if (!finish || payload.kind !== 'cellDisassembly') {
       return undefined;
     }
-    return clearRubble ? clearRubble(payload.cell, payload.epoch) : 'No rubble owner for a cell taken apart';
+    return clearRubble
+      ? clearRubble(payload.target.cell, payload.target.epoch)
+      : 'No rubble owner for a cell taken apart';
   }
 
   private placementResult(work: Item, payload: NonNullable<Item['work']>, finish: boolean): void {
@@ -5520,13 +5520,14 @@ const validateCellDisassemblyWorkItem = (
   registry: Registry,
   work: Extract<NonNullable<ItemState['work']>, { kind: 'cellDisassembly' }>,
 ): void => {
-  const clear = rubbleClearWork(registry, work.block);
+  const { cell, block, epoch } = work.target;
+  const clear = rubbleClearWork(registry, block);
   if (
     !clear ||
-    work.cell.length !== 3 ||
-    !work.cell.every(Number.isSafeInteger) ||
-    !Number.isSafeInteger(work.epoch) ||
-    work.epoch < 1 ||
+    cell.length !== 3 ||
+    !cell.every(Number.isSafeInteger) ||
+    !Number.isSafeInteger(epoch) ||
+    epoch < 1 ||
     work.components.length > 0 ||
     work.repairTarget !== undefined ||
     work.duration !== clear.timeGameMinutes ||

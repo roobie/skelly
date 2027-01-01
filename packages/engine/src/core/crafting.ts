@@ -1,5 +1,6 @@
 // Pure craft planning: no removal, effect, timer or world mutation.
 import type { BlockEntity } from './blockEntities.ts';
+import type { CellDisassemblyPlan } from './cellWork.ts';
 import { type CraftCharacter, skillEffectLevel } from './character.ts';
 import { compareCodeUnits } from './codeUnitOrder.ts';
 import { consumableCovers, consumableRefusal, drainOver } from './consumableSlot.ts';
@@ -14,7 +15,6 @@ import { countText } from './numberText.ts';
 import type { PartServicePlan } from './partService.ts';
 import type { ReachEntry, ReachSnapshot } from './reach.ts';
 import { recipeSkillRequirements } from './recipeSkills.ts';
-import type { CellDisassemblyPlan } from './rubble.ts';
 import { SKILL_LEVEL_MIN } from './skillLevels.ts';
 import { gameSeconds } from './time.ts';
 import { exactComponentCount, exactLiquidVolume, type WorldDestination } from './worldDestination.ts';

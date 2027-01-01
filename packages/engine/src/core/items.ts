@@ -1,4 +1,5 @@
 import { claimed } from './capabilities.ts';
+import { type CellWorkTarget, copyCellWorkTarget } from './cellWork.ts';
 import { compareCodeUnits } from './codeUnitOrder.ts';
 import { assertBatteryEnergy, CONSUMABLE_SLOT, consumableFields } from './consumable.ts';
 import type { ItemDef, ModelDef, RecipeDef, Registry } from './content.ts';
@@ -88,7 +89,7 @@ const workFields = <Node>(work: CraftWork<Node>): CraftWork<Node> => {
     case 'cellDisassembly':
       return {
         ...work,
-        cell: [...work.cell] as Vec3,
+        target: copyCellWorkTarget(work.target),
         outputs: work.outputs.map((output) => ({ ...output })),
       };
     case 'partService':
@@ -131,12 +132,10 @@ type CraftWork<Node> =
       toolLevels: Record<string, number>;
       outputs: { item: string; count: number }[];
     })
-  /** Clearing the rubble cell it names; the standing block is the source, so it has no inputs and no skill rolls. */
+  /** Work on the terrain cell its target names; the world is the source, so it has no inputs and no skill rolls. */
   | (WorkProgress<Node> & {
       kind: 'cellDisassembly';
-      cell: Vec3;
-      block: string;
-      epoch: number;
+      target: CellWorkTarget;
       outputs: { item: string; count: number }[];
     })
   /**

@@ -1029,7 +1029,7 @@ describe('input replay', () => {
       'craft.take-apart-cell': {
         kind: 'craft.take-apart-cell',
         cell: [0, 0, 0],
-        expected: { block: 'fixture', epoch: 0 },
+        expected: { kind: 'rubble', block: 'fixture', epoch: 0 },
       },
       'craft.service-part': {
         kind: 'craft.service-part',
