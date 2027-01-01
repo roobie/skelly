@@ -272,9 +272,33 @@ const cellsAlong = (start: number, end: number): CountBound => {
 
 /**
  * The blocks a site's active cover profiles can put on top, as `packages/engine/src/core/terrainEvaluator.ts`,
- * `createTerrainEvaluator`, chooses them: a mixed profile's layers and fallback, else its surface. Cover is only ever
- * the top block of a ground cell, so each is bounded by the site's ground cells, whatever outranks cover in some of
- * them. A relief rule or mix layer that no seed or ground could bring to show does not count.
+ * `createTerrainEvaluator`, chooses them: a mixed profile's layers and fallback, else its surface. A relief rule or mix
+ * layer that no seed or ground could bring to show does not count.
+ */
+const coverSurfaces = (
+  view: Registry,
+  site: Pick<SiteLayoutDef, 'woodlands' | 'cover'>,
+  hasWater: boolean,
+): ReadonlySet<string> => {
+  const profiles = claimed(view.siteGeneration, 'authoredSite')?.vegetation.regionProfiles;
+  if (!profiles) {
+    return new Set();
+  }
+  const winners = rulesThatCanWin(site.cover?.rules ?? [], hasWater).flatMap(({ classes }) => classes);
+  return new Set(
+    [...site.woodlands.map(({ profile }) => profile), ...winners].flatMap((id) => {
+      const { mix, surface } = profiles[id] ?? {};
+      if (mix) {
+        return [...mix.layers.filter(layerCanShow).map((layer) => layer.surface), mix.fallback];
+      }
+      return surface === undefined ? [] : [surface];
+    }),
+  );
+};
+
+/**
+ * Cover is only ever the top block of a ground cell, so each surface is bounded by the site's ground cells, whatever
+ * outranks cover in some of them.
  */
 const addCoverBlocks = (
   view: Registry,
@@ -286,22 +310,8 @@ const addCoverBlocks = (
     readonly withoutSources?: ReadonlySet<string> | undefined;
   },
 ): void => {
-  const profiles = claimed(view.siteGeneration, 'authoredSite')?.vegetation.regionProfiles;
-  if (!profiles) {
-    return;
-  }
-  const winners = rulesThatCanWin(site.cover?.rules ?? [], opts.hasWater).flatMap(({ classes }) => classes);
-  const surfaces = new Set(
-    [...site.woodlands.map(({ profile }) => profile), ...winners].flatMap((id) => {
-      const { mix, surface } = profiles[id] ?? {};
-      if (mix) {
-        return [...mix.layers.filter(layerCanShow).map((layer) => layer.surface), mix.fallback];
-      }
-      return surface === undefined ? [] : [surface];
-    }),
-  );
   const cells = mulCount(cellsAlong(site.bounds.x0, site.bounds.x1), cellsAlong(site.bounds.z0, site.bounds.z1));
-  for (const id of surfaces) {
+  for (const id of coverSurfaces(view, site, opts.hasWater)) {
     if (!isAblated(opts.withoutSources, 'block', id)) {
       addGroundToBounds(bounds, id, cells, opts.origin);
     }
@@ -1788,6 +1798,9 @@ const addPaletteTerrainFallback = (registry: Registry, layout: SiteLayoutDef, ou
 
 const addTerrainFallbackAtCell = (registry: Registry, layout: SiteLayoutDef, cell: Vec3, out: Set<string>): void => {
   addPaletteTerrainFallback(registry, layout, out);
+  for (const id of coverSurfaces(registry, layout, (layout.water?.length ?? 0) > 0)) {
+    out.add(id);
+  }
   const xm = (cell[0] + 0.5) * TEMPLATE_BLOCK_SIZE;
   const zm = (cell[2] + 0.5) * TEMPLATE_BLOCK_SIZE;
   for (const pav of layout.paving ?? []) {

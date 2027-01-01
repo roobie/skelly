@@ -1,6 +1,6 @@
 import type { Registry } from '@skelly/engine/content';
 import { claimed } from '@skelly/engine/internal/core/capabilities.ts';
-import { foldSiteBounds } from '@skelly/engine/internal/core/reachability/siteFold.ts';
+import { foldSiteBounds, resolveStartBlockAtCell } from '@skelly/engine/internal/core/reachability/siteFold.ts';
 import { RegistryReadMemo } from '@skelly/engine/internal/core/registryReads.ts';
 import type { ComposedSiteDef } from '@skelly/engine/internal/core/schema/scenarios.ts';
 import type { SiteLayoutDef } from '@skelly/engine/internal/core/schema.ts';
@@ -236,6 +236,20 @@ describe('the blocks a site has from its ground cover', () => {
     expect(read()).toBe(groundCells);
     expect(read(new Set([`block:${bank}`]))).toBeUndefined();
     expect(read()).toBe(groundCells);
+  });
+
+  it('offers a start fire or damage on open ground every surface the cover can put there', () => {
+    const registry = registryWith({ wet: { surface: base, mix: mixOf(other, bank) } });
+    const site = layoutOf(registry, 'fx_start_site', { woodlands: [region('wet')] });
+    const start = {
+      ...registry.starts.values().next().value!,
+      site,
+      fires: [{ cell: [1, 1, 1] as [number, number, number], strength: 1 }],
+    };
+    const blocks = resolveStartBlockAtCell(registry, start)!([1, 1, 1]);
+    expect(blocks).toContain(bank);
+    expect(blocks).toContain(other);
+    expect(blocks).not.toContain(base);
   });
 
   it('reports a count too large to hold as overflow', () => {
