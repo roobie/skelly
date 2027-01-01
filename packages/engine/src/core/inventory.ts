@@ -338,11 +338,11 @@ const chargingBattery = (from: Location): boolean =>
   from.kind === 'furniture' && from.entity.charging?.batteryUid === from.placed.item.uid;
 
 /**
- * A part an assembly owns, or a cable a powered piece holds, leaves only through its owner's transfer, never as a
- * craft input.
+ * A part an assembly owns, a cable a powered piece holds, or a fired processor's charge leaves only through its
+ * owner's transfer, never as a craft input.
  */
 const assemblyPart = (from: Location): boolean =>
-  from.kind === 'vehicle' || from.kind === 'housing' || from.kind === 'cable';
+  from.kind === 'vehicle' || from.kind === 'housing' || from.kind === 'cable' || from.kind === 'process';
 
 const heldInPlace = (
   registry: Registry,
@@ -353,7 +353,13 @@ const heldInPlace = (
   if (root?.kind === 'buried' || root?.kind === 'pendingPile') {
     return coreMessage(registry, 'tooFar');
   }
-  if (from.kind === 'work' || from.kind === 'pieceWork' || from.kind === 'vehicleWork' || chargingBattery(from)) {
+  if (
+    from.kind === 'work' ||
+    from.kind === 'pieceWork' ||
+    from.kind === 'vehicleWork' ||
+    from.kind === 'process' ||
+    chargingBattery(from)
+  ) {
     return coreMessage(registry, 'inWork');
   }
   if (from.kind === 'slot' || from.kind === 'housing') {
@@ -737,6 +743,29 @@ export class Inventory {
   settleStanding(): void {
     settleFires(this);
     this.settlePower();
+    this.settleProcesses();
+  }
+
+  /**
+   * Finishes the firings that are due. A command calls it, or `settleStanding`, before it first judges anything a
+   * finished batch would change. Does nothing until a live inventory is bound to it (`src/core/processors.ts`).
+   */
+  settleProcesses: () => void = () => undefined;
+
+  /** A processor's chamber emptied into its own keeping; what came from the world's loot counts as taken. */
+  takeChamber(entity: BlockEntity, pocket: number): Item[] {
+    const items = entity.pockets![pocket]!.map(({ item }) => item);
+    for (const item of items) {
+      this.countLooted(item);
+    }
+    this.fillChamber(entity, pocket, []);
+    return items;
+  }
+
+  fillChamber(entity: BlockEntity, pocket: number, placed: Placed[]): void {
+    entity.pockets![pocket] = placed;
+    this.entities.contentsChanged(entity);
+    this.version += 1;
   }
   /**
    * Exposure rate, in parts of `FOOD_EXPOSURE_DENOMINATOR`, for food in the tree rooted at a location; the whole
@@ -1537,6 +1566,7 @@ export class Inventory {
     if (existing !== undefined) {
       return existing;
     }
+    this.settleProcesses();
     const firstUid = this.factory.next;
     const built = this.factoryVehicle(spec, { ...inputs, absent, firstUid });
     const vehicle = { ...built, origin: rest(built) };
@@ -2798,7 +2828,7 @@ export class Inventory {
       return Boolean(
         entity &&
           entity.type === recipe.repair?.entity &&
-          !this.entities.useRefusal(entity) &&
+          !this.entities.jobRefusal(entity) &&
           this.canReachEntity(entity) &&
           this.entities.canRepair(entity, repair.amount, repairCeiling(this.registry, recipe)),
       );
@@ -2810,6 +2840,7 @@ export class Inventory {
     const target = this.itemByUid(repair.target.uid);
     return Boolean(
       target &&
+        this.locate(target)?.kind !== 'process' &&
         !plan.components.some(({ item }) => item.uid === target.uid) &&
         'item' in recipe.result &&
         target.type === recipe.result.item &&
@@ -2851,7 +2882,7 @@ export class Inventory {
     return (
       this.entities.byUid(entity.uid) === entity &&
       !entity.carried &&
-      !this.entities.useRefusal(entity) &&
+      !this.entities.jobRefusal(entity) &&
       this.canReachEntity(entity)
     );
   }
@@ -3553,6 +3584,7 @@ export class Inventory {
       case 'cable':
         return { kind: 'furniture', entity: location.entity };
       case 'pieceWork':
+      case 'process':
         return { kind: 'furniture', entity: location.entity, held: true };
       case 'vehicleWork': {
         const job = this.vehicles.get(location.vehicleId)?.work?.work;
@@ -4347,6 +4379,7 @@ export class Inventory {
     const admission =
       this.looseCargoRefusal(item, target) ??
       this.fireboxRefusal(item, target) ??
+      (target.kind === 'furniture' ? this.entities.firingRefusal(target.entity) : undefined) ??
       this.admissionRefusal(item, container, { held, count, leaving }) ??
       this.slotAdmissionRefusal(item, target, count, leaving);
     if (admission) {
@@ -4598,6 +4631,7 @@ export class Inventory {
       at.kind === 'vehicle' ||
       at.kind === 'housing' ||
       at.kind === 'cable' ||
+      at.kind === 'process' ||
       chargingBattery(at) ||
       count > item.count
     ) {
@@ -4761,6 +4795,8 @@ export class Inventory {
         throw new Error('A housed part is owned by its housing');
       case 'cable':
         throw new Error('A laid cable is owned by its piece');
+      case 'process':
+        throw new Error('A charge is owned by its processor');
       case 'slot':
         throw new Error('A fitted item is owned by its firearm');
       case 'pendingPile': {
@@ -4821,8 +4857,12 @@ export class Inventory {
 }
 
 /** Reject registry-invalid topology before constructing or exposing a live inventory. */
-const validateRepairTargets = (registry: Registry, tree: readonly { item: ItemState }[]): void => {
-  const byUid = new Map(tree.map(({ item }) => [item.uid, item]));
+const validateRepairTargets = (
+  registry: Registry,
+  tree: readonly { item: ItemState; location: { kind: string } }[],
+): void => {
+  // A fired charge is lost when its firing ends, so no unfinished work may still name it.
+  const byUid = new Map(tree.filter(({ location }) => location.kind !== 'process').map(({ item }) => [item.uid, item]));
   for (const { item } of tree) {
     const { work } = item;
     const targetUid = work?.repairTarget?.kind === 'item' ? work.repairTarget.uid : undefined;
@@ -5354,6 +5394,7 @@ const validateCraftWorkItem = (
   const recipe = sourceRecipe && recipeForDestination(sourceRecipe, work.destination);
   if (
     !recipe ||
+    recipe.kind === 'process' ||
     (work.machine !== undefined) !== isMachineStation(registry, recipe.workstation) ||
     (recipe.kind === 'repair') !== (work.repairTarget !== undefined && work.repairAmount !== undefined) ||
     (work.repairTarget === undefined) !== (work.repairAmount === undefined) ||

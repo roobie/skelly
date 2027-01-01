@@ -362,7 +362,11 @@ export const craftRows = ({
   return [...(recipeIds ?? character.knownRecipes)]
     .filter((id) => {
       const recipe = registry.recipes.get(id)!;
-      return character.knownRecipes.has(id) && (allKnown || (!recipe.activation && matchesTarget(recipe)));
+      return (
+        character.knownRecipes.has(id) &&
+        recipe.kind !== 'process' &&
+        (allKnown || (!recipe.activation && matchesTarget(recipe)))
+      );
     })
     .sort(compareCodeUnits)
     .map((id) => {

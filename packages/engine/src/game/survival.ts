@@ -7,6 +7,7 @@
 import { type ActionText, actionText, fillText } from '../core/actionText.ts';
 import type { BlockEntity } from '../core/blockEntities.ts';
 import { canonicalJson } from '../core/canonicalJson.ts';
+import type { CraftCharacter } from '../core/character.ts';
 import { CONSUMABLE_SLOT } from '../core/consumable.ts';
 import { deviceInHands, keptConsumable, swapConsumable, unloadConsumable } from '../core/consumableSlot.ts';
 import { coreLabel, coreMessage } from '../core/coreText.ts';
@@ -29,6 +30,12 @@ import {
   stowTarget,
   useOption,
 } from '../core/options.ts';
+import {
+  type AbortProcessRefusal,
+  abortProcessor,
+  type FireProcessRefusal,
+  fireProcessor,
+} from '../core/processors.ts';
 import type { ReachSnapshot } from '../core/reach.ts';
 import type { Readable, ReadRequest } from '../core/readable.ts';
 import type { Simulation } from '../core/sim.ts';
@@ -531,6 +538,39 @@ export class Survival {
     }
     this.hooks.consumed?.(foodType);
     return undefined;
+  }
+
+  /** Fires a processor's charge, or gives its firing up. A refusal spends nothing. */
+  setProcess(entity: BlockEntity, fire: boolean, character: CraftCharacter): string | undefined {
+    const busy = this.sim.body.actionRefusal;
+    if (busy) {
+      return busy;
+    }
+    const refusal = fire ? fireProcessor(this.inventory, entity, character) : abortProcessor(this.inventory, entity);
+    return refusal && this.processLine(entity, refusal);
+  }
+
+  private processLine(entity: BlockEntity, refusal: FireProcessRefusal | AbortProcessRefusal): string {
+    const { registry, entities } = this.inventory;
+    const text = this.text.survival;
+    const lines: Record<typeof refusal, () => string> = {
+      gone: () => coreMessage(registry, 'gone'),
+      // Only a stale command reaches these three: the buttons show on a searched piece in the state they act on.
+      notSearched: () => coreMessage(registry, 'gone'),
+      notFiring: () => coreMessage(registry, 'gone'),
+      noCalendar: () => coreMessage(registry, 'gone'),
+      tooFar: () => coreMessage(registry, 'tooFar'),
+      reserved: () => entities.useRefusal(entity)!,
+      firing: () => entities.firingRefusal(entity)!,
+      ruined: () => text.processRuined,
+      notACharge: () => text.notACharge,
+      recipeUnknown: () => text.processUnknown,
+      skillTooLow: () => text.processSkill,
+      chargeInUse: () => text.chargeInUse,
+      needsFirestarter: () => text.stoveNeedsFirestarter,
+      firestarterSpent: () => text.firestarterSpent,
+    };
+    return lines[refusal]();
   }
 
   /** Lights a heat source with an igniter in either hand, or puts it out. A refusal spends nothing. */

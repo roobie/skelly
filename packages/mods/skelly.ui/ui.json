@@ -279,6 +279,7 @@
           "alreadyLit": "It's already lit",
           "burnedOut": "It has burned out",
           "cantUseFromHere": "I can't use the {item} from here",
+          "chargeInUse": "A job needs part of this load",
           "fillDetail": "{percent}% left",
           "firestarterSpent": "The firestarter is used up",
           "freshnessDetail": "It's {freshness}",
@@ -294,9 +295,13 @@
           "needFirestarter": "I need a firestarter in my other hand",
           "noFuel": "There is no fuel in it",
           "noWound": "No wound needs the {item}",
+          "notACharge": "This isn't a load it can fire",
           "notInHands": "It isn't in my hands",
           "nothingLeft": "There's nothing left",
           "outOfFuel": "It's out of fuel",
+          "processRuined": "It's too damaged to fire",
+          "processSkill": "I'm not skilled enough to fire this",
+          "processUnknown": "I don't know how to fire this",
           "rotten": "The {item} was rotten",
           "stoveNeedsFirestarter": "I need a firestarter in my hand"
         },
@@ -634,6 +639,7 @@
         "fallsOnOther": "What's on top would fall on someone",
         "fallsOnPlayer": "What's on top would fall on me",
         "fastened": "It's fixed in place",
+        "firing": "It's still firing",
         "floorOnly": "I need a level floor under it",
         "handsFull": "My hands are full",
         "hatchCovered": "Something's lying on it",
@@ -1081,6 +1087,16 @@
         },
         "primaryAction": {
           "nothingToDo": "Nothing to do with {item}"
+        },
+        "process": {
+          "abort": "Abort firing",
+          "abortDetail": "The charge is lost and nothing is produced.",
+          "charge": "{charge} → {result} · {gameMinutes} min {gameSeconds} s",
+          "fire": "Fire",
+          "fireDetail": "Firing uses up the charge. Stopping early gives nothing back.",
+          "firing": "Firing, {gameMinutes} min {gameSeconds} s left",
+          "hint": "Firing",
+          "part": "{count} {name}"
         },
         "prompt": {
           "continue": "{key}: continue",

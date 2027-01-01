@@ -71,7 +71,7 @@ export const entityRepairRefusal = (
     return coreMessage(inventory.registry, 'repairTargetGone');
   }
   return (
-    inventory.entities.useRefusal(entity, work) ??
+    inventory.entities.jobRefusal(entity, work) ??
     (inventory.canReachEntity(entity) ? undefined : coreMessage(inventory.registry, 'outOfReach'))
   );
 };
@@ -249,7 +249,7 @@ export const pieceJobRefusal = (
     return messages.handsFull;
   }
   return (
-    inventory.entities.useRefusal(entity, work) ?? (inventory.canReachEntity(entity) ? undefined : messages.outOfReach)
+    inventory.entities.jobRefusal(entity, work) ?? (inventory.canReachEntity(entity) ? undefined : messages.outOfReach)
   );
 };
 
@@ -678,6 +678,8 @@ export const craftActionHooks = (
       };
     },
     finish: (uid): ActionRefusal | undefined => {
+      // What a due batch made may be among the tools and fuel the finish chooses.
+      inventory.settleProcesses();
       const item = inventory.itemByUid(uid);
       const work = item?.work;
       if (!(item && work)) {

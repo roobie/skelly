@@ -289,7 +289,11 @@ export const movableRefusal = (inventory: Inventory, entity: BlockEntity): strin
   if (fastened(inventory, entity)) {
     return messages.fastened;
   }
-  return inventory.entities.liftRefusal(entity) ?? (liftsWhole(inventory, entity) ? undefined : messages.tooHeavy);
+  return (
+    inventory.entities.firingRefusal(entity) ??
+    inventory.entities.liftRefusal(entity) ??
+    (liftsWhole(inventory, entity) ? undefined : messages.tooHeavy)
+  );
 };
 
 /** Whether a furniture definition can lift or drag when its placement is not fixed. */
@@ -1045,6 +1049,7 @@ export const releaseFaceSupports = (mover: FurnitureMover, loss: FaceSupportLoss
     return true;
   }
   mover.inventory.settlePower();
+  mover.inventory.settleProcesses();
   const plan = planRuin(mover, [], [], { supportLosses: [loss] });
   if (!plan) {
     return false;
@@ -1058,6 +1063,7 @@ const liftCheck = (mover: FurnitureMover, entity: BlockEntity, floorLocked: bool
   const { inventory } = mover;
   const messages = messagesOf(inventory);
   const refusal =
+    inventory.entities.firingRefusal(entity) ??
     inventory.entities.liftRefusal(entity) ??
     (floorLocked
       ? slideRefusal(mover, entity)
@@ -1137,7 +1143,7 @@ export const slidableFurniture = (inventory: Inventory, entity: BlockEntity): bo
 const slideRefusal = (mover: FurnitureMover, entity: BlockEntity): string | undefined => {
   const { inventory } = mover;
   const messages = messagesOf(inventory);
-  const refusal = inventory.entities.useRefusal(entity);
+  const refusal = inventory.entities.firingRefusal(entity) ?? inventory.entities.useRefusal(entity);
   if (refusal) {
     return refusal;
   }
@@ -1177,6 +1183,7 @@ export const slideFurniture = (
 ): string | undefined => {
   const { inventory } = mover;
   const messages = messagesOf(inventory);
+  inventory.settleProcesses();
   const refusal = slideRefusal(mover, entity);
   if (refusal) {
     return refusal;
@@ -1222,6 +1229,7 @@ export const planFurnitureSlide = (
     throw new Error('Invalid furniture slide direction');
   }
   const refusal =
+    inventory.entities.firingRefusal(entity) ??
     inventory.entities.useRefusal(entity) ??
     (fastened(inventory, entity) ? messages.fastened : undefined) ??
     (entity.carried ? messages.outOfReach : undefined) ??
@@ -1293,6 +1301,8 @@ export const shoveFurniture = (
   striker: Pick<Body, 'pos'>,
 ): boolean => {
   const { inventory } = mover;
+  // A finished batch weighs what it made, and no longer holds the piece where it is.
+  inventory.settleProcesses();
   const massKg = inventory.entities.massKg(entity);
   const { minimumSpeedMetresPerSimSecond } = reachTuning(inventory.registry).furnitureMove.shove;
   if (!(massKg !== undefined && massKg > 0 && blow.strength / massKg >= minimumSpeedMetresPerSimSecond)) {

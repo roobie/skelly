@@ -176,6 +176,7 @@ import {
 import type { PlayerStance, StanceToggle } from '../core/playerStance.ts';
 import type { StanceTransitionState } from '../core/playerState.ts';
 import { playerTuning } from '../core/playerTuning.ts';
+import { assertProcessesPending, bindProcesses } from '../core/processors.ts';
 import { pryPlan } from '../core/prying.ts';
 import { RampGround, slopeRays } from '../core/rampGround.ts';
 import { Rng } from '../core/random.ts';
@@ -1492,6 +1493,7 @@ export const createSession = (options: SessionOptions) => {
       vehicleOccupancy.cellsOf(id).some((cell) => cell[0] === x && cell[2] === z),
     );
   inventory.foodClock = () => foodMillisecondsAt(sim.calendar);
+  bindProcesses(inventory);
   inventory.simTimestamp = () => sim.time;
   inventory.cellRepair = worldCellRepair(world, registry);
   const bindWorldPlacement = () => {
@@ -1835,7 +1837,14 @@ export const createSession = (options: SessionOptions) => {
     maxStep: 30,
     tick: (dt, time) => tickLights(gameSecondsOver(sim.clock, dt, time)),
   });
-  sim.scheduler.register({ id: 'heat', rate: 1, tick: () => settleFires(inventory) });
+  sim.scheduler.register({
+    id: 'heat',
+    rate: 1,
+    tick: () => {
+      settleFires(inventory);
+      inventory.settleProcesses();
+    },
+  });
   const makeUnpacking = () =>
     new Unpacking(inventory, queue, feet, {
       calendar: () => sim.calendar,
@@ -1859,7 +1868,7 @@ export const createSession = (options: SessionOptions) => {
     return completeVehiclePart(
       {
         terrain: context.terrain,
-        supply: columnSupply.project(context.source),
+        supply: commandSupply(context.source),
         blockSize: s,
         feet: inventory.dropFeet()!,
         reachable: (pos) => inventory.canReach(pos),
@@ -4281,6 +4290,7 @@ export const createSession = (options: SessionOptions) => {
       return text.common.gone;
     }
     const mover = furnitureMover();
+    inventory.settleProcesses();
     const refusal = entities.useRefusal(entity) ?? removalRefusal(mover, entity);
     if (refusal) {
       return refusal;
@@ -4512,6 +4522,8 @@ export const createSession = (options: SessionOptions) => {
     power?.network.rebalance();
     survival.restoreState(restored.character.lightUid === null ? {} : { litUid: restored.character.lightUid });
     quickbar.restoreState(restored.character.quickbar, inventory);
+    // Only now is the saved calendar there: a save holds no due firing, nor one longer off than its recipe takes.
+    assertProcessesPending(inventory);
   }
 
   scenarioRun = restoreScenarioRun(options, sim);
@@ -5276,6 +5288,7 @@ export const createSession = (options: SessionOptions) => {
     snapshot: ({ worldId, characterId }: SessionSnapshotIds): Readonly<SaveSnapshot> => {
       const { motion, driver } = vehicleMotion.snapshotState();
       settleFires(inventory);
+      inventory.settleProcesses();
       return snapshotSession({
         ...(motion && { vehicleMotion: motion }),
         worldId,

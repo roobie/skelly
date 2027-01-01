@@ -378,7 +378,8 @@ export const fixture = (
     return built;
   };
   // The generator is found off, so a fresh fixture switches it on as the player would.
-  if (!restore) {
+  // A case with no devices at all has no generator to switch on.
+  if (!restore && placements.length > 0) {
     const found = placements.find(({ type }) => type === generatorType) ?? generator;
     arrange(session.powerControl(piece(found).uid, true), 'switch the generator on');
   }

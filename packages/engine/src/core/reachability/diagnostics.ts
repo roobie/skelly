@@ -5,7 +5,7 @@ import type { RecipeDef, Registry } from '../content.ts';
 import { ONE_RAT } from '../exactLinear.ts';
 import { isMachine } from '../machineWork.ts';
 import { recipeSkillRequirements } from '../recipeSkills.ts';
-import type { ClosureInput, ClosureResult } from './closure.ts';
+import { type ClosureInput, type ClosureResult, usableFirestarter } from './closure.ts';
 import {
   type BalanceDemand,
   type BalanceGoal,
@@ -229,6 +229,35 @@ const recipeQualityDiagnostics = (
     });
   }
   return out;
+};
+
+const recipeProcessDiagnostics = (
+  registry: Registry,
+  recipe: RecipeDef,
+  closure: ClosureResult,
+): RecipeDiagnostic[] => {
+  const { processor } = recipe;
+  if (processor === undefined) {
+    return [];
+  }
+  const issues: RecipeDiagnostic[] = [];
+  if (!closure.placedTypes.has(processor)) {
+    issues.push({
+      recipe: recipe.id,
+      path: '.processor',
+      code: 'processor-unavailable',
+      message: `processor "${processor}" is neither placed nor craftable in this world`,
+    });
+  }
+  if (!usableFirestarter(registry, closure.presentItems, closure.itemCharge)) {
+    issues.push({
+      recipe: recipe.id,
+      path: '.processor',
+      code: 'ignition-unavailable',
+      message: 'nothing that can light the processor is obtainable in this world',
+    });
+  }
+  return issues;
 };
 
 const recipeStationDiagnostics = (
@@ -579,6 +608,7 @@ const diagnoseSingleRecipe = (
     ...recipeQualityDiagnostics(registry, recipe, closureInput, closure),
     ...recipeStationDiagnostics(registry, recipe, closure),
     ...recipeHeatDiagnostics(registry, recipe, closure),
+    ...recipeProcessDiagnostics(registry, recipe, closure),
     ...repairTargetDiagnostics(recipe, closureInput, closure, ctx.mintedBy),
   );
   if (perRecipe.length === 0 && mode === 'any-alternative' && !closure.admittedRecipes.has(recipe.id)) {
