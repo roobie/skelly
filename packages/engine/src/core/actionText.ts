@@ -257,6 +257,7 @@ export const ActionTextSchema = strictObject({
     processSkill: Line,
     chargeInUse: Line,
     processRuined: Line,
+    processNotLit: Line,
   }),
   /** Labels in the held-item action menu whose wording does not depend on the item or wound. */
   itemActions: strictObject({ stripRound: Line, swing: Line, use: Line, openCan: Line, place: Line }),

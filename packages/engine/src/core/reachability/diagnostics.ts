@@ -5,11 +5,10 @@ import type { RecipeDef, Registry } from '../content.ts';
 import { ONE_RAT } from '../exactLinear.ts';
 import { isMachine } from '../machineWork.ts';
 import { recipeSkillRequirements } from '../recipeSkills.ts';
-import { type ClosureInput, type ClosureResult, usableFirestarter } from './closure.ts';
+import { type ClosureInput, type ClosureResult, heatAdmitted, usableFirestarter } from './closure.ts';
 import {
   type BalanceDemand,
   type BalanceGoal,
-  fuelBurnOpId,
   itemStock,
   liquidStock,
   type Operation,
@@ -312,13 +311,7 @@ const recipeStationDiagnostics = (
 
 const recipeHeatDiagnostics = (registry: Registry, recipe: RecipeDef, closure: ClosureResult): RecipeDiagnostic[] => {
   const level = recipe.heat?.level;
-  if (
-    level === undefined ||
-    [...registry.furniture.values()].some(
-      ({ id, heatSource }) =>
-        heatSource !== undefined && heatSource.level >= level && closure.admittedOps.has(fuelBurnOpId(id)),
-    )
-  ) {
+  if (level === undefined || heatAdmitted(registry, closure.admittedOps, { level, source: recipe.processor })) {
     return [];
   }
   return [
@@ -326,7 +319,9 @@ const recipeHeatDiagnostics = (registry: Registry, recipe: RecipeDef, closure: C
       recipe: recipe.id,
       path: '.heat',
       code: 'heat-unavailable',
-      message: `no heat source of level ${level} can be placed, fuelled and lit in this world`,
+      message: recipe.processor
+        ? `the firebox of "${recipe.processor}" cannot be placed, fuelled and lit in this world`
+        : `no heat source of level ${level} can be placed, fuelled and lit in this world`,
     },
   ];
 };

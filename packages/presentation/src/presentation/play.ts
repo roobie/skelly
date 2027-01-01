@@ -1882,8 +1882,8 @@ const startPlayWith = (
     charger: (entity) => chargerPanel(entity, session.power, session.reach()),
     powerControl: (entity) =>
       powerControlPanel(entity, session.power, inventory) ??
-      fireControlPanel(entity, inventory) ??
-      processControlPanel(entity, inventory, session.character.knownRecipes),
+      processControlPanel(entity, inventory, session.character.knownRecipes) ??
+      fireControlPanel(entity, inventory),
     housingFaults: (entity) => housingFaults(registry, entity, session.power),
     chargerRevision: () => Math.floor(sim.time),
     pictures: view.pictures,
@@ -3881,7 +3881,7 @@ const startPlayWith = (
       pourHint({ ...sources, liquidOffer: router.offeredLiquid }, target, () => piece.switchHint() ?? piece.name()) ??
       cableHint({ ...sources, cables: session.cables }, target, piece);
     const hint = held ?? powerControlHint(target) ?? furnitureInteractionHint(target.entity, target.part);
-    const fire = fireHint(target.entity, inventory) ?? processHint(target.entity, inventory);
+    const fire = processHint(target.entity, inventory) ?? fireHint(target.entity, inventory);
     if (fire !== undefined) {
       return html`${hint} · ${fire}`;
     }

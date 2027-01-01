@@ -301,6 +301,7 @@
           "notInHands": "It isn't in my hands",
           "nothingLeft": "There's nothing left",
           "outOfFuel": "It's out of fuel",
+          "processNotLit": "The firebox isn't lit",
           "processRuined": "It's too damaged to fire",
           "processSkill": "I'm not skilled enough to fire this",
           "processUnknown": "I don't know how to fire this",
@@ -1119,11 +1120,16 @@
           "abort": "Abort firing",
           "abortDetail": "The charge is lost and nothing is produced.",
           "charge": "{charge} → {result} · {gameMinutes} min {gameSeconds} s",
+          "fedFiring": "Firing, {gameMinutes} min {gameSeconds} s of burning left",
           "fire": "Fire",
           "fireDetail": "Firing uses up the charge. Stopping early gives nothing back.",
+          "fireOut": "Fire out, {gameMinutes} min {gameSeconds} s of burning left",
           "firing": "Firing, {gameMinutes} min {gameSeconds} s left",
           "hint": "Firing",
-          "part": "{count} {name}"
+          "outOfFuel": "Out of fuel, {gameMinutes} min {gameSeconds} s of burning left",
+          "part": "{count} {name}",
+          "pausedHint": "Firing paused",
+          "shut": "Chamber shut"
         },
         "prompt": {
           "continue": "{key}: continue",

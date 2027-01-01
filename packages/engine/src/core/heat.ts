@@ -63,6 +63,22 @@ const feed = (inventory: Inventory, entity: BlockEntity): number | undefined => 
   return inventory.useUp(next, 1) ? burn : undefined;
 };
 
+/**
+ * A fire's lit time is the progress of a batch it feeds: what this stretch burned, from `from`, comes off what the
+ * batch still needs, and a batch burned through keeps the instant it was (`src/core/processors.ts` finishes it).
+ */
+const feedProcess = (entity: BlockEntity, from: number, lit: number): void => {
+  const { process } = entity;
+  if (process?.leftGameMilliseconds === undefined) {
+    return;
+  }
+  const { recipe, inputs, leftGameMilliseconds: left } = process;
+  entity.process =
+    left <= lit
+      ? { recipe, inputs, doneAtGameMilliseconds: from + left }
+      : { recipe, inputs, leftGameMilliseconds: left - lit };
+};
+
 /** Brings one fire to `at`. A step of any length, or many short ones, ends in the same state. */
 export const settleFire = (inventory: Inventory, entity: BlockEntity, at: number): void => {
   const { fire } = entity;
@@ -70,18 +86,23 @@ export const settleFire = (inventory: Inventory, entity: BlockEntity, at: number
     return;
   }
   // A debug calendar jump backwards burns nothing.
-  let elapsed = Math.max(0, at - fire.atGameMilliseconds);
+  const from = fire.atGameMilliseconds;
+  let elapsed = Math.max(0, at - from);
   let remaining = fire.remainingGameMilliseconds;
+  let burned = 0;
   while (elapsed >= remaining) {
     elapsed -= remaining;
+    burned += remaining;
     const next = feed(inventory, entity);
     if (next === undefined) {
+      feedProcess(entity, from, burned);
       entity.fire = undefined;
       inventory.version += 1;
       return;
     }
     remaining = next;
   }
+  feedProcess(entity, from, burned + elapsed);
   entity.fire = { lit: true, remainingGameMilliseconds: remaining - elapsed, atGameMilliseconds: at };
 };
 

@@ -573,6 +573,7 @@ export class Survival {
       chargeInUse: () => text.chargeInUse,
       needsFirestarter: () => text.stoveNeedsFirestarter,
       firestarterSpent: () => text.firestarterSpent,
+      notLit: () => text.processNotLit,
     };
     return lines[refusal]();
   }

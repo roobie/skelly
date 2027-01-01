@@ -176,6 +176,7 @@ export {
   effectivePileItemPosition,
 } from './core/pileDisplay.ts';
 export { FLAT_FLOOR, PILE_BUNDLE_WIDTH, type PileFloor, pileBundleBase } from './core/pileLayout.ts';
+export { processLeftGameMilliseconds } from './core/processors.ts';
 export { chargedRecipe, chargeOfRecipe, processDurationMs } from './core/processRules.ts';
 export type { Readable, ReadRequest } from './core/readable.ts';
 export { recipeSkillLevel, recipeSkillRequirements } from './core/recipeSkills.ts';

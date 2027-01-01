@@ -20,6 +20,11 @@ import {
   BURN,
   BURN_MINUTES,
   CHAR,
+  FED,
+  FED_KILN,
+  FED_LEVEL,
+  fedKiln,
+  fedPockets,
   handRecipe,
   KILN,
   kiln,
@@ -31,9 +36,13 @@ import {
   SHORT,
   SPLIT,
   STARTER,
+  TINDER,
+  tinder,
 } from './fixtures/processorFixture.ts';
 
 const DOWNSTREAM = 'process_fixture_downstream';
+const STOVE = 'process_fixture_stove';
+const CHARCOAL = 'process_fixture_charcoal';
 const REFUSED_WORK = /craft work/;
 
 const { registry, issues } = processorContent();
@@ -58,15 +67,29 @@ const perishable = {
   poisonHealth: 1,
 };
 
+const fire = (pocket: number) => ({ level: FED_LEVEL, pocket, fuels: ['wood'] });
+
+/** A fed processor and its recipe, sound but for what a case changes. */
+const fedWith = (piece: object, recipe: object = {}) => ({
+  items: [tinder],
+  furniture: [fedKiln(FED_KILN, piece)],
+  recipes: [processRecipe(FED, { processor: FED_KILN, heat: { level: FED_LEVEL }, ...recipe })],
+});
+
 /** Each invalid authoring, by the report's section and path. */
 const invalid: [string, Parameters<typeof processorContent>[0], string][] = [
   ['a second pocket', { furniture: [kiln(KILN, { container: twoPockets })] }, '.processor.pocket'],
   ['a stockpile chamber', { furniture: [kiln(KILN, { container: stockpile })] }, '.processor.pocket'],
+  ['a chamber that is also a firebox', fedWith({ heatSource: fire(0) }), '.heatSource.pocket'],
+  ['a fed processor with unnamed pockets', fedWith({ container: twoPockets }), '.container.pockets'],
   [
-    'a chamber that is also a firebox',
-    { furniture: [kiln(KILN, { heatSource: { level: 1, pocket: 0, fuels: ['wood'] } })] },
-    '.processor',
+    'a limit the fuel shares with the chamber',
+    fedWith({ container: { ...fedPockets, maxMassGrams: 100_000 } }),
+    '.container.maxMassGrams',
   ],
+  ['fuel the firebox cannot burn', fedWith({ heatSource: { ...fire(1), fuels: ['charcoal'] } }), '.heatSource.fuels'],
+  ['more heat than the firebox reaches', fedWith({}, { heat: { level: FED_LEVEL + 1 } }), '.heat'],
+  ['a fed processor asked for no heat', fedWith({}, { heat: undefined }), '.heat'],
   [
     // Two char at a stack of one need two cells.
     'an output that does not fit',
@@ -210,6 +233,26 @@ describe('reaching a process', () => {
     expect(closure.admittedRecipes.has(BURN)).toBe(admitted);
     expect(closure.admittedRecipes.has(SPLIT)).toBe(true);
     expect(diagnosed(registry, BURN, has)).toEqual(codes);
+  });
+
+  it.each([
+    { fuel: TINDER, admitted: true, codes: [] },
+    // The stove beside it burns well and hot on charcoal, which the kiln's own firebox does not take.
+    { fuel: CHARCOAL, admitted: false, codes: ['heat-unavailable'] },
+  ])('is heated by its own firebox alone, fuelled with $fuel', ({ fuel, admitted, codes }) => {
+    const beside = fedWith({});
+    const built = processorContent({
+      items: [...beside.items, plain(CHARCOAL, { fuel: { kind: 'charcoal', burnTimeGameMinutes: 1 } })],
+      furniture: [
+        ...beside.furniture,
+        kiln(STOVE, { processor: undefined, heatSource: { level: FED_LEVEL, pocket: 0, fuels: ['charcoal'] } }),
+      ],
+      recipes: beside.recipes,
+    });
+    expect(built.issues).toEqual([]);
+    const has = { pieces: [FED_KILN, STOVE], items: [LOG, STARTER, fuel] };
+    expect(world(built.registry, has).closure.admittedRecipes.has(FED)).toBe(admitted);
+    expect(diagnosed(built.registry, FED, has)).toEqual(codes);
   });
 
   it('teaches no skill, and feeds what only its output can', () => {

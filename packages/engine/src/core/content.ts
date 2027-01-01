@@ -3672,19 +3672,38 @@ const checkRepairDestination = (registry: Registry, recipe: RecipeDef, report: R
   }
 };
 
-/** A chamber is one grid of its own: nothing else in the piece takes a share of what it can hold. */
+/**
+ * A processor that runs on its own firebox has that pocket beside the chamber. Both are named, for the player to tell
+ * them apart, and the container sets no limit over both, so fuel never takes the room or weight the chamber needs.
+ */
+const checkFedProcessor = (furniture: FurnitureDef, report: Report) => {
+  const { processor, heatSource, container } = furniture;
+  if (heatSource!.pocket === processor!.pocket) {
+    report('furniture', furniture.id, '.heatSource.pocket', 'the firebox and the chamber are different pockets');
+  }
+  if (container?.pockets.some((pocket) => pocket.name === undefined)) {
+    report('furniture', furniture.id, '.container.pockets', 'a fed processor names its chamber and its firebox');
+  }
+  for (const limit of ['accepts', 'maxCount', 'maxMassGrams', 'maxVolumeCm3'] as const) {
+    if (container?.[limit] !== undefined) {
+      report('furniture', furniture.id, `.container.${limit}`, 'a fed processor sets no limit over both its pockets');
+    }
+  }
+};
+
+/** A chamber is a grid of its own: nothing else in the piece takes a share of what it can hold. */
 const checkFurnitureProcessor = (furniture: FurnitureDef, report: Report) => {
-  const { processor, container } = furniture;
+  const { processor, heatSource, container } = furniture;
   if (!processor) {
     return;
   }
   const path = '.processor';
-  if (furniture.door || furniture.heatSource || furniture.charger || furniture.coldFoodRate || furniture.power) {
+  if (furniture.door || furniture.charger || furniture.coldFoodRate || furniture.power) {
     report('furniture', furniture.id, path, 'a processor has no other role over its contents or power');
   }
   const pocket = container?.pockets[processor.pocket];
   if (
-    container?.pockets.length !== 1 ||
+    container?.pockets.length !== (heatSource ? 2 : 1) ||
     !pocket?.grid ||
     pocket.slot !== undefined ||
     pocket.layout === 'pile' ||
@@ -3694,8 +3713,21 @@ const checkFurnitureProcessor = (furniture: FurnitureDef, report: Report) => {
       'furniture',
       furniture.id,
       `${path}.pocket`,
-      'must name the only pocket, an ordinary grid that stockpiles nothing',
+      'must name an ordinary grid that stockpiles nothing, with no pocket beside it but a firebox',
     );
+  }
+  if (heatSource) {
+    checkFedProcessor(furniture, report);
+  }
+};
+
+/** A fed processor's recipe asks its firebox for heat it reaches; a self-burning one's asks for none. */
+const checkProcessHeat = (furniture: FurnitureDef, recipe: RecipeDef, report: Report): void => {
+  const level = furniture.heatSource?.level;
+  const asked = recipe.heat?.level;
+  if (level === undefined ? asked !== undefined : asked === undefined || asked > level) {
+    const why = level === undefined ? 'this processor burns its own charge' : `must ask for heat of at most ${level}`;
+    report('recipes', recipe.id, '.heat', why);
   }
 };
 
@@ -3707,7 +3739,6 @@ const PROCESS_FORBIDS = [
   'facingBlocks',
   'consumeFitted',
   'workstation',
-  'heat',
 ] as const;
 
 const checkProcessCharge = (registry: Registry, recipe: RecipeDef, report: Report): boolean => {
@@ -3774,6 +3805,7 @@ const checkProcessRecipe = (registry: Registry, recipe: RecipeDef, report: Repor
     report('recipes', recipe.id, '.processor', 'a process names a furniture that is a processor');
     return;
   }
+  checkProcessHeat(furniture, recipe, report);
   if (charged && !chamberTakes(registry, furniture, chargeOfRecipe(recipe))) {
     report('recipes', recipe.id, '.components', 'the charge does not fit the empty chamber');
   }

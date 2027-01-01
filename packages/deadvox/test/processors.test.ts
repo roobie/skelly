@@ -163,7 +163,9 @@ const DUPLICATE_IDENTITY = /uid|id/i;
 interface Saved {
   character: {
     inventory: {
-      entities: { entities: { process?: { doneAtGameMilliseconds: number; inputs: { uid: number }[] } }[] };
+      entities: {
+        entities: { process?: { doneAtGameMilliseconds?: number | undefined; inputs: { uid: number }[] } }[];
+      };
     };
   };
 }

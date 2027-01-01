@@ -88,12 +88,18 @@ export interface CableLead {
   readonly itemUid: number;
 }
 
-/** A fired processor's batch: its charge stays owned here, out of reach, until it finishes. */
-export interface ProcessState<Node> {
+/**
+ * A fired processor's batch: its charge stays owned here, out of reach, until it finishes. It holds either the instant
+ * it finishes, or, on a piece that runs on its own firebox, how long that fire must still burn under it.
+ */
+export type ProcessState<Node> = {
   readonly recipe: string;
-  readonly doneAtGameMilliseconds: number;
   readonly inputs: Node[];
-}
+} & (
+  | { readonly doneAtGameMilliseconds: number; readonly leftGameMilliseconds?: undefined }
+  /** As of the fire's `atGameMilliseconds`. Once the fire has burned that long, the instant takes its place. */
+  | { readonly leftGameMilliseconds: number; readonly doneAtGameMilliseconds?: undefined }
+);
 
 export interface BlockEntity {
   readonly uid: number;
@@ -126,7 +132,7 @@ export interface BlockEntity {
   charging?: ChargingState | undefined;
   /** Only `src/core/heat.ts` writes it. */
   fire?: FireState | undefined;
-  /** Present while fired. Only `src/core/processors.ts` writes it. */
+  /** Present while fired. Written by `src/core/processors.ts`, and by `src/core/heat.ts` as its fire burns under it. */
   process?: ProcessState<Item> | undefined;
   /** A turret's head while it is not at rest. */
   turret?: TurretState | undefined;
@@ -1387,18 +1393,23 @@ export class BlockEntities {
     if (!saved) {
       return;
     }
-    const spec = this.defOf(entity).processor;
-    const { recipe, doneAtGameMilliseconds } = saved;
+    const { processor: spec, heatSource } = this.defOf(entity);
+    const { recipe, doneAtGameMilliseconds, leftGameMilliseconds } = saved;
     const inputs = saved.inputs.map((state) => restoreItem(this.registry, state));
     const stands = spec && entity.searched && !entity.carried && !entity.work && !entity.pockets?.[spec.pocket]?.length;
     const charged = inputs.every((item) => !item.work && isEmpty(item));
     if (!(stands && charged && chargedRecipe(this.registry, entity.type, inputs)?.id === recipe)) {
       throw new Error('Invalid saved firing');
     }
-    if (!(Number.isSafeInteger(doneAtGameMilliseconds) && doneAtGameMilliseconds > 0)) {
+    // A fed piece saves what it still has to burn, any other its finishing instant, and never both.
+    const time = heatSource ? leftGameMilliseconds : doneAtGameMilliseconds;
+    const other = heatSource ? doneAtGameMilliseconds : leftGameMilliseconds;
+    if (!(Number.isSafeInteger(time) && time! > 0 && other === undefined)) {
       throw new Error('Invalid saved firing');
     }
-    entity.process = { recipe, doneAtGameMilliseconds, inputs };
+    entity.process = heatSource
+      ? { recipe, leftGameMilliseconds: time!, inputs }
+      : { recipe, doneAtGameMilliseconds: time!, inputs };
   }
 
   private restoreFire(entity: BlockEntity, fire: FireState | undefined): void {

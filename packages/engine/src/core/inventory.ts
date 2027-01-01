@@ -4317,6 +4317,13 @@ export class Inventory {
     }
   }
 
+  /** A fired processor's chamber takes nothing until its batch is over; any firebox beside it stays in use. */
+  private chamberRefusal(target: Extract<Target, { kind: 'pocket' | 'pile' | 'furniture' }>): string | undefined {
+    return target.kind === 'furniture' && target.pocket === this.entities.defOf(target.entity).processor?.pocket
+      ? this.entities.firingRefusal(target.entity)
+      : undefined;
+  }
+
   /** A firebox takes only fuel its heat source burns. */
   private fireboxRefusal(
     item: Item,
@@ -4409,7 +4416,7 @@ export class Inventory {
     const admission =
       this.looseCargoRefusal(item, target) ??
       this.fireboxRefusal(item, target) ??
-      (target.kind === 'furniture' ? this.entities.firingRefusal(target.entity) : undefined) ??
+      this.chamberRefusal(target) ??
       this.admissionRefusal(item, container, { held, count, leaving }) ??
       this.slotAdmissionRefusal(item, target, count, leaving);
     if (admission) {

@@ -214,6 +214,7 @@
     processSkill: "I'm not skilled enough to fire this",
     chargeInUse: 'A job needs part of this load',
     processRuined: "It's too damaged to fire",
+    processNotLit: "The firebox isn't lit",
   },
   itemActions: {
     place: 'Place',
