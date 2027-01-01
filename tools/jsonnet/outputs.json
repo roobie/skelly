@@ -753,6 +753,22 @@
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.engine-starts-look/templates.json"
     },
     {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.felling-look/layouts.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.felling-look/layouts.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.felling-look/pack/manifest.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.felling-look/pack/manifest.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.felling-look/site-generation.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.felling-look/site-generation.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.felling-look/starts.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.felling-look/starts.json"
+    },
+    {
       "source": "packages/deadvox/mods/skelly.deadvox.scenario.fence-look/pack/manifest.content.ts",
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.fence-look/pack/manifest.json"
     },
