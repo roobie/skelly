@@ -227,12 +227,18 @@ const staticCheck = (content: Registry, bounds: WorldBounds) => {
     startingSkills: {},
     skillThreshold: () => 0,
   };
-  return (...items: string[]) =>
-    solveBalance(context, {
+  return (...items: string[]) => {
+    const result = solveBalance(context, {
       directDemands: [],
       groups: items.map((item) => ({ alternatives: [{ stock: itemStock(item), amount: ONE_RAT }] })),
       requiredLevels: {},
-    }).kind === 'feasible';
+    });
+    // A solver that gave up has not said the items are out of reach.
+    if (result.kind === 'internal') {
+      throw new Error(`The balance solver gave up: ${result.reason}`);
+    }
+    return result.kind === 'feasible';
+  };
 };
 
 const yieldItem = (content: Registry, id: string) => {
@@ -240,17 +246,19 @@ const yieldItem = (content: Registry, id: string) => {
   return { timeGameMinutes: gameSeconds(60), outputs: [{ item: id, count: 1 }] };
 };
 
+/** A diggable block of the fixture's own, giving an item of its own. */
+const diggable = (content: Registry, id: string) => {
+  const sample = content.blocks.find((block) => block.solid)!;
+  content.blockIds.set(id, content.blocks.length);
+  content.blocks.push({ ...sample, id, name: id, dig: yieldItem(content, `${id}_yield`) });
+  return id;
+};
+
 describe('the static check of what digging gives', () => {
   it('digs the ground a site is generated with, and nothing stamped onto it', () => {
     const content = baseRegistry();
-    const sample = content.blocks.find((block) => block.solid)!;
-    const add = (id: string) => {
-      content.blockIds.set(id, content.blocks.length);
-      content.blocks.push({ ...sample, id, name: id, dig: yieldItem(content, `${id}_yield`) });
-      return id;
-    };
-    const floorBlock = add('dig_fixture_floor');
-    const stepBlock = add('dig_fixture_step');
+    const floorBlock = diggable(content, 'dig_fixture_floor');
+    const stepBlock = diggable(content, 'dig_fixture_step');
     const { trees } = sitePalette(content);
     content.blocks[trees.branch] = { ...content.blocks[trees.branch]!, dig: yieldItem(content, 'dig_fixture_bough') };
 
@@ -302,6 +310,29 @@ describe('the static check of what digging gives', () => {
       true,
       false,
     ]);
+  });
+
+  it('digs the way a building drawn from a pool lays to its door', () => {
+    const content = baseRegistry();
+    const trail = diggable(content, 'dig_fixture_trail');
+    const benchmark = [...content.cityBenchmarks.values()][0]!;
+    const pool = content.mapPools.get(benchmark.pool!)!;
+    // A building with a door and a way of the fixture's, kept to one storey, as the only one the city's pool draws.
+    const house = [...content.templates.values()].find(({ access }) => access)!;
+    content.templates.set('dig_fixture_house', {
+      ...house,
+      id: 'dig_fixture_house',
+      maxStoreys: 1,
+      eligibility: { ...house.eligibility!, settlementKinds: [benchmark.settlementKind!] },
+      access: { ...house.access!, approach: { kind: 'trail', surface: trail } },
+    });
+    content.mapPools.set(pool.id, {
+      ...pool,
+      choices: [{ ref: { kind: 'template', id: 'dig_fixture_house' }, weight: 1 }],
+    });
+
+    const can = staticCheck(content, foldSiteBounds(content, 'city').bounds);
+    expect(can(`${trail}_yield`)).toBe(true);
   });
 
   it('lets one cell be dug or broken, not both', () => {
