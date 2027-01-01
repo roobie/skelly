@@ -23,6 +23,10 @@ out keeps what is left of the started unit and never gives the unit back.
 
 `burnsOutAt` answers when a lit fire goes out if nothing changes. See `packages/engine/src/core/heat.ts`.
 
+The fire in a processor's own firebox also drives its batch, so settling the fire is what moves the batch on. It stays
+an ordinary fire for everything else, recipes within reach included; see `packages/deadvox/docs/processors.md`,
+"Progress and finishing".
+
 A heat source burns at one rate; what differs between fuels is the burn time of a unit. Burning is only an end use of
 fuel: it produces nothing.
 
