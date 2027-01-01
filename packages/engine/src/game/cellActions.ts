@@ -37,6 +37,10 @@ export const cellActionsFor = (
   if (aimed !== NOT_LOADED && registry.blocks[aimed]?.fell && inventory.canReachCell(cell)) {
     actions.push({ id: 'fell', label: text.fell });
   }
+  // A placed or changed deposit is still offered, so choosing it says why it can't be dug.
+  if (aimed !== NOT_LOADED && registry.blocks[aimed]?.dig && inventory.canReachCell(cell)) {
+    actions.push({ id: 'dig', label: text.dig });
+  }
   // A dry cutter still offers the cut, so choosing it says why it can't start.
   const cut = cellCutPlan(inventory, world, cell, { clock });
   if (cut.ok || cut.dry) {

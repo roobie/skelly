@@ -733,7 +733,10 @@ const furnitureBodyTemplate = (
 };
 
 /** The tab of a review of one thing in the world is named by what it reviews. */
-const repairTabLabel = (text: InventoryText, operation: WorldOperation | 'fell' | undefined): string => {
+const repairTabLabel = (text: InventoryText, operation: WorldOperation | 'fell' | 'dig' | undefined): string => {
+  if (operation === 'dig') {
+    return text.tabDig;
+  }
   if (operation === 'fell') {
     return text.tabFell;
   }
@@ -750,7 +753,7 @@ const inventoryTemplate = (
     keys,
   }: {
     tab: InventoryTab;
-    worldOperation: WorldOperation | 'fell' | undefined;
+    worldOperation: WorldOperation | 'fell' | 'dig' | undefined;
     splitRatio: number;
     text: InventoryText;
     keys: BindingRegistry;
@@ -1040,6 +1043,7 @@ export class InventoryScreen {
     Inventory,
     | 'canReachCell'
     | 'felling'
+    | 'digging'
     | 'cellRepair'
     | 'rubble'
     | 'canReachEntity'
@@ -1079,16 +1083,16 @@ export class InventoryScreen {
     return this.cellWorld;
   }
 
-  /** What a cell review pins; a fell review's tree is identified by its own preview, never by this screen. */
-  private cellIdentity(cell: [number, number, number], operation: 'repair' | 'take_apart' | 'fell') {
-    if (operation === 'fell') {
-      const block = this.inv.felling?.trunkAt(cell);
+  /** What a cell review pins; a fell or dig review's own preview says whether the cell may be worked. */
+  private cellIdentity(cell: [number, number, number], operation: import('./cellWork.ts').CellWorldWork['operation']) {
+    if (operation === 'fell' || operation === 'dig') {
+      const block = operation === 'fell' ? this.inv.felling?.trunkAt(cell) : this.inv.digging?.depositAt(cell);
       return block === undefined ? undefined : { block, epoch: 0 };
     }
     return operation === 'take_apart' ? this.inv.rubble?.review(cell) : this.inv.cellRepair?.state(cell);
   }
 
-  openCellWork(cell: [number, number, number], operation: 'repair' | 'take_apart' | 'fell'): void {
+  openCellWork(cell: [number, number, number], operation: import('./cellWork.ts').CellWorldWork['operation']): void {
     const identity = this.cellIdentity(cell, operation);
     if (!identity) {
       return;
@@ -1127,6 +1131,7 @@ export class InventoryScreen {
       | 'canReachCell'
       | 'cellRepair'
       | 'felling'
+      | 'digging'
       | 'rubble'
       | 'canReachEntity'
       | 'canReachVehicle'
@@ -2490,11 +2495,11 @@ export class InventoryScreen {
               : this.inv.registry.boardings.get(work.boarding)!.name,
         });
       case 'cellDisassembly':
-        return work.target.kind === 'fell'
-          ? jobName(this.inv.registry, work)
-          : fillText(text.takingApart, {
+        return work.target.kind === 'rubble'
+          ? fillText(text.takingApart, {
               item: this.inv.registry.blocks[this.inv.registry.blockIds.get(work.target.block)!]!.name,
-            });
+            })
+          : jobName(this.inv.registry, work);
       case 'partService':
         return jobName(this.inv.registry, work);
       default:

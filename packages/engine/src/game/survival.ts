@@ -219,10 +219,10 @@ export class Survival {
     if (!(item.work && paused) || this.handOf(item) === undefined) {
       return actions;
     }
-    // A fell job is held as a nameless work item, so its Continue names the work.
-    const felling = item.work.kind === 'cellDisassembly' && item.work.target.kind === 'fell';
+    // A fell or dig job is held as a nameless work item, so its Continue names the work.
+    const onWorld = item.work.kind === 'cellDisassembly' && item.work.target.kind !== 'rubble';
     const { registry } = this.inventory;
-    const name = (felling ? jobName(registry, item.work) : defOf(registry, item.type).name).toLowerCase();
+    const name = (onWorld ? jobName(registry, item.work) : defOf(registry, item.type).name).toLowerCase();
     return [
       ...actions,
       {

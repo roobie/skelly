@@ -51,7 +51,7 @@ export const workName = (registry: Registry, item: Item): string => {
   if (work?.kind === 'disassembly') {
     return fillText(text.disassembly, { item: registry.items.get(work.source)!.name });
   }
-  if (work?.kind === 'partService' || (work?.kind === 'cellDisassembly' && work.target.kind === 'fell')) {
+  if (work?.kind === 'partService' || (work?.kind === 'cellDisassembly' && work.target.kind !== 'rubble')) {
     return jobName(registry, work);
   }
   const recipe = work?.kind === 'craft' ? registry.recipes.get(work.recipe) : undefined;
@@ -122,7 +122,7 @@ export interface CraftRow {
   name: string;
   /** The repair subject or craft result name, for the start button. */
   itemName: string;
-  kind: 'craft' | 'repair' | 'take_apart' | 'fell' | 'remove_part' | 'fit_part' | 'continue' | 'cancel';
+  kind: 'craft' | 'repair' | 'take_apart' | 'fell' | 'dig' | 'remove_part' | 'fit_part' | 'continue' | 'cancel';
   /** The Start button's label where the producer words it whole. */
   commit?: string;
   /** The commitment strip's formatted length, from `craftTime`; the time left when `progress` is set. */
@@ -268,6 +268,32 @@ export const fellRow = (
     ...(preview.identity ? { startAsksAgain: true as const } : {}),
     components: [],
     qualities: qualities.map(({ name, required, available }) => ({ name, required, best: available })),
+    skills: [],
+    workstation: null,
+  };
+};
+
+export const digLabel = (registry: Registry): string => claimed(registry.ui, 'interface')!.screenText.worldService.dig;
+
+/** Digging one deposit, as the review's preview found it: how long it takes and what it gives. */
+export const digRow = (
+  registry: Registry,
+  target: import('./cellWork.ts').CellWorldWork,
+  preview: ReturnType<CraftCommands['previewDigCell']>,
+): CraftRow => {
+  const { work, refusal } = preview;
+  return {
+    id: `dig:${target.cell.join(',')}`,
+    name: digLabel(registry),
+    itemName: registry.blocks[registry.blockIds.get(target.block)!]!.name,
+    kind: 'dig',
+    commit: digLabel(registry),
+    ...(work ? { length: craftTime(work.timeGameMinutes, craftingText(registry)) } : {}),
+    yields: (work?.outputs ?? []).map(({ item, count }) => ({ name: registry.items.get(item)!.name, count })),
+    reason: refusal,
+    ...(preview.identity ? { startAsksAgain: true as const } : {}),
+    components: [],
+    qualities: [],
     skills: [],
     workstation: null,
   };

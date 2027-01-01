@@ -661,6 +661,12 @@ const workSchemas = {
         epoch: positiveInt,
       }),
       obj({
+        kind: enumeration(['dig']),
+        cell: tuple(safeInt, safeInt, safeInt),
+        block: str({ id: true }),
+        epoch: enumeration([0]),
+      }),
+      obj({
         kind: enumeration(['fell']),
         cell: tuple(safeInt, safeInt, safeInt),
         block: str({ id: true }),

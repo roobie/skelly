@@ -300,6 +300,7 @@ const UiScreenTextSchema = strictObject({
     boardUp: [],
     cut: [],
     fell: [],
+    dig: [],
   }),
   /**
    * The radial menu entry that gathers a held item's treatments, the centre label of its child ring, which returns to
@@ -570,6 +571,7 @@ const UiScreenTextSchema = strictObject({
     tabRepair: [],
     tabTakeApart: [],
     tabFell: [],
+    tabDig: [],
     find: [],
     findLabel: [],
     needsLabel: [],

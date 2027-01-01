@@ -15,6 +15,7 @@ import {
   toolSkillStatus,
 } from './crafting.ts';
 import { cellRepairRefusal, cellTakeApartRefusal, entityRepairRefusal, placementRefusal } from './craftWork.ts';
+import { type DigWork, digWork } from './digging.ts';
 import {
   type PieceDisassemblyPlan,
   pieceRecoveryWork,
@@ -93,9 +94,13 @@ export const jobName = (registry: Registry, work: NonNullable<Item['work']>): st
         ? registry.furniture.get(work.furniture)!.name
         : registry.boardings.get(work.boarding)!.name;
     case 'cellDisassembly':
-      return work.target.kind === 'fell'
-        ? coreLabel(registry, 'fellingTree')
-        : registry.blocks[registry.blockIds.get(work.target.block)!]!.name;
+      if (work.target.kind === 'fell') {
+        return coreLabel(registry, 'fellingTree');
+      }
+      {
+        const { name } = registry.blocks[registry.blockIds.get(work.target.block)!]!;
+        return work.target.kind === 'dig' ? coreLabel(registry, 'diggingGround', { item: name.toLowerCase() }) : name;
+      }
     case 'partService':
       return partServiceName(registry, work);
     default:
@@ -645,10 +650,62 @@ export class CraftCommands {
       timeGameMinutes: work.timeGameMinutes,
     });
   }
+  /** What digging the deposit at a cell would take and give now, with why it can't start. */
+  previewDigCell(cell: Vec3): {
+    identity: Extract<CellWorkReview, { kind: 'dig' }> | undefined;
+    work: (DigWork & { block: string }) | undefined;
+    refusal: ActionRefusal | undefined;
+  } {
+    const { registry, digging } = this.inventory;
+    const found = digging?.identify(cell) ?? coreRefusal(registry, 'digNotGround');
+    const work = 'block' in found ? digWork(registry, found.block) : undefined;
+    if (!('block' in found && work)) {
+      const refusal = 'block' in found ? coreRefusal(registry, 'digNotGround') : found;
+      return { identity: undefined, work: undefined, refusal: { ...refusal, cells: [[...cell]] } };
+    }
+    const { block } = found;
+    const { craft } = this.sim.actions;
+    return {
+      identity: { kind: 'dig', block, epoch: 0 },
+      work: { block, ...work },
+      refusal:
+        this.startReason() ??
+        (this.inventory.canReachCell(cell) ? undefined : coreRefusal(registry, 'outOfReach')) ??
+        digging!.obstruction(cell, work.outputs) ??
+        (craft ? undefined : 'Missing craft action owner'),
+    };
+  }
+  private digCell(cell: Vec3, expected: Extract<CellWorkReview, { kind: 'dig' }>): ActionRefusal | undefined {
+    const { registry, digging } = this.inventory;
+    const found = digging?.identify(cell) ?? coreRefusal(registry, 'digNotGround');
+    if (!('block' in found)) {
+      return found;
+    }
+    if (found.block !== expected.block) {
+      return coreRefusal(registry, 'digChanged');
+    }
+    const refusal = this.startReason();
+    if (refusal) {
+      return refusal;
+    }
+    const work = digWork(registry, found.block);
+    if (!work) {
+      return coreRefusal(registry, 'digNotGround');
+    }
+    return this.sim.actions.beginCraft({
+      kind: 'cellDisassembly',
+      target: { kind: 'dig', cell: [...cell] as Vec3, block: found.block, epoch: 0 },
+      outputs: work.outputs,
+      timeGameMinutes: work.timeGameMinutes,
+    });
+  }
   takeApartCell(cell: Vec3, expected: CellWorkReview): ActionRefusal | undefined {
     this.inventory.settleProcesses();
     if (expected.kind === 'fell') {
       return this.fellCell(cell, expected);
+    }
+    if (expected.kind === 'dig') {
+      return this.digCell(cell, expected);
     }
     const identity = this.inventory.rubble?.review(cell);
     if (identity?.block !== expected.block || identity.epoch !== expected.epoch) {

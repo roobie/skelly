@@ -84,6 +84,7 @@ import {
 } from './materialCycles.ts';
 import { modelBodyMassKg } from './modelMass.ts';
 import { parkedVehicleIssues } from './parkedVehicles.ts';
+import { fitsOnePile } from './pileBound.ts';
 import { templateStockIssues } from './placementLoot.ts';
 import { POWER_UNITS, type PowerDeviceDef } from './powerContent.ts';
 import { powerInstrumentIssues } from './powerInstruments.ts';
@@ -11882,8 +11883,40 @@ const checkFelling = (registry: Registry, report: Report): void => {
   }
 };
 
+/** A deposit is dug once: nothing makes its block again, and it is no other kind of work. */
+const checkDigging = (registry: Registry, report: Report): void => {
+  const remade = remadeBlocks(registry);
+  const rubble = rubbleBlockIds(registry);
+  for (const { id, solid, fell, dig } of registry.blocks) {
+    if (!dig) {
+      continue;
+    }
+    const issue = (path: string, message: string): void => report('blocks', id, `.dig${path}`, message);
+    if (!solid) {
+      issue('', 'only solid ground is dug');
+    }
+    if (fell || remade.has(id) || rubble.has(id)) {
+      issue('', 'a dug block can be neither felled, rubble nor made again');
+    }
+    const missing = dig.outputs.filter(({ item }) => !registry.items.has(item));
+    dig.outputs.forEach(({ item }, index) => {
+      const path = `.outputs[${index}].item`;
+      if (!registry.items.has(item)) {
+        issue(path, `no item "${item}"`);
+      }
+      if (dig.outputs.findIndex((other) => other.item === item) !== index) {
+        issue(path, `"${item}" is listed twice`);
+      }
+    });
+    if (missing.length === 0 && !fitsOnePile(registry, dig.outputs)) {
+      issue('.outputs', 'what one dig gives must lie in one pile');
+    }
+  }
+};
+
 const checkBlockMaterials = (registry: Registry, report: Report): void => {
   checkFelling(registry, report);
+  checkDigging(registry, report);
   checkBurnResults(registry, report);
   checkBlowSounds(registry, report, 'blockMaterials');
   for (const block of registry.blocks.slice(1)) {

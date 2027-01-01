@@ -8,7 +8,7 @@ import { Positive } from './schema/primitives.ts';
  */
 export const ACTION_MENU_ACTIONS = {
   furniture: ['push', 'drag', 'lift', 'lift_bar', 'repair', 'continue', 'take_apart', 'board_up', 'fire'],
-  cell: ['cut', 'repair', 'take_apart', 'fell'],
+  cell: ['cut', 'repair', 'take_apart', 'fell', 'dig'],
   /** What a hold offers on an actor that cannot resist; a tap searches it. */
   body: ['finish-off', 'dismember'],
   /** A vehicle part's held actions: a seat's is getting in, and stowed kit's lead with taking it. */

@@ -134,6 +134,10 @@ const FellSchema = strictObject({
     >,
   ),
 });
+const DigSchema = strictObject({
+  timeGameMinutes: PositiveGameMinutes,
+  outputs: pipe(array(BlockYieldSchema), minLength(1)),
+});
 const FallResultSchema = union([
   strictObject({ block: Id }),
   strictObject({ yields: pipe(array(BlockYieldSchema), minLength(1)) }),
@@ -309,6 +313,8 @@ export const BlockSchema = strictObject({
   tree: optional(picklist(['trunk', 'canopy'])),
   /** What felling a standing tree from this trunk asks and pays, by the shape that was planted. */
   fell: optional(FellSchema),
+  /** What digging this block takes and pays where it is still the ground the world made. */
+  dig: optional(DigSchema),
   /** Four-colour palette read only by the `camo` surface pattern. */
   patternPalette: optional(tuple([Color, Color, Color, Color])),
   /** Washout amount in [0, 1], read only by the `camo` surface pattern. */

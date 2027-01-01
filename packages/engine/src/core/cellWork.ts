@@ -15,7 +15,8 @@ export interface PinnedTool {
 /** What a review reads of a cell, which Start must find unchanged. */
 export type CellWorkReview =
   | Readonly<{ kind: 'rubble'; block: string; epoch: number }>
-  | Readonly<{ kind: 'fell'; block: string; epoch: number; origin: Readonly<Vec3>; shape: TreeShape }>;
+  | Readonly<{ kind: 'fell'; block: string; epoch: number; origin: Readonly<Vec3>; shape: TreeShape }>
+  | Readonly<{ kind: 'dig'; block: string; epoch: number }>;
 
 interface TargetCell {
   cell: Vec3;
@@ -36,7 +37,12 @@ export interface FellTarget extends TargetCell {
   tools: PinnedTool[];
 }
 
-export type CellWorkTarget = RubbleTarget | FellTarget;
+/** A deposit of ground, as the world made it. */
+export interface DigTarget extends TargetCell {
+  kind: 'dig';
+}
+
+export type CellWorkTarget = RubbleTarget | FellTarget | DigTarget;
 
 export interface CellDisassemblyPlan {
   kind: 'cellDisassembly';

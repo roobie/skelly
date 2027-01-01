@@ -263,6 +263,7 @@ export const TEMPORAL_FIELDS = [
   { path: 'partBlueprints[].slots[].service.timeGameMinutes', clock: 'Game', unit: 'Minutes', dimension: 'duration' },
   { path: 'blockMaterials.rubbleClearTimeGameMinutes', clock: 'Game', unit: 'Minutes', dimension: 'duration' },
   { path: 'blocks.fell.shapes.*.timeGameMinutes', clock: 'Game', unit: 'Minutes', dimension: 'duration' },
+  { path: 'blocks.dig.timeGameMinutes', clock: 'Game', unit: 'Minutes', dimension: 'duration' },
   {
     path: 'blockMaterials.flammability.burnDurationGameMinutes',
     clock: 'Game',
