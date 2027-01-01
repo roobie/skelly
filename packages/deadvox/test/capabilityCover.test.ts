@@ -116,14 +116,37 @@ describe('the blocks a site has from its ground cover', () => {
     expect(countOf(registry, site, bank)).toBe(groundCells);
   });
 
-  it('counts a cell only where its centre lies inside the half-open bounds', () => {
+  it('counts every cell whose centre the bounds admit, however their edges round', () => {
     const registry = registryWith({ bare: { surface: bank } });
-    // Centres at 0.25 and 0.75 lie in [0.25, 1.25), 1.25 does not.
-    const site = layoutOf(registry, 'fx_offset_site', {
-      bounds: { x0: 0.25, x1: 1.25, z0: 0, z1: 0.5 },
+    // Centres at -0.75 and -0.25 lie in the bounds, whose far edge is the next number above -0.25.
+    const site = layoutOf(registry, 'fx_edge_site', {
+      bounds: { x0: -1, x1: -0.249_999_999_999_999_97, z0: 0, z1: 0.5 },
       woodlands: [region('bare')],
     });
     expect(countOf(registry, site, bank)).toBe(2);
+  });
+
+  it('counts no class behind a rule that is certain to win on the site', () => {
+    const registry = registryWith({ high: { surface: other }, low: { surface: bank } });
+    // Nowhere on a site without water is near it.
+    const site = layoutOf(registry, 'fx_shadowed_site', {
+      cover: rules(
+        { id: 'inland', when: { waterMetres: { atLeast: 1 } }, classes: ['high'] },
+        { id: 'rest', classes: ['low'] },
+      ),
+    });
+    expect(countOf(registry, site, other)).toBe(groundCells);
+    expect(countOf(registry, site, bank)).toBeUndefined();
+  });
+
+  it('counts no mix layer whose thresholds its noise can never pass', () => {
+    const mix = mixOf(other, bank);
+    const registry = registryWith({
+      wet: { mix: { ...mix, layers: mix.layers.map((layer) => ({ ...layer, edgeAbove: 1, coreAbove: 1 })) } },
+    });
+    const site = layoutOf(registry, 'fx_barren_site', { woodlands: [region('wet')] });
+    expect(countOf(registry, site, other)).toBe(groundCells);
+    expect(countOf(registry, site, bank)).toBeUndefined();
   });
 
   it('adds the cover to another finite source and leaves an unlimited one unlimited', () => {

@@ -3,6 +3,7 @@
 
 import { type AftermathOdds, aftermathWeight, innerAftermathOdds } from '../aftermathOdds.ts';
 import { blocks, buildingSource, layoutBuildingSite, placementOf } from '../authoredPlacement.ts';
+import { rulesThatCanWin } from '../baselineCover.ts';
 import { claimed } from '../capabilities.ts';
 import { lotChoices } from '../cityLots.ts';
 import { benchmarkCityGrid, type CityGrid } from '../cityPlan.ts';
@@ -10,6 +11,7 @@ import { compareCodeUnits } from '../codeUnitOrder.ts';
 import { fillCells } from '../composeFill.ts';
 import type { Registry } from '../content.ts';
 import type { Vec3 } from '../coords.ts';
+import { layerCanShow } from '../coverMix.ts';
 import { bitLength, type Rational } from '../exactLinear.ts';
 import { liftableFurniture } from '../furnitureMove.ts';
 import { createFittedItemIndex } from '../items.ts';
@@ -242,17 +244,21 @@ const coverRulesHaveTrees = (
   return cover.rules.some((rule) => rule.classes.some((cls) => (gen.vegetation.regionProfiles[cls]?.density ?? 0) > 0));
 };
 
-/** The ground cells whose centres lie in [`start`, `end`) metres along one axis. */
+/**
+ * At least as many ground cells as have their centres in [`start`, `end`) metres along one axis: every cell the span
+ * touches, which may be one more at an edge off the grid. Subtracting half a cell to find the centres would round an
+ * edge onto the grid and lose a cell the generator makes.
+ */
 const cellsAlong = (start: number, end: number): CountBound => {
-  const cells = Math.ceil(end / TEMPLATE_BLOCK_SIZE - 0.5) - Math.ceil(start / TEMPLATE_BLOCK_SIZE - 0.5);
-  return Number.isSafeInteger(cells) ? Math.max(0, cells) : 'overflow';
+  const cells = Math.ceil(end / TEMPLATE_BLOCK_SIZE) - Math.floor(start / TEMPLATE_BLOCK_SIZE);
+  return Number.isSafeInteger(cells) ? cells : 'overflow';
 };
 
 /**
  * The blocks a site's active cover profiles can put on top, as `packages/engine/src/core/terrainEvaluator.ts`,
  * `createTerrainEvaluator`, chooses them: a mixed profile's layers and fallback, else its surface. Cover is only ever
  * the top block of a ground cell, so each is bounded by the site's ground cells, whatever outranks cover in some of
- * them. Every rule that some ground could satisfy counts; one that needs water nearby cannot where the site has none.
+ * them. A relief rule or mix layer that no seed or ground could bring to show does not count.
  */
 const addCoverBlocks = (
   view: Registry,
@@ -268,14 +274,12 @@ const addCoverBlocks = (
   if (!profiles) {
     return;
   }
-  const winners = (site.cover?.rules ?? []).flatMap((rule) =>
-    opts.hasWater || rule.when?.waterMetres?.below === undefined ? rule.classes : [],
-  );
+  const winners = rulesThatCanWin(site.cover?.rules ?? [], opts.hasWater).flatMap(({ classes }) => classes);
   const surfaces = new Set(
     [...site.woodlands.map(({ profile }) => profile), ...winners].flatMap((id) => {
       const { mix, surface } = profiles[id] ?? {};
       if (mix) {
-        return [...mix.layers.map((layer) => layer.surface), mix.fallback];
+        return [...mix.layers.filter(layerCanShow).map((layer) => layer.surface), mix.fallback];
       }
       return surface === undefined ? [] : [surface];
     }),
