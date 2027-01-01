@@ -31,6 +31,7 @@ export default {
       searchTerms: ['charcoal', 'fuel'],
       result: { item: 'charcoal', count: 2 },
       timeGameMinutes: 360,
+      coreStage: 0,
       ...byHand,
       components: [[{ item: 'log', count: 2 }]],
     },

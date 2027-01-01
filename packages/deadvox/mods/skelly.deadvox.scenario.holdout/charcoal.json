@@ -51,6 +51,7 @@
           }
         ]
       ],
+      "coreStage": 0,
       "id": "kiln_charcoal_logs",
       "kind": "process",
       "processor": "charcoal_kiln",
