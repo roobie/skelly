@@ -7,7 +7,8 @@ read_if:
 
 Digging is work on a terrain cell and shares its saved form with felling and clearing; see
 `packages/engine/src/core/cellWork.ts`, `CellWorkTarget`. What applies to every job the
-world pays for is in `packages/deadvox/docs/tree-felling.md`, "Asking" and "Paying".
+world pays for is in `packages/deadvox/docs/tree-felling.md`, "Asking", and
+`packages/deadvox/docs/tree-felling.md`, "Paying".
 
 ## Which cell is a deposit
 
