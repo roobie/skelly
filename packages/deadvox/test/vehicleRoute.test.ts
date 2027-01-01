@@ -1,3 +1,4 @@
+import { reachesInto } from '@skelly/engine/internal/core/passageClearance.ts';
 import { applyPose, boundsOf, boxCorners } from '@skelly/engine/internal/core/vehiclePose.ts';
 import { buildFramePose, cellsOfBox, livePartBoxes } from '@skelly/engine/internal/core/vehicleProjection.ts';
 import { type OpeningVolume, openingBlocked, openingStanding } from '@skelly/engine/internal/core/vehicleRoute.ts';
@@ -171,7 +172,14 @@ describe('the way out of a seat', () => {
     [from, 5],
   ];
   const reached = (plans: [number, number][][], limit: number): number[] =>
-    [...clearOf(body, { from: [0, 0, 0], direction: [1, 0, 0] }, plans, limit)].map(([x]) => x);
+    [
+      ...clearOf(
+        body,
+        { from: [0, 0, 0], direction: [1, 0, 0] },
+        (footprint) => plans.some((plan) => reachesInto(plan, footprint)),
+        limit,
+      ),
+    ].map(([x]) => x);
 
   it('goes no farther out than the limit, so a long obstruction is not stepped past to the ground beyond', () => {
     const obstruction = box(-1, 8);

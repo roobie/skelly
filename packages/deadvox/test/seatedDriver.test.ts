@@ -2,13 +2,15 @@ import { actionText } from '@skelly/engine/input';
 import { claimed } from '@skelly/engine/internal/core/capabilities.ts';
 import { boxSource, convexPiece } from '@skelly/engine/internal/core/convexQuery.ts';
 import { coreMessage } from '@skelly/engine/internal/core/coreText.ts';
+import { hullOf, reachesInto } from '@skelly/engine/internal/core/passageClearance.ts';
 import { bodyOverlapsBlock, bodyOverlapsPieces, bodyOverlapsVehicles } from '@skelly/engine/internal/core/physics.ts';
 import { settledEyeMetres } from '@skelly/engine/internal/core/playerLookPose.ts';
 import { rayBoxDistance } from '@skelly/engine/internal/core/rayBox.ts';
 import { vehicleContentIssues } from '@skelly/engine/internal/core/vehicleBlueprint.ts';
 import { VehicleOccupancy } from '@skelly/engine/internal/core/vehicleOccupancy.ts';
-import { boundsOf } from '@skelly/engine/internal/core/vehiclePose.ts';
+import { applyPose, boundsOf } from '@skelly/engine/internal/core/vehiclePose.ts';
 import {
+  buildFramePose,
   livePartBoxes,
   placedFittings,
   vehiclePartHullsAt,
@@ -453,6 +455,26 @@ describe('a driver who takes the wheel and drives off', () => {
       }
     };
 
+    /** Whether the body's footprint at `feet` reaches into the plan outline of any piece of the build, as it stands. */
+    const underOrOver = (f: ReturnType<typeof fixture>, [x, , z]: Readonly<Vec3>): boolean => {
+      const { vehicles } = f.session.inventory;
+      const frame = buildFramePose(vehicles, blockSize, f.id);
+      const { halfWidth, halfDepth = halfWidth } = f.session.body;
+      return [...livePartBoxes(registry, vehicles.get(f.id)!, new Map()).values()]
+        .flatMap(({ pieces }) => pieces)
+        .some(({ vertices }) =>
+          reachesInto(
+            hullOf(
+              vertices.map((vertex): [number, number] => {
+                const [worldX, , worldZ] = applyPose(frame, vertex);
+                return [worldX / blockSize, worldZ / blockSize];
+              }),
+            ),
+            { min: [x - halfWidth, z - halfDepth], max: [x + halfWidth, z + halfDepth] },
+          ),
+        );
+    };
+
     // Every build, because whether the whole blocks its cells round out to trap the driver depends on its shape.
     // Two turns off the axes, so the opening faces two different ways in the world.
     it.each([0.4, 2.2])(
@@ -472,6 +494,18 @@ describe('a driver who takes the wheel and drives off', () => {
         expect(refused, 'builds the driver did not get out of onto the floor by the door').toEqual([]);
       },
     );
+
+    // A build perched this far up leaves room for a body beneath parts of it, where only its plan keeps a driver out.
+    it('perched above the floor, never out underneath the build, from every build with a side door', () => {
+      const left = sideEntryBlueprints.flatMap((blueprint) => {
+        const f = fixture(undefined, blueprint);
+        const { outcome, stood } = stopAndLeave(f, stoppedAt(f, turned(0.4), [0.13, 0.75, -9.37]));
+        return outcome === 'left' ? [{ blueprint, beneath: underOrOver(f, stood) }] : [];
+      });
+
+      expect(left, 'builds the driver got out of').not.toEqual([]);
+      expect(left.filter(({ beneath }) => beneath)).toEqual([]);
+    });
 
     /**
      * Builds a wall on the build's seat side and the move that stops the build a tenth of a block short of it, too close
