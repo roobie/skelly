@@ -366,31 +366,15 @@ describe('pointer input', () => {
     windowListeners.get('mouseup')!({ button: 1, timeStamp: 3 } as MouseEvent);
     expect([input.controls.rightMouseHeld, input.controls.aimingDownSights]).toEqual([true, true]);
 
-    keyboardInput.press({
-      code: 'F2',
-      shiftKey: false,
-      altKey: false,
-      ctrlKey: false,
-      metaKey: false,
-      repeat: false,
-      isComposing: false,
-      timeStamp: 4,
-    });
+    const gate = key(keyboardInput.registry.chords('debug.gate')[0]!.code);
+    keyboardInput.press({ ...gate, timeStamp: 4 });
+    expect(keyboardInput.held('debug.gate')).toBe(true);
     expect([
       input.controls.rightMouseHeld,
       input.controls.aimingDownSights,
       keyboardInput.held('stance.ready'),
     ]).toEqual([true, true, true]);
-    keyboardInput.release({
-      code: 'F2',
-      shiftKey: false,
-      altKey: false,
-      ctrlKey: false,
-      metaKey: false,
-      repeat: false,
-      isComposing: false,
-      timeStamp: 5,
-    });
+    keyboardInput.release({ ...gate, timeStamp: 5 });
     windowListeners.get('mouseup')!({ button: 2, timeStamp: 6 } as MouseEvent);
     expect([input.controls.rightMouseHeld, input.controls.aimingDownSights]).toEqual([false, false]);
   });
