@@ -49,6 +49,7 @@ import {
   withDefaultMountedLight,
 } from './firearmAttachmentFixture.ts';
 import { fixtureIds } from './fixtures/capabilityIds.ts';
+import { noTerrain } from './fixtures/noTerrain.ts';
 import { FIXTURE_CHEST_METRES } from './fixtures/reacher.ts';
 import { BODY_TUNING_FIXTURE, Simulation } from './simulationFixture.ts';
 import { wearSlotsLookRegistry } from './wearSlotsLookFixture.ts';
@@ -1416,6 +1417,7 @@ describe('inventory screen Lit rendering', () => {
       now: () => simTimestamp(0),
       bodyRefusal: () => undefined,
       handRefusal: () => undefined,
+      terrain: noTerrain,
     });
     jobs.bind(t.queue);
     const survival = new Survival(new Simulation({ seed: 1 }), t.inv, t.queue, {

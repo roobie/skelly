@@ -146,6 +146,7 @@ import {
   lightSkyPoint,
   SunExposureCache,
 } from '../core/lights.ts';
+import { type LiquidSurfaceView, liquidSurfaceLoss, pickLiquidSurface } from '../core/liquidSurfacePick.ts';
 import { corpseLootPoint, rollLoot } from '../core/loot.ts';
 import { type BlockJolt, blockJolt, meleeBlock } from '../core/meleeCombat.ts';
 import { type Modifier, modified, type SkilledActor } from '../core/modifiers.ts';
@@ -314,6 +315,7 @@ import {
   isFirearmTrainingAction,
   isPressCheck,
 } from './firearmHandling.ts';
+import { obstructionAlong } from './interactionRay.ts';
 import { type JumpGesture, LedgeInput, type LedgeStanding, type LedgeTick } from './ledgeInput.ts';
 import { MagazineHandling } from './magazineHandling.ts';
 import type { TerrainEditSource } from './meshSources.ts';
@@ -4459,6 +4461,36 @@ export const createSession = (options: SessionOptions) => {
     now: () => simTimestamp(sim.time),
     bodyRefusal: () => sim.body.actionRefusal,
     handRefusal: (hand) => ladderHold.refusal(hand),
+    terrain: {
+      aim: () => pickLiquidSurface(playerLookDirection(), liquidView()),
+      refusal: (surface) => liquidSurfaceLoss(surface, liquidView()) && coreMessage(registry, 'liquidUnreachable'),
+    },
+  });
+  /** The liquid as the sim's own eye sees it, over the live terrain and what stands in it. */
+  const liquidView = (): LiquidSurfaceView => ({
+    origin: playerEye(),
+    maxDistance: reachTuning(registry).useReachMetres / s,
+    blocks: registry.blocks,
+    blockAt: (x, y, z) => world.getBlock(x, y, z),
+    obstructionAlong: (origin, direction) =>
+      obstructionAlong(
+        {
+          inventory,
+          blockSize: s,
+          pick: { worldSeed: seed, isSolid: terrainRayCells, isOpaque: options.isOpaque },
+          session: {
+            entities,
+            vehicleParts,
+            ladderHold,
+            pileFloor: ground.pileFloor,
+            actorStore,
+            actors: actorSystem,
+            inventory,
+          },
+        },
+        origin,
+        direction,
+      ),
   });
   const bindPours = () => pours.bind(queue);
   bindPours();

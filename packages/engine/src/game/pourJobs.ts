@@ -27,8 +27,8 @@ export const TERRAIN_FILL = 'fill.terrain';
 
 /** What filling from the terrain asks of the world. */
 export interface TerrainFillSource {
-  /** The label of the running action. */
-  readonly label: string;
+  /** The surface the player's aim meets now. */
+  readonly aim: () => LiquidSurfaceHit | undefined;
   /** Why the pinned surface can't be taken from now: gone, covered, hidden, unloaded or out of reach. */
   readonly refusal: (surface: LiquidSurfaceHit) => string | undefined;
 }
@@ -59,9 +59,14 @@ export interface PourJobsOptions {
   readonly bodyRefusal: () => string | undefined;
   /** Why the body can't use this hand now. */
   readonly handRefusal: (hand: HandSide) => string | undefined;
-  /** Without it nothing fills from the terrain. */
-  readonly terrain?: TerrainFillSource | undefined;
+  readonly terrain: TerrainFillSource;
 }
+
+/** What a press of one hand's use does with a held vessel, and why it would be refused. */
+export type HandLiquid = { readonly refusal: string | undefined } & (
+  | { readonly kind: 'pour'; readonly end: FillerEnd }
+  | { readonly kind: 'fill'; readonly surface: LiquidSurfaceHit }
+);
 
 /** A pinned surface as a job keeps it. */
 const surfaceParam = ({ cell, block, liquid, point }: LiquidSurfaceHit): JobParams => ({
@@ -337,7 +342,7 @@ export const createPourJobs = ({
     limitMicrolitres?: number,
   ): TerrainFillStep => {
     const item = inventory.hands[hand];
-    if (!(terrain && item?.uid === receiverUid)) {
+    if (item?.uid !== receiverUid) {
       return refused(gone());
     }
     const barred =
@@ -356,7 +361,7 @@ export const createPourJobs = ({
   const firstFillStep = (hand: HandSide, surface: LiquidSurfaceHit): TerrainFillStep | undefined => {
     const item = inventory.hands[hand];
     const fills =
-      terrain && item && isTerrainReceiver(registry, item.type) && selectPrimaryAction(inventory, hand).kind === 'none';
+      item && isTerrainReceiver(registry, item.type) && selectPrimaryAction(inventory, hand).kind === 'none';
     return fills ? fillStep(hand, item.uid, surface) : undefined;
   };
 
@@ -372,7 +377,7 @@ export const createPourJobs = ({
     position: 'last' | 'next',
   ): void => {
     const enqueue = position === 'next' ? 'enqueueNextAction' : 'enqueueAction';
-    queue[enqueue](TERRAIN_FILL, terrain!.label, step.durationSimSeconds, {
+    queue[enqueue](TERRAIN_FILL, coreLabel(registry, 'fill'), step.durationSimSeconds, {
       hand,
       held: true,
       receiverUid: inventory.hands[hand]!.uid,
@@ -390,6 +395,22 @@ export const createPourJobs = ({
     }
     enqueueFill(step, { hand, surface, beforeSimSeconds: 0 }, 'last');
     return undefined;
+  };
+
+  /**
+   * The one answer the hint and the press share: an aimed filler, its refusal included, comes before the liquid the aim
+   * meets, and undefined leaves the press to its ordinary use.
+   */
+  const handLiquid = (hand: HandSide, target: InteractionTarget | undefined): HandLiquid | undefined => {
+    const end = fillerEndOf(target);
+    const pour = end && fillerAdmission(hand, end);
+    if (end && pour) {
+      return { kind: 'pour', end, refusal: pour.refusal };
+    }
+    const item = inventory.hands[hand];
+    const surface = item && isTerrainReceiver(registry, item.type) ? terrain.aim() : undefined;
+    const fill = surface && fillAdmission(hand, surface);
+    return surface && fill ? { kind: 'fill', surface, refusal: fill.refusal } : undefined;
   };
 
   const completeFill = (params: JobParams): string | undefined => {
@@ -534,6 +555,7 @@ export const createPourJobs = ({
     pressFiller,
     fillAdmission,
     pressFill,
+    handLiquid,
     /**
      * Stops each pour at a filler, and each fill, whose hand let go of its use, keeping the finished steps. The press
      * picked the tank or surface, so looking elsewhere goes on; each step asks reach again. A fill also ends once its

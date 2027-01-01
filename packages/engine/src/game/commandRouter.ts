@@ -33,11 +33,12 @@ import { type FirearmShotInput, firearmHandlingFor, hasExportedFireAction } from
 import { FirearmTrigger } from './firearmTrigger.ts';
 import { freeLookAllowsCommand, freeLookAllowsUse } from './freeLook.ts';
 import { furnitureActionsFor } from './furnitureActions.ts';
-import { createHandUse, type HandUse, type InteractionPickWorld } from './handUse.ts';
+import { createHandUse, type HandUse } from './handUse.ts';
 import type { InputReplayRecorder, ReplayAction, ReplayControlSample } from './inputReplay.ts';
 import { routeDominantUse, toggleWalking } from './inputReplayActions.ts';
 import { nextReplayInputSample } from './inputReplayDriver.ts';
 import { applyReplayLook, type InputReplayPlayer } from './inputReplayPlayer.ts';
+import type { InteractionPickWorld } from './interactionRay.ts';
 import type { ItemAction } from './itemActions.ts';
 import { shouldEnterMeleeGuard } from './melee.ts';
 import { routeModalCommand } from './modalCommand.ts';

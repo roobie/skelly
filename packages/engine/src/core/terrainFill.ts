@@ -26,7 +26,10 @@ const receiveRefusal = (registry: Registry, item: Item, liquid: string, reason: 
     return coreMessage(registry, item.on ? 'stillLit' : 'broken');
   }
   if (reason === 'incompatible-liquid') {
-    return coreMessage(registry, 'liquidWrongKind', { liquid: registry.liquids.get(liquid)!.name.toLowerCase() });
+    // A vessel that takes the liquid refuses it only for what it already holds.
+    return vesselAccepts(defOf(registry, item.type).vessel!, liquid)
+      ? coreMessage(registry, 'liquidMixed')
+      : coreMessage(registry, 'liquidWrongKind', { liquid: registry.liquids.get(liquid)!.name.toLowerCase() });
   }
   return coreMessage(registry, 'liquidTransferRefused');
 };

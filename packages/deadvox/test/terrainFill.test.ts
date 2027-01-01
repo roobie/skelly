@@ -1,5 +1,8 @@
+import type { InteractionTarget } from '@skelly/engine/internal/core/interactionPick.ts';
 import { type LiquidSurfaceHit, liquidSurfaceLoss } from '@skelly/engine/internal/core/liquidSurfacePick.ts';
+import { FILLER_PART } from '@skelly/engine/internal/core/powerInstruments.ts';
 import { raycast } from '@skelly/engine/internal/core/raycast.ts';
+import type { SitePower } from '@skelly/engine/internal/core/sitePower.ts';
 import { simTimestamp } from '@skelly/engine/internal/core/time.ts';
 import { createPourJobs } from '@skelly/engine/internal/game/pourJobs.ts';
 import { selectPrimaryAction } from '@skelly/engine/internal/game/primaryAction.ts';
@@ -89,7 +92,7 @@ const LOST = 'fixture: the pool is lost';
 
 const volume = (item: Item) => (item.liquidContents?.kind === 'filled' ? item.liquidContents.volumeMicrolitres : 0);
 
-const fixture = () => {
+const fixture = (power?: SitePower) => {
   const inventory = new Inventory(registry);
   const queue = new HandlingQueue(inventory);
   const world = new World();
@@ -97,7 +100,7 @@ const fixture = () => {
   const body = { refusal: undefined as string | undefined };
   const jobs = createPourJobs({
     inventory,
-    power: undefined,
+    power,
     reach: bindReach({
       chestHeightMetres: FIXTURE_CHEST_METRES,
       inventory,
@@ -109,7 +112,7 @@ const fixture = () => {
     bodyRefusal: () => body.refusal,
     handRefusal: () => undefined,
     terrain: {
-      label: 'Fill',
+      aim: () => SURFACE,
       refusal: (surface) => {
         const loss = liquidSurfaceLoss(surface, {
           origin: [0.5, 2.5, 0.5],
@@ -225,7 +228,7 @@ describe('filling a held vessel from the terrain', () => {
 
   it.each([
     ['is full', 'fixture_supply', 'liquidReceiverFull'],
-    ['holds another liquid', 'fixture_both', 'liquidWrongKind'],
+    ['holds another liquid', 'fixture_both', 'liquidMixed'],
     ['does not take this liquid', 'fixture_oil_flask', 'liquidWrongKind'],
     ['is broken', 'fixture_flask', 'broken'],
   ] as const)('refuses, writing and queueing nothing, a vessel that %s', (_, type, message) => {
@@ -244,6 +247,17 @@ describe('filling a held vessel from the terrain', () => {
     expect(f.jobs.fillAdmission('right', SURFACE)).toBeUndefined();
     expect(f.press()).toBeUndefined();
     expect(f.queue.busy).toBe(false);
+  });
+
+  it('answers for an aimed filler before the water behind it, its refusal included', () => {
+    const tank = { capacityMicrolitres: CAPACITY, accepts: ['fixture_brew'], contents: { kind: 'empty' as const } };
+    const f = fixture({ tank: () => tank } as unknown as SitePower);
+    const entity = f.inventory.furnish({ type: 'fuel_generator', pos: [1, 0, 1], size: [1, 1, 1], facing: 'n' })!;
+    const filler: InteractionTarget = { kind: 'furniture', entity, part: FILLER_PART, distanceBlocks: 1 };
+    f.hold('fixture_flask');
+    // The flask is empty, so the filler refuses; the press must not move on to the pool.
+    expect(f.jobs.handLiquid('right', filler)).toMatchObject({ kind: 'pour', refusal: expect.any(String) });
+    expect(f.jobs.handLiquid('right', undefined)).toMatchObject({ kind: 'fill', refusal: undefined });
   });
 
   it('leaves the press to the paired action of a vessel that would otherwise fill', () => {

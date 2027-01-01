@@ -3,7 +3,6 @@
 import { actionText, fillText } from '../core/actionText.ts';
 import type { MeleeWeapon } from '../core/actorSystem.ts';
 import type { BlockEntity } from '../core/blockEntities.ts';
-import { cablePartsOf } from '../core/cableState.ts';
 import { claimed } from '../core/capabilities.ts';
 import { dominantSide, offSide } from '../core/character.ts';
 import type { Registry } from '../core/content.ts';
@@ -14,15 +13,13 @@ import type { Item } from '../core/items.ts';
 import type { MeleeProfile } from '../core/meleePose.ts';
 import { isSwungMeleeClass } from '../core/meleeStrike.ts';
 import { doorPlan } from '../core/options.ts';
-import type { RayAt, SolidAt } from '../core/raycast.ts';
-import { reachTuning } from '../core/reach.ts';
 import type { Simulation } from '../core/sim.ts';
-import { pickVehicleFiller } from '../core/vehicleFillers.ts';
 import { openingTargetForHand } from './canOpening.ts';
 import { castingAbility, castRefusalText } from './castCommit.ts';
 import { DOOR_ACTION } from './doorAction.ts';
 import { freeLookAllowsUse } from './freeLook.ts';
 import type { ReplayControlSample } from './inputReplay.ts';
+import { type InteractionPickWorld, interactionRay } from './interactionRay.ts';
 import {
   meleeProfileForWeapon,
   meleeWeaponFromContent,
@@ -31,7 +28,6 @@ import {
   unarmedMeleeWeapon,
 } from './melee.ts';
 import type { PlayerControls } from './playerControls.ts';
-import { fillerEndOf } from './pourJobs.ts';
 import {
   ignitionTargetForHand,
   type PrimaryActionSelection,
@@ -43,13 +39,6 @@ import type { Session } from './session.ts';
 
 /** The melee readiness a primary melee action is chosen with (`src/game/primaryAction.ts`, `primaryMeleeAction`). */
 type MeleeReadiness = Parameters<typeof primaryMeleeAction>[1];
-
-/** The interaction pick's world inputs. */
-export interface InteractionPickWorld {
-  readonly worldSeed: number;
-  readonly isSolid: RayAt;
-  readonly isOpaque: SolidAt;
-}
 
 export interface HandUseDeps {
   registry: Registry;
@@ -95,54 +84,14 @@ export function createHandUse(deps: HandUseDeps): HandUse {
   const lines = actionText(registry);
   const showRefusal = (reason: string, atSimSeconds: number): void => deps.refusal(reason, atSimSeconds);
 
-  const interactionTargetAt = (origin: Vec3, direction: Vec3): InteractionTarget | undefined => {
-    const session = deps.session();
-    const s = deps.blockSize;
-    const maxDistance = reachTuning(registry).useReachMetres / s;
-    // The pick is bounded, so it asks only the builds whose bounds meet the box around its whole ray.
-    const length = Math.hypot(...direction);
-    const end = origin.map((value, axis) => value + (length === 0 ? 0 : (direction[axis]! / length) * maxDistance));
-    const corner = (pick: (a: number, b: number) => number) =>
-      origin.map((value, axis) => pick(value, end[axis]!) * s) as Vec3;
-    const { vehicleParts } = session;
-    const nearVehicles = vehicleParts.near(corner(Math.min), corner(Math.max));
-    return pickInteractionTarget({
-      inventory: deps.inventory(),
-      entities: session.entities,
-      cableParts: cablePartsOf(deps.inventory(), s),
-      origin,
-      direction,
-      maxDistance,
-      blockSize: s,
-      worldSeed: deps.pick.worldSeed,
-      // Vehicles take part through their part boxes, so the cell queries leave them out.
-      isSolid: deps.pick.isSolid,
-      isOpaque: deps.pick.isOpaque,
-      vehicleParts: nearVehicles.flatMap((id) => vehicleParts.partsOf(id)),
-      vehicleFiller: (unit) =>
-        pickVehicleFiller({
-          registry,
-          vehicles: deps.inventory().vehicles,
-          parts: vehicleParts,
-          vehicleIds: nearVehicles,
-          origin: origin.map((value) => value * s) as Vec3,
-          direction: unit,
-          maxDistanceMetres: maxDistance * s,
-        }),
-      throughLadders: session.ladderHold.on,
-      // Piles lay out as drawn once their content's models load, never by load timing (`packages/deadvox/CONTROLS.md`, "Replay boundary").
-      hasModel: (id) => registry.models.has(id),
-      floor: session.pileFloor,
-      downedBodies: [...session.actorStore.entries()]
-        .filter(([, actor]) => actor.incapacitated)
-        .map(([id, actor]) => ({ id, anchor: actor.body.pos, body: session.actors.searchBody(actor) })),
-      deadBodies: [...session.inventory.deadBodies.values()].map((body) => ({
-        id: body.id,
-        anchor: body.body.pos,
-        body: session.inventory.deadBodySearchBody(body, s),
-      })),
-    });
-  };
+  const interactionTargetAt = (origin: Vec3, direction: Vec3): InteractionTarget | undefined =>
+    pickInteractionTarget(
+      interactionRay(
+        { inventory: deps.inventory(), blockSize: deps.blockSize, pick: deps.pick, session: deps.session() },
+        origin,
+        direction,
+      ),
+    );
   /** The furniture in the crosshair from the session's eye, if the pick found furniture. */
   const lookedAtTarget = (): InteractionTarget | undefined => {
     const session = deps.session();
@@ -188,20 +137,20 @@ export function createHandUse(deps: HandUseDeps): HandUse {
 
   // ---- pouring ----
 
-  /** True when the press was spent on a filler, a generator's or a vehicle's; `pours` says whose press it is. */
-  const pressFiller = (hand: HandSide, item: Item): boolean => {
-    const end = registry.items.get(item.type)?.vessel?.pour && fillerEndOf(lookedAtTarget());
-    if (!end) {
+  /** True when the press was spent pouring or filling a held vessel; `pours` says whose press it is. */
+  const pressLiquid = (hand: HandSide, item: Item): boolean => {
+    // Only a pouring vessel has either, and asking the pick for every press would cost the others.
+    if (!registry.items.get(item.type)?.vessel?.pour) {
       return false;
     }
     const { pours } = deps.session();
-    if (!pours.fillerAdmission(hand, end)) {
+    const decision = pours.handLiquid(hand, lookedAtTarget());
+    if (!decision) {
       return false;
     }
-    const reason = pours.pressFiller(hand, end);
-    if (reason) {
-      showRefusal(reason, deps.sim().time);
-    }
+    refusalReason(
+      decision.kind === 'pour' ? pours.pressFiller(hand, decision.end) : pours.pressFill(hand, decision.surface),
+    );
     return true;
   };
 
@@ -393,7 +342,7 @@ export function createHandUse(deps: HandUseDeps): HandUse {
     const inventory = deps.inventory();
     const held = inventory.hands[hand];
     const action = selectPrimaryAction(inventory, hand, held && survival.selectedItemAction(held)?.id);
-    if (useHeldBack(hand, action.kind) || (held && pressFiller(hand, held))) {
+    if (useHeldBack(hand, action.kind) || (held && pressLiquid(hand, held))) {
       return;
     }
     switch (action.kind) {
