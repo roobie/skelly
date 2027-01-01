@@ -356,6 +356,32 @@ const reliefClasses = (cover: CoverRules, ground: BaselineCoverData['ground']) =
   return { at, classIn, planNear, inDomain };
 };
 
+/**
+ * The classes explicit regions can give one point under some seed, ordered as `createBaselineCover` tries them. Where
+ * a region holds under every seed, `certain` is set: nothing it outranks, relief included, can reach the point.
+ */
+export const regionsThatMayHold = (
+  regions: SiteLayoutDef['woodlands'],
+  profiles: Vegetation['regionProfiles'],
+  x: number,
+  z: number,
+): { readonly classes: readonly string[]; readonly certain: boolean } => {
+  const classes: string[] = [];
+  for (let index = regions.length - 1; index >= 0; index--) {
+    const { polygon, profile } = regions[index]!;
+    const distance = polylineDistance([x, z], [...polygon, polygon[0]!]);
+    const signed = inPolygon([x, z], polygon) ? distance : -distance;
+    const stray = (profiles[profile]?.edge?.variationMetres ?? 0) * SIMPLEX_NOISE2_BOUND;
+    if (signed + stray >= 0) {
+      classes.push(profile);
+      if (signed - stray >= 0) {
+        return { classes, certain: true };
+      }
+    }
+  }
+  return { classes, certain: false };
+};
+
 export function createBaselineCover(data: BaselineCoverData) {
   const { ground, regions, rules, vegetation } = data;
   const inputs = ground.data;

@@ -20,6 +20,7 @@ import { resolveSpawnTime, type SpawnTimeWindow } from './clock.ts';
 import { compareCodeUnits } from './codeUnitOrder.ts';
 import { composedSiteIssues } from './composeLayout.ts';
 import { CONSUMABLE_SLOT, chargerCells } from './consumable.ts';
+import { profileSurfaces } from './coverMix.ts';
 import { checkDamageKinds } from './damageContent.ts';
 import { maxAttainableToolLevels, maxRecoveryOutputs } from './disassembly.ts';
 import { checkDropSounds } from './dropSounds.ts';
@@ -12085,12 +12086,7 @@ const siteStamps = (registry: Registry): Stamp[] => [
 /** The deposits some ground cover puts down: what a mix or a covered region surfaces and can be dug. */
 const coverDeposits = (registry: Registry): ReadonlySet<string> => {
   const profiles = claimed(registry.siteGeneration, 'authoredSite')?.vegetation.regionProfiles ?? {};
-  const surfaces = new Set(
-    Object.values(profiles).flatMap(({ surface, mix }) => [
-      ...(surface === undefined ? [] : [surface]),
-      ...(mix ? [mix.fallback, ...mix.layers.map((layer) => layer.surface)] : []),
-    ]),
-  );
+  const surfaces = new Set(Object.values(profiles).flatMap(profileSurfaces));
   return new Set(registry.blocks.flatMap(({ id, dig }) => (dig && surfaces.has(id) ? [id] : [])));
 };
 

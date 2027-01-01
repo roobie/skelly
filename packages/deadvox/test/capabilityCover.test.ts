@@ -252,6 +252,25 @@ describe('the blocks a site has from its ground cover', () => {
     expect(blocks).not.toContain(base);
   });
 
+  it('offers a start none of the cover that cannot reach its cell', () => {
+    // The region ends a metre east of the origin, and its ragged edge strays a metre at most.
+    const registry = registryWith({
+      wet: { mix: mixOf(other, bank), edge: { wavelengthMetres: 4, variationMetres: 1 } },
+    });
+    const site = layoutOf(registry, 'fx_far_site', { woodlands: [region('wet')] });
+    const start = {
+      ...registry.starts.values().next().value!,
+      site,
+      fires: [{ cell: [1, 1, 1] as [number, number, number], strength: 1 }],
+    };
+    const blocksAt = resolveStartBlockAtCell(registry, start)!;
+    // Just outside the outline, within what the edge can stray.
+    expect(blocksAt([2, 1, 0])).toContain(bank);
+    // Far from the region, and off the site altogether.
+    expect(blocksAt([7, 1, 5])).not.toContain(bank);
+    expect(blocksAt([1, 1, 20])).not.toContain(bank);
+  });
+
   it('reports a count too large to hold as overflow', () => {
     const registry = registryWith({ bare: { surface: bank } });
     const site = layoutOf(registry, 'fx_huge_site', {

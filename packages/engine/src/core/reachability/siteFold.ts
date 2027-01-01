@@ -3,7 +3,7 @@
 
 import { type AftermathOdds, aftermathWeight, innerAftermathOdds } from '../aftermathOdds.ts';
 import { blocks, buildingSource, layoutBuildingSite, placementOf } from '../authoredPlacement.ts';
-import { rulesThatCanWin } from '../baselineCover.ts';
+import { regionsThatMayHold, rulesThatCanWin } from '../baselineCover.ts';
 import { claimed } from '../capabilities.ts';
 import { lotChoices } from '../cityLots.ts';
 import { benchmarkCityGrid, type CityGrid } from '../cityPlan.ts';
@@ -11,7 +11,7 @@ import { compareCodeUnits } from '../codeUnitOrder.ts';
 import { fillCells } from '../composeFill.ts';
 import type { Registry } from '../content.ts';
 import type { Vec3 } from '../coords.ts';
-import { layerCanShow } from '../coverMix.ts';
+import { profileSurfaces } from '../coverMix.ts';
 import { bitLength, type Rational } from '../exactLinear.ts';
 import { liftableFurniture } from '../furnitureMove.ts';
 import { createFittedItemIndex } from '../items.ts';
@@ -270,28 +270,20 @@ const cellsAlong = (start: number, end: number): CountBound => {
   return Number.isSafeInteger(cells) ? cells : 'overflow';
 };
 
+/** The classes a site's relief rules can give. A rule that no seed or ground could bring to show does not count. */
+const reliefWinners = (site: Pick<SiteLayoutDef, 'cover'>, hasWater: boolean): readonly string[] =>
+  rulesThatCanWin(site.cover?.rules ?? [], hasWater).flatMap(({ classes }) => classes);
+
 /**
- * The blocks a site's active cover profiles can put on top, as `packages/engine/src/core/terrainEvaluator.ts`,
- * `createTerrainEvaluator`, chooses them: a mixed profile's layers and fallback, else its surface. A relief rule or mix
- * layer that no seed or ground could bring to show does not count.
+ * The blocks cover classes can put on top, as `packages/engine/src/core/terrainEvaluator.ts`,
+ * `createTerrainEvaluator`, chooses them.
  */
-const coverSurfaces = (
-  view: Registry,
-  site: Pick<SiteLayoutDef, 'woodlands' | 'cover'>,
-  hasWater: boolean,
-): ReadonlySet<string> => {
+const coverSurfaces = (view: Registry, classes: readonly string[]): ReadonlySet<string> => {
   const profiles = claimed(view.siteGeneration, 'authoredSite')?.vegetation.regionProfiles;
-  if (!profiles) {
-    return new Set();
-  }
-  const winners = rulesThatCanWin(site.cover?.rules ?? [], hasWater).flatMap(({ classes }) => classes);
   return new Set(
-    [...site.woodlands.map(({ profile }) => profile), ...winners].flatMap((id) => {
-      const { mix, surface } = profiles[id] ?? {};
-      if (mix) {
-        return [...mix.layers.filter(layerCanShow).map((layer) => layer.surface), mix.fallback];
-      }
-      return surface === undefined ? [] : [surface];
+    classes.flatMap((id) => {
+      const profile = profiles?.[id];
+      return profile ? profileSurfaces(profile) : [];
     }),
   );
 };
@@ -311,7 +303,8 @@ const addCoverBlocks = (
   },
 ): void => {
   const cells = mulCount(cellsAlong(site.bounds.x0, site.bounds.x1), cellsAlong(site.bounds.z0, site.bounds.z1));
-  for (const id of coverSurfaces(view, site, opts.hasWater)) {
+  const classes = [...site.woodlands.map(({ profile }) => profile), ...reliefWinners(site, opts.hasWater)];
+  for (const id of coverSurfaces(view, classes)) {
     if (!isAblated(opts.withoutSources, 'block', id)) {
       addGroundToBounds(bounds, id, cells, opts.origin);
     }
@@ -1796,13 +1789,24 @@ const addPaletteTerrainFallback = (registry: Registry, layout: SiteLayoutDef, ou
   }
 };
 
+/** The classes the cover can give a cell centre: none off the site, and relief wherever no region is sure to hold. */
+const coverClassesAt = (registry: Registry, layout: SiteLayoutDef, x: number, z: number): readonly string[] => {
+  const { x0, x1, z0, z1 } = layout.bounds;
+  if (x < x0 || x >= x1 || z < z0 || z >= z1) {
+    return [];
+  }
+  const profiles = claimed(registry.siteGeneration, 'authoredSite')?.vegetation.regionProfiles ?? {};
+  const held = regionsThatMayHold(layout.woodlands, profiles, x, z);
+  return held.certain ? held.classes : [...held.classes, ...reliefWinners(layout, (layout.water?.length ?? 0) > 0)];
+};
+
 const addTerrainFallbackAtCell = (registry: Registry, layout: SiteLayoutDef, cell: Vec3, out: Set<string>): void => {
   addPaletteTerrainFallback(registry, layout, out);
-  for (const id of coverSurfaces(registry, layout, (layout.water?.length ?? 0) > 0)) {
-    out.add(id);
-  }
   const xm = (cell[0] + 0.5) * TEMPLATE_BLOCK_SIZE;
   const zm = (cell[2] + 0.5) * TEMPLATE_BLOCK_SIZE;
+  for (const id of coverSurfaces(registry, coverClassesAt(registry, layout, xm, zm))) {
+    out.add(id);
+  }
   for (const pav of layout.paving ?? []) {
     if (xm >= pav.rect.x0 && xm <= pav.rect.x1 && zm >= pav.rect.z0 && zm <= pav.rect.z1) {
       out.add(pav.surface);
