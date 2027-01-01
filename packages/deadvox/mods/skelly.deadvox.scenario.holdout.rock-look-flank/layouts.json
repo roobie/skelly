@@ -51,8 +51,8 @@
         "usage": ["Residential"]
       },
       "player": {
-        "bearing": 180,
-        "position": [0.25, 29.5, -70.5]
+        "bearing": 0,
+        "position": [0.25, 29.5, -9.5]
       },
       "terrain": [
         {
