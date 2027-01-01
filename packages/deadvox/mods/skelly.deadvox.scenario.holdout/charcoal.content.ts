@@ -1,4 +1,5 @@
-// Holdout's own, not the shared recipes': only its ground has clay banks, and a start without them must not offer these.
+// Holdout's own, not the shared recipes': only its ground has clay banks, so only it has to prove a beginner can make
+// these. The game itself lists every recipe a beginner can know in every start, whichever pack it comes from.
 
 /** Known from the start, by hand: no tool, book, bench or fire. */
 const byHand = {

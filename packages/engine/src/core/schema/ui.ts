@@ -46,9 +46,11 @@ const UiScreenTextSchema = strictObject({
     lit: ['gameMinutes'],
     out: [],
     outFuelled: ['gameMinutes'],
-    litExact: ['gameMinutes', 'gameSeconds'],
-    outExact: ['gameMinutes', 'gameSeconds'],
+    litExact: ['span'],
+    outExact: ['span'],
   }),
+  /** The parts of an exact time, by `packages/engine/src/core/numberText.ts`, `durationText`. */
+  spanUnits: slottedTable({ hrs: ['value'], mins: ['value'], secs: ['value'] }),
   /** A processor's opened chamber and its two actions, each with its consequence; exact times show only there. */
   process: slottedTable({
     fire: [],
@@ -56,15 +58,15 @@ const UiScreenTextSchema = strictObject({
     fireDetail: [],
     abortDetail: [],
     hint: [],
-    firing: ['gameMinutes', 'gameSeconds'],
+    firing: ['span'],
     /** A batch on its own firebox: burning, and paused with fuel in the box or without. */
     pausedHint: [],
-    fedFiring: ['gameMinutes', 'gameSeconds'],
-    fireOut: ['gameMinutes', 'gameSeconds'],
-    outOfFuel: ['gameMinutes', 'gameSeconds'],
+    fedFiring: ['span'],
+    fireOut: ['span'],
+    outOfFuel: ['span'],
     shut: [],
     part: ['count', 'name'],
-    charge: ['charge', 'result', 'gameMinutes', 'gameSeconds'],
+    charge: ['charge', 'result', 'span'],
   }),
   /** A cold store's status detail, with its food rate as a share of the usual one. */
   coldStore: slottedTable({ detail: ['percent'] }),
