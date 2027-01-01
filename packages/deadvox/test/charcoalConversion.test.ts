@@ -1,6 +1,8 @@
 // Charcoal is compact fuel, never free fuel: what content validation refuses of whatever hands it out.
 
+import { buildRegistry } from '@skelly/engine/content';
 import { describe, expect, it } from 'vitest';
+import { baseContentSources } from './baseContentFiles.ts';
 import {
   BURN,
   CHAR,
@@ -15,6 +17,10 @@ import {
 } from './fixtures/processorFixture.ts';
 
 const CLOD = 'charcoal_fixture_clod';
+
+interface Actor {
+  severedItems?: Record<string, { item: string }[]> | null;
+}
 
 const wood = (burnTimeGameMinutes: number) => ({ fuel: { kind: 'wood', burnTimeGameMinutes } });
 const charcoal = (grams: number, burnTimeGameMinutes: number) =>
@@ -72,6 +78,52 @@ describe('what may make charcoal', () => {
     expect(refusals({ recipes: [second], items: [plain(CLOD)] })).toEqual(
       refusal('.components: what makes charcoal takes only fuel'),
     );
+  });
+
+  it('holds every alternative to arithmetic that adds up, not only the leanest', () => {
+    const either = handRecipe('charcoal_fixture_either', {
+      components: [
+        [
+          { item: LOG, count: 5 },
+          { item: CLOD, count: 1e12 },
+        ],
+      ],
+    });
+    expect(refusals({ recipes: [either], items: [plain(CLOD, wood(10))] })).toEqual(
+      refusal('.components: what makes charcoal takes only fuel'),
+    );
+  });
+
+  // One that does not stack, as a thing fitted or left behind must not. The names are short so that none collide.
+  const LUMP = 'charcoal_fixture_lump';
+  const lump = (extra: object = {}) =>
+    plain(LUMP, { name: 'Lump', stack: undefined, fuel: { kind: 'charcoal', burnTimeGameMinutes: 1 }, ...extra });
+  const unstacked = (name: string, extra: object) =>
+    plain(`charcoal_fixture_${name}`, { name, stack: undefined, ...extra });
+
+  it('refuses charcoal an item is made with already fitted', () => {
+    const device = unstacked('lamp', {
+      consumableSlot: { accepts: [LUMP], comesWith: LUMP, swapSimSeconds: 1, drainPerGameHour: 1 },
+    });
+    expect(refusals({ items: [lump({ consumable: { capacity: 1 } }), device] })).toEqual(
+      refusal('only a recipe gives charcoal'),
+    );
+  });
+
+  it('refuses charcoal left behind as the empty vessel of a serving', () => {
+    const meal = unstacked('meal', { food: { calories: 1, water: 0, consumeSimSeconds: 1 } });
+    const pot = unstacked('pot', { serving: { food: 'charcoal_fixture_meal', empty: LUMP } });
+    expect(refusals({ items: [lump(), meal, pot] })).toEqual(refusal('.serving.empty: only a recipe gives charcoal'));
+  });
+
+  it('refuses charcoal cut from an actor', () => {
+    const sources = structuredClone(baseContentSources());
+    const cut = sources
+      .flatMap(({ data }) => (data as { actors?: Actor[] }).actors ?? [])
+      .flatMap(({ severedItems }) => Object.values(severedItems ?? {}).flat())[0]!;
+    cut.item = 'charcoal';
+    const paths = buildRegistry(sources).issues.map(({ path }) => path);
+    expect(paths.filter((path) => path.includes('.severedItems.'))).not.toEqual([]);
   });
 
   it('refuses charcoal given by anything but a recipe', () => {

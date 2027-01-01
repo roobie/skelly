@@ -54,6 +54,7 @@ import {
   createFittedItemIndex,
   type FittedItemIndex,
   indexedComesWithComponentFitted,
+  indexedDefaultFittedEntries,
   indexedFittedDistinctCount,
   indexedItemFittedSignature,
   indexedModelComponentFitted,
@@ -11091,30 +11092,31 @@ const fuelStack = (registry: Registry, itemId: string, count: number): FuelTotal
 /** The least this component group can put in, mass and burn time each at its leanest alternative. */
 const leanestPart = (registry: Registry, group: RecipeDef['components'][number]): FuelTotal | undefined => {
   let grams = Number.POSITIVE_INFINITY;
-  let burnMs = Number.POSITIVE_INFINITY;
+  let burnGameMs = Number.POSITIVE_INFINITY;
   for (const part of group) {
     const stack = 'item' in part ? fuelStack(registry, part.item, part.count) : undefined;
-    if (!stack) {
+    // Each alternative must add up: a minimum would hide an unsafe one behind a safe smaller one.
+    if (!(stack && Number.isFinite(stack.grams) && Number.isSafeInteger(stack.burnGameMs))) {
       return undefined;
     }
     grams = Math.min(grams, stack.grams);
-    burnMs = Math.min(burnMs, stack.burnGameMs);
+    burnGameMs = Math.min(burnGameMs, stack.burnGameMs);
   }
-  return { grams, burnGameMs: burnMs };
+  return { grams, burnGameMs };
 };
 
 const leanestCharge = (registry: Registry, recipe: RecipeDef): FuelTotal | undefined => {
   let grams = 0;
-  let burnMs = 0;
+  let burnGameMs = 0;
   for (const group of recipe.components) {
     const part = leanestPart(registry, group);
     if (!part) {
       return undefined;
     }
     grams += part.grams;
-    burnMs += part.burnGameMs;
+    burnGameMs += part.burnGameMs;
   }
-  return Number.isFinite(grams) && Number.isSafeInteger(burnMs) ? { grams, burnGameMs: burnMs } : undefined;
+  return Number.isFinite(grams) && Number.isSafeInteger(burnGameMs) ? { grams, burnGameMs } : undefined;
 };
 
 /** Rounding in summed part masses, which must not pass equal masses off as a loss. */
@@ -11142,11 +11144,14 @@ const checkCharcoalRecipe = (registry: Registry, recipe: RecipeDef, report: Repo
 const unweighedYields = (
   registry: Registry,
 ): readonly (readonly [Parameters<Report>[0], string, string, readonly { readonly item: string }[]])[] => [
-  ...[...registry.items.values()].flatMap((item) => [
-    ['items', item.id, '.disassembly.yields', item.disassembly?.yields ?? []] as const,
-    ['items', item.id, '.salvage', item.salvage ?? []] as const,
-    ['items', item.id, '.unpack', item.unpack ? [item.unpack] : []] as const,
-  ]),
+  ...[...registry.items.values()].flatMap((item) =>
+    itemSupplyOutputs(item).map(([path, output]) => ['items', item.id, path, [{ item: output }]] as const),
+  ),
+  ...[...registry.actors.values()].flatMap((actor) =>
+    Object.entries(actor.severedItems ?? {}).map(
+      ([bone, parts]) => ['actors', actor.id, `.severedItems.${bone}`, parts] as const,
+    ),
+  ),
   ...[...registry.furniture.values()].flatMap((furniture) => [
     ['furniture', furniture.id, '.takeApart.yield', furniture.takeApart?.yield?.yields ?? []] as const,
     ['furniture', furniture.id, '.ruin.debris', furniture.ruin?.debris ?? []] as const,
@@ -11189,6 +11194,13 @@ const checkCharcoalConversion = (registry: Registry, report: Report): void => {
   for (const [section, id, path, yields] of unweighedYields(registry)) {
     if (yields.some(({ item }) => charcoal.has(item))) {
       report(section, id, path, 'only a recipe gives charcoal, so its mass and burn time can be checked');
+    }
+  }
+  // Whatever makes such an item makes its fitted charcoal too. Each link of a fitted chain is an item of its own.
+  const fitted = createFittedItemIndex(registry);
+  for (const item of registry.items.values()) {
+    if (indexedDefaultFittedEntries(fitted, item).some((entry) => charcoal.has(entry.item))) {
+      report('items', item.id, '', 'only a recipe gives charcoal, so no item comes with it fitted');
     }
   }
 };
