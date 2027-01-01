@@ -58,6 +58,8 @@ Reading a recipe book progresses only while its page is open. Closing the page p
 
 Admission rejects any repeatable chain of solid-stock crafting, unpacking, disassembly, salvage, boarding removal or world destruction that returns net material gain, using exact rational conservation over solid transformations rather than single-recipe heuristics; recipes with liquid-only requirements and liquid alternatives within mixed groups stay outside the solid-stock solver, while crafting itself plans liquid draws and solid stock in exact integers so rounding cannot silently lose or mint stock. See `packages/engine/src/core/materialCycles.ts`, `materialCycle`; `packages/engine/src/core/content.ts`, `checkMaterialCycles`; and `packages/engine/src/core/crafting.ts`, `planCraft`.
 
+Charcoal is compact fuel and never free fuel: it is handier to carry than the wood it came from, so every recipe that makes it loses both mass and burn time over everything it takes, on each alternative. Only a recipe may give it, since salvage or rubble says nothing of what it was made from, and a charge whose mass or burn time can't be added up is refused. See `packages/engine/src/core/content.ts`, `checkCharcoalConversion`.
+
 Authoring validation enforces three additional safety policies across every reversible family:
 
 - **Replenishable resets are rejected even in lossy exchanges.** Returning a consumed replenishable input—such as a battery, fuel-bearing vessel, igniter, burning light, perishable item or item with factory-fitted children—lets the player trade cheap common scrap to mint fresh charge, fuel, burn time, fill or freshness instead of refuelling, recharging or preserving stock.

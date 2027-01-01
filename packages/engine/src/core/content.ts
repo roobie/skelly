@@ -11069,6 +11069,130 @@ const checkMaterialCycles = (registry: Registry, report: Report, fittedIndex: Fi
   );
 };
 
+interface FuelTotal {
+  readonly grams: number;
+  readonly burnMs: number;
+}
+
+/** One of an item as fuel, or undefined where its mass or burn time can't be worked out. */
+const fuelUnit = (registry: Registry, itemId: string): FuelTotal | undefined => {
+  const fuel = registry.items.get(itemId)?.fuel;
+  const grams = safeItemTypeWeightGrams(registry, itemId);
+  return fuel && grams !== undefined && Number.isFinite(grams)
+    ? { grams, burnMs: burnGameMilliseconds(fuel.burnTimeGameMinutes) }
+    : undefined;
+};
+
+const fuelStack = (registry: Registry, itemId: string, count: number): FuelTotal | undefined => {
+  const unit = fuelUnit(registry, itemId);
+  return unit && { grams: unit.grams * count, burnMs: unit.burnMs * count };
+};
+
+/** The least this component group can put in, mass and burn time each at its leanest alternative. */
+const leanestPart = (registry: Registry, group: RecipeDef['components'][number]): FuelTotal | undefined => {
+  let grams = Number.POSITIVE_INFINITY;
+  let burnMs = Number.POSITIVE_INFINITY;
+  for (const part of group) {
+    const stack = 'item' in part ? fuelStack(registry, part.item, part.count) : undefined;
+    if (!stack) {
+      return undefined;
+    }
+    grams = Math.min(grams, stack.grams);
+    burnMs = Math.min(burnMs, stack.burnMs);
+  }
+  return { grams, burnMs };
+};
+
+const leanestCharge = (registry: Registry, recipe: RecipeDef): FuelTotal | undefined => {
+  let grams = 0;
+  let burnMs = 0;
+  for (const group of recipe.components) {
+    const part = leanestPart(registry, group);
+    if (!part) {
+      return undefined;
+    }
+    grams += part.grams;
+    burnMs += part.burnMs;
+  }
+  return Number.isFinite(grams) && Number.isSafeInteger(burnMs) ? { grams, burnMs } : undefined;
+};
+
+/** Rounding in summed part masses, which must not pass equal masses off as a loss. */
+const MASS_TOLERANCE = 1e-9;
+
+const checkCharcoalRecipe = (registry: Registry, recipe: RecipeDef, report: Report): void => {
+  if (!('item' in recipe.result)) {
+    return;
+  }
+  const made = fuelStack(registry, recipe.result.item, recipe.result.count);
+  const charge = leanestCharge(registry, recipe);
+  if (!(made && charge && Number.isSafeInteger(made.burnMs))) {
+    report('recipes', recipe.id, '.components', 'what makes charcoal takes only fuel whose mass and burn time add up');
+    return;
+  }
+  if (!(charge.grams - made.grams > MASS_TOLERANCE * charge.grams)) {
+    report('recipes', recipe.id, '.result', 'charcoal must weigh less than everything that went into it');
+  }
+  if (!(made.burnMs < charge.burnMs)) {
+    report('recipes', recipe.id, '.result', 'charcoal must burn for less time than everything that went into it');
+  }
+};
+
+/** Everything but a recipe that hands out items, with what it names. */
+const unweighedYields = (
+  registry: Registry,
+): readonly (readonly [Parameters<Report>[0], string, string, readonly { readonly item: string }[]])[] => [
+  ...[...registry.items.values()].flatMap((item) => [
+    ['items', item.id, '.disassembly.yields', item.disassembly?.yields ?? []] as const,
+    ['items', item.id, '.salvage', item.salvage ?? []] as const,
+    ['items', item.id, '.unpack', item.unpack ? [item.unpack] : []] as const,
+  ]),
+  ...[...registry.furniture.values()].flatMap((furniture) => [
+    ['furniture', furniture.id, '.takeApart.yield', furniture.takeApart?.yield?.yields ?? []] as const,
+    ['furniture', furniture.id, '.ruin.debris', furniture.ruin?.debris ?? []] as const,
+  ]),
+  ...[...registry.boardings.values()].map(
+    (boarding) => ['boardings', boarding.id, '.takeApart', boarding.takeApart?.yields ?? []] as const,
+  ),
+  ...registry.blocks.flatMap((block) => [
+    ['blocks', block.id, '.fallsTo', block.fallsTo && 'yields' in block.fallsTo ? block.fallsTo.yields : []] as const,
+    ['blocks', block.id, '.dig.outputs', block.dig?.outputs ?? []] as const,
+    ['blocks', block.id, '.fell', Object.values(block.fell?.shapes ?? {}).flatMap((shape) => shape.outputs)] as const,
+  ]),
+  ...[...registry.blockMaterials.values()].flatMap((material) => [
+    ['blockMaterials', material.id, '.rubble', material.rubble] as const,
+    [
+      'blockMaterials',
+      material.id,
+      '.fallsTo',
+      material.fallsTo && 'yields' in material.fallsTo ? material.fallsTo.yields : [],
+    ] as const,
+  ]),
+];
+
+/**
+ * Charcoal is compact fuel, never free fuel: every recipe that makes it loses both mass and burn time over all it
+ * takes, and nothing else hands it out, since nothing else says what it was made from.
+ */
+const checkCharcoalConversion = (registry: Registry, report: Report): void => {
+  const charcoal = new Set(
+    [...registry.items.values()].flatMap((item) => (item.fuel?.kind === 'charcoal' ? [item.id] : [])),
+  );
+  if (charcoal.size === 0) {
+    return;
+  }
+  for (const recipe of registry.recipes.values()) {
+    if (recipe.kind !== 'repair' && 'item' in recipe.result && charcoal.has(recipe.result.item)) {
+      checkCharcoalRecipe(registry, recipe, report);
+    }
+  }
+  for (const [section, id, path, yields] of unweighedYields(registry)) {
+    if (yields.some(({ item }) => charcoal.has(item))) {
+      report(section, id, path, 'only a recipe gives charcoal, so its mass and burn time can be checked');
+    }
+  }
+};
+
 const checkRecipeCategories = (registry: Registry, report: Report): void => {
   const checked = new Set<string>();
   for (const category of registry.recipeCategories.values()) {
@@ -11110,6 +11234,7 @@ const checkRecipes = (registry: Registry, report: Report, skipMaterialCycles = f
     checkRecipe({ registry, recipe, qualities, workstations, buildable: !skipMaterialCycles, report });
   }
   checkProcessCharges(registry, report);
+  checkCharcoalConversion(registry, report);
 };
 
 const checkKeys = (registry: Registry, report: Report) => {
