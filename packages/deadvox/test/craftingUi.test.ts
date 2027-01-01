@@ -9,7 +9,7 @@ import {
   requirementStatus,
 } from '@skelly/engine/inventory';
 import { bindReach, Character } from '@skelly/engine/sim';
-import { decimalText, fillText } from '@skelly/engine/text';
+import { countText, decimalText, fillText } from '@skelly/engine/text';
 import type { BlockEntity } from '@skelly/engine/world';
 import {
   craftingText,
@@ -161,6 +161,62 @@ describe('crafting read-only presentation', () => {
           blip.style.getPropertyValue('--blip'),
         ),
       ).toEqual([condition!.now.color, condition!.after.color]);
+    } finally {
+      root.remove();
+    }
+  });
+
+  it('draws the heat a recipe needs and why it cannot start without it', () => {
+    const Heated = 'fixture_heated';
+    const heated = baseRegistryWith(
+      fixtureSources([
+        {
+          source: 'craft-ui-heat-fixture',
+          data: {
+            recipes: [
+              {
+                id: Heated,
+                category: 'materials',
+                tags: ['wood'],
+                searchTerms: [],
+                result: { item: 'wooden_plank', count: 1 },
+                qualities: {},
+                skills: {},
+                components: [[{ item: 'stick', count: 1 }]],
+                heat: { level: 2 },
+                timeGameMinutes: 1,
+              },
+            ],
+          },
+        },
+      ]),
+    );
+    const character = new Character(heated);
+    character.initializeProgression({}, [Heated]);
+    const inventory = new Inventory(heated);
+    expect(inventory.add(inventory.create('stick'), { kind: 'pile', pos: [0, 0, 0] })).toBe(true);
+    const reach = bindReach({
+      chestHeightMetres: FIXTURE_CHEST_METRES,
+      inventory,
+      position: [0, 0, 0],
+      blockSize: 0.5,
+      clock: BASE_CLOCK,
+    });
+    const row = craftRows({
+      registry: heated,
+      character,
+      reach: reach(),
+      preferences: {},
+      startReason: undefined,
+    }).find(({ id }) => id === Heated)!;
+    const root = document.createElement('section');
+    document.body.append(root);
+    try {
+      const text = craftingText(heated);
+      renderCrafting(root, [row], { start: vi.fn(), prefer: vi.fn(), source: vi.fn() }, { text });
+      expect(row.reason).toMatchObject({ key: 'heatNotInReach' });
+      expect(root.querySelector('.craft-reason')?.textContent).toBe((row.reason as { reason: string }).reason);
+      expect(root.textContent).toContain(fillText(text.heat, { level: countText(2) }));
     } finally {
       root.remove();
     }

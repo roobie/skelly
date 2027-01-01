@@ -154,7 +154,7 @@ export class HandlingQueue {
       return coreRefusal(registry, 'alreadyQueued');
     }
     const from = this.inventory.locate(item);
-    this.inventory.settlePower();
+    this.inventory.settleStanding();
     const plan = this.inventory.plan(item, target, count);
     if (!(plan.ok || (later && from))) {
       return plan;
@@ -256,7 +256,7 @@ export class HandlingQueue {
       this.jobs.shift();
       this.announced = undefined;
       // An action's handler plans what its completion makes.
-      this.inventory.settlePower();
+      this.inventory.settleStanding();
       this.execute(job, result);
     }
     return result;
@@ -270,7 +270,7 @@ export class HandlingQueue {
     if (!(item && target)) {
       return coreMessage(registry, 'gone');
     }
-    this.inventory.settlePower();
+    this.inventory.settleStanding();
     const plan = this.inventory.plan(item, target, job.count);
     if (!plan.ok) {
       return plan.reason;

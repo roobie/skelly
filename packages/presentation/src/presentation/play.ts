@@ -215,6 +215,7 @@ import { runningCraftPresentation } from '../ui/craftReadout.ts';
 import { showDeath } from '../ui/death.ts';
 import { appendError } from '../ui/errorLog.ts';
 import { type ErrorReportContext, setErrorReportContext } from '../ui/errorReport.ts';
+import { fireControlPanel, fireHint } from '../ui/fireControlPanel.ts';
 import { firstFocusable } from '../ui/focus.ts';
 import { mountGameCursor } from '../ui/gameCursor.ts';
 import { renderGraphicsOptions } from '../ui/graphicsOptions.ts';
@@ -261,6 +262,7 @@ import { playReadout } from '../ui/playReadout.ts';
 import { pourHint } from '../ui/pourHint.ts';
 import { powerControlPanel } from '../ui/powerControlPanel.ts';
 import { primaryActionHint } from '../ui/primaryActionHint.ts';
+import { processControlPanel, processHint } from '../ui/processPanel.ts';
 import { mountReading } from '../ui/reading.ts';
 import { renderRest, type WaitViewAction } from '../ui/rest.ts';
 import { contentLookup, type SaveController } from '../ui/saveController.ts';
@@ -1007,6 +1009,9 @@ const furnitureChoicePlanner =
       owners.screen.openWorldWork(entity.uid, selected.id);
       owners.closeMainMenu();
       return undefined;
+    }
+    if (selected.id === 'fire') {
+      return { kind: 'furniture.fire', entityUid: entity.uid, lit: !entity.fire?.lit };
     }
     if (selected.id === 'lift' || selected.id === 'lift_bar') {
       return { kind: 'furniture.lift', entityUid: entity.uid };
@@ -1875,7 +1880,10 @@ const startPlayWith = (
     bindings: inputBindings,
     activeFind: () => (screen.activeTab === 'crafting' ? craftPanel.find() : undefined),
     charger: (entity) => chargerPanel(entity, session.power, session.reach()),
-    powerControl: (entity) => powerControlPanel(entity, session.power, inventory),
+    powerControl: (entity) =>
+      powerControlPanel(entity, session.power, inventory) ??
+      fireControlPanel(entity, inventory) ??
+      processControlPanel(entity, inventory, session.character.knownRecipes),
     housingFaults: (entity) => housingFaults(registry, entity, session.power),
     chargerRevision: () => Math.floor(sim.time),
     pictures: view.pictures,
@@ -3862,6 +3870,10 @@ const startPlayWith = (
       pourHint({ ...sources, pours: session.pours }, target, () => piece.switchHint() ?? piece.name()) ??
       cableHint({ ...sources, cables: session.cables }, target, piece);
     const hint = held ?? powerControlHint(target) ?? furnitureInteractionHint(target.entity, target.part);
+    const fire = fireHint(target.entity, inventory) ?? processHint(target.entity, inventory);
+    if (fire !== undefined) {
+      return html`${hint} · ${fire}`;
+    }
     // The energiser says it too: another one can keep the run live while this one is off.
     return entities.defOf(target.entity).fence
       ? html`${hint} · ${screenText.fence[session.fenceLive(target.entity) ? 'live' : 'dead']}`

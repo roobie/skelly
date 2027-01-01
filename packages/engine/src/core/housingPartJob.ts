@@ -54,7 +54,7 @@ const partServiceRefusal = (
 
 export const housingPartHosts = (inventory: Inventory): PartHosts<PlannedSlotSite> => ({
   takes: ({ host }) =>
-    inventory.entities.stands(host) && !inventory.entities.useRefusal(host) && inventory.canReachEntity(host),
+    inventory.entities.stands(host) && !inventory.entities.jobRefusal(host) && inventory.canReachEntity(host),
   hold: ({ host }, work) => inventory.entities.hostWork(host, work),
   hosted: (work, { site, operation, part }) => {
     const at = inventory.locate(work);

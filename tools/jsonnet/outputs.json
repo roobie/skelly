@@ -885,6 +885,14 @@
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.handbrake-hill-look/starts.json"
     },
     {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.heat-look/pack/manifest.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.heat-look/pack/manifest.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.heat-look/starts.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.heat-look/starts.json"
+    },
+    {
       "source": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.condition-look/condition-look.jsonnet",
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.condition-look/condition-look.json"
     },
@@ -1567,6 +1575,14 @@
     {
       "source": "packages/deadvox/mods/skelly.deadvox.scenario.power-controls-look/starts.content.ts",
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.power-controls-look/starts.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.processor-look/pack/manifest.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.processor-look/pack/manifest.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.processor-look/starts.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.processor-look/starts.json"
     },
     {
       "source": "packages/deadvox/mods/skelly.deadvox.scenario.ramps-look/layouts.jsonnet",
@@ -2645,6 +2661,18 @@
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.stance-look/starts.json"
     },
     {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.stove-look/layouts.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.stove-look/layouts.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.stove-look/pack/manifest.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.stove-look/pack/manifest.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.stove-look/starts.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.stove-look/starts.json"
+    },
+    {
       "source": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.strut-look/layouts.jsonnet",
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.strut-look/layouts.json"
     },
@@ -3191,6 +3219,10 @@
     {
       "source": "packages/mods/skelly.basic-recipes/basic-recipes-items.jsonnet",
       "output": "packages/mods/skelly.basic-recipes/basic-recipes-items.json"
+    },
+    {
+      "source": "packages/mods/skelly.basic-recipes/fire-drill.content.ts",
+      "output": "packages/mods/skelly.basic-recipes/fire-drill.json"
     },
     {
       "source": "packages/mods/skelly.basic-recipes/pack/manifest.content.ts",

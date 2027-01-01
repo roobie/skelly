@@ -83,6 +83,9 @@ export const repairOpportunityStock = (
   recipe,
 });
 
+/** The operation that burns fuel in a heat source, admitted only where one can be made to burn. */
+export const fuelBurnOpId = (furniture: string): string => `fuelBurn:${furniture}`;
+
 export const placedStock = (type: string): Extract<Stock, { dim: 'placed' }> => ({
   dim: 'placed',
   type,
@@ -135,6 +138,10 @@ export type AtomicRequirement =
   | { readonly kind: 'mayHaveTwo'; readonly type: string }
   | { readonly kind: 'distinctLooseCopy'; readonly type: string; readonly excludeRemovalOp?: string | undefined }
   | { readonly kind: 'litLight'; readonly item: string }
+  /** An igniter with an ignition left. */
+  | { readonly kind: 'firestarter' }
+  /** A fire of at least this level: a heat source that hot, placed, with fuel it takes obtained and lit. */
+  | { readonly kind: 'heat'; readonly level: number }
   | { readonly kind: 'vehicleEngine'; readonly vehicle: string; readonly fuel?: string | undefined };
 
 export type Requirement = AtomicRequirement | { readonly anyOf: readonly AtomicRequirement[] };
@@ -191,6 +198,7 @@ export type OperationKind =
   | 'craft'
   | 'repair'
   | 'sharpen'
+  | 'process'
   | 'disassembly'
   | 'salvage'
   | 'liquidRecover'
@@ -202,6 +210,7 @@ export type OperationKind =
   | 'blockBurn'
   | 'unpack'
   | 'liquidBurn'
+  | 'fuelBurn'
   | 'liquidPour'
   | 'liquidDrain'
   | 'generatorRefuel'

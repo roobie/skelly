@@ -24,6 +24,8 @@ interface EntityShape<Node> {
   readonly housing?: readonly { readonly slot: string; readonly item?: Node }[] | undefined;
   /** Cables whose record this piece holds, as the one their first end plugged into (`src/core/blockEntities.ts`, `LaidCable`). */
   readonly cables?: readonly { readonly item: Node }[] | undefined;
+  /** The charge a fired processor holds (`src/core/blockEntities.ts`, `ProcessState`). */
+  readonly process?: { readonly inputs: readonly Node[] } | undefined;
 }
 interface VehicleShape<Node> {
   readonly origin: Vec3;
@@ -72,7 +74,8 @@ export type TreeLocation<Node, Pile, Entity> =
   | { kind: 'pieceWork'; entity: Entity }
   | { kind: 'vehicleWork'; vehicleId: number; origin: Vec3 }
   | { kind: 'housing'; entity: Entity; slot: string }
-  | { kind: 'cable'; entity: Entity };
+  | { kind: 'cable'; entity: Entity }
+  | { kind: 'process'; entity: Entity; index: number };
 
 export interface TreeEntry<Node, Pile, Entity> {
   readonly item: Node;
@@ -239,6 +242,15 @@ function* cableRoots<Node, Pile, Entity extends EntityShape<Node>>(
   }
 }
 
+function* processRoots<Node, Pile, Entity extends EntityShape<Node>>(
+  entity: Entity,
+  path: string,
+): Generator<TreeEntry<Node, Pile, Entity>> {
+  for (const [index, item] of (entity.process?.inputs ?? []).entries()) {
+    yield { item, location: { kind: 'process', entity, index }, path: `${path}.process.inputs[${index}]` };
+  }
+}
+
 function* entityRoots<Node, Pile, Entity extends EntityShape<Node>>(
   entities: Iterable<Entity>,
   prefix: string,
@@ -271,6 +283,7 @@ function* entityRoots<Node, Pile, Entity extends EntityShape<Node>>(
       }
     }
     yield* cableRoots<Node, Pile, Entity>(entity, `${prefix}.entities[${entityIndex}]`);
+    yield* processRoots<Node, Pile, Entity>(entity, `${prefix}.entities[${entityIndex}]`);
     entityIndex += 1;
   }
 }

@@ -126,6 +126,7 @@ import { type FurniturePart, pickFurniture, pickFurnitureHit } from '../core/fur
 import type { GlassPulse } from '../core/glassHearing.ts';
 import { type GroundLie, groundLie, LEVEL_LIE } from '../core/groundLie.ts';
 import { HandlingQueue, type Job, type MoveStart, type TickResult } from '../core/handling.ts';
+import { settleFires } from '../core/heat.ts';
 import { housingPartHosts } from '../core/housingPartJob.ts';
 import { type IlluminationScene, illuminationAt, readingLightRefusal } from '../core/illumination.ts';
 import type { InteractionTarget } from '../core/interactionPick.ts';
@@ -175,6 +176,7 @@ import {
 import type { PlayerStance, StanceToggle } from '../core/playerStance.ts';
 import type { StanceTransitionState } from '../core/playerState.ts';
 import { playerTuning } from '../core/playerTuning.ts';
+import { assertProcessesPending, bindProcesses } from '../core/processors.ts';
 import { pryPlan } from '../core/prying.ts';
 import { RampGround, slopeRays } from '../core/rampGround.ts';
 import { Rng } from '../core/random.ts';
@@ -986,8 +988,10 @@ const createSessionPower = (
   columnSupply: ReturnType<typeof createColumnSupply>,
 ): SitePower | undefined => {
   const saved = options.restore?.world.power;
-  // A site without authored power still has it where its content has powered pieces, since the player can build one.
-  if (![...options.registry.furniture.values()].some((def) => def.power !== undefined)) {
+  // A site without authored power still has it where its content has powered pieces, since the player can build one,
+  // and where a recipe needs heat, since the power network's time is what moves such work.
+  const powered = [...options.registry.furniture.values()].some((def) => def.power !== undefined);
+  if (!(powered || [...options.registry.recipes.values()].some((recipe) => recipe.heat !== undefined))) {
     if (saved) {
       throw new Error('Saved power has no powered pieces');
     }
@@ -1321,12 +1325,12 @@ export const createSession = (options: SessionOptions) => {
   });
   /** The supply a command plans on and publishes: power is brought to now first, so both see one food rate. */
   const commandSupply = (source: ColumnSource) => {
-    inventory.settlePower();
+    inventory.settleStanding();
     return columnSupply.project(source);
   };
   /** Whether such a projection would have nothing to furnish in a column, with power brought to now just the same. */
   const commandColumnTakenIn = (source: ColumnSource, cx: number, cz: number): boolean => {
-    inventory.settlePower();
+    inventory.settleStanding();
     return columnSupply.takenIn(cx, cz, source);
   };
   inventory.burial = world.rubble;
@@ -1489,6 +1493,7 @@ export const createSession = (options: SessionOptions) => {
       vehicleOccupancy.cellsOf(id).some((cell) => cell[0] === x && cell[2] === z),
     );
   inventory.foodClock = () => foodMillisecondsAt(sim.calendar);
+  bindProcesses(inventory);
   inventory.simTimestamp = () => sim.time;
   inventory.cellRepair = worldCellRepair(world, registry);
   const bindWorldPlacement = () => {
@@ -1832,6 +1837,14 @@ export const createSession = (options: SessionOptions) => {
     maxStep: 30,
     tick: (dt, time) => tickLights(gameSecondsOver(sim.clock, dt, time)),
   });
+  sim.scheduler.register({
+    id: 'heat',
+    rate: 1,
+    tick: () => {
+      settleFires(inventory);
+      inventory.settleProcesses();
+    },
+  });
   const makeUnpacking = () =>
     new Unpacking(inventory, queue, feet, {
       calendar: () => sim.calendar,
@@ -1855,7 +1868,7 @@ export const createSession = (options: SessionOptions) => {
     return completeVehiclePart(
       {
         terrain: context.terrain,
-        supply: columnSupply.project(context.source),
+        supply: commandSupply(context.source),
         blockSize: s,
         feet: inventory.dropFeet()!,
         reachable: (pos) => inventory.canReach(pos),
@@ -2750,7 +2763,7 @@ export const createSession = (options: SessionOptions) => {
     if (!landed) {
       return 'discarded';
     }
-    inventory.settlePower();
+    inventory.settleStanding();
     if (inventory.planAdd(item, landed).ok) {
       inventory.add(item, landed);
       return 'placed';
@@ -4277,6 +4290,7 @@ export const createSession = (options: SessionOptions) => {
       return text.common.gone;
     }
     const mover = furnitureMover();
+    inventory.settleProcesses();
     const refusal = entities.useRefusal(entity) ?? removalRefusal(mover, entity);
     if (refusal) {
       return refusal;
@@ -4508,6 +4522,8 @@ export const createSession = (options: SessionOptions) => {
     power?.network.rebalance();
     survival.restoreState(restored.character.lightUid === null ? {} : { litUid: restored.character.lightUid });
     quickbar.restoreState(restored.character.quickbar, inventory);
+    // Only now is the saved calendar there: a save holds no due firing, nor one longer off than its recipe takes.
+    assertProcessesPending(inventory);
   }
 
   scenarioRun = restoreScenarioRun(options, sim);
@@ -5271,6 +5287,8 @@ export const createSession = (options: SessionOptions) => {
     /** Isolated plain-data copy of everything a save keeps. */
     snapshot: ({ worldId, characterId }: SessionSnapshotIds): Readonly<SaveSnapshot> => {
       const { motion, driver } = vehicleMotion.snapshotState();
+      settleFires(inventory);
+      inventory.settleProcesses();
       return snapshotSession({
         ...(motion && { vehicleMotion: motion }),
         worldId,

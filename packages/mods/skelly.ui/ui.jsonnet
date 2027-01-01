@@ -38,7 +38,7 @@ local core = import 'ui-core-text.libsonnet';
       labelPaddingRem: 0.5,
       entryCap: 8,
       directions: {
-        furniture: { push: 0, drag: 180, lift: 225, lift_bar: 45, repair: 90, continue: 135, take_apart: 270, board_up: 315 },
+        furniture: { push: 0, drag: 180, lift: 225, lift_bar: 45, repair: 90, continue: 135, take_apart: 270, board_up: 315, fire: 45 },
         cell: { cut: 45, repair: 90, take_apart: 270 },
         body: { 'finish-off': 90, dismember: 270 },
         vehicle: { take: 0, get_in: 45, inventory: 90, work: 180, operate: 270 },
@@ -75,6 +75,7 @@ local core = import 'ui-core-text.libsonnet';
       cabled: "A cable's plugged into it",
       barricaded: "Something's in the doorway",
       reserved: core.coreMessages.placementReserved,
+      firing: "It's still firing",
       fallsOnPlayer: "What's on top would fall on me",
       fallsOnOther: "What's on top would fall on someone",
       nowhereToLand: "There's nowhere for what's on it to land",

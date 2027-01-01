@@ -65,6 +65,7 @@ export {
   type MoveStart,
   type TickResult,
 } from './core/handling.ts';
+export { fuelLeftGameMilliseconds } from './core/heat.ts';
 export { contentsLine, heldKind, instanceName } from './core/holders.ts';
 export { housingBlueprint } from './core/housing.ts';
 export {
@@ -174,6 +175,7 @@ export {
   effectivePileItemPosition,
 } from './core/pileDisplay.ts';
 export { FLAT_FLOOR, PILE_BUNDLE_WIDTH, type PileFloor, pileBundleBase } from './core/pileLayout.ts';
+export { chargedRecipe, chargeOfRecipe, processDurationMs } from './core/processRules.ts';
 export type { Readable, ReadRequest } from './core/readable.ts';
 export { recipeSkillLevel, recipeSkillRequirements } from './core/recipeSkills.ts';
 export { type PileScatterPlacement, pileScatterPlacements, SPENT_CASE_SCATTER_CAP } from './core/scatterPile.ts';

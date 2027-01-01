@@ -11,7 +11,7 @@ import { cargoGrid, cargoSpaceItem, fitIssue } from './cargoSpace.ts';
 import { DEFAULT_HANDED_CHARACTER, dominantSide, type HandedCharacter, offSide } from './character.ts';
 import { compareCodeUnits } from './codeUnitOrder.ts';
 import { batteryCapacityMicrojoules } from './consumable.ts';
-import type { ItemDef, RecipeDef, Registry } from './content.ts';
+import type { FurnitureDef, ItemDef, RecipeDef, Registry } from './content.ts';
 import type { Vec3 } from './coords.ts';
 import { type CoreMessageKey, coreLabel, coreMessage, coreRefusal, type Refusal, RefusalError } from './coreText.ts';
 import type { WorkPlan } from './crafting.ts';
@@ -51,7 +51,8 @@ import {
   sameFoodExposure,
 } from './food.ts';
 import { furnitureSurfacePosition } from './furnitureSurface.ts';
-import { type Holder, holderRefusal, instanceName, packed } from './holders.ts';
+import { settleFires, takesAsFuel } from './heat.ts';
+import { containerRefusal, holderRefusal, instanceName, packed } from './holders.ts';
 import { type HousingPart, type HousingSlotView, housingBlueprint, slotAccepts } from './housing.ts';
 import { PILE_GRID } from './inventoryScale.ts';
 import {
@@ -337,11 +338,11 @@ const chargingBattery = (from: Location): boolean =>
   from.kind === 'furniture' && from.entity.charging?.batteryUid === from.placed.item.uid;
 
 /**
- * A part an assembly owns, or a cable a powered piece holds, leaves only through its owner's transfer, never as a
- * craft input.
+ * A part an assembly owns, a cable a powered piece holds, or a fired processor's charge leaves only through its
+ * owner's transfer, never as a craft input.
  */
 const assemblyPart = (from: Location): boolean =>
-  from.kind === 'vehicle' || from.kind === 'housing' || from.kind === 'cable';
+  from.kind === 'vehicle' || from.kind === 'housing' || from.kind === 'cable' || from.kind === 'process';
 
 const heldInPlace = (
   registry: Registry,
@@ -352,7 +353,13 @@ const heldInPlace = (
   if (root?.kind === 'buried' || root?.kind === 'pendingPile') {
     return coreMessage(registry, 'tooFar');
   }
-  if (from.kind === 'work' || from.kind === 'pieceWork' || from.kind === 'vehicleWork' || chargingBattery(from)) {
+  if (
+    from.kind === 'work' ||
+    from.kind === 'pieceWork' ||
+    from.kind === 'vehicleWork' ||
+    from.kind === 'process' ||
+    chargingBattery(from)
+  ) {
     return coreMessage(registry, 'inWork');
   }
   if (from.kind === 'slot' || from.kind === 'housing') {
@@ -729,6 +736,38 @@ export class Inventory {
    */
   settlePower: () => void = () => undefined;
   /**
+   * What a command calls before it takes, moves or puts anything: brings fires and then power to now, so that what is
+   * planned over is as it stands, and work moved by now is credited with every piece where it was. A removal in flight
+   * calls only `settlePower`, so a fire can't take the item it is moving.
+   */
+  settleStanding(): void {
+    settleFires(this);
+    this.settlePower();
+    this.settleProcesses();
+  }
+
+  /**
+   * Finishes the firings that are due. A command calls it, or `settleStanding`, before it first judges anything a
+   * finished batch would change. Does nothing until a live inventory is bound to it (`src/core/processors.ts`).
+   */
+  settleProcesses: () => void = () => undefined;
+
+  /** A processor's chamber emptied into its own keeping; what came from the world's loot counts as taken. */
+  takeChamber(entity: BlockEntity, pocket: number): Item[] {
+    const items = entity.pockets![pocket]!.map(({ item }) => item);
+    for (const item of items) {
+      this.countLooted(item);
+    }
+    this.fillChamber(entity, pocket, []);
+    return items;
+  }
+
+  fillChamber(entity: BlockEntity, pocket: number, placed: Placed[]): void {
+    entity.pockets![pocket] = placed;
+    this.entities.contentsChanged(entity);
+    this.version += 1;
+  }
+  /**
    * Exposure rate, in parts of `FOOD_EXPOSURE_DENOMINATOR`, for food in the tree rooted at a location; the whole
    * denominator is ambient. Every descendant shares its root's rate, so a bag inside a cold pocket is not a second
    * environment. A save settles food at the usual rate everywhere but in a cold store, so no other root may age at another one.
@@ -960,7 +999,7 @@ export class Inventory {
    */
   vehicleTransfer(request: VehicleTransfer): string | undefined {
     const { kind, vehicleId, fittingId, itemUid, placement } = request;
-    this.settlePower();
+    this.settleStanding();
     const refusal = this.vehiclePlacementRefusal(vehicleId, { id: fittingId, ...placement }, itemUid);
     if (refusal) {
       return refusal;
@@ -1010,7 +1049,7 @@ export class Inventory {
    * owner changes, so a refusal changes neither and allocates nothing.
    */
   housingTransfer(request: HousingTransfer): string | undefined {
-    this.settlePower();
+    this.settleStanding();
     const entity = this.entities.byUid(request.entityUid);
     const view =
       entity && this.entities.stands(entity)
@@ -1527,6 +1566,7 @@ export class Inventory {
     if (existing !== undefined) {
       return existing;
     }
+    this.settleProcesses();
     const firstUid = this.factory.next;
     const built = this.factoryVehicle(spec, { ...inputs, absent, firstUid });
     const vehicle = { ...built, origin: rest(built) };
@@ -2180,12 +2220,13 @@ export class Inventory {
    * only later aging. `from` is where the subtree is, or undefined while it is in no place.
    */
   private settleFood(item: Item, from: Location | undefined): void {
-    const at = this.foodTime();
-    if (at === undefined) {
-      return;
-    }
     const food = [...subtreeItems(item)].filter((node) => node.foodExposure);
     if (food.length === 0) {
+      return;
+    }
+    // Asked only for food, as it brings power to now: fuel taken by a fire must leave the network where it is.
+    const at = this.foodTime();
+    if (at === undefined) {
       return;
     }
     const root = from && this.rootOf(from);
@@ -2264,7 +2305,7 @@ export class Inventory {
     if (this.hands[side] !== item) {
       return { ok: false, reason: coreMessage(this.registry, 'leftHand') };
     }
-    this.settlePower();
+    this.settleStanding();
     const placement = this.planAdd(item, target);
     if (!placement.ok) {
       return placement;
@@ -2615,7 +2656,7 @@ export class Inventory {
 
   /** Makes a move now if it's possible. Returns the plan it followed, or why not. */
   move(item: Item, target: Target, wanted = item.count): Plan {
-    this.settlePower();
+    this.settleStanding();
     const plan = this.moveHeld(item, target, wanted);
     this.settleLead();
     return plan;
@@ -2693,7 +2734,7 @@ export class Inventory {
 
   /** Places a new item that isn't anywhere yet (spawning, loot). Returns false when it doesn't fit. */
   add(item: Item, target: Target): boolean {
-    this.settlePower();
+    this.settleStanding();
     const placement = this.planAdd(item, target);
     if (!placement.ok) {
       return false;
@@ -2787,7 +2828,7 @@ export class Inventory {
       return Boolean(
         entity &&
           entity.type === recipe.repair?.entity &&
-          !this.entities.useRefusal(entity) &&
+          !this.entities.jobRefusal(entity) &&
           this.canReachEntity(entity) &&
           this.entities.canRepair(entity, repair.amount, repairCeiling(this.registry, recipe)),
       );
@@ -2799,6 +2840,7 @@ export class Inventory {
     const target = this.itemByUid(repair.target.uid);
     return Boolean(
       target &&
+        this.locate(target)?.kind !== 'process' &&
         !plan.components.some(({ item }) => item.uid === target.uid) &&
         'item' in recipe.result &&
         target.type === recipe.result.item &&
@@ -2840,7 +2882,7 @@ export class Inventory {
     return (
       this.entities.byUid(entity.uid) === entity &&
       !entity.carried &&
-      !this.entities.useRefusal(entity) &&
+      !this.entities.jobRefusal(entity) &&
       this.canReachEntity(entity)
     );
   }
@@ -3063,6 +3105,7 @@ export class Inventory {
    * reserves it (`holdWork`); a part job needs `parts` to say what that is.
    */
   beginWork(plan: WorkPlan, repair?: import('./longAction.ts').CraftRepair, parts?: PartHosts): Item | undefined {
+    this.settleStanding();
     if (!this.handsFreeBut(plan.kind === 'partService' ? plan.spare : undefined)) {
       return undefined;
     }
@@ -3541,6 +3584,7 @@ export class Inventory {
       case 'cable':
         return { kind: 'furniture', entity: location.entity };
       case 'pieceWork':
+      case 'process':
         return { kind: 'furniture', entity: location.entity, held: true };
       case 'vehicleWork': {
         const job = this.vehicles.get(location.vehicleId)?.work?.work;
@@ -4243,46 +4287,47 @@ export class Inventory {
     }
   }
 
-  /** What the container's content declares it admits: some types or forms, and at most so much in all pockets. */
+  /** A firebox takes only fuel its heat source burns. */
+  private fireboxRefusal(
+    item: Item,
+    target: Extract<Target, { kind: 'pocket' | 'pile' | 'furniture' }>,
+  ): string | undefined {
+    if (target.kind !== 'furniture') {
+      return undefined;
+    }
+    const source = this.entities.defOf(target.entity).heatSource;
+    return source?.pocket === target.pocket && !takesAsFuel(source, defOf(this.registry, item.type))
+      ? coreMessage(this.registry, 'unsuitableFuel')
+      : undefined;
+  }
+
   private admissionRefusal(
     item: Item,
     container: ItemDef['container'],
     coming: { held: readonly (readonly Placed[])[]; count: number; leaving: readonly Item[] },
   ): string | undefined {
-    if (container?.accepts && !container.accepts.includes(item.type)) {
-      return coreMessage(this.registry, 'containerAcceptsOnly', {
-        items: container.accepts.map((type) => defOf(this.registry, type).name.toLowerCase()).join(', '),
-      });
-    }
     const held = coming.held.flat().map(({ item: placed }) => placed);
-    const inside = held.filter((placed) => !coming.leaving.includes(placed));
-    const holds = container?.holds;
-    const holder = holds && this.holderAdmissionRefusal(holds, item, { inside, refilling: !held.includes(item) });
-    if (holder) {
-      return holder;
+    const refusal = containerRefusal(this.registry, container, item, { ...coming, held });
+    switch (refusal?.kind) {
+      case undefined:
+        return undefined;
+      case 'accepts':
+        return coreMessage(this.registry, 'containerAcceptsOnly', {
+          items: refusal.types.map((type) => defOf(this.registry, type).name.toLowerCase()).join(', '),
+        });
+      case 'form':
+        return coreMessage(this.registry, 'containerAcceptsOnly', {
+          items: container!.holds!.forms.map((form) => this.registry.forms.get(form)!.name.toLowerCase()).join(', '),
+        });
+      case 'otherKind':
+        return coreMessage(this.registry, 'holderHoldsOther', {
+          item: defOf(this.registry, refusal.holding).name.toLowerCase(),
+        });
+      case 'noRefill':
+        return coreMessage(this.registry, 'holderNoRefill');
+      default:
+        return coreMessage(this.registry, 'containerFull');
     }
-    return coming.count > containerRoom(this.registry, container, inside, item)
-      ? coreMessage(this.registry, 'containerFull')
-      : undefined;
-  }
-
-  private holderAdmissionRefusal(
-    holds: Holder,
-    item: Item,
-    { inside, refilling }: { inside: readonly Item[]; refilling: boolean },
-  ): string | undefined {
-    const refusal = holderRefusal(this.registry, holds, item, inside);
-    if (refusal?.kind === 'form') {
-      return coreMessage(this.registry, 'containerAcceptsOnly', {
-        items: holds.forms.map((form) => this.registry.forms.get(form)!.name.toLowerCase()).join(', '),
-      });
-    }
-    if (refusal?.kind === 'otherKind') {
-      return coreMessage(this.registry, 'holderHoldsOther', {
-        item: defOf(this.registry, refusal.holding).name.toLowerCase(),
-      });
-    }
-    return holds.refill === false && refilling ? coreMessage(this.registry, 'holderNoRefill') : undefined;
   }
 
   /** A stowage slot pocket's own rule, beside what its container admits. */
@@ -4333,6 +4378,8 @@ export class Inventory {
     }
     const admission =
       this.looseCargoRefusal(item, target) ??
+      this.fireboxRefusal(item, target) ??
+      (target.kind === 'furniture' ? this.entities.firingRefusal(target.entity) : undefined) ??
       this.admissionRefusal(item, container, { held, count, leaving }) ??
       this.slotAdmissionRefusal(item, target, count, leaving);
     if (admission) {
@@ -4551,6 +4598,7 @@ export class Inventory {
 
   /** Uses up `count` of an item wherever it is, for a command: eaten, burnt, loaded into something. */
   consume(item: Item, count = 1): boolean {
+    this.settleStanding();
     const consumed = this.consumeItem(item, count);
     this.settleLead(item);
     return consumed;
@@ -4583,6 +4631,7 @@ export class Inventory {
       at.kind === 'vehicle' ||
       at.kind === 'housing' ||
       at.kind === 'cable' ||
+      at.kind === 'process' ||
       chargingBattery(at) ||
       count > item.count
     ) {
@@ -4746,6 +4795,8 @@ export class Inventory {
         throw new Error('A housed part is owned by its housing');
       case 'cable':
         throw new Error('A laid cable is owned by its piece');
+      case 'process':
+        throw new Error('A charge is owned by its processor');
       case 'slot':
         throw new Error('A fitted item is owned by its firearm');
       case 'pendingPile': {
@@ -4806,8 +4857,12 @@ export class Inventory {
 }
 
 /** Reject registry-invalid topology before constructing or exposing a live inventory. */
-const validateRepairTargets = (registry: Registry, tree: readonly { item: ItemState }[]): void => {
-  const byUid = new Map(tree.map(({ item }) => [item.uid, item]));
+const validateRepairTargets = (
+  registry: Registry,
+  tree: readonly { item: ItemState; location: { kind: string } }[],
+): void => {
+  // A fired charge is lost when its firing ends, so no unfinished work may still name it.
+  const byUid = new Map(tree.filter(({ location }) => location.kind !== 'process').map(({ item }) => [item.uid, item]));
   for (const { item } of tree) {
     const { work } = item;
     const targetUid = work?.repairTarget?.kind === 'item' ? work.repairTarget.uid : undefined;
@@ -4833,6 +4888,16 @@ const validateRepairTargets = (registry: Registry, tree: readonly { item: ItemSt
 };
 
 type Admits = NonNullable<ItemDef['container']>;
+
+const assertSavedFirebox = (
+  registry: Registry,
+  source: FurnitureDef['heatSource'],
+  saved: readonly (readonly { item: ItemState }[])[] | undefined,
+): void => {
+  if (source && saved?.[source.pocket]?.some(({ item }) => !takesAsFuel(source, defOf(registry, item.type)))) {
+    throw new Error('Saved firebox holds what does not burn there');
+  }
+};
 
 const assertSavedAdmitted = (
   registry: Registry,
@@ -5113,6 +5178,7 @@ const validateInventoryTree = (
       throw new Error(`Unknown furniture ${entity.type}`);
     }
     pockets(entity.type, entity.pockets, def.container?.pockets, def.container);
+    assertSavedFirebox(registry, def.heatSource, entity.pockets);
   }
 };
 
@@ -5328,6 +5394,7 @@ const validateCraftWorkItem = (
   const recipe = sourceRecipe && recipeForDestination(sourceRecipe, work.destination);
   if (
     !recipe ||
+    recipe.kind === 'process' ||
     (work.machine !== undefined) !== isMachineStation(registry, recipe.workstation) ||
     (recipe.kind === 'repair') !== (work.repairTarget !== undefined && work.repairAmount !== undefined) ||
     (work.repairTarget === undefined) !== (work.repairAmount === undefined) ||

@@ -104,18 +104,36 @@ export const machineSession = ({
   restore,
   extra = [],
   content = machineContent,
+  recipes = [MILL],
+  pieces = [],
+  startAt,
+  piecesSolid = false,
 }: {
+  /** Bodies stop at furniture, as in play. */
+  piecesSolid?: boolean;
   restore?: SaveSnapshot;
   extra?: readonly PlacedPowerDevice[];
   content?: Registry;
+  /** What the player knows; the first is what most cases craft. */
+  recipes?: string[];
+  /** Furniture with no power device, standing beside the plant's. */
+  pieces?: NonNullable<PlacedPowerDevice['entitySpec']>[];
+  /** When a new game begins, in game seconds of the calendar. */
+  startAt?: number;
 } = {}) => {
   const start = {
     ...[...base.starts.values()][0]!,
-    recipes: [MILL],
+    recipes,
     skills: {},
     kit: [{ id: 'stock', item: 'stick', count: STICKS, destination: { kind: 'pile' as const, pos: FEET } }],
   };
-  const made = fixture(restore, start, [...devices, machine, hog, ...extra], { content });
+  const placements = [...devices, machine, hog, ...extra];
+  const made = fixture(restore, start, placements, {
+    content,
+    piecesSolid,
+    furniture: [...placements.map(({ entitySpec }) => entitySpec!), ...pieces],
+    ...(startAt === undefined ? {} : { startAt }),
+  });
   const { session, piece: pieceAt } = made;
   const press = (placed: PlacedPowerDevice, on: boolean) =>
     arrange(session.powerControl(pieceAt(placed).uid, on), `switch ${placed.type}`);

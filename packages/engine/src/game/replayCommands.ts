@@ -31,6 +31,8 @@ export type ReplayActionPayload =
   | { kind: 'furniture.interact'; entityUid: number; alternatives?: true; part?: 'curtain' }
   | { kind: 'furniture.lift'; entityUid: number; floorLocked?: boolean }
   | { kind: 'furniture.use'; entityUid: number }
+  | { kind: 'furniture.fire'; entityUid: number; lit: boolean }
+  | { kind: 'furniture.process'; entityUid: number; fire: boolean }
   | { kind: 'furniture.slide'; entityUid: number; way: 'push' }
   | { kind: 'furniture.place'; pos: [number, number, number] }
   | { kind: 'cell.cut'; cell: [number, number, number] }
@@ -119,6 +121,8 @@ const PAYLOAD_KINDS = [
   'furniture.interact',
   'furniture.lift',
   'furniture.use',
+  'furniture.fire',
+  'furniture.process',
   'furniture.slide',
   'furniture.place',
   'cell.cut',
@@ -268,6 +272,10 @@ const isPowerPayload = (payload: Record<string, unknown>): boolean =>
 
 const isSlidePayload = (payload: Record<string, unknown>): boolean =>
   isUid(payload.entityUid) && payload.way === 'push';
+
+/** A heat source's or a processor's action: the piece and which way. */
+const isFirePayload = (payload: Record<string, unknown>): boolean =>
+  isUid(payload.entityUid) && typeof payload[payload.kind === 'furniture.fire' ? 'lit' : 'fire'] === 'boolean';
 
 const isInteractPayload = (payload: Record<string, unknown>): boolean =>
   isUid(payload.entityUid) &&
@@ -521,6 +529,9 @@ export const isReplayActionPayload = (value: unknown): value is ReplayActionPayl
       return isUid(payload.entityUid);
     case 'cable.unplug':
       return isCablePayload(payload);
+    case 'furniture.fire':
+    case 'furniture.process':
+      return isFirePayload(payload);
     case 'furniture.interact':
       return isInteractPayload(payload);
     case 'furniture.lift':
@@ -642,6 +653,8 @@ export interface ReplayCommandOwners {
   interact: (entityUid: number, alternatives?: true, part?: 'curtain') => string | undefined;
   lift: (entityUid: number, floorLocked?: boolean) => string | undefined;
   useFurniture: (entityUid: number) => string | undefined;
+  fire: (entityUid: number, lit: boolean) => string | undefined;
+  process: (entityUid: number, fire: boolean) => string | undefined;
   slide: (entityUid: number, way: 'push') => string | undefined;
   /** Sets the carried piece down at the aimed cell. */
   place: (pos: [number, number, number]) => string | undefined;
@@ -761,6 +774,10 @@ export const applyReplayActionPayload = (
       return owners.lift(payload.entityUid, payload.floorLocked);
     case 'furniture.use':
       return owners.useFurniture(payload.entityUid);
+    case 'furniture.fire':
+      return owners.fire(payload.entityUid, payload.lit);
+    case 'furniture.process':
+      return owners.process(payload.entityUid, payload.fire);
     case 'furniture.slide':
       return owners.slide(payload.entityUid, payload.way);
     case 'furniture.place':

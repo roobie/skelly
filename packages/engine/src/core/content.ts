@@ -30,6 +30,7 @@ import { BLOCK_FOOTSTEP_FAMILY, footstepEventForBlock } from './footsteps.ts';
 import { liftableFurniture } from './furnitureMove.ts';
 import { FUSED_MASS_FIGURE_SEED, fusedMassCollisionEnvelope } from './fusedMassFigure.ts';
 import { guidanceIssues } from './guidance.ts';
+import { burnGameMilliseconds, fitsFirebox } from './heat.ts';
 import { admitsType, holderRefusal } from './holders.ts';
 import {
   housingBlueprint,
@@ -86,6 +87,7 @@ import { parkedVehicleIssues } from './parkedVehicles.ts';
 import { templateStockIssues } from './placementLoot.ts';
 import { POWER_UNITS, type PowerDeviceDef } from './powerContent.ts';
 import { powerInstrumentIssues } from './powerInstruments.ts';
+import { chamberTakes, chargeOfRecipe, inertMaterial, processDurationMs } from './processRules.ts';
 import { RegistryReadMemo } from './registryReads.ts';
 import { reversibleFamilyIssues } from './reversibleFamilies.ts';
 import { blockTransitions, rubbleBlockIds } from './rubble.ts';
@@ -879,6 +881,34 @@ const checkItemConsumable = (item: ItemDef, registry: Registry, report: Report) 
     !Number.isSafeInteger(item.consumable.capacity * item.consumable.rechargeable.microjoulesPerCharge)
   ) {
     report('items', item.id, '.consumable', 'rechargeable capacity must be a safe integer number of microjoules');
+  }
+};
+
+const checkItemFuel = (item: ItemDef, report: Report) => {
+  if (!item.fuel) {
+    return;
+  }
+  const burn = burnGameMilliseconds(item.fuel.burnTimeGameMinutes);
+  if (burn === 0 || !Number.isSafeInteger(burn * itemStackLimit(item))) {
+    report('items', item.id, '.fuel.burnTimeGameMinutes', 'must be a safe whole number of game milliseconds');
+  }
+};
+
+/** Its firebox exists, and something it takes fits in it. */
+const checkFurnitureHeat = (registry: Registry, furniture: FurnitureDef, report: Report) => {
+  const source = furniture.heatSource;
+  if (!source) {
+    return;
+  }
+  if (furniture.door) {
+    report('furniture', furniture.id, '.heatSource', 'a door is not a heat source');
+  }
+  if (!furniture.container?.pockets[source.pocket]?.grid) {
+    report('furniture', furniture.id, '.heatSource.pocket', 'must name a grid pocket of this furniture');
+    return;
+  }
+  if (![...registry.items.values()].some((item) => fitsFirebox(registry, furniture, item))) {
+    report('furniture', furniture.id, '.heatSource.fuels', 'no fuel of these kinds fits the firebox');
   }
 };
 
@@ -2353,6 +2383,7 @@ const checkItems = (registry: Registry, report: Report): boolean => {
     checkFuelTank(item, report);
     checkItemConsumable(item, registry, report);
     checkItemLight(item, hasIgniter, registry, report);
+    checkItemFuel(item, report);
     checkItemLightModel(item, registry, report);
     checkItemFaceMount(item, registry, report);
     checkItemHeldDisplay(item, registry, report);
@@ -2791,6 +2822,8 @@ const checkFurniture = (registry: Registry, report: Report) => {
       report('furniture', furniture.id, '.massKg', 'liftable furniture needs an estimated mass');
     }
     checkFurniturePower(registry, furniture, report);
+    checkFurnitureHeat(registry, furniture, report);
+    checkFurnitureProcessor(furniture, report);
     if (furniture.container) {
       checkContainerWidth({ section: 'furniture', id: furniture.id, container: furniture.container, registry, report });
       checkSlotPockets({ section: 'furniture', id: furniture.id, container: furniture.container, registry, report });
@@ -3638,6 +3671,141 @@ const checkRepairDestination = (registry: Registry, recipe: RecipeDef, report: R
   }
 };
 
+/** A chamber is one grid of its own: nothing else in the piece takes a share of what it can hold. */
+const checkFurnitureProcessor = (furniture: FurnitureDef, report: Report) => {
+  const { processor, container } = furniture;
+  if (!processor) {
+    return;
+  }
+  const path = '.processor';
+  if (furniture.door || furniture.heatSource || furniture.charger || furniture.coldFoodRate || furniture.power) {
+    report('furniture', furniture.id, path, 'a processor has no other role over its contents or power');
+  }
+  const pocket = container?.pockets[processor.pocket];
+  if (
+    container?.pockets.length !== 1 ||
+    !pocket?.grid ||
+    pocket.slot !== undefined ||
+    pocket.layout === 'pile' ||
+    container.stockpile
+  ) {
+    report(
+      'furniture',
+      furniture.id,
+      `${path}.pocket`,
+      'must name the only pocket, an ordinary grid that stockpiles nothing',
+    );
+  }
+};
+
+/** What a process recipe can't have, being fired in a piece and left alone. */
+const PROCESS_FORBIDS = [
+  'repair',
+  'activation',
+  'placementReviewOrder',
+  'facingBlocks',
+  'consumeFitted',
+  'workstation',
+  'heat',
+] as const;
+
+const checkProcessCharge = (registry: Registry, recipe: RecipeDef, report: Report): boolean => {
+  const types = new Set<string>();
+  let sound = recipe.components.length > 0;
+  if (!sound) {
+    report('recipes', recipe.id, '.components', 'a process takes a charge');
+  }
+  recipe.components.forEach((group, g) => {
+    const path = `.components[${g}]`;
+    const [part] = group;
+    if (group.length !== 1 || !part || !('item' in part)) {
+      sound = false;
+      report('recipes', recipe.id, path, 'a process takes one item and count here, with no alternative or liquid');
+      return;
+    }
+    const def = registry.items.get(part.item);
+    if (types.has(part.item) || (def && !inertMaterial(registry, def))) {
+      sound = false;
+      const why = types.has(part.item) ? 'is named twice' : 'is not inert material';
+      report('recipes', recipe.id, `${path}[0].item`, `charge "${part.item}" ${why}`);
+    }
+    types.add(part.item);
+    sound &&= def !== undefined;
+  });
+  return sound;
+};
+
+/** What a process may not ask for or make: it is left alone, and its output waits without changing. */
+const checkProcessTerms = (registry: Registry, recipe: RecipeDef, report: Report): void => {
+  for (const field of PROCESS_FORBIDS) {
+    if (recipe[field] !== undefined && recipe[field] !== null) {
+      report('recipes', recipe.id, `.${field}`, 'a process takes no such field');
+    }
+  }
+  if (Object.keys(recipe.qualities).length > 0) {
+    report('recipes', recipe.id, '.qualities', 'a process is left alone, so no tool works it');
+  }
+  const duration = processDurationMs(recipe);
+  if (!(duration > 0 && Number.isSafeInteger(duration))) {
+    report('recipes', recipe.id, '.timeGameMinutes', 'must be a safe whole number of game milliseconds');
+  }
+  if (!('item' in recipe.result)) {
+    report('recipes', recipe.id, '.result', 'a process makes items');
+    return;
+  }
+  const output = registry.items.get(recipe.result.item);
+  if (output && !inertMaterial(registry, output)) {
+    report('recipes', recipe.id, '.result.item', 'a process makes only material that stays as it is');
+  }
+};
+
+const checkProcessRecipe = (registry: Registry, recipe: RecipeDef, report: Report): void => {
+  if (recipe.kind !== 'process') {
+    if (recipe.processor !== undefined) {
+      report('recipes', recipe.id, '.processor', 'only a process names a processor');
+    }
+    return;
+  }
+  checkProcessTerms(registry, recipe, report);
+  const charged = checkProcessCharge(registry, recipe, report);
+  const furniture = recipe.processor === undefined ? undefined : registry.furniture.get(recipe.processor);
+  if (!furniture?.processor) {
+    report('recipes', recipe.id, '.processor', 'a process names a furniture that is a processor');
+    return;
+  }
+  if (charged && !chamberTakes(registry, furniture, chargeOfRecipe(recipe))) {
+    report('recipes', recipe.id, '.components', 'the charge does not fit the empty chamber');
+  }
+  const made = 'item' in recipe.result ? recipe.result : undefined;
+  const output = made && registry.items.get(made.item);
+  // Only an inert result is safe to make here: others need a world, or a job inside them.
+  if (
+    made &&
+    output &&
+    inertMaterial(registry, output) &&
+    !chamberTakes(registry, furniture, [[made.item, made.count]])
+  ) {
+    report('recipes', recipe.id, '.result', 'the output does not fit the empty chamber');
+  }
+};
+
+/** A chamber's contents name the recipe to fire, so no two of one processor's recipes take the same charge. */
+const checkProcessCharges = (registry: Registry, report: Report): void => {
+  const taken = new Map<string, string>();
+  for (const recipe of registry.recipes.values()) {
+    if (recipe.kind !== 'process') {
+      continue;
+    }
+    const key = JSON.stringify([recipe.processor, [...chargeOfRecipe(recipe)].sort()]);
+    const other = taken.get(key);
+    if (other === undefined) {
+      taken.set(key, recipe.id);
+    } else {
+      report('recipes', recipe.id, '.components', `the same charge as "${other}" in the same processor`);
+    }
+  }
+};
+
 const checkRecipeRepair = (registry: Registry, recipe: RecipeDef, report: Report): void => {
   if (recipe.activation && (recipe.kind !== 'repair' || recipe.components.length > 0)) {
     report('recipes', recipe.id, '.activation', 'held sharpening needs a repair effect and no components');
@@ -3714,12 +3882,15 @@ const checkRecipe = ({
   recipe,
   qualities,
   workstations,
+  buildable,
   report,
 }: {
   registry: Registry;
   recipe: RecipeDef;
   qualities: ReadonlySet<string>;
   workstations: ReadonlySet<string>;
+  /** Whether items can be made to check what they take up. */
+  buildable: boolean;
   report: Report;
 }) => {
   const checkItem = (id: string, path: string) => {
@@ -3737,6 +3908,9 @@ const checkRecipe = ({
   });
   checkRecipeResult(registry, recipe, report);
   checkRecipeRepair(registry, recipe, report);
+  if (buildable) {
+    checkProcessRecipe(registry, recipe, report);
+  }
   recipe.components.forEach((group, g) => {
     group.forEach((component, c) => {
       if ('item' in component) {
@@ -10932,8 +11106,9 @@ const checkRecipes = (registry: Registry, report: Report, skipMaterialCycles = f
     [...registry.furniture.values()].flatMap((furniture) => (furniture.workstation ? [furniture.workstation.id] : [])),
   );
   for (const recipe of registry.recipes.values()) {
-    checkRecipe({ registry, recipe, qualities, workstations, report });
+    checkRecipe({ registry, recipe, qualities, workstations, buildable: !skipMaterialCycles, report });
   }
+  checkProcessCharges(registry, report);
 };
 
 const checkKeys = (registry: Registry, report: Report) => {

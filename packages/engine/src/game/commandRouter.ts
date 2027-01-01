@@ -707,7 +707,7 @@ export function createCommandRouter(ports: CommandRouterPorts): CommandRouter {
     if (!item) {
       return;
     }
-    inventory.settlePower();
+    inventory.settleStanding();
     const drop = dropTarget(inventory, item, session.feet());
     const result = drop.plan.ok ? inventory.move(item, drop.target) : drop.plan;
     if (!result.ok) {
@@ -1524,6 +1524,14 @@ export function createCommandRouter(ports: CommandRouterPorts): CommandRouter {
         return undefined;
       },
       slide: (uid, way) => session.slideFurniture(uid, way),
+      fire: (uid, lit) => {
+        const entity = entities.byUid(uid);
+        return entity ? session.survival.setFire(entity, lit) : lines.common.gone;
+      },
+      process: (uid, fire) => {
+        const entity = entities.byUid(uid);
+        return entity ? session.survival.setProcess(entity, fire, session.character) : lines.common.gone;
+      },
       place: (pos) => session.placeFurniture(pos),
       turn: () => session.turnFurniture(),
       tip: () => session.tipFurniture(),
