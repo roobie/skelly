@@ -43,6 +43,10 @@
     },
     {
       "kind": "json",
+      "path": "things/jumper_cable.model.json"
+    },
+    {
+      "kind": "json",
       "path": "things/night_vision_goggles.model.json"
     },
     {
@@ -92,6 +96,10 @@
     {
       "kind": "asset",
       "path": "assets/models/glass_lens.glb"
+    },
+    {
+      "kind": "asset",
+      "path": "assets/models/jumper_cable.glb"
     },
     {
       "kind": "asset",
