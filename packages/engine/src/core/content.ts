@@ -11071,7 +11071,7 @@ const checkMaterialCycles = (registry: Registry, report: Report, fittedIndex: Fi
 
 interface FuelTotal {
   readonly grams: number;
-  readonly burnMs: number;
+  readonly burnGameMs: number;
 }
 
 /** One of an item as fuel, or undefined where its mass or burn time can't be worked out. */
@@ -11079,13 +11079,13 @@ const fuelUnit = (registry: Registry, itemId: string): FuelTotal | undefined => 
   const fuel = registry.items.get(itemId)?.fuel;
   const grams = safeItemTypeWeightGrams(registry, itemId);
   return fuel && grams !== undefined && Number.isFinite(grams)
-    ? { grams, burnMs: burnGameMilliseconds(fuel.burnTimeGameMinutes) }
+    ? { grams, burnGameMs: burnGameMilliseconds(fuel.burnTimeGameMinutes) }
     : undefined;
 };
 
 const fuelStack = (registry: Registry, itemId: string, count: number): FuelTotal | undefined => {
   const unit = fuelUnit(registry, itemId);
-  return unit && { grams: unit.grams * count, burnMs: unit.burnMs * count };
+  return unit && { grams: unit.grams * count, burnGameMs: unit.burnGameMs * count };
 };
 
 /** The least this component group can put in, mass and burn time each at its leanest alternative. */
@@ -11098,9 +11098,9 @@ const leanestPart = (registry: Registry, group: RecipeDef['components'][number])
       return undefined;
     }
     grams = Math.min(grams, stack.grams);
-    burnMs = Math.min(burnMs, stack.burnMs);
+    burnMs = Math.min(burnMs, stack.burnGameMs);
   }
-  return { grams, burnMs };
+  return { grams, burnGameMs: burnMs };
 };
 
 const leanestCharge = (registry: Registry, recipe: RecipeDef): FuelTotal | undefined => {
@@ -11112,9 +11112,9 @@ const leanestCharge = (registry: Registry, recipe: RecipeDef): FuelTotal | undef
       return undefined;
     }
     grams += part.grams;
-    burnMs += part.burnMs;
+    burnMs += part.burnGameMs;
   }
-  return Number.isFinite(grams) && Number.isSafeInteger(burnMs) ? { grams, burnMs } : undefined;
+  return Number.isFinite(grams) && Number.isSafeInteger(burnMs) ? { grams, burnGameMs: burnMs } : undefined;
 };
 
 /** Rounding in summed part masses, which must not pass equal masses off as a loss. */
@@ -11126,14 +11126,14 @@ const checkCharcoalRecipe = (registry: Registry, recipe: RecipeDef, report: Repo
   }
   const made = fuelStack(registry, recipe.result.item, recipe.result.count);
   const charge = leanestCharge(registry, recipe);
-  if (!(made && charge && Number.isSafeInteger(made.burnMs))) {
+  if (!(made && charge && Number.isSafeInteger(made.burnGameMs))) {
     report('recipes', recipe.id, '.components', 'what makes charcoal takes only fuel whose mass and burn time add up');
     return;
   }
   if (!(charge.grams - made.grams > MASS_TOLERANCE * charge.grams)) {
     report('recipes', recipe.id, '.result', 'charcoal must weigh less than everything that went into it');
   }
-  if (!(made.burnMs < charge.burnMs)) {
+  if (!(made.burnGameMs < charge.burnGameMs)) {
     report('recipes', recipe.id, '.result', 'charcoal must burn for less time than everything that went into it');
   }
 };
