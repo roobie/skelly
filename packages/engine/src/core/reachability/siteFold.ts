@@ -1296,7 +1296,7 @@ const foldGeneratedSite = (view: Registry, siteId: string, opts: SiteFoldInterna
     addNaturalPaletteBlocks(view, bounds, {
       origin: 'generated:forest',
       includeTrees: true,
-      includeWater: true,
+      includeWater: false,
       withoutSources: opts.withoutSources,
     });
     for (const [actorType, weight] of ordinarySpawnWeights(view)) {

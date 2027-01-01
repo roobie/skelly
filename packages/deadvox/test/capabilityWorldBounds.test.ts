@@ -25,6 +25,7 @@ import {
 } from '@skelly/engine/internal/core/reachability/siteFold.ts';
 import type { ComposedSiteDef } from '@skelly/engine/internal/core/schema/scenarios.ts';
 import { gameHours, gameMinutes, simSeconds } from '@skelly/engine/internal/core/time.ts';
+import { sitePalette } from '@skelly/engine/world';
 import { describe, expect, it } from 'vitest';
 import { baseRegistry } from './baseRegistry.ts';
 
@@ -985,5 +986,13 @@ describe('capability world-source upper bounds', () => {
     // No-tracks negative control: layout with no tracks does not generate approach links.
     const noTracks = foldSiteBounds(reg, 'fx_appr_lay_no_track');
     expect(noTracks.bounds.blocks.has('fx_appr_surf')).toBe(false);
+  });
+
+  it('offers a forest no water, as its terrain places none', () => {
+    const reg = baseRegistry();
+    const { terrain } = sitePalette(reg);
+    const { blocks } = foldSiteBounds(reg, 'forest').bounds;
+    expect(blocks.has(reg.blocks[terrain.grass]!.id)).toBe(true);
+    expect(blocks.has(reg.blocks[terrain.water]!.id)).toBe(false);
   });
 });
