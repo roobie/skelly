@@ -180,7 +180,7 @@
     digChanged: "The ground's changed",
     digBurning: "It's on fire",
     digHolding: "That's holding something up",
-    digBodyInWay: "There's someone in the way",
+    digBodyInWay: "Someone's standing on it",
     digVehicleInWay: "The vehicle's in the way",
     digNoRoom: "There's no room for what I'd dig up",
     yieldChanged: 'The item or its yield changed',

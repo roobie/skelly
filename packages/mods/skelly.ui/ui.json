@@ -483,7 +483,7 @@
         "craftLiquidSourceMissing": "I can't find the vessel for {liquid}",
         "craftLiquidUnavailable": "I can't draw {liquid} from {vessel}",
         "craftSourcesShort": "Not enough liquid in the selected vessels",
-        "digBodyInWay": "There's someone in the way",
+        "digBodyInWay": "Someone's standing on it",
         "digBurning": "It's on fire",
         "digChanged": "The ground's changed",
         "digHolding": "That's holding something up",
