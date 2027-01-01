@@ -3,6 +3,7 @@
 import { type ActionRefusal, coreMessage } from '@skelly/engine/internal/core/coreText.ts';
 import type { ReplayControlSample } from '@skelly/engine/internal/game/inputReplay.ts';
 import type { HandSide } from '@skelly/engine/inventory';
+import type { SaveSnapshot } from '@skelly/engine/save';
 import { createCommandRouter, createSession, type Session } from '@skelly/engine/session';
 import { CHUNK, Chunk, makeScale, World } from '@skelly/engine/world';
 import { describe, expect, it } from 'vitest';
@@ -14,6 +15,8 @@ import { medium, withBlocks } from './liquidSourceBlockFixture.ts';
 const STEP = 2;
 const RATE = 2;
 const CAPACITY = 20;
+/** What the recipe takes of the liquid, less than a finished step. */
+const SOAK = 1;
 
 const flask = {
   id: 'fixture_flask',
@@ -44,8 +47,22 @@ const content = buildFixtureRegistry([
     source: 'terrain-fill-fixture',
     data: {
       liquids: [{ id: 'fixture_brew', name: 'Fixture brew', densityGramsPerMillilitre: 1 }],
-      items: [flask],
+      items: [flask, { id: 'fixture_soaked', name: 'Fixture soaked stick', category: 'tool', size: [1, 1], weight: 1 }],
       furniture: [screen],
+      recipes: [
+        {
+          id: 'fixture_soak',
+          category: 'materials',
+          tags: ['wood'],
+          searchTerms: ['soak'],
+          result: { item: 'fixture_soaked', count: 1 },
+          timeGameMinutes: 1,
+          skillUnlock: { skill: 'crafting', level: 0 },
+          skills: { crafting: 0 },
+          qualities: {},
+          components: [[{ liquid: 'fixture_brew', volumeMicrolitres: SOAK }], [{ item: 'stick', count: 1 }]],
+        },
+      ],
     },
   },
 ]);
@@ -83,7 +100,7 @@ const shoreWorld = () => {
   return world;
 };
 
-const play = () => {
+const play = (restore?: Readonly<SaveSnapshot>) => {
   const solid = (_x: number, y: number) => y === 0;
   const held = { right: false, left: false };
   const refusals: ActionRefusal[] = [];
@@ -109,6 +126,7 @@ const play = () => {
   session = createSession({
     registry,
     actorFigureFiles: stackActorFigureFiles(registry),
+    ...(restore ? { restore } : {}),
     world: shoreWorld(),
     isSolid: solid,
     isOpaque: solid,
@@ -226,6 +244,32 @@ describe('filling from a pool in play', () => {
     expect(decision).toMatchObject({ kind: 'fill', refusal: undefined });
     game.look.yaw = AWAY.yaw;
     expect(game.session.pours.handLiquid('right', undefined)).toBeUndefined();
+  });
+
+  it('keeps what was filled through a save and forgets the unfinished step, and a recipe takes only its own volume', () => {
+    const game = play();
+    const vessel = game.hold('right');
+    game.press('right');
+    game.advance(A_STEP_AND_A_BIT * 2);
+    const taken = game.volume(vessel);
+    expect(game.session.queue.busy).toBe(true);
+
+    const restored = play(game.session.snapshot({ worldId: 'fill-world', characterId: 'fill-player' }));
+    const kept = restored.session.inventory.hands.right!;
+    expect(kept.uid).toBe(vessel.uid);
+    expect(restored.volume(kept)).toBe(taken);
+    expect(restored.session.queue.busy).toBe(false);
+    restored.advance(A_STEP_AND_A_BIT);
+    expect(restored.volume(kept)).toBe(taken);
+
+    const stock = restored.session.inventory.create('stick');
+    expect(restored.session.inventory.add(stock, { kind: 'pile', pos: [2, 1, 2] })).toBe(true);
+    // Work needs the hands.
+    expect(restored.session.inventory.move(kept, { kind: 'pile', pos: [2, 1, 2] }).ok).toBe(true);
+    expect(restored.session.crafting.start('fixture_soak')).toBeUndefined();
+    restored.advance(30);
+    expect([...restored.session.inventory.items()].map(({ item }) => item.type)).toContain('fixture_soaked');
+    expect(restored.volume(kept)).toBe(taken - SOAK);
   });
 
   it('refuses a fresh press while handling is busy', () => {
