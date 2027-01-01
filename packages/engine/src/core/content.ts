@@ -11824,6 +11824,9 @@ const remadeBlocks = (registry: Registry): ReadonlySet<string> =>
     ),
   ]);
 
+/** A job pays its items where it ends, and a paper map is made only with the coverage of where it is found. */
+const PAPER_MAP_YIELD = 'a paper map is drawn for where it is found, so no job can give one';
+
 const checkFellOutputs = (
   registry: Registry,
   shapes: NonNullable<Registry['blocks'][number]['fell']>['shapes'],
@@ -11834,6 +11837,9 @@ const checkFellOutputs = (
       const path = `.shapes.${shape}.outputs[${index}].item`;
       if (!registry.items.has(item)) {
         issue(path, `no item "${item}"`);
+      }
+      if (registry.items.get(item)?.paperMap) {
+        issue(path, PAPER_MAP_YIELD);
       }
       if (outputs.findIndex((other) => other.item === item) !== index) {
         issue(path, `"${item}" is listed twice`);
@@ -11903,6 +11909,9 @@ const checkDigging = (registry: Registry, report: Report): void => {
       const path = `.outputs[${index}].item`;
       if (!registry.items.has(item)) {
         issue(path, `no item "${item}"`);
+      }
+      if (registry.items.get(item)?.paperMap) {
+        issue(path, PAPER_MAP_YIELD);
       }
       if (dig.outputs.findIndex((other) => other.item === item) !== index) {
         issue(path, `"${item}" is listed twice`);

@@ -20,7 +20,7 @@ import { InventoryScreen } from '@skelly/presentation/internal/ui/inventoryScree
 import { contentLookup } from '@skelly/presentation/ui';
 import { describe, expect, it } from 'vitest';
 import { INPUT_BINDINGS } from '../src/product/controls.ts';
-import { baseContentSources, stackActorFigureFiles } from './baseContentFiles.ts';
+import { stackActorFigureFiles } from './baseContentFiles.ts';
 import { baseRegistry } from './baseRegistry.ts';
 import { blockMaterialFixture, fixtureBlockMaterial } from './blockMaterialFixture.ts';
 import { routerPorts } from './commandRouterPorts.ts';
@@ -158,39 +158,57 @@ const stopped = () => {
   return { ...f, job: job! };
 };
 
-/** The shipped content with one block declaring how it is dug. */
-const declaredOn = (id: string, outputs: { item: string; count: number }[]) =>
-  buildFixtureRegistry(
-    baseContentSources().map(({ source, data }) => {
-      const { blocks } = data as { blocks?: { id: string }[] };
-      const dig = { timeGameMinutes: 2, outputs };
-      return {
-        source,
-        data: blocks
-          ? { ...(data as object), blocks: blocks.map((block) => (block.id === id ? { ...block, dig } : block)) }
-          : data,
-      };
-    }),
-  );
+/** One stack of this fills a pile, so a pile holds no more than a stack of it. */
+const BULK = 'dig_fixture_bulk';
+const BULK_STACK = 10;
+const MAP = 'dig_fixture_map';
+const SOIL = 'dig_fixture_soil';
+const FELLED = 'dig_fixture_felled';
+/** What the fixture's blocks fall into, so neither of those above is a block something makes again. */
+const DEBRIS = 'dig_fixture_debris';
+
+/** Content of its own: a deposit, and a block that is felled too, each declaring how it is dug. */
+const declared = (block: string, outputs: { item: string; count: number }[]) => {
+  const shape = { timeGameMinutes: 2, outputs: [{ item: BULK, count: 1 }] };
+  const fell = { qualities: {}, shapes: { young: shape, broadleaf: shape, conifer: shape } };
+  const dig = { timeGameMinutes: 2, outputs };
+  const item = { category: 'material', size: [1, 1], weight: 1 };
+  return buildFixtureRegistry([
+    {
+      source: 'dig-declaration.json',
+      data: {
+        items: [
+          { ...item, id: BULK, name: 'Bulk', size: [PILE_GRID.w, PILE_GRID.h], stack: BULK_STACK },
+          { ...item, id: MAP, name: 'Map', paperMap: true },
+        ],
+        blocks: [
+          { id: SOIL, name: 'Soil', solid: true, color: '#888888', ...(block === SOIL ? { dig } : {}) },
+          // Only where it is the subject: this content plants no trees, so its felling has issues of its own.
+          ...(block === FELLED ? [{ id: FELLED, name: 'Felled', solid: true, color: '#888888', fell, dig }] : []),
+          { id: DEBRIS, name: 'Debris', solid: true, color: '#888888' },
+        ],
+        blockMaterials: [fixtureBlockMaterial(DEBRIS)],
+      },
+    },
+  ]);
+};
 
 describe('declaring how a deposit is dug', () => {
-  const shipped = baseRegistry();
-  const soil = shipped.blocks[sitePalette(shipped).terrain.dirt]!.id;
-  const trunk = shipped.blocks[sitePalette(shipped).trees.trunk]!.id;
-  const log = [{ item: 'log', count: 1 }];
+  const full = [{ item: BULK, count: BULK_STACK }];
 
   it('takes solid ground, its time in minutes', () => {
-    const built = declaredOn(soil, log);
+    const built = declared(SOIL, full);
     expect(built.issues).toEqual([]);
-    expect(built.registry.blocks.find((block) => block.id === soil)?.dig?.timeGameMinutes).toBe(120);
+    expect(built.registry.blocks.find((block) => block.id === SOIL)?.dig?.timeGameMinutes).toBe(120);
   });
 
   it.each<[string, string, { item: string; count: number }[], string]>([
-    ['a block that is also felled', trunk, log, '.dig'],
-    ['an output that is no item', soil, [{ item: 'dig_fixture_nothing', count: 1 }], '.dig.outputs[0].item'],
-    ['more than one pile holds', soil, [{ item: 'log', count: 100_000 }], '.dig.outputs'],
+    ['a block that is also felled', FELLED, full, '.dig'],
+    ['an output that is no item', SOIL, [{ item: 'dig_fixture_nothing', count: 1 }], '.dig.outputs[0].item'],
+    ['more than one pile holds', SOIL, [{ item: BULK, count: BULK_STACK + 1 }], '.dig.outputs'],
+    ['a paper map, which is drawn only for where it is found', SOIL, [{ item: MAP, count: 1 }], '.dig.outputs[0].item'],
   ])('refuses %s', (_, block, outputs, path) => {
-    expect(declaredOn(block, outputs).issues.some((issue) => issue.path.endsWith(path))).toBe(true);
+    expect(declared(block, outputs).issues.some((issue) => issue.path.endsWith(path))).toBe(true);
   });
 });
 

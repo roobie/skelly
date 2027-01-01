@@ -181,13 +181,19 @@ const stopped = () => {
   return { ...f, saw, job: job! };
 };
 
+const MAP = 'fell_fixture_map';
+const mapSource = {
+  source: 'fell-map.json',
+  data: { items: [{ id: MAP, name: 'Map', category: 'material', size: [1, 1], weight: 1, paperMap: true }] },
+};
+
 /** The shipped content with one block declaring how it is felled. */
-const declaredOn = (blockIndex: number, qualities: Record<string, number>) => {
+const declaredOn = (blockIndex: number, qualities: Record<string, number>, item = 'log') => {
   const { id } = registry.blocks[blockIndex]!;
-  const shape = { timeGameMinutes: 2, outputs: [{ item: 'log', count: 1 }] };
+  const shape = { timeGameMinutes: 2, outputs: [{ item, count: 1 }] };
   const fell = { qualities, shapes: { young: shape, broadleaf: shape, conifer: shape } };
   return buildFixtureRegistry(
-    baseContentSources().map(({ source, data }) => {
+    [...baseContentSources(), mapSource].map(({ source, data }) => {
       const { blocks } = data as { blocks?: { id: string }[] };
       return {
         source,
@@ -211,6 +217,11 @@ describe('declaring how a tree is felled', () => {
     const paths = declaredOn(palette.branch, { [QUALITY]: 1 }).issues.map(({ path }) => path);
     expect(paths.some((path) => path.endsWith('.fell'))).toBe(true);
     expect(paths.some((path) => path.endsWith(`.fell.qualities.${QUALITY}`))).toBe(true);
+  });
+
+  it('refuses a paper map, which is drawn only for where it is found', () => {
+    const paths = declaredOn(palette.trunk, {}, MAP).issues.map(({ path }) => path);
+    expect(paths.some((path) => path.endsWith('.fell.shapes.young.outputs[0].item'))).toBe(true);
   });
 });
 
