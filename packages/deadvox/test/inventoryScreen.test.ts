@@ -445,12 +445,16 @@ function setup(
 it.each(['craft', 'repair'])('names the product of inspected paused %s work, never the recipe id', (kind) => {
   const id = 'fixture_paused_recipe';
   const product = 'fixture_paused_product';
+  const stock = 'fixture_paused_stock';
   const content = baseRegistryWith(
     fixtureSources([
       {
         source: 'paused-work',
         data: {
-          items: [{ id: product, name: 'Fixture thing', category: 'material', size: [1, 1], weight: 1 }],
+          items: [
+            { id: product, name: 'Fixture thing', category: 'material', size: [1, 1], weight: 1 },
+            { id: stock, name: 'Fixture stock', category: 'material', size: [1, 1], weight: 1 },
+          ],
           recipes: [
             {
               id,
@@ -459,19 +463,32 @@ it.each(['craft', 'repair'])('names the product of inspected paused %s work, nev
               timeGameMinutes: 1,
               skills: {},
               qualities: {},
-              components: [[{ item: product, count: 1 }]],
+              components: [[{ item: stock, count: 1 }]],
             },
           ],
         },
       },
     ]),
   );
-  const { screen, inv, root } = setup(content);
-  const work = inv.create('work_in_progress');
-  work.work = { kind: 'craft', recipe: id, elapsed: 1, duration: 120, components: [] };
-  if (!inv.add(work, { kind: 'pile', pos: [0, 0, 0] })) {
-    throw new Error('Fixture work could not be placed on the ground');
+  const character = new Character(content);
+  character.initializeProgression({}, [id]);
+  const { screen, inv, root, hooks } = setup(content, 'right', character);
+  // Starting work needs free hands.
+  expect(inv.move(inv.hands.right!, { kind: 'pile', pos: [0, 0, 0] }).ok).toBe(true);
+  expect(inv.add(inv.create(stock), { kind: 'pile', pos: [0, 0, 0] })).toBe(true);
+  const target = inv.create(product);
+  target.condition = 0.5;
+  expect(inv.add(target, { kind: 'pile', pos: [0, 0, 0] })).toBe(true);
+  const result = planCraft(content.recipes.get(id)!, hooks.reach(), character);
+  if (!('plan' in result)) {
+    throw new Error(result.missing.reason);
   }
+  // The inventory refuses work a save could not hold; with no action started, it is paused.
+  const work = inv.beginWork(
+    result.plan,
+    kind === 'repair' ? { target: { kind: 'item', uid: target.uid }, amount: 0.2 } : undefined,
+  )!;
+  expect(work).toBeDefined();
 
   screen.selected = work;
   screen.update();
