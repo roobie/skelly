@@ -1493,6 +1493,18 @@
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.map-stock-look/templates.json"
     },
     {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.masonry-look/layouts.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.masonry-look/layouts.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.masonry-look/pack/manifest.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.masonry-look/pack/manifest.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.masonry-look/starts.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.masonry-look/starts.json"
+    },
+    {
       "source": "packages/deadvox/mods/skelly.deadvox.scenario.new-character-look/layouts.jsonnet",
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.new-character-look/layouts.json"
     },
