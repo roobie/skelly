@@ -95,15 +95,15 @@ describe('what may make charcoal', () => {
   });
 
   // One that does not stack, as a thing fitted or left behind must not. The names are short so that none collide.
-  const LUMP = 'charcoal_fixture_lump';
+  const Lump = 'charcoal_fixture_lump';
   const lump = (extra: object = {}) =>
-    plain(LUMP, { name: 'Lump', stack: undefined, fuel: { kind: 'charcoal', burnTimeGameMinutes: 1 }, ...extra });
+    plain(Lump, { name: 'Lump', stack: undefined, fuel: { kind: 'charcoal', burnTimeGameMinutes: 1 }, ...extra });
   const unstacked = (name: string, extra: object) =>
     plain(`charcoal_fixture_${name}`, { name, stack: undefined, ...extra });
 
   it('refuses charcoal an item is made with already fitted', () => {
     const device = unstacked('lamp', {
-      consumableSlot: { accepts: [LUMP], comesWith: LUMP, swapSimSeconds: 1, drainPerGameHour: 1 },
+      consumableSlot: { accepts: [Lump], comesWith: Lump, swapSimSeconds: 1, drainPerGameHour: 1 },
     });
     expect(refusals({ items: [lump({ consumable: { capacity: 1 } }), device] })).toEqual(
       refusal('only a recipe gives charcoal'),
@@ -112,7 +112,7 @@ describe('what may make charcoal', () => {
 
   it('refuses charcoal left behind as the empty vessel of a serving', () => {
     const meal = unstacked('meal', { food: { calories: 1, water: 0, consumeSimSeconds: 1 } });
-    const pot = unstacked('pot', { serving: { food: 'charcoal_fixture_meal', empty: LUMP } });
+    const pot = unstacked('pot', { serving: { food: 'charcoal_fixture_meal', empty: Lump } });
     expect(refusals({ items: [lump(), meal, pot] })).toEqual(refusal('.serving.empty: only a recipe gives charcoal'));
   });
 
