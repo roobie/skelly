@@ -14,7 +14,7 @@
             "name": "Chamber"
           },
           {
-            "grid": [9, 4],
+            "grid": [9, 6],
             "handlingSimSeconds": 1,
             "name": "Firebox"
           }

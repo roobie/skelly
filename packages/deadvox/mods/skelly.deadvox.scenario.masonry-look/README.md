@@ -24,6 +24,4 @@ You start at noon in wetland by a pond, facing west with empty hands. Your match
    set the time of day to four hours on.
 6. Lay a brick wall cell, then repair the cracked one. Do brick masonry, the jar, mortar and fired
    brick look like what they are called?
-7. Should a brick hearth be added beside the kiln?
-
 A kiln already firing or cooling is not set up here: starts can't author a running batch.
