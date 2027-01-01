@@ -34,10 +34,6 @@
     {
       "kind": "content",
       "path": "fire-drill.json"
-    },
-    {
-      "kind": "content",
-      "path": "charcoal.json"
     }
   ],
   "id": "skelly.basic-recipes",

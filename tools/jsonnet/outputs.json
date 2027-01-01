@@ -1293,6 +1293,10 @@
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.holdout/campus-workshop.json"
     },
     {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.holdout/charcoal.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.holdout/charcoal.json"
+    },
+    {
       "source": "packages/deadvox/mods/skelly.deadvox.scenario.holdout/farmstead.content.ts",
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.holdout/farmstead.json"
     },
@@ -3259,10 +3263,6 @@
     {
       "source": "packages/mods/skelly.basic-recipes/basic-recipes-items.jsonnet",
       "output": "packages/mods/skelly.basic-recipes/basic-recipes-items.json"
-    },
-    {
-      "source": "packages/mods/skelly.basic-recipes/charcoal.content.ts",
-      "output": "packages/mods/skelly.basic-recipes/charcoal.json"
     },
     {
       "source": "packages/mods/skelly.basic-recipes/fire-drill.content.ts",

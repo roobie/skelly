@@ -1,3 +1,5 @@
+// Holdout's own, not the shared recipes': only its ground has clay banks, and a start without them must not offer these.
+
 /** Known from the start, by hand: no tool, book, bench or fire. */
 const byHand = {
   skillUnlock: { skill: 'crafting', level: 0 },
