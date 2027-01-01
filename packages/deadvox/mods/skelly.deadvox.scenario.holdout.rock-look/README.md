@@ -19,7 +19,7 @@ travels: open the pack and look. Append `#{debug:true}` to a link to open it wit
 | Flank, on the sunlit side | `skelly.deadvox.scenario.holdout.rock-look-flank` | exposed rock faces lit and close up |
 | Heather boundary, four metres off | `skelly.deadvox.scenario.holdout.rock-look-heather-edge` | the soft border and the heather |
 | Track across the crest | `skelly.deadvox.scenario.holdout.rock-look-track` | the track's own surface and clearance |
-| Mud in the hollow | `skelly.deadvox.scenario.holdout.rock-look-mud` | mud in the open, not behind trees |
+| Mud in the hollow | `skelly.deadvox.scenario.holdout.rock-look-mud` | mud and clay banks in the open, not behind trees |
 
 A link is `/?start-mod=<pack>`. The Holdout's own land at seed 3 has two stops, each a pair that differs in the knobs
 alone, opened with `#{debug:true}`:
