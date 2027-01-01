@@ -242,6 +242,52 @@ const coverRulesHaveTrees = (
   return cover.rules.some((rule) => rule.classes.some((cls) => (gen.vegetation.regionProfiles[cls]?.density ?? 0) > 0));
 };
 
+/** The ground cells whose centres lie in [`start`, `end`) metres along one axis. */
+const cellsAlong = (start: number, end: number): CountBound => {
+  const cells = Math.ceil(end / TEMPLATE_BLOCK_SIZE - 0.5) - Math.ceil(start / TEMPLATE_BLOCK_SIZE - 0.5);
+  return Number.isSafeInteger(cells) ? Math.max(0, cells) : 'overflow';
+};
+
+/**
+ * The blocks a site's active cover profiles can put on top, as `packages/engine/src/core/terrainEvaluator.ts`,
+ * `createTerrainEvaluator`, chooses them: a mixed profile's layers and fallback, else its surface. Cover is only ever
+ * the top block of a ground cell, so each is bounded by the site's ground cells, whatever outranks cover in some of
+ * them. Every rule that some ground could satisfy counts; one that needs water nearby cannot where the site has none.
+ */
+const addCoverBlocks = (
+  view: Registry,
+  bounds: WorldBounds,
+  site: Pick<SiteLayoutDef, 'bounds' | 'woodlands' | 'cover'>,
+  opts: {
+    readonly origin: string;
+    readonly hasWater: boolean;
+    readonly withoutSources?: ReadonlySet<string> | undefined;
+  },
+): void => {
+  const profiles = claimed(view.siteGeneration, 'authoredSite')?.vegetation.regionProfiles;
+  if (!profiles) {
+    return;
+  }
+  const winners = (site.cover?.rules ?? []).flatMap((rule) =>
+    opts.hasWater || rule.when?.waterMetres?.below === undefined ? rule.classes : [],
+  );
+  const surfaces = new Set(
+    [...site.woodlands.map(({ profile }) => profile), ...winners].flatMap((id) => {
+      const { mix, surface } = profiles[id] ?? {};
+      if (mix) {
+        return [...mix.layers.map((layer) => layer.surface), mix.fallback];
+      }
+      return surface === undefined ? [] : [surface];
+    }),
+  );
+  const cells = mulCount(cellsAlong(site.bounds.x0, site.bounds.x1), cellsAlong(site.bounds.z0, site.bounds.z1));
+  for (const id of surfaces) {
+    if (!isAblated(opts.withoutSources, 'block', id)) {
+      addBlockToBounds(bounds, id, cells, opts.origin);
+    }
+  }
+};
+
 const foldSingleTemplatePiece = (params: {
   readonly view: Registry;
   readonly piece: CompiledTemplate['pieces'][number];
@@ -726,6 +772,11 @@ const foldLayoutSite = (view: Registry, layout: SiteLayoutDef, opts: SiteFoldInt
     includeWater: (layout.water?.length ?? 0) > 0,
     withoutSources: opts.withoutSources,
   });
+  addCoverBlocks(view, bounds, layout, {
+    origin: `${origin}:cover`,
+    hasWater: (layout.water?.length ?? 0) > 0,
+    withoutSources: opts.withoutSources,
+  });
   for (const surf of [...layout.tracks.map((t) => t.surface), ...(layout.paving ?? []).map((p) => p.surface)]) {
     if (!isAblated(opts.withoutSources, 'block', surf)) {
       addBlockToBounds(bounds, surf, 'unbounded', `${origin}:surface`);
@@ -921,6 +972,11 @@ const foldComposedSite = (view: Registry, site: ComposedSiteDef, opts: SiteFoldI
     origin: `${origin}:terrain`,
     includeTrees: site.woodlands.length > 0 || coverRulesHaveTrees(view, site.cover),
     includeWater: (site.relief?.water.length ?? 0) > 0,
+    withoutSources: opts.withoutSources,
+  });
+  addCoverBlocks(view, bounds, site, {
+    origin: `${origin}:cover`,
+    hasWater: (site.relief?.water.length ?? 0) > 0,
     withoutSources: opts.withoutSources,
   });
 
