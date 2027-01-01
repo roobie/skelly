@@ -892,11 +892,6 @@
           "spanShort": "{mins} min",
           "summary": "Containers searched: {searched} · Loot: {loot}"
         },
-        "duration": {
-          "hours": "{value} h",
-          "minutes": "{value} min",
-          "seconds": "{value} s"
-        },
         "emote": {
           "gun": "Gun",
           "press-check": "Press-check",
@@ -909,9 +904,9 @@
         "fire": {
           "light": "Light",
           "lit": "Lit, about {gameMinutes} min left",
-          "litExact": "Lit, {time} left",
+          "litExact": "Lit, {span} left",
           "out": "Out",
-          "outExact": "Out, {time} of fuel",
+          "outExact": "Out, {span} of fuel",
           "outFuelled": "Out, about {gameMinutes} min of fuel",
           "putOut": "Put out"
         },
@@ -1123,10 +1118,10 @@
         "process": {
           "abort": "Abort firing",
           "abortDetail": "The charge is lost and nothing is produced.",
-          "charge": "{charge} → {result} · {time}",
+          "charge": "{charge} → {result} · {span}",
           "fire": "Fire",
           "fireDetail": "Firing uses up the charge. Stopping early gives nothing back.",
-          "firing": "Firing, {time} left",
+          "firing": "Firing, {span} left",
           "hint": "Firing",
           "part": "{count} {name}"
         },
@@ -1228,6 +1223,11 @@
           "version": "{build} · {digest}",
           "worldFacts": "Day {day}, saved {savedRealTimeOfDay}",
           "worldName": "World name (optional)"
+        },
+        "spanUnits": {
+          "hrs": "{value} h",
+          "mins": "{value} min",
+          "secs": "{value} s"
         },
         "startup": {
           "debugPack": "Pack needs debug: {name}",

@@ -42,7 +42,7 @@ it('never shows a tank holding more than its capacity, a fraction of a millilitr
 });
 
 it('writes a duration in hours and minutes from an hour up and in minutes and seconds under it, with no zero part', () => {
-  const units = { hours: '{value}H', minutes: '{value}M', seconds: '{value}S' };
+  const units = { hrs: '{value}H', mins: '{value}M', secs: '{value}S' };
   const shown = [7200, 7140, 3570, 40, 60, 0, 3601].map((gameSeconds) => durationText(gameSeconds, units));
   expect(shown).toEqual(['2H', '1H 59M', '59M 30S', '40S', '1M', '0S', '1H 1M']);
 });

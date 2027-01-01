@@ -30,8 +30,8 @@ export const processControlPanel = (
   }
   const text = processText(inventory);
   const { registry } = inventory;
-  const units = claimed(registry.ui, 'interface')!.screenText.duration;
-  const time = (milliseconds: number) => durationText(Math.ceil(milliseconds / 1000), units);
+  const units = claimed(registry.ui, 'interface')!.screenText.spanUnits;
+  const span = (milliseconds: number) => durationText(Math.ceil(milliseconds / 1000), units);
   const name = (item: string) => registry.items.get(item)!.name;
   const recipes = knownCharges(entity, inventory, known);
   const lines = recipes.map((recipe) => {
@@ -42,7 +42,7 @@ export const processControlPanel = (
     return fillText(text.charge, {
       charge,
       result: fillText(text.part, { count: countText(result.count), name: name(result.item) }),
-      time: time(processDurationMs(recipe)),
+      span: span(processDurationMs(recipe)),
     });
   });
   const firing = entity.process;
@@ -52,7 +52,7 @@ export const processControlPanel = (
   const offered = firing !== undefined || (charge !== undefined && known.has(charge.id));
   return {
     kind: 'meta',
-    ...(left === undefined ? {} : { status: fillText(text.firing, { time: time(left) }) }),
+    ...(left === undefined ? {} : { status: fillText(text.firing, { span: span(left) }) }),
     lines,
     ...(offered
       ? {

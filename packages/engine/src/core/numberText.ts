@@ -50,23 +50,20 @@ export const savedTimeText = (localRealHours: number, localRealMinutes: number):
  * Whole game seconds still to run or needed: from an hour up, hours and minutes, a started minute counting whole;
  * under it, minutes and seconds. No part is zero unless the whole duration is. `units` are content lines.
  */
-export const durationText = (
-  gameSeconds: number,
-  units: Readonly<Record<'hours' | 'minutes' | 'seconds', string>>,
-): string => {
+export const durationText = (gameSeconds: number, units: Readonly<Record<'hrs' | 'mins' | 'secs', string>>): string => {
   const hourly = gameSeconds >= 3600;
   const minutes = hourly ? Math.ceil(gameSeconds / 60) : Math.floor(gameSeconds / 60);
   const parts: [string, number][] = hourly
     ? [
-        [units.hours, Math.floor(minutes / 60)],
-        [units.minutes, minutes % 60],
+        [units.hrs, Math.floor(minutes / 60)],
+        [units.mins, minutes % 60],
       ]
     : [
-        [units.minutes, minutes],
-        [units.seconds, gameSeconds % 60],
+        [units.mins, minutes],
+        [units.secs, gameSeconds % 60],
       ];
   const shown = parts.filter(([, value]) => value > 0);
-  return (shown.length > 0 ? shown : [[units.seconds, 0] as const])
+  return (shown.length > 0 ? shown : [[units.secs, 0] as const])
     .map(([unit, value]) => fillText(unit, { value: countText(value) }))
     .join(' ');
 };

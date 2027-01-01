@@ -31,12 +31,12 @@ export const fireControlPanel = (entity: BlockEntity, inventory: Inventory): Pow
   const text = fireText(inventory);
   const lit = entity.fire?.lit === true;
   const left = fuelLeft(entity, inventory);
-  const { duration } = claimed(inventory.registry.ui, 'interface')!.screenText;
-  const time = { time: durationText(Math.ceil(left / 1000), duration) };
-  const out = left === 0 ? text.out : fillText(text.outExact, time);
+  const { spanUnits } = claimed(inventory.registry.ui, 'interface')!.screenText;
+  const slots = { span: durationText(Math.ceil(left / 1000), spanUnits) };
+  const out = left === 0 ? text.out : fillText(text.outExact, slots);
   return {
     kind: 'meta',
-    status: lit ? fillText(text.litExact, time) : out,
+    status: lit ? fillText(text.litExact, slots) : out,
     label: lit ? text.putOut : text.light,
     payload: { kind: 'furniture.fire', entityUid: entity.uid, lit: !lit },
   };
