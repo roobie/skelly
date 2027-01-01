@@ -126,6 +126,7 @@ import { type FurniturePart, pickFurniture, pickFurnitureHit } from '../core/fur
 import type { GlassPulse } from '../core/glassHearing.ts';
 import { type GroundLie, groundLie, LEVEL_LIE } from '../core/groundLie.ts';
 import { HandlingQueue, type Job, type MoveStart, type TickResult } from '../core/handling.ts';
+import { settleFires } from '../core/heat.ts';
 import { housingPartHosts } from '../core/housingPartJob.ts';
 import { type IlluminationScene, illuminationAt, readingLightRefusal } from '../core/illumination.ts';
 import type { InteractionTarget } from '../core/interactionPick.ts';
@@ -145,6 +146,7 @@ import {
   lightSkyPoint,
   SunExposureCache,
 } from '../core/lights.ts';
+import { type LiquidSurfaceView, liquidSurfaceLoss, pickLiquidSurface } from '../core/liquidSurfacePick.ts';
 import { corpseLootPoint, rollLoot } from '../core/loot.ts';
 import { type BlockJolt, blockJolt, meleeBlock } from '../core/meleeCombat.ts';
 import { type Modifier, modified, type SkilledActor } from '../core/modifiers.ts';
@@ -175,6 +177,7 @@ import {
 import type { PlayerStance, StanceToggle } from '../core/playerStance.ts';
 import type { StanceTransitionState } from '../core/playerState.ts';
 import { playerTuning } from '../core/playerTuning.ts';
+import { assertProcessesPending, bindProcesses } from '../core/processors.ts';
 import { pryPlan } from '../core/prying.ts';
 import { RampGround, slopeRays } from '../core/rampGround.ts';
 import { Rng } from '../core/random.ts';
@@ -312,6 +315,7 @@ import {
   isFirearmTrainingAction,
   isPressCheck,
 } from './firearmHandling.ts';
+import { obstructionAlong } from './interactionRay.ts';
 import { type JumpGesture, LedgeInput, type LedgeStanding, type LedgeTick } from './ledgeInput.ts';
 import { MagazineHandling } from './magazineHandling.ts';
 import type { TerrainEditSource } from './meshSources.ts';
@@ -986,8 +990,10 @@ const createSessionPower = (
   columnSupply: ReturnType<typeof createColumnSupply>,
 ): SitePower | undefined => {
   const saved = options.restore?.world.power;
-  // A site without authored power still has it where its content has powered pieces, since the player can build one.
-  if (![...options.registry.furniture.values()].some((def) => def.power !== undefined)) {
+  // A site without authored power still has it where its content has powered pieces, since the player can build one,
+  // and where a recipe needs heat, since the power network's time is what moves such work.
+  const powered = [...options.registry.furniture.values()].some((def) => def.power !== undefined);
+  if (!(powered || [...options.registry.recipes.values()].some((recipe) => recipe.heat !== undefined))) {
     if (saved) {
       throw new Error('Saved power has no powered pieces');
     }
@@ -1321,12 +1327,12 @@ export const createSession = (options: SessionOptions) => {
   });
   /** The supply a command plans on and publishes: power is brought to now first, so both see one food rate. */
   const commandSupply = (source: ColumnSource) => {
-    inventory.settlePower();
+    inventory.settleStanding();
     return columnSupply.project(source);
   };
   /** Whether such a projection would have nothing to furnish in a column, with power brought to now just the same. */
   const commandColumnTakenIn = (source: ColumnSource, cx: number, cz: number): boolean => {
-    inventory.settlePower();
+    inventory.settleStanding();
     return columnSupply.takenIn(cx, cz, source);
   };
   inventory.burial = world.rubble;
@@ -1489,6 +1495,7 @@ export const createSession = (options: SessionOptions) => {
       vehicleOccupancy.cellsOf(id).some((cell) => cell[0] === x && cell[2] === z),
     );
   inventory.foodClock = () => foodMillisecondsAt(sim.calendar);
+  bindProcesses(inventory);
   inventory.simTimestamp = () => sim.time;
   inventory.cellRepair = worldCellRepair(world, registry);
   const bindWorldPlacement = () => {
@@ -1832,6 +1839,14 @@ export const createSession = (options: SessionOptions) => {
     maxStep: 30,
     tick: (dt, time) => tickLights(gameSecondsOver(sim.clock, dt, time)),
   });
+  sim.scheduler.register({
+    id: 'heat',
+    rate: 1,
+    tick: () => {
+      settleFires(inventory);
+      inventory.settleProcesses();
+    },
+  });
   const makeUnpacking = () =>
     new Unpacking(inventory, queue, feet, {
       calendar: () => sim.calendar,
@@ -1855,7 +1870,7 @@ export const createSession = (options: SessionOptions) => {
     return completeVehiclePart(
       {
         terrain: context.terrain,
-        supply: columnSupply.project(context.source),
+        supply: commandSupply(context.source),
         blockSize: s,
         feet: inventory.dropFeet()!,
         reachable: (pos) => inventory.canReach(pos),
@@ -2750,7 +2765,7 @@ export const createSession = (options: SessionOptions) => {
     if (!landed) {
       return 'discarded';
     }
-    inventory.settlePower();
+    inventory.settleStanding();
     if (inventory.planAdd(item, landed).ok) {
       inventory.add(item, landed);
       return 'placed';
@@ -4277,6 +4292,7 @@ export const createSession = (options: SessionOptions) => {
       return text.common.gone;
     }
     const mover = furnitureMover();
+    inventory.settleProcesses();
     const refusal = entities.useRefusal(entity) ?? removalRefusal(mover, entity);
     if (refusal) {
       return refusal;
@@ -4445,6 +4461,41 @@ export const createSession = (options: SessionOptions) => {
     now: () => simTimestamp(sim.time),
     bodyRefusal: () => sim.body.actionRefusal,
     handRefusal: (hand) => ladderHold.refusal(hand),
+    terrain: {
+      aim: () => {
+        const look = playerLook();
+        const surface = pickLiquidSurface(playerLookDirection(look), liquidView(look));
+        return surface && { ...surface, ...look };
+      },
+      refusal: (surface) =>
+        liquidSurfaceLoss(surface, liquidView(surface)) && coreMessage(registry, 'liquidUnreachable'),
+    },
+  });
+  /** The liquid as the sim's own eye at `look` sees it, over the live terrain and what stands in it. */
+  const liquidView = (look: PlayerLook): LiquidSurfaceView => ({
+    origin: playerEye(look),
+    maxDistance: reachTuning(registry).useReachMetres / s,
+    blocks: registry.blocks,
+    blockAt: (x, y, z) => world.getBlock(x, y, z),
+    obstructionAlong: (origin, direction) =>
+      obstructionAlong(
+        {
+          inventory,
+          blockSize: s,
+          pick: { worldSeed: seed, isSolid: terrainRayCells, isOpaque: options.isOpaque },
+          session: {
+            entities,
+            vehicleParts,
+            ladderHold,
+            pileFloor: ground.pileFloor,
+            actorStore,
+            actors: actorSystem,
+            inventory,
+          },
+        },
+        origin,
+        direction,
+      ),
   });
   const bindPours = () => pours.bind(queue);
   bindPours();
@@ -4508,6 +4559,8 @@ export const createSession = (options: SessionOptions) => {
     power?.network.rebalance();
     survival.restoreState(restored.character.lightUid === null ? {} : { litUid: restored.character.lightUid });
     quickbar.restoreState(restored.character.quickbar, inventory);
+    // Only now is the saved calendar there: a save holds no due firing, nor one longer off than its recipe takes.
+    assertProcessesPending(inventory);
   }
 
   scenarioRun = restoreScenarioRun(options, sim);
@@ -5271,6 +5324,8 @@ export const createSession = (options: SessionOptions) => {
     /** Isolated plain-data copy of everything a save keeps. */
     snapshot: ({ worldId, characterId }: SessionSnapshotIds): Readonly<SaveSnapshot> => {
       const { motion, driver } = vehicleMotion.snapshotState();
+      settleFires(inventory);
+      inventory.settleProcesses();
       return snapshotSession({
         ...(motion && { vehicleMotion: motion }),
         worldId,

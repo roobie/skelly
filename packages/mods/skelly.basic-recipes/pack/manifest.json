@@ -30,6 +30,10 @@
     {
       "kind": "content",
       "path": "workshop-family.json"
+    },
+    {
+      "kind": "content",
+      "path": "fire-drill.json"
     }
   ],
   "id": "skelly.basic-recipes",

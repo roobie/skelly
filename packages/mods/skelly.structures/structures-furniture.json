@@ -3939,6 +3939,20 @@
         "minimumStrength": 3.5
       },
       "color": "#343536",
+      "container": {
+        "pockets": [
+          {
+            "grid": [4, 4],
+            "handlingSimSeconds": 1,
+            "name": "Firebox"
+          }
+        ]
+      },
+      "heatSource": {
+        "fuels": ["wood", "charcoal"],
+        "level": 1,
+        "pocket": 0
+      },
       "id": "wood_stove",
       "massKg": 24,
       "material": "steel",

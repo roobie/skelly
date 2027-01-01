@@ -65,8 +65,13 @@ export const RecipeSchema = pipe(
     placementReviewOrder: optional(picklist(PLACEMENT_REVIEW_ORDERS)),
     /** Block result for each horizontal build-facing axis. */
     facingBlocks: optional(strictObject({ x: Id, z: Id })),
-    /** Omitted means an ordinary craft. Item repair uses the result type; world repair names its entity type or terrain block. */
-    kind: optional(picklist(['craft', 'repair'])),
+    /**
+     * Omitted means an ordinary craft. Item repair uses the result type; world repair names its entity type or terrain
+     * block. A process is fired in its `processor` and finishes by itself (`packages/deadvox/docs/processors.md`).
+     */
+    kind: optional(picklist(['craft', 'repair', 'process'])),
+    /** The furniture a process is fired in. */
+    processor: optional(Id),
     /** `amount` is the repair at the lowest skill, so it must be more than 0 for every repair to restore something; perSkill adds
      * per skill level on top. Item repair is a fraction of condition and clamps at runtime; world repair (entity or block)
      * counts damage points, so perSkill may exceed 1 there. */
@@ -97,7 +102,14 @@ export const RecipeSchema = pipe(
     components: array(pipe(array(RecipeInputSchema), nonEmpty('needs at least one alternative'))),
     consumeFitted: optional(vBoolean()),
     workstation: optional(nullable(Id)),
+    /** A burning heat source of at least this level within reach, for as long as the work goes on. */
+    heat: optional(strictObject({ level: pipe(number(), integer(), minValue(1)) })),
   }),
+  check(
+    // Held sharpening is its own action, which would leave the need unchecked.
+    (recipe) => recipe.heat === undefined || recipe.activation === undefined,
+    'held sharpening takes no heat',
+  ),
   check(
     (recipe) => 'item' in recipe.result === (recipe.placementReviewOrder === undefined),
     'placementReviewOrder belongs to every placement recipe and no item recipe',

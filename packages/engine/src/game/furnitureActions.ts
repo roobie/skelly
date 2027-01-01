@@ -79,6 +79,9 @@ export const furnitureActionsFor = (
   if (repair) {
     actions.push(repair);
   }
+  if (registry.furniture.get(entity.type)?.heatSource && !entity.carried) {
+    actions.push({ id: 'fire', label: entity.fire?.lit ? text.fire.putOut : text.fire.light });
+  }
   const takeApart = registry.furniture.get(entity.type)?.takeApart;
   if (pieceRecoveryWork(registry, entity.type, entity.boarding?.type) || takeApart?.parts) {
     actions.push({ id: 'take_apart', label: text.worldService.takeApart });

@@ -48,7 +48,9 @@ export const recipeBrowser = (
   tags: { id: string; label: string; searchTerms: string[] }[];
   selected: string | undefined;
 } => {
-  const visible = [...registry.recipes.values()].filter((recipe) => knownRecipes.has(recipe.id) && !recipe.activation);
+  const visible = [...registry.recipes.values()].filter(
+    (recipe) => knownRecipes.has(recipe.id) && !recipe.activation && recipe.kind !== 'process',
+  );
   const usedCategories = new Set(visible.flatMap((recipe) => categoryPath(registry, recipe.category)));
   const usedTags = new Set(visible.flatMap((recipe) => recipe.tags));
   const children = new Map<string | undefined, RecipeCategoryDef[]>();

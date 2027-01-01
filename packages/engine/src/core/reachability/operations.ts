@@ -16,6 +16,7 @@ import {
 import { ONE_RAT, type Rational, ratFromNumber } from '../exactLinear.ts';
 import { firearmSlotIds, isExportedSingleFit, isLongGun, LIGHT_MOUNT_SLOT, SLING_SLOT } from '../firearmFitting.ts';
 import { liftableFurniture } from '../furnitureMove.ts';
+import { fitsFirebox } from '../heat.ts';
 import {
   addFactoryFittedChildren,
   addIndexedFactoryFittedChildren,
@@ -37,12 +38,14 @@ import {
   skillActivityPractice,
   skillActivityPracticeRate,
 } from '../skillTraining.ts';
+import { fillsWith } from '../terrainFill.ts';
 import { gameSecondsToMinutes } from '../time.ts';
 import { isAblated } from './bounds.ts';
 import { gapRepairOpportunityEffects, type RepairOppEffects, safeRepairCeiling } from './condition.ts';
 import {
   type AtomicRequirement,
   type EmptyingCredit,
+  fuelBurnOpId,
   housingPartStock,
   itemStock,
   liquidStock,
@@ -251,6 +254,12 @@ const recipeRequirements = (recipe: RecipeDef): Requirement[] => {
   if (recipe.workstation) {
     requires.push({ kind: 'station', stationId: recipe.workstation, requireService: true });
   }
+  if (recipe.heat) {
+    requires.push({ kind: 'heat', level: recipe.heat.level });
+  }
+  if (recipe.processor !== undefined) {
+    requires.push({ kind: 'placed', type: recipe.processor }, { kind: 'firestarter' });
+  }
   if (recipe.repair?.entity) {
     requires.push({ kind: 'placed', type: recipe.repair.entity });
   } else if (recipe.repair?.block) {
@@ -323,6 +332,9 @@ const recipeKind = (recipe: RecipeDef): OperationKind => {
   if (recipe.activation === 'sharpen') {
     return 'sharpen';
   }
+  if (recipe.kind === 'process') {
+    return 'process';
+  }
   return recipe.repair ? 'repair' : 'craft';
 };
 
@@ -358,7 +370,8 @@ const buildRecipeOps = (params: {
     consumes,
     mints,
     transitions,
-    awards: recipeAwards(registry, recipe),
+    // A process runs with nobody at it, so it teaches nothing.
+    awards: recipe.kind === 'process' ? [] : recipeAwards(registry, recipe),
     recipeId: recipe.id,
     bookRoutes: allowBooks ? (booksByRecipe.get(recipe.id) ?? []) : [],
     skillUnlock:
@@ -1042,9 +1055,29 @@ const buildFurnitureAndBoardingOps = (input: OperationBuildInput, fittedIndex: F
       }),
     );
   }
-  ops.push(...buildFurnitureRuinOps(input, fittedIndex));
+  ops.push(...buildFurnitureRuinOps(input, fittedIndex), ...buildFuelBurnOps(registry));
   return ops;
 };
+
+/** Burning is an end use of the fuel: it needs the heat source standing and something to light it, and mints nothing. */
+const buildFuelBurnOps = (registry: Registry): Operation[] =>
+  [...registry.furniture.values()].flatMap((furniture) => {
+    const fuels = [...registry.items.values()].filter((item) => fitsFirebox(registry, furniture, item));
+    return fuels.length === 0
+      ? []
+      : [
+          makeOp({
+            id: fuelBurnOpId(furniture.id),
+            kind: 'fuelBurn',
+            origin: originOf('furniture', furniture.id),
+            source: `furniture:${furniture.id}`,
+            requires: [{ kind: 'placed', type: furniture.id }, { kind: 'firestarter' }],
+            consumes: [
+              { alternatives: fuels.map((item) => ({ stock: itemStock(item.id, ZERO_INCLUSIVE), amount: ONE_RAT })) },
+            ],
+          }),
+        ];
+  });
 
 const buildOpsForBlock = (
   registry: Registry,
@@ -1729,6 +1762,37 @@ const buildAllLiquidOps = (
   return ops;
 };
 
+/**
+ * Filling a held vessel from a block's liquid, one operation for each vessel that can: it repeats for ever, but only
+ * where the block stands and that vessel is usable, so no liquid exists without both.
+ */
+const buildCollectOps = (
+  registry: Registry,
+  block: NonNullable<Registry['blocks'][number]>,
+  vessels: readonly ItemDef[],
+): Operation[] => {
+  const liquid = block.collectsLiquid;
+  if (liquid === undefined) {
+    return [];
+  }
+  return vessels
+    .filter((vessel) => fillsWith(registry, vessel.id, liquid))
+    .map((vessel) =>
+      makeOp({
+        id: `liquidCollect:${block.id}:${vessel.id}`,
+        kind: 'liquidCollect',
+        origin: originOf('blocks', block.id),
+        source: `block:${block.id}`,
+        requires: [
+          { kind: 'placed', type: `block:${block.id}` },
+          { kind: 'usable', type: vessel.id },
+        ],
+        mints: [{ stock: liquidStock(liquid), amount: intRat(vessel.vessel!.pour!.incrementMicrolitres) }],
+        liquidTransfer: { liquid, receiverItem: vessel.id },
+      }),
+    );
+};
+
 export const buildOperations = (input: OperationBuildInput): Operation[] => {
   const { registry, withoutSources } = input;
   const fittedIndex = input.fittedIndex ?? createFittedItemIndex(registry);
@@ -1752,7 +1816,10 @@ export const buildOperations = (input: OperationBuildInput): Operation[] => {
   ops.push(...buildFurnitureAndBoardingOps(input, fittedIndex));
   for (const block of registry.blocks) {
     if (block) {
-      ops.push(...buildOpsForBlock(registry, block, input.startFireStrengthByBlock, fittedIndex));
+      ops.push(
+        ...buildOpsForBlock(registry, block, input.startFireStrengthByBlock, fittedIndex),
+        ...buildCollectOps(registry, block, vessels),
+      );
     }
   }
   ops.push(

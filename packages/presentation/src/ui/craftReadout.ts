@@ -157,6 +157,8 @@ export interface CraftRow {
   skills: { name: string; required: number; available: number }[];
   /** The piece that serves as the station, and what it draws if it is a machine. */
   workstation: { readonly name: string; readonly watts?: number } | null;
+  /** The level of heat the recipe needs, for the whole of its work. */
+  heat?: number;
 }
 /** An activation or world repair recipe never starts from the catalogue; the all-known view says where it does. */
 const startsElsewhere = (recipe: RecipeDef, text: ScreenText['crafting'], allKnown: boolean): string | undefined => {
@@ -308,6 +310,17 @@ const placementRow = (
   return { placement, reason: preview.crafting.previewPlacement(id, preview.destination, prefer, sources).refusal };
 };
 
+/** What the recipe needs from the player's surroundings. */
+const placeNeeds = (
+  registry: Registry,
+  recipe: RecipeDef,
+  station: string | undefined,
+  reach: ReachSnapshot,
+): Pick<CraftRow, 'workstation' | 'heat'> => ({
+  workstation: stationPiece(registry, recipe.workstation, station, reach),
+  ...(recipe.heat ? { heat: recipe.heat.level } : {}),
+});
+
 export const craftRows = ({
   registry,
   character,
@@ -356,7 +369,11 @@ export const craftRows = ({
   return [...(recipeIds ?? character.knownRecipes)]
     .filter((id) => {
       const recipe = registry.recipes.get(id)!;
-      return character.knownRecipes.has(id) && (allKnown || (!recipe.activation && matchesTarget(recipe)));
+      return (
+        character.knownRecipes.has(id) &&
+        recipe.kind !== 'process' &&
+        (allKnown || (!recipe.activation && matchesTarget(recipe)))
+      );
     })
     .sort(compareCodeUnits)
     .map((id) => {
@@ -452,12 +469,7 @@ export const craftRows = ({
           required,
           available,
         })),
-        workstation: stationPiece(
-          registry,
-          recipe.workstation,
-          'plan' in result ? result.plan.workstation?.type : undefined,
-          reach,
-        ),
+        ...placeNeeds(registry, recipe, 'plan' in result ? result.plan.workstation?.type : undefined, reach),
       };
     });
 };

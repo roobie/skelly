@@ -33,11 +33,12 @@ import { type FirearmShotInput, firearmHandlingFor, hasExportedFireAction } from
 import { FirearmTrigger } from './firearmTrigger.ts';
 import { freeLookAllowsCommand, freeLookAllowsUse } from './freeLook.ts';
 import { furnitureActionsFor } from './furnitureActions.ts';
-import { createHandUse, type HandUse, type InteractionPickWorld } from './handUse.ts';
+import { createHandUse, type HandUse } from './handUse.ts';
 import type { InputReplayRecorder, ReplayAction, ReplayControlSample } from './inputReplay.ts';
 import { routeDominantUse, toggleWalking } from './inputReplayActions.ts';
 import { nextReplayInputSample } from './inputReplayDriver.ts';
 import { applyReplayLook, type InputReplayPlayer } from './inputReplayPlayer.ts';
+import type { InteractionPickWorld } from './interactionRay.ts';
 import type { ItemAction } from './itemActions.ts';
 import { shouldEnterMeleeGuard } from './melee.ts';
 import { routeModalCommand } from './modalCommand.ts';
@@ -255,6 +256,8 @@ export interface CommandRouter {
   /** Cancels a held cast at the next player tick, as a replay of this recording does too. */
   cancelCast: () => void;
   useTarget: (entity: BlockEntity) => void;
+  /** What a hand's use would pour or fill at this aim, for the hint that offers it. */
+  offeredLiquid: HandUse['offeredLiquid'];
   itemThrowFlight: (item: Item, hand: HandSide, distanceMetres: number) => ItemFlight;
   applyScreenCommand: (payload: ReplayActionPayload) => ActionRefusal | undefined;
   /** Applies a screen command now, or records it and applies it at the next player tick. */
@@ -707,7 +710,7 @@ export function createCommandRouter(ports: CommandRouterPorts): CommandRouter {
     if (!item) {
       return;
     }
-    inventory.settlePower();
+    inventory.settleStanding();
     const drop = dropTarget(inventory, item, session.feet());
     const result = drop.plan.ok ? inventory.move(item, drop.target) : drop.plan;
     if (!result.ok) {
@@ -1524,6 +1527,14 @@ export function createCommandRouter(ports: CommandRouterPorts): CommandRouter {
         return undefined;
       },
       slide: (uid, way) => session.slideFurniture(uid, way),
+      fire: (uid, lit) => {
+        const entity = entities.byUid(uid);
+        return entity ? session.survival.setFire(entity, lit) : lines.common.gone;
+      },
+      process: (uid, fire) => {
+        const entity = entities.byUid(uid);
+        return entity ? session.survival.setProcess(entity, fire, session.character) : lines.common.gone;
+      },
       place: (pos) => session.placeFurniture(pos),
       turn: () => session.turnFurniture(),
       tip: () => session.tipFurniture(),
@@ -1723,6 +1734,7 @@ export function createCommandRouter(ports: CommandRouterPorts): CommandRouter {
     blockSize: ports.scale.blockSize,
     pick: ports.pick,
     firearmReady: isFirearmReady,
+    handHeld: handUseHeld,
     sprinting: ports.sprinting,
     meleeReadiness,
     fireWeapon,
@@ -1835,6 +1847,11 @@ export function createCommandRouter(ports: CommandRouterPorts): CommandRouter {
     applyScreenCommand,
     dispatchScreenCommand,
     activateHeld: handUse.activateHeld,
+    // Build mode and the throwing stance take the press before hand use sees it.
+    offeredLiquid: (hand, target) =>
+      ports.buildMode() || (throwingStance && hand === dominantSide(ports.inventory().character))
+        ? undefined
+        : handUse.offeredLiquid(hand, target),
     modalCommand,
     readingClosed,
     dispatchReplayAction,
