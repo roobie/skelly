@@ -312,7 +312,7 @@ import {
   isFirearmTrainingAction,
   isPressCheck,
 } from './firearmHandling.ts';
-import { type JumpGesture, LedgeInput, type LedgeStanding, type LedgeTick } from './ledgeInput.ts';
+import { type JumpGesture, type LedgeHint, LedgeInput, type LedgeStanding, type LedgeTick } from './ledgeInput.ts';
 import { MagazineHandling } from './magazineHandling.ts';
 import type { TerrainEditSource } from './meshSources.ts';
 import { OutwardSearch } from './outwardSearch.ts';
@@ -4546,6 +4546,13 @@ export const createSession = (options: SessionOptions) => {
   const forgetHint = (): void => {
     hinted &&= { ...hinted, key: '', found: undefined };
   };
+  const climbHintText = (hint: LedgeHint): string | undefined => {
+    if (hint.kind !== 'refused') {
+      return text.climb.hint[hint.kind];
+    }
+    // Beside a job in hand, a refusal to climb reads as a refusal of the job. Jump still gives the reason.
+    return hint.reason === 'noHand' && queue.busy ? undefined : text.climb.refused[hint.reason];
+  };
   /** The revision of what a ledge can be made of; an answer found under another is forgotten. */
   const hintSurroundings = (): string => {
     const around = [world.version, entities.version, vehicleOccupancy.version, ground.restingVersion].join();
@@ -4963,10 +4970,7 @@ export const createSession = (options: SessionOptions) => {
         hinted = { key, at: sim.time, around, found: ledge.look(standing) };
       }
       const hint = hinted?.found && ledge.hint(standing, hinted.found);
-      if (!hint) {
-        return undefined;
-      }
-      return hint.kind === 'refused' ? text.climb.refused[hint.reason] : text.climb.hint[hint.kind];
+      return hint && climbHintText(hint);
     },
     /** Whether the player climbs a ladder, so the pick reaches through it, and which hand is on it. */
     get ladderHold() {
