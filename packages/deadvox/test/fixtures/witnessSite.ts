@@ -219,6 +219,13 @@ export const witnessSite = ({ soil, stamped = [] }: WitnessGround) => {
     );
   const putDown = (item: Item) =>
     arrange(inventory.move(item, { kind: 'pile', pos: FEET }).ok, `put down ${item.type}`);
+  const emptyHands = () => {
+    for (const held of [inventory.hands.left, inventory.hands.right]) {
+      if (held) {
+        putDown(held);
+      }
+    }
+  };
   /** Turns the head, looking down, until the hand's use is offered water, as a player does by the prompt. */
   const aimAtWater = () => {
     for (let yaw = -Math.PI; yaw < Math.PI; yaw += 0.2) {
@@ -261,6 +268,7 @@ export const witnessSite = ({ soil, stamped = [] }: WitnessGround) => {
     dragIn,
     take,
     putDown,
+    emptyHands,
     aimAtWater,
     holdUse,
   };

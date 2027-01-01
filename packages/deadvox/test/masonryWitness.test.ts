@@ -137,11 +137,7 @@ sweepGroup('the whole route', () => {
     made.collect(kiln, 'fired_brick');
     expect(count('fired_brick')).toBeGreaterThan(0);
 
-    for (const held of [inventory.hands.left, inventory.hands.right]) {
-      if (held) {
-        made.putDown(held);
-      }
-    }
+    made.emptyHands();
     finish(crafting.place('lay_brick_masonry', { kind: 'cell', pos: NEW_BRICK }));
     expect(world.getBlock(...NEW_BRICK)).toBe(brick);
 
