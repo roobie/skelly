@@ -20,11 +20,10 @@ export default {
       ground: 21,
       terrain: [],
       buildings: [],
-      // Trees stand well apart: taking one is refused while a neighbour's overhang hangs within a beam's span.
       woodlands: [
         patch('look_broadleaf', 36, 44),
-        patch('look_conifer', 52, 44),
-        patch('look_young', 20, 44),
+        patch('look_conifer', 44, 44),
+        patch('look_young', 28, 44),
         patch('look_young', 52, 28),
         patch('look_broadleaf', 28, 28),
         patch('look_broadleaf', 36, 28),
