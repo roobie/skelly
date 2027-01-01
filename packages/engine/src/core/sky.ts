@@ -171,7 +171,7 @@ const lookAt = (state: DayPhaseState, time: number, cycle: DayCycleDef): Look =>
   return looks.night;
 };
 
-/** Sun direction from the single latitude/date model, with east/up/north axes. */
+/** Sun direction from the single latitude/date model, in world axes. */
 export const sunDirection = (hour: number, cycle: DayCycle): Vec3 => dayPhaseAt(cycle, hour * 3600).sunDirection;
 
 /** Where the moon is drawn: opposite the sun. The dome and the main light both take it from here. */

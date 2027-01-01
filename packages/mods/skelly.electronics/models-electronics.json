@@ -122,6 +122,28 @@
     },
     {
       "drawnBounds": {
+        "max": [0.11800000071525574, 0.024000000208616257, 0.08799999952316284],
+        "min": [-0.11800000071525574, 0, -0.09000000357627869]
+      },
+      "file": "assets/models/jumper_cable.glb",
+      "id": "jumper_cable",
+      "itemPresentation": {
+        "materials": ["polymer", "polymer", "metal"],
+        "supply": {
+          "kind": "none"
+        },
+        "wear": "core"
+      },
+      "parts": {
+        "jumper_cable": {
+          "centreOfMass": [0.00009810731029692604, 0.007909185622503905, 0.03722069803785379],
+          "massKg": 0.3,
+          "node": "jumper_cable:compound"
+        }
+      }
+    },
+    {
+      "drawnBounds": {
         "max": [0.09200000017881393, 0.25200000405311584, 0.07199999690055847],
         "min": [-0.09200000017881393, 0, -0.07199999690055847]
       },

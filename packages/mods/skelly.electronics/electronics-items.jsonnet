@@ -10,7 +10,14 @@ local yield(item) = { item: item, count: 1, fractions: halfOrWhole, rounding: 'f
       buoyancy: 'metal',
       size: [1, 2],
       model: 'copper_wire',
-      disassembly: { timeGameMinutes: 8, skill: 'mechanics', yields: [yield('scrap_steel')] },
+    },
+    {
+      id: 'old_cable',
+      name: 'Old cable',
+      category: 'material',
+      buoyancy: 'metal',
+      size: [2, 2],
+      model: 'jumper_cable',
     },
     {
       id: 'field_patch',
@@ -187,7 +194,7 @@ local yield(item) = { item: item, count: 1, fractions: halfOrWhole, rounding: 'f
       skillUnlock: { skill: 'mechanics', level: 0 },
       skills: { mechanics: 0 },
       qualities: { cutting: 1 },
-      components: [[{ item: 'scrap_steel', count: 1 }]],
+      components: [[{ item: 'old_cable', count: 1 }]],
     },
     {
       id: 'field_patch',

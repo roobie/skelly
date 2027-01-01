@@ -740,7 +740,8 @@ describe('shambler perception', () => {
     expect(carriedAt(12, false)).toBe('investigate');
     expect(carriedAt(0, false)).toBe('investigate');
 
-    const wallShadow: SolidAt = (_x, y, z) => y >= 0 && z === -1;
+    const noonSide = Math.sign(sunDirection(12, DAY_CYCLE)[2]);
+    const wallShadow: SolidAt = (_x, y, z) => y >= 0 && z === noonSide;
     const daylightSky = (position: Vec3, hour: number) =>
       sunExposedAt({ position, gameHours: hour, cycle: DAY_CYCLE, skyTop: 20, isOpaque: wallShadow });
     const sunlitSample: Vec3 = [0.5, 1.15, 0.5];

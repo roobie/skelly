@@ -77,7 +77,7 @@ import { html, nothing, render, type TemplateResult } from 'lit-html';
 import type { InputCommand } from '../presentation/inputBindings.ts';
 import { comboBox } from './comboBox.ts';
 import { conditionMark } from './conditionMark.ts';
-import { craftingText, craftTime, workName } from './craftReadout.ts';
+import { craftingText, craftTime, recipeListName, workName } from './craftReadout.ts';
 import { factDetail, factDetailButton } from './factDetail.ts';
 import { type FindActions, findField } from './findField.ts';
 import { matchesFind, queryWords } from './inventoryFind.ts';
@@ -2476,7 +2476,10 @@ export class InventoryScreen {
     const text = this.text();
     switch (work.kind) {
       case 'craft':
-        return fillText(text.recipe, { recipe: work.recipe });
+        // Loading a save refuses an unknown recipe, so the work's recipe is always there.
+        return fillText(text.recipe, {
+          recipe: recipeListName(this.inv.registry, this.inv.registry.recipes.get(work.recipe)!),
+        });
       case 'disassembly':
         return fillText(text.takingApart, { item: defOf(this.inv.registry, work.source).name });
       case 'pieceDisassembly':

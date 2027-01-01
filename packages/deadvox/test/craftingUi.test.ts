@@ -14,6 +14,7 @@ import type { BlockEntity } from '@skelly/engine/world';
 import {
   craftingText,
   craftRows,
+  craftTime,
   runningCraftPresentation,
   takeApartRow,
 } from '@skelly/presentation/internal/ui/craftReadout.ts';
@@ -270,6 +271,59 @@ describe('crafting read-only presentation', () => {
     } finally {
       root.remove();
     }
+  });
+
+  it("shows a blocked recipe the same work time as unblocked, with the player's skill and bench", () => {
+    const id = 'fixture_bench_craft';
+    const bench = [...registry.furniture.values()].find((piece) => (piece.workstation?.workFactorBonus ?? 0) > 0)!;
+    const benchRegistry = baseRegistryWith(
+      fixtureSources([
+        {
+          source: 'craft-ui-time-fixture',
+          data: {
+            items: [{ id: STOCK, name: 'Fixture stock', category: 'material', size: [1, 1], weight: 1 }],
+            recipes: [
+              {
+                id,
+                result: { item: STOCK, count: 1 },
+                timeGameMinutes: 10,
+                skills: { crafting: 1 },
+                qualities: {},
+                workstation: bench.workstation!.id,
+                components: [[{ item: STOCK, count: 1 }]],
+              },
+            ],
+          },
+        },
+      ]),
+    );
+    const character = new Character(benchRegistry);
+    character.initializeProgression({ crafting: 10 }, [id]);
+    const inventory = new Inventory(benchRegistry);
+    inventory.entities.add({ type: bench.id, pos: [1, 0, 0], size: [1, 1, 1], facing: 'n' });
+    const reach = bindReach({
+      chestHeightMetres: FIXTURE_CHEST_METRES,
+      inventory,
+      position: [0, 0, 0],
+      blockSize: 0.5,
+      clock: BASE_CLOCK,
+    });
+    const shown = () =>
+      craftRows({
+        registry: benchRegistry,
+        character,
+        reach: reach(),
+        preferences: {},
+        startReason: undefined,
+      }).find((row) => row.id === id)!;
+    const blocked = shown();
+    expect(blocked.reason).toBeDefined();
+    inventory.add(inventory.create(STOCK), { kind: 'pile', pos: [0, 0, 0] });
+    const projection = planCraft(benchRegistry.recipes.get(id)!, reach(), character);
+    if (!('plan' in projection)) {
+      throw new Error('Fixture recipe stayed blocked');
+    }
+    expect(blocked.length).toBe(craftTime(projection.plan.work, craftingText(benchRegistry)));
   });
 
   it('shows take-apart length from the runtime game seconds without converting again', () => {

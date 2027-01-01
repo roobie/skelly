@@ -1,12 +1,12 @@
 import type { Registry } from '../core/content.ts';
-import type { ConvexPiece } from '../core/convexQuery.ts';
+import type { ConvexPiece, ConvexSource } from '../core/convexQuery.ts';
 import type { Vec3 } from '../core/coords.ts';
 import { hullOf, type Point2, reachesInto } from '../core/passageClearance.ts';
 import { type Body, bodyOverlapsTerrain, bodyOverlapsVehicles, vehicleBears } from '../core/physics.ts';
 import { type RayAt, raycast, type SolidAt } from '../core/raycast.ts';
 import { pickFromSeat, type SeatAim, type SeatedPick } from '../core/seatAim.ts';
 import { underRemoval, type VehicleInstance, type VehicleInstances } from '../core/vehicleInstances.ts';
-import { applyPose, boxCorners } from '../core/vehiclePose.ts';
+import { applyPose, boxCorners, type RigidPose } from '../core/vehiclePose.ts';
 import { buildFramePose, livePartBoxes } from '../core/vehicleProjection.ts';
 import {
   openingBlocked,
@@ -20,6 +20,7 @@ import {
 import { driverSeatOf, type SeatPlace, seatPlaceOf, seatsByFitting, type VehicleSeat } from '../core/vehicleSeat.ts';
 import type { VehicleSolids } from '../core/vehicleSolids.ts';
 import type { EntryRefusal, RouteRefusal } from './seatAdmission.ts';
+import { shutPlaceHolds } from './vehiclePartAction.ts';
 
 /** Why a body did or did not take a build's seat; one already seated takes no other seat without getting out. */
 export type SitOutcome = 'seated' | 'noSeat' | 'alreadySeated' | EntryRefusal;
@@ -69,29 +70,30 @@ export interface PlayerSeatOptions {
 /** How far a step out of a build moves before looking again, in blocks: fine beside a body half a block wide. */
 const STEP_OUT_BLOCKS = 0.25;
 
-/** A body box's horizontal footprint at `x`, `z` clears the plan outline, in blocks; touching it is clear. */
-const besidePlan = (body: Body, x: number, z: number, plan: readonly Point2[]): boolean => {
-  const halfDepth = body.halfDepth ?? body.halfWidth;
-  return !reachesInto(plan, { min: [x - body.halfWidth, z - halfDepth], max: [x + body.halfWidth, z + halfDepth] });
-};
+/** A rectangle on the ground, in blocks. */
+interface Footprint {
+  readonly min: Point2;
+  readonly max: Point2;
+}
 
 /**
- * Each point, stepping out from `from` along the unit `direction` up to `limit` blocks, where a body's footprint clears
- * every plan outline, in blocks. The walk is one run: once a point is clear, the first point that is not ends it, so a
- * body never steps over a part to the ground behind it. Later clear points are tried too, since the ground under the
- * first may not do.
+ * Each point, stepping out from `from` along the unit `direction` up to `limit` blocks, where a body's footprint is not
+ * `covered`, in blocks. The walk is one run: once a point is clear, the first point that is not ends it, so a body never
+ * steps over a part to the ground behind it. Later clear points are tried too, since the ground under the first may not
+ * do.
  */
 export function* clearOf(
   body: Body,
   { from, direction: [dx, , dz] }: { readonly from: Readonly<Vec3>; readonly direction: Readonly<Vec3> },
-  plans: readonly (readonly Point2[])[],
+  covered: (footprint: Footprint) => boolean,
   limit: number,
 ): Generator<readonly [number, number]> {
+  const halfDepth = body.halfDepth ?? body.halfWidth;
   let clear = false;
   for (let out = STEP_OUT_BLOCKS; out <= limit; out += STEP_OUT_BLOCKS) {
     const x = from[0] + dx * out;
     const z = from[2] + dz * out;
-    if (plans.every((plan) => besidePlan(body, x, z, plan))) {
+    if (!covered({ min: [x - body.halfWidth, z - halfDepth], max: [x + body.halfWidth, z + halfDepth] })) {
       clear = true;
       yield [x, z];
     } else if (clear) {
@@ -100,29 +102,91 @@ export function* clearOf(
   }
 }
 
-/** A build as a way out meets it, in blocks: each convex piece's plan outline, and every vertex of them. */
+/** A build as a way out meets it, in blocks: what its convex pieces cover in plan, and how far they reach. */
 interface Outline {
-  readonly plans: readonly (readonly Point2[])[];
-  readonly vertices: readonly Readonly<Vec3>[];
+  /** Whether a footprint overlaps the plan outline of any piece; touching one does not. */
+  readonly covered: (footprint: Footprint) => boolean;
+  /** The height of the lowest vertex of any piece. */
+  readonly lowest: number;
+  /** How far along the level direction `outward` from `from` the farthest vertex is, and no less than zero. */
+  readonly depthFrom: (from: Readonly<Vec3>, outward: Readonly<Vec3>) => number;
 }
+
+/** One piece's vertices in the world, three numbers each, with its plan hull once a footprint has come near it. */
+interface PlanPiece {
+  readonly points: Float64Array;
+  readonly min: [number, number, number];
+  readonly max: [number, number, number];
+  hull?: readonly Point2[];
+}
+
+const planPiece = ({ vertices }: ConvexSource, frame: RigidPose, blockSize: number): PlanPiece => {
+  const piece: PlanPiece = {
+    points: new Float64Array(vertices.length * 3),
+    min: [Number.POSITIVE_INFINITY, Number.POSITIVE_INFINITY, Number.POSITIVE_INFINITY],
+    max: [Number.NEGATIVE_INFINITY, Number.NEGATIVE_INFINITY, Number.NEGATIVE_INFINITY],
+  };
+  let at = 0;
+  for (const vertex of vertices) {
+    const placed = applyPose(frame, vertex);
+    for (let axis = 0; axis < 3; axis += 1) {
+      const value = placed[axis]! / blockSize;
+      piece.points[at] = value;
+      at += 1;
+      piece.min[axis] = Math.min(piece.min[axis]!, value);
+      piece.max[axis] = Math.max(piece.max[axis]!, value);
+    }
+  }
+  return piece;
+};
+
+const planHull = ({ points }: PlanPiece): Point2[] =>
+  hullOf(Array.from({ length: points.length / 3 }, (_, at): Point2 => [points[at * 3]!, points[at * 3 + 2]!]));
+
+/**
+ * A hull is made only for a piece whose bounds a footprint reaches into: a build has thousands of pieces, and a way out
+ * comes near few of them.
+ */
+const outlineOfPieces = (pieces: readonly PlanPiece[]): Outline => ({
+  covered: (footprint) =>
+    pieces.some((piece) => {
+      const { min, max } = footprint;
+      if (piece.max[0] <= min[0] || piece.min[0] >= max[0] || piece.max[2] <= min[1] || piece.min[2] >= max[1]) {
+        return false;
+      }
+      piece.hull ??= planHull(piece);
+      return reachesInto(piece.hull, footprint);
+    }),
+  lowest: pieces.reduce((low, { min }) => Math.min(low, min[1]), Number.POSITIVE_INFINITY),
+  depthFrom: ([cx, , cz], [ox, , oz]) => {
+    let depth = 0;
+    for (const { points } of pieces) {
+      for (let at = 0; at < points.length; at += 3) {
+        depth = Math.max(depth, (points[at]! - cx) * ox + (points[at + 2]! - cz) * oz);
+      }
+    }
+    return depth;
+  },
+});
 
 /** Each spot stepping out from the route's opening by its sides, in blocks, as `build` leaves room. */
 function* stepsOut(
   body: Body,
   route: SeatRoute,
-  { plans, vertices }: Outline,
+  { covered, depthFrom }: Outline,
   { blockSize: s, stepMetres }: { readonly blockSize: number; readonly stepMetres: number },
 ): Generator<readonly [number, number]> {
   const centre = route.centre.map((value) => value / s) as Vec3;
   // A body emerges within a step of the opening's outer face, counted from the opening itself and not from where the
   // build ends, so a fitting that projects far past the opening is not stepped around. From an opening facing up or down
   // the body crosses the build to its edge before that step.
-  const faces = route.overOrUnder ? vertices : route.passage.map((corner) => corner.map((v) => v / s) as Vec3);
+  const passage = route.passage.map((corner) => corner.map((v) => v / s) as Vec3);
   const sides = route.sides
     .map((side) => {
       const outwardOf = ([x, , z]: Readonly<Vec3>): number =>
         (x - centre[0]) * side.outward[0] + (z - centre[2]) * side.outward[2];
-      return { ...side, depth: Math.max(0, ...faces.map(outwardOf)) };
+      const depth = route.overOrUnder ? depthFrom(centre, side.outward) : Math.max(0, ...passage.map(outwardOf));
+      return { ...side, depth };
     })
     // The nearest edge first, where there is a choice.
     .sort((a, b) => a.depth - b.depth);
@@ -132,7 +196,7 @@ function* stepsOut(
     for (let along = 0; along <= halfSpan / s; along += STEP_OUT_BLOCKS) {
       for (const offset of along === 0 ? [0] : [along, -along]) {
         const from: Vec3 = [centre[0] + span[0] * offset, 0, centre[2] + span[2] * offset];
-        yield* clearOf(body, { from, direction: outward }, plans, limit);
+        yield* clearOf(body, { from, direction: outward }, covered, limit);
       }
     }
   }
@@ -585,13 +649,14 @@ export class PlayerSeat {
    * The first spot, stepping out through `route`'s opening from its middle and then from points along it, where a
    * standing body clears the build's plan, overlaps no terrain and no convex piece, has ground other than the build
    * within a block under its feet, and is seen from the seat's hips past nothing but the build. It goes no farther out
-   * than a step can reach, and never out by another side of the build. Feet in blocks.
+   * than a step can reach, and never out by another side of the build. Of such spots, the first clear of where the
+   * route's parts shut wins; with none, the first of all, since a way out never closes over a door. Feet in blocks.
    */
   private exitSpot(body: Body, seat: VehicleSeat, at: SeatPlace, route: SeatRoute): Vec3 | undefined {
     const { blockSize: s, hipHeightMetres, solid, vehicleBodies, vehicleRays, stepMetres } = this.options;
     const hips = this.hipsInWorld(seat, at).map((value) => value / s) as Vec3;
     const build = this.outlineOf(seat.vehicleId);
-    const lowest = build.vertices.reduce((low, vertex) => Math.min(low, vertex[1]), hips[1]);
+    const lowest = Math.min(hips[1], build.lowest);
     const hipHeight = hipHeightMetres / s;
     const butThisBuild = vehicleRays(seat.vehicleId);
     const notThisBuild: RayAt = (x, y, z) => solid(x, y, z) || butThisBuild(x, y, z);
@@ -618,24 +683,30 @@ export class PlayerSeat {
       }
       return undefined;
     };
+    const { registry, vehicles } = this.options;
+    const shutting = route.openings
+      .flatMap(({ closures }) => closures)
+      .map((fittingId) => shutPlaceHolds(registry, vehicles, s, { vehicleId: seat.vehicleId, fittingId }));
+    let inTheWay: Vec3 | undefined;
     for (const step of stepsOut(body, route, build, { blockSize: s, stepMetres })) {
       const spot = footing(step);
       if (spot) {
-        return spot;
+        if (!shutting.some((holds) => holds({ ...body, pos: spot }))) {
+          return spot;
+        }
+        inTheWay ??= spot;
       }
     }
-    return undefined;
+    return inTheWay;
   }
 
   private outlineOf(vehicleId: number): Outline {
     const { registry, vehicles, blockSize: s } = this.options;
     const frame = buildFramePose(vehicles, s, vehicleId);
-    const pieces = [...livePartBoxes(registry, vehicles.get(vehicleId)!, new Map()).values()]
-      .flatMap((part) => part.pieces)
-      .map(({ vertices }) => vertices.map((vertex) => applyPose(frame, vertex).map((v) => v / s) as Vec3));
-    return {
-      plans: pieces.map((vertices) => hullOf(vertices.map(([x, , z]): Point2 => [x, z]))),
-      vertices: pieces.flat(),
-    };
+    return outlineOfPieces(
+      [...livePartBoxes(registry, vehicles.get(vehicleId)!, new Map()).values()]
+        .flatMap((part) => part.pieces)
+        .map((piece) => planPiece(piece, frame, s)),
+    );
   }
 }

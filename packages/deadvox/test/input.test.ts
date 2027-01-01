@@ -13,8 +13,6 @@ import { INPUT_BINDINGS } from '../src/product/controls.ts';
 import { baseRegistry } from './baseRegistry.ts';
 import { createPlayerBody, PLAYER, steer } from './playerFixture.ts';
 
-const keyboardInput = new KeyboardInput(new BindingRegistry(INPUT_BINDINGS));
-
 const fixture = (allowed: () => boolean = () => true, viewerInputAllowed: () => boolean = () => true) => {
   const targetListeners = new Map<string, (event: MouseEvent) => void>();
   const windowListeners = new Map<string, (event: MouseEvent) => void>();
@@ -34,7 +32,7 @@ const fixture = (allowed: () => boolean = () => true, viewerInputAllowed: () => 
   vi.stubGlobal('addEventListener', (type: string, listener: (event: MouseEvent) => void) =>
     windowListeners.set(type, listener),
   );
-  keyboardInput.cancel();
+  const keyboardInput = new KeyboardInput(new BindingRegistry(INPUT_BINDINGS));
   keyboardInput.context = () => ({ context: 'play', debug: false });
   let input: Input;
   keyboardInput.command = ({ action, phase }) => {
@@ -53,28 +51,11 @@ const fixture = (allowed: () => boolean = () => true, viewerInputAllowed: () => 
   input.setLookSensitivity(1, () => 1);
   input.controls.setFreeLook(PLAYER.aim.freeLook, () => input.controls.aimingDownSights);
   keyboardInput.cancelled = (preservePointer) => input.controls.cancel(preservePointer);
-  return { input, target, document, targetListeners, windowListeners, documentListeners };
+  // The page syncs each frame; unsynced, the first press would cancel what a case had already set.
+  keyboardInput.sync();
+  return { keyboardInput, input, target, document, targetListeners, windowListeners, documentListeners };
 };
 afterEach(() => {
-  keyboardInput.release(key('AltLeft'));
-  keyboardInput.release(key('KeyW'));
-  keyboardInput.cancel();
-  for (let button = 0; button <= 4; button++) {
-    keyboardInput.releasePointer(button, 0);
-  }
-  keyboardInput.release({
-    code: 'F2',
-    shiftKey: false,
-    altKey: false,
-    ctrlKey: false,
-    metaKey: false,
-    repeat: false,
-    isComposing: false,
-    timeStamp: 0,
-  });
-  keyboardInput.context = () => ({ context: 'title', debug: false });
-  keyboardInput.command = () => undefined;
-  keyboardInput.cancelled = () => undefined;
   vi.unstubAllGlobals();
 });
 
@@ -91,7 +72,7 @@ const key = (code: string, altKey = false) => ({
 
 describe('pointer input', () => {
   it('turns only the head while free look leaves movement heading unchanged, then returns to the body', () => {
-    const { input, documentListeners } = fixture();
+    const { keyboardInput, input, documentListeners } = fixture();
     const scale = makeScale(0.5);
     const before = createPlayerBody(scale, 0, 0, 0);
     const after = createPlayerBody(scale, 0, 0, 0);
@@ -143,10 +124,9 @@ describe('pointer input', () => {
     expect(input.controls.viewPitch).toBe(input.controls.pitch);
     expect(input.controls.freeLook.yaw).toBe(0);
     expect(input.controls.freeLook.pitch).toBe(0);
-    keyboardInput.release(key('KeyW'));
   });
   it('ends sights when free look starts in ADS and stays at hip after release', () => {
-    const { input, targetListeners, documentListeners } = fixture();
+    const { keyboardInput, input, targetListeners, documentListeners } = fixture();
     targetListeners.get('mousedown')!({ button: 2 } as MouseEvent);
     input.controls.toggleAimingDownSights();
     expect(input.controls.aimingDownSights).toBe(true);
@@ -162,7 +142,7 @@ describe('pointer input', () => {
     expect(input.controls.aimingDownSights).toBe(false);
   });
   it.each(['blur', 'pointerlockchange'] as const)('ends free look on %s without waiting for Alt release', (reason) => {
-    const { input, document, documentListeners, windowListeners } = fixture();
+    const { keyboardInput, input, document, documentListeners, windowListeners } = fixture();
     keyboardInput.press(key('AltLeft', true));
     documentListeners.get('mousemove')!({ movementX: 1, movementY: 1 } as MouseEvent);
     expect(input.controls.freeLooking).toBe(true);
@@ -378,7 +358,7 @@ describe('pointer input', () => {
     expect(input.controls.aimingDownSights).toBe(false);
   });
   it('keeps ready and ADS active when F2 enables debug controls', () => {
-    const { input, targetListeners, windowListeners } = fixture();
+    const { keyboardInput, input, targetListeners, windowListeners } = fixture();
     keyboardInput.context = () => ({ context: 'play', debug: true });
     const down = targetListeners.get('mousedown')!;
     down({ button: 2, timeStamp: 1 } as MouseEvent);
@@ -386,31 +366,15 @@ describe('pointer input', () => {
     windowListeners.get('mouseup')!({ button: 1, timeStamp: 3 } as MouseEvent);
     expect([input.controls.rightMouseHeld, input.controls.aimingDownSights]).toEqual([true, true]);
 
-    keyboardInput.press({
-      code: 'F2',
-      shiftKey: false,
-      altKey: false,
-      ctrlKey: false,
-      metaKey: false,
-      repeat: false,
-      isComposing: false,
-      timeStamp: 4,
-    });
+    const gate = key(keyboardInput.registry.chords('debug.gate')[0]!.code);
+    keyboardInput.press({ ...gate, timeStamp: 4 });
+    expect(keyboardInput.held('debug.gate')).toBe(true);
     expect([
       input.controls.rightMouseHeld,
       input.controls.aimingDownSights,
       keyboardInput.held('stance.ready'),
     ]).toEqual([true, true, true]);
-    keyboardInput.release({
-      code: 'F2',
-      shiftKey: false,
-      altKey: false,
-      ctrlKey: false,
-      metaKey: false,
-      repeat: false,
-      isComposing: false,
-      timeStamp: 5,
-    });
+    keyboardInput.release({ ...gate, timeStamp: 5 });
     windowListeners.get('mouseup')!({ button: 2, timeStamp: 6 } as MouseEvent);
     expect([input.controls.rightMouseHeld, input.controls.aimingDownSights]).toEqual([false, false]);
   });
@@ -420,7 +384,7 @@ describe('pointer input', () => {
     { heard: 'alone, with its mouse events suppressed', down: ['pointerdown'], up: ['pointerup'], others: 0 },
     { heard: 'beside a held button', down: ['pointermove', 'mousedown'], up: ['pointermove', 'mouseup'], others: 1 },
   ])('works a binding on Mouse 4 pressed $heard, once', ({ down, up, others }) => {
-    const { windowListeners, documentListeners, targetListeners } = fixture();
+    const { keyboardInput, windowListeners, documentListeners, targetListeners } = fixture();
     expect(keyboardInput.registry.rebind('movement.jump', [{ code: 'Mouse3' }])).toBeUndefined();
     const phases: string[] = [];
     keyboardInput.command = ({ action, phase }) => phases.push(`${action} ${phase}`);
@@ -434,18 +398,14 @@ describe('pointer input', () => {
         windowListeners.get(type)!(event);
       }
     };
-    try {
-      for (const type of down) {
-        send(type, others | 8);
-      }
-      expect(phases).toEqual(['movement.jump down']);
-      for (const type of up) {
-        send(type, others);
-      }
-      expect(phases).toEqual(['movement.jump down', 'movement.jump up']);
-    } finally {
-      keyboardInput.registry.reset();
+    for (const type of down) {
+      send(type, others | 8);
     }
+    expect(phases).toEqual(['movement.jump down']);
+    for (const type of up) {
+      send(type, others);
+    }
+    expect(phases).toEqual(['movement.jump down', 'movement.jump up']);
   });
   it('delivers a stance-toggle request once to the simulation consumer', () => {
     const { input } = fixture();
