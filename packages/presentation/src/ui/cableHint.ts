@@ -12,6 +12,8 @@ export interface CableHintSources {
   readonly inventory: Inventory;
   readonly text: ScreenText['interaction'];
   readonly keys: KeyLabels;
+  /** Takes each reason a line says, so the prompt marks that line for the refused press instead of repeating it. */
+  readonly refused: (reason: string) => void;
 }
 
 type Hand = 'left' | 'right';
@@ -30,14 +32,17 @@ export const heldHands = ({
 
 /** A held key on the piece, or why it would be refused. */
 export const heldLine = (
-  { text, keys }: Pick<CableHintSources, 'text' | 'keys'>,
+  { text, keys, refused }: Pick<CableHintSources, 'text' | 'keys' | 'refused'>,
   binding: string,
   action: string,
   refusal: string | undefined,
-): HintText =>
-  refusal === undefined
-    ? fillHint(text.hold, { key: keyCap(keys, binding), action })
-    : fillText(text.blocked, { action, reason: refusal });
+): HintText => {
+  if (refusal === undefined) {
+    return fillHint(text.hold, { key: keyCap(keys, binding), action });
+  }
+  refused(refusal);
+  return fillText(text.blocked, { action, reason: refusal });
+};
 
 /** The one coil a hint offers: the lead's if there is one, else the dominant hand's before the off hand's. */
 const plugLine = (sources: CableHintSources, entity: BlockEntity, part: FurniturePart): HintText | undefined => {

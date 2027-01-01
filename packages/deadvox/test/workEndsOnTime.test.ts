@@ -147,6 +147,7 @@ describe('work ends when its time is up while time is sped up', () => {
       validate: () => undefined,
       settle: () => undefined,
       resume: () => undefined,
+      continueRefusal: () => undefined,
       advance: () => false,
       remaining: () => ({ gameSeconds: 1e-6 }),
       finish: () => undefined,

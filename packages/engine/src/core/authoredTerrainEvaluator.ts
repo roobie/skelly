@@ -281,6 +281,7 @@ export function createAuthoredTerrain(data: {
   };
   return {
     surface,
+    treesInColumn: (cx: number, cz: number) => index.inColumn(cx, cz),
     stamp: (chunk: Chunk): void => {
       stampTrees(chunk, index.inColumn(chunk.cx, chunk.cz));
       stampTrees(chunk, knobIndex.inColumn(chunk.cx, chunk.cz));

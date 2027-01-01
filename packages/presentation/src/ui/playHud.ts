@@ -219,6 +219,8 @@ export interface PlayPromptState {
   readonly interactionHint: HintText | undefined;
   /** Why the aimed seat refuses the player: part of the aimed prompt, so it follows the interaction hints. */
   readonly refusalReason?: string | undefined;
+  /** Reasons the interaction hint says inside its own words. */
+  readonly interactionReasons?: readonly string[];
   readonly itemActionHint: HintText | undefined;
   readonly interruption: string | undefined;
   readonly resting: boolean;
@@ -236,10 +238,12 @@ export const playPromptText = (
   const hints = visible.interaction
     ? [interactionHint, refusalReason, itemActionHint].filter((hint) => hint !== undefined)
     : [];
-  const answered = noticed && hints.includes(notice);
+  const wraps = interactionHint !== undefined && Boolean(state.interactionReasons?.includes(notice));
+  const says = (hint: HintText): boolean => hint === notice || (wraps && hint === interactionHint);
+  const answered = noticed && hints.some(says);
   const lines: HintText[] = visible.messages && noticed && !answered ? [notice] : [];
   for (const hint of hints) {
-    lines.push(answered && hint === notice ? html`<span class="prompt-answer">${hint}</span>` : hint);
+    lines.push(answered && says(hint) ? html`<span class="prompt-answer">${hint}</span>` : hint);
   }
   // Rest has its own Continue/Stop prompt; don't duplicate it in the world prompt.
   if (visible.messages && interruption !== undefined && !resting) {

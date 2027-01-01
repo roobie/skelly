@@ -5,12 +5,16 @@
 // The needs themselves are in the simulation (core/needs.ts).
 
 import { type ActionText, actionText, fillText } from '../core/actionText.ts';
+import type { BlockEntity } from '../core/blockEntities.ts';
 import { canonicalJson } from '../core/canonicalJson.ts';
+import type { CraftCharacter } from '../core/character.ts';
 import { CONSUMABLE_SLOT } from '../core/consumable.ts';
 import { deviceInHands, keptConsumable, swapConsumable, unloadConsumable } from '../core/consumableSlot.ts';
 import { coreLabel, coreMessage } from '../core/coreText.ts';
+import { jobName } from '../core/craftCommands.ts';
 import { freshnessWord, isRotten, servingDef } from '../core/food.ts';
 import type { HandlingQueue, JobParams, JobValue } from '../core/handling.ts';
+import { igniterRefusal, lightFire, lightRefusal, putOutFire, spendIgnition } from '../core/heat.ts';
 import { usedItem } from '../core/holders.ts';
 import type { HandSide, Inventory, Target, TargetState } from '../core/inventory.ts';
 import { defOf, type Item } from '../core/items.ts';
@@ -27,6 +31,12 @@ import {
   stowTarget,
   useOption,
 } from '../core/options.ts';
+import {
+  type AbortProcessRefusal,
+  abortProcessor,
+  type FireProcessRefusal,
+  fireProcessor,
+} from '../core/processors.ts';
 import type { ReachSnapshot } from '../core/reach.ts';
 import type { Readable, ReadRequest } from '../core/readable.ts';
 import type { Simulation } from '../core/sim.ts';
@@ -209,7 +219,10 @@ export class Survival {
     if (!(item.work && paused) || this.handOf(item) === undefined) {
       return actions;
     }
-    const name = defOf(this.inventory.registry, item.type).name.toLowerCase();
+    // A fell or dig job is held as a nameless work item, so its Continue names the work.
+    const onWorld = item.work.kind === 'cellDisassembly' && item.work.target.kind !== 'rubble';
+    const { registry } = this.inventory;
+    const name = (onWorld ? jobName(registry, item.work) : defOf(registry, item.type).name).toLowerCase();
     return [
       ...actions,
       {
@@ -531,6 +544,76 @@ export class Survival {
     return undefined;
   }
 
+  /** Fires a processor's charge, or gives its firing up. A refusal spends nothing. */
+  setProcess(entity: BlockEntity, fire: boolean, character: CraftCharacter): string | undefined {
+    const busy = this.sim.body.actionRefusal;
+    if (busy) {
+      return busy;
+    }
+    const refusal = fire ? fireProcessor(this.inventory, entity, character) : abortProcessor(this.inventory, entity);
+    return refusal && this.processLine(entity, refusal);
+  }
+
+  private processLine(entity: BlockEntity, refusal: FireProcessRefusal | AbortProcessRefusal): string {
+    const { registry, entities } = this.inventory;
+    const text = this.text.survival;
+    const lines: Record<typeof refusal, () => string> = {
+      gone: () => coreMessage(registry, 'gone'),
+      // Only a stale command reaches these three: the buttons show on a searched piece in the state they act on.
+      notSearched: () => coreMessage(registry, 'gone'),
+      notFiring: () => coreMessage(registry, 'gone'),
+      noCalendar: () => coreMessage(registry, 'gone'),
+      tooFar: () => coreMessage(registry, 'tooFar'),
+      reserved: () => entities.useRefusal(entity)!,
+      firing: () => entities.firingRefusal(entity)!,
+      ruined: () => text.processRuined,
+      notACharge: () => text.notACharge,
+      recipeUnknown: () => text.processUnknown,
+      skillTooLow: () => text.processSkill,
+      chargeInUse: () => text.chargeInUse,
+      needsFirestarter: () => text.stoveNeedsFirestarter,
+      firestarterSpent: () => text.firestarterSpent,
+      notLit: () => text.processNotLit,
+    };
+    return lines[refusal]();
+  }
+
+  /** Lights a heat source with an igniter in either hand, or puts it out. A refusal spends nothing. */
+  setFire(entity: BlockEntity, lit: boolean): string | undefined {
+    const { inventory } = this;
+    const { registry } = inventory;
+    const text = this.text.survival;
+    const refusal =
+      this.sim.body.actionRefusal ??
+      (inventory.entities.defOf(entity).heatSource ? undefined : coreMessage(registry, 'gone')) ??
+      inventory.entities.useRefusal(entity) ??
+      (inventory.canReachEntity(entity) ? undefined : coreMessage(registry, 'tooFar'));
+    if (refusal) {
+      return refusal;
+    }
+    inventory.settleStanding();
+    if (!lit) {
+      putOutFire(inventory, entity);
+      return undefined;
+    }
+    const unlightable = lightRefusal(inventory, entity);
+    if (unlightable) {
+      return text[unlightable];
+    }
+    const held = [inventory.hands.right, inventory.hands.left];
+    const igniter = held.find((item) => igniterRefusal(registry, item) === undefined);
+    if (!igniter) {
+      return held.some((item) => igniterRefusal(registry, item) === 'spent')
+        ? text.firestarterSpent
+        : text.stoveNeedsFirestarter;
+    }
+    if (lightFire(inventory, entity)) {
+      spendIgnition(registry, igniter);
+      inventory.version += 1;
+    }
+    return undefined;
+  }
+
   private heldFirestarterFor(light: Item): Item | string {
     const text = this.text.survival;
     const hand = this.handOf(light);
@@ -541,12 +624,9 @@ export class Survival {
     if (!igniter) {
       return text.needFirestarter;
     }
-    const spec = defOf(this.inventory.registry, igniter.type).igniter;
-    if (!spec) {
-      return text.needFirestarter;
-    }
-    if ((chargeOf(this.inventory.registry, igniter) ?? 0) < spec.perIgnition) {
-      return text.outOfFuel;
+    const refusal = igniterRefusal(this.inventory.registry, igniter);
+    if (refusal) {
+      return refusal === 'spent' ? text.outOfFuel : text.needFirestarter;
     }
     return igniter;
   }
@@ -605,8 +685,7 @@ export class Survival {
     const reason = toggleLight(registry, light, this.sim.calendar);
     if (reason === undefined) {
       if (igniter) {
-        const cost = defOf(registry, igniter.type).igniter!.perIgnition;
-        igniter.charges = (chargeOf(registry, igniter) ?? 0) - cost;
+        spendIgnition(registry, igniter);
       }
       this.lit = light.on && defOf(registry, light.type).light!.beam !== undefined ? light : undefined;
       this.fallBackToWornBeam();

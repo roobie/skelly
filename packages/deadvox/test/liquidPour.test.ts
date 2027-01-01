@@ -15,6 +15,7 @@ import { describe, expect, it } from 'vitest';
 import { baseRegistry } from './baseRegistry.ts';
 import { BASE_CLOCK } from './dayPhaseFixture.ts';
 import { buildFixtureRegistry } from './economyFixtures.ts';
+import { noTerrain } from './fixtures/noTerrain.ts';
 import { FIXTURE_CHEST_METRES } from './fixtures/reacher.ts';
 import { Simulation } from './simulationFixture.ts';
 import {
@@ -99,6 +100,7 @@ const fixture = (receiverType = 'fixture_receiver', held = true) => {
     now: () => simTimestamp(sim.time),
     bodyRefusal: () => sim.body.actionRefusal,
     handRefusal: () => undefined,
+    terrain: noTerrain,
   });
   pours.bind(queue);
   const survival = new Survival(sim, inventory, queue, {

@@ -239,6 +239,7 @@ export const fixture = (
     opaque = false,
     onTurretShot,
     actorReady,
+    startAt = 43_200,
   }: {
     powerRegions?: typeof regions;
     furniture?: NonNullable<PlacedPowerDevice['entitySpec']>[];
@@ -255,6 +256,8 @@ export const fixture = (
     onTurretShot?: Parameters<typeof createSession>[0]['onTurretShot'];
     /** Which ground actors may move and be met on; all of it when left out. */
     actorReady?: Parameters<typeof createSession>[0]['actorReady'];
+    /** When a new game begins, in game seconds of the calendar; noon when left out. */
+    startAt?: number;
   } = {},
 ) => {
   const world = new World();
@@ -289,7 +292,7 @@ export const fixture = (
     scale,
     terrainDestruction: { terrain: new CanonicalTerrain(world, fixtureTerrain({ scale })), source },
     seed: 7,
-    start: 43_200,
+    start: startAt,
     ...(restore ? { restore } : {}),
     ...(start ? { startState: { def: start } } : {}),
     spawn: [5, 1, 5],
@@ -375,7 +378,8 @@ export const fixture = (
     return built;
   };
   // The generator is found off, so a fresh fixture switches it on as the player would.
-  if (!restore) {
+  // A case with no devices at all has no generator to switch on.
+  if (!restore && placements.length > 0) {
     const found = placements.find(({ type }) => type === generatorType) ?? generator;
     arrange(session.powerControl(piece(found).uid, true), 'switch the generator on');
   }

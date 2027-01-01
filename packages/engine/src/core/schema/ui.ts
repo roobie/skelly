@@ -39,6 +39,33 @@ const UiScreenTextSchema = strictObject({
   powerControl: slottedTable({ on: [], off: [] }),
   /** Whether a blow on the fence piece looked at would be shocked. */
   fence: slottedTable({ live: [], dead: [] }),
+  /** A heat source's action and state; the exact times show only on an opened piece. */
+  fire: slottedTable({
+    light: [],
+    putOut: [],
+    lit: ['gameMinutes'],
+    out: [],
+    outFuelled: ['gameMinutes'],
+    litExact: ['gameMinutes', 'gameSeconds'],
+    outExact: ['gameMinutes', 'gameSeconds'],
+  }),
+  /** A processor's opened chamber and its two actions, each with its consequence; exact times show only there. */
+  process: slottedTable({
+    fire: [],
+    abort: [],
+    fireDetail: [],
+    abortDetail: [],
+    hint: [],
+    firing: ['gameMinutes', 'gameSeconds'],
+    /** A batch on its own firebox: burning, and paused with fuel in the box or without. */
+    pausedHint: [],
+    fedFiring: ['gameMinutes', 'gameSeconds'],
+    fireOut: ['gameMinutes', 'gameSeconds'],
+    outOfFuel: ['gameMinutes', 'gameSeconds'],
+    shut: [],
+    part: ['count', 'name'],
+    charge: ['charge', 'result', 'gameMinutes', 'gameSeconds'],
+  }),
   /** A cold store's status detail, with its food rate as a share of the usual one. */
   coldStore: slottedTable({ detail: ['percent'] }),
   /** A consumer's supply, by `packages/engine/src/core/sitePower.ts`, `ConsumerSupply`. */
@@ -278,6 +305,8 @@ const UiScreenTextSchema = strictObject({
     takeApart: [],
     boardUp: [],
     cut: [],
+    fell: [],
+    dig: [],
   }),
   /**
    * The radial menu entry that gathers a held item's treatments, the centre label of its child ring, which returns to
@@ -319,6 +348,7 @@ const UiScreenTextSchema = strictObject({
     skill: ['skill', 'level', 'required'],
     station: ['station'],
     poweredStation: ['station', 'watts'],
+    heat: ['level'],
     craft: ['item'],
     repair: ['item'],
     repairName: ['item'],
@@ -546,6 +576,8 @@ const UiScreenTextSchema = strictObject({
     tabActions: [],
     tabRepair: [],
     tabTakeApart: [],
+    tabFell: [],
+    tabDig: [],
     find: [],
     findLabel: [],
     needsLabel: [],
@@ -715,6 +747,7 @@ export const UiTuningSchema = strictObject({
     cabled: Name,
     barricaded: Name,
     reserved: Name,
+    firing: Name,
     fallsOnPlayer: Name,
     fallsOnOther: Name,
     nowhereToLand: Name,

@@ -199,6 +199,7 @@ describe('core long actions', () => {
               validate: () => undefined,
               settle: () => undefined,
               resume: () => undefined,
+              continueRefusal: () => undefined,
               advance: () => false,
               remaining: () => undefined,
               finish: () => undefined,

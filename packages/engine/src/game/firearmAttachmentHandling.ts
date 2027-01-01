@@ -48,6 +48,7 @@ const availableAt = (
     case 'vehicleWork':
     case 'housing':
     case 'cable':
+    case 'process':
       return false;
     default: {
       const unhandled: never = location;

@@ -5,8 +5,13 @@ local wood = { player: 'footstep_wood' };
 local leaves = { player: 'footstep_leaves' };
 local rustle = { gentle: 'foliage_rustle', fast: 'foliage_rustle_fast' };
 local box(position, size) = { position: position, size: size };
+local fellShape(minutes, logs, sticks) = {
+  timeGameMinutes: minutes,
+  outputs: [{ item: 'log', count: logs }, { item: 'stick', count: sticks }],
+};
 
 (import 'tools/jsonnet/lib/furniture-breach.libsonnet').breaking({
+  toolQualities: [{ id: 'sawing', name: 'saw' }],
   blocks: [
     {
       id: 'tree_trunk', material: 'timber',
@@ -19,6 +24,15 @@ local box(position, size) = { position: position, size: size };
       weatherable: false,
       footsteps: wood,
       drops: { default: 'item_drop_wood' } + landings.forBlock(self.material),
+      // The tool is asked for by quality alone, so any item that saws serves.
+      fell: {
+        qualities: { sawing: 1 },
+        shapes: {
+          young: fellShape(2, 1, 2),
+          broadleaf: fellShape(6, 3, 6),
+          conifer: fellShape(5, 3, 4),
+        },
+      },
     },
     {
       id: 'tree_branch', material: 'timber',

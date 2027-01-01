@@ -16,6 +16,7 @@ import { coreMessage, coreRefusal, type Refusal } from './coreText.ts';
 import { type DestructibleHit, resolveDestructibleHit } from './destructibleHit.ts';
 import { EventQueue } from './events.ts';
 import type { FallRecord } from './fall.ts';
+import { burnGameMilliseconds, type FireState, takesAsFuel } from './heat.ts';
 import {
   baselinePart,
   type HousingOverride,
@@ -29,6 +30,7 @@ import {
   type Item,
   type ItemFactory,
   type ItemState,
+  isEmpty,
   type Placed,
   type PlacedState,
   restoreItem,
@@ -40,6 +42,7 @@ import {
 import { type Pose, rotatedSize, rotationOf, type Tip } from './orientation.ts';
 import { type Body, bodyOverlapsBlock } from './physics.ts';
 import { socketPoints, type WorldBox } from './powerInstruments.ts';
+import { chargedRecipe } from './processRules.ts';
 import type { BoardingDef, DoorLockDef, InventoryTuningDef, PartBlueprintDef } from './schema.ts';
 import { type ShapeBox, shapeBlocks } from './shapeSolid.ts';
 import { freezeSnapshot } from './snapshotData.ts';
@@ -85,6 +88,19 @@ export interface CableLead {
   readonly itemUid: number;
 }
 
+/**
+ * A fired processor's batch: its charge stays owned here, out of reach, until it finishes. It holds either the instant
+ * it finishes, or, on a piece that runs on its own firebox, how long that fire must still burn under it.
+ */
+export type ProcessState<Node> = {
+  readonly recipe: string;
+  readonly inputs: Node[];
+} & (
+  | { readonly doneAtGameMilliseconds: number; readonly leftGameMilliseconds?: undefined }
+  /** As of the fire's `atGameMilliseconds`. Once the fire has burned that long, the instant takes its place. */
+  | { readonly leftGameMilliseconds: number; readonly doneAtGameMilliseconds?: undefined }
+);
+
 export interface BlockEntity {
   readonly uid: number;
   /** Furniture id. */
@@ -114,6 +130,10 @@ export interface BlockEntity {
    */
   housing?: readonly HousingOverride<Item>[] | undefined;
   charging?: ChargingState | undefined;
+  /** Only `src/core/heat.ts` writes it. */
+  fire?: FireState | undefined;
+  /** Present while fired. Written by `src/core/processors.ts`, and by `src/core/heat.ts` as its fire burns under it. */
+  process?: ProcessState<Item> | undefined;
   /** A turret's head while it is not at rest. */
   turret?: TurretState | undefined;
   /** The cables whose first plug is in this piece. Only `BlockEntities` writes them. */
@@ -179,6 +199,8 @@ export interface BlockEntityState {
   work?: ItemState;
   housing?: HousingOverride<ItemState>[];
   charging?: ChargingState;
+  fire?: FireState;
+  process?: ProcessState<ItemState>;
   turret?: TurretState;
   cables?: LaidCable<ItemState>[];
   lead?: CableLead;
@@ -508,6 +530,23 @@ const leafState = (entity: BlockEntity): Pick<BlockEntityState, 'lock' | 'bar' |
   ...(entity.broken ? { broken: true as const } : {}),
 });
 
+const processSnapshot = (entity: BlockEntity, foodAt: number | undefined): Pick<BlockEntityState, 'process'> =>
+  entity.process
+    ? {
+        process: {
+          ...entity.process,
+          inputs: entity.process.inputs.map((item) => snapshotItem(item, foodAt) as ItemState),
+        },
+      }
+    : {};
+
+/** What runs on a piece over time. */
+const runningSnapshot = (entity: BlockEntity): Pick<BlockEntityState, 'charging' | 'fire' | 'turret'> => ({
+  ...(entity.charging ? { charging: { ...entity.charging } } : {}),
+  ...(entity.fire ? { fire: { ...entity.fire } } : {}),
+  ...(entity.turret ? { turret: { ...entity.turret } } : {}),
+});
+
 const cablesSnapshot = (entity: BlockEntity, foodAt: number | undefined): Pick<BlockEntityState, 'cables'> =>
   entity.cables === undefined
     ? {}
@@ -535,6 +574,8 @@ export class BlockEntities {
   /** The pieces that hold a cable record or the lead. */
   private readonly plugged = new Set<BlockEntity>();
   private readonly turrets = new Set<BlockEntity>();
+  private readonly heaters = new Set<BlockEntity>();
+  private readonly processors = new Set<BlockEntity>();
   liftRefusal: (entity: BlockEntity) => string | undefined = () => undefined;
   readonly registry: Registry;
   private readonly byOrigin = new Map<string, BlockEntity>();
@@ -635,9 +676,10 @@ export class BlockEntities {
     if (ownMassKg === undefined) {
       return undefined;
     }
-    const contentsKg = (entity.pockets ?? [])
-      .flat()
-      .reduce((total, { item }) => total + weightOf(this.registry, item) / 1000, 0);
+    const contentsKg = [
+      ...(entity.pockets ?? []).flat().map(({ item }) => item),
+      ...(entity.process?.inputs ?? []),
+    ].reduce((total, item) => total + weightOf(this.registry, item) / 1000, 0);
     return ownMassKg + contentsKg;
   }
 
@@ -725,12 +767,12 @@ export class BlockEntities {
         open: entity.open,
         ...leafState(entity),
         ...this.windowSnapshot(entity),
-        ...(entity.charging ? { charging: { ...entity.charging } } : {}),
-        ...(entity.turret ? { turret: { ...entity.turret } } : {}),
+        ...runningSnapshot(entity),
         ...this.pocketSnapshot(entity, foodAt),
         ...(entity.work === undefined ? {} : { work: snapshotItem(entity.work, foodAt) as ItemState }),
         ...this.housingSnapshot(entity, foodAt),
         ...cablesSnapshot(entity, foodAt),
+        ...processSnapshot(entity, foodAt),
         ...plugSnapshot(entity),
       })),
     });
@@ -809,6 +851,8 @@ export class BlockEntities {
     this.sequence.clear();
     this.plugged.clear();
     this.turrets.clear();
+    this.heaters.clear();
+    this.processors.clear();
     this.held = undefined;
     for (const entity of this.byOrigin.values()) {
       this.track(entity);
@@ -826,6 +870,12 @@ export class BlockEntities {
     this.trackCabled(entity);
     if (this.defOf(entity).turret) {
       this.turrets.add(entity);
+    }
+    if (this.defOf(entity).heatSource) {
+      this.heaters.add(entity);
+    }
+    if (this.defOf(entity).processor) {
+      this.processors.add(entity);
     }
     if (entity.carried) {
       this.held = entity;
@@ -898,6 +948,8 @@ export class BlockEntities {
       this.restoreCharging(entity, saved.charging);
     }
     this.restoreTurret(entity, saved.turret);
+    this.restoreFire(entity, saved.fire);
+    this.restoreProcess(entity, saved.process);
     if (saved.housing) {
       this.restoreHousing(entity, saved.housing);
     }
@@ -984,6 +1036,25 @@ export class BlockEntities {
   /** Every standing turret, so their step need not walk every piece. */
   turretPieces(): BlockEntity[] {
     return [...this.turrets].filter((entity) => !entity.carried);
+  }
+
+  /** Every heat source, standing or carried. */
+  heatSources(): Iterable<BlockEntity> {
+    return this.heaters;
+  }
+
+  /** Every fired processor. */
+  *processing(): Iterable<BlockEntity> {
+    for (const entity of this.processors) {
+      if (entity.process) {
+        yield entity;
+      }
+    }
+  }
+
+  /** A piece that is wrecked but still stands, its debris having had no room. */
+  ruinedStanding(entity: BlockEntity): boolean {
+    return !this.breachable(entity) && (entity.damage ?? 0) >= this.defOf(entity).breach.durability;
   }
 
   /** Every piece that holds a cable record or the lead, in the order `all` lists them. */
@@ -1317,6 +1388,51 @@ export class BlockEntities {
     }
   }
 
+  /** Its shape only: whether the finish is still ahead is the live game's to judge, and a planning copy may hold one due. */
+  private restoreProcess(entity: BlockEntity, saved: ProcessState<ItemState> | undefined): void {
+    if (!saved) {
+      return;
+    }
+    const { processor: spec, heatSource } = this.defOf(entity);
+    const { recipe, doneAtGameMilliseconds, leftGameMilliseconds } = saved;
+    const inputs = saved.inputs.map((state) => restoreItem(this.registry, state));
+    const stands = spec && entity.searched && !entity.carried && !entity.work && !entity.pockets?.[spec.pocket]?.length;
+    const charged = inputs.every((item) => !item.work && isEmpty(item));
+    if (!(stands && charged && chargedRecipe(this.registry, entity.type, inputs)?.id === recipe)) {
+      throw new Error('Invalid saved firing');
+    }
+    // A fed piece saves what it still has to burn, any other its finishing instant, and never both.
+    const time = heatSource ? leftGameMilliseconds : doneAtGameMilliseconds;
+    const other = heatSource ? doneAtGameMilliseconds : leftGameMilliseconds;
+    if (!(Number.isSafeInteger(time) && time! > 0 && other === undefined)) {
+      throw new Error('Invalid saved firing');
+    }
+    entity.process = heatSource
+      ? { recipe, leftGameMilliseconds: time!, inputs }
+      : { recipe, doneAtGameMilliseconds: time!, inputs };
+  }
+
+  private restoreFire(entity: BlockEntity, fire: FireState | undefined): void {
+    if (!fire) {
+      return;
+    }
+    const source = this.defOf(entity).heatSource;
+    const { lit, remainingGameMilliseconds: remaining, atGameMilliseconds: at } = fire;
+    const longest = source
+      ? Math.max(
+          0,
+          ...[...this.registry.items.values()]
+            .filter((def) => takesAsFuel(source, def))
+            .map((def) => burnGameMilliseconds(def.fuel!.burnTimeGameMinutes)),
+        )
+      : 0;
+    const valid = Number.isSafeInteger(remaining) && remaining > 0 && remaining <= longest;
+    if (!(valid && Number.isSafeInteger(at) && at >= 0)) {
+      throw new Error('Invalid saved fire');
+    }
+    entity.fire = { lit, remainingGameMilliseconds: remaining, atGameMilliseconds: at };
+  }
+
   private restoreTurret(entity: BlockEntity, turret: TurretState | undefined): void {
     if (!turret) {
       return;
@@ -1508,7 +1624,7 @@ export class BlockEntities {
     if (entity.carried || this.carrying()) {
       throw new Error('Already carrying a block entity');
     }
-    const refusal = this.liftRefusal(entity);
+    const refusal = this.firingRefusal(entity) ?? this.liftRefusal(entity);
     if (refusal) {
       throw new Error(refusal);
     }
@@ -1619,6 +1735,10 @@ export class BlockEntities {
    */
   removalRefusal(entity: BlockEntity): string | undefined {
     const messages = claimed(this.registry.ui, 'interface')!.furnitureMoveMessages;
+    const firing = this.firingRefusal(entity);
+    if (firing) {
+      return firing;
+    }
     if (entity.pockets?.some((grid) => grid.length > 0) || this.housingView(entity).some(({ part }) => part)) {
       return messages.holdsItems;
     }
@@ -1681,6 +1801,8 @@ export class BlockEntities {
     this.byOrigin.delete(key(...entity.origin));
     this.plugged.delete(entity);
     this.turrets.delete(entity);
+    this.heaters.delete(entity);
+    this.processors.delete(entity);
     this.uids.delete(entity.uid);
     this.sequence.delete(entity);
     this.version += 1;
@@ -2556,6 +2678,16 @@ export class BlockEntities {
       entity.work = work;
     });
     this.version += 1;
+  }
+
+  /** A fired processor stays where it stands, whole, until its batch is over. */
+  firingRefusal(entity: BlockEntity): string | undefined {
+    return entity.process ? claimed(this.registry.ui, 'interface')!.furnitureMoveMessages.firing : undefined;
+  }
+
+  /** Why no world job may lie on this piece: a save holds no piece with both a job and a firing. */
+  jobRefusal(entity: BlockEntity, asking?: Item): string | undefined {
+    return this.firingRefusal(entity) ?? this.useRefusal(entity, asking);
   }
 
   /**

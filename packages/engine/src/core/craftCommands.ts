@@ -1,5 +1,6 @@
 // Craft intents revalidate live ownership; views never execute a previously displayed plan.
 import type { BlockEntity } from './blockEntities.ts';
+import type { CellDisassemblyPlan, CellWorkReview } from './cellWork.ts';
 import { type CraftCharacter, dominantSide } from './character.ts';
 import { blockId, type ItemDef, type RecipeDef, type Registry, repairTargetName } from './content.ts';
 import type { Vec3 } from './coords.ts';
@@ -14,6 +15,7 @@ import {
   toolSkillStatus,
 } from './crafting.ts';
 import { cellRepairRefusal, cellTakeApartRefusal, entityRepairRefusal, placementRefusal } from './craftWork.ts';
+import { type DigWork, digWork } from './digging.ts';
 import {
   type PieceDisassemblyPlan,
   pieceRecoveryWork,
@@ -24,6 +26,7 @@ import {
   recoveryQualityRefusal,
   recoveryQualityStatus,
 } from './disassembly.ts';
+import { type FellWork, fellQualityLevels, fellWork, pinTools } from './felling.ts';
 import type { HandlingQueue } from './handling.ts';
 import { housingBlueprint } from './housing.ts';
 import type { Inventory, Plan } from './inventory.ts';
@@ -47,7 +50,7 @@ import {
 } from './partService.ts';
 import type { ReachSnapshot } from './reach.ts';
 import { recipeSkillLevel } from './recipeSkills.ts';
-import { type CellDisassemblyPlan, type RubbleClearWork, rubbleClearWork } from './rubble.ts';
+import { type RubbleClearWork, rubbleClearWork } from './rubble.ts';
 import type { Simulation } from './sim.ts';
 import {
   copyWorldDestination,
@@ -91,7 +94,13 @@ export const jobName = (registry: Registry, work: NonNullable<Item['work']>): st
         ? registry.furniture.get(work.furniture)!.name
         : registry.boardings.get(work.boarding)!.name;
     case 'cellDisassembly':
-      return registry.blocks[registry.blockIds.get(work.block)!]!.name;
+      if (work.target.kind === 'fell') {
+        return coreLabel(registry, 'fellingTree');
+      }
+      {
+        const { name } = registry.blocks[registry.blockIds.get(work.target.block)!]!;
+        return work.target.kind === 'dig' ? coreLabel(registry, 'diggingGround', { item: name.toLowerCase() }) : name;
+      }
     case 'partService':
       return partServiceName(registry, work);
     default:
@@ -251,11 +260,14 @@ export class CraftCommands {
   }
   preview(recipeId: string, prefer?: CraftPreference, sources?: CraftSources): CraftResult | undefined {
     const recipe = this.inventory.registry.recipes.get(recipeId);
-    return recipe && !recipe.activation
+    return recipe && !(recipe.activation || recipe.kind === 'process')
       ? planCraft(recipe, this.reach(), this.character, { prefer, sources })
       : undefined;
   }
   start(recipeId: string, prefer?: CraftPreference, sources?: CraftSources): ActionRefusal | undefined {
+    // Every command that acts settles first, since what a due batch made may be among the sources it chooses or the
+    // things it judges. A preview changes nothing, so it does not.
+    this.inventory.settleProcesses();
     const reason = this.startReason();
     if (reason) {
       return reason;
@@ -342,6 +354,7 @@ export class CraftCommands {
     prefer?: CraftPreference,
     sources?: CraftSources,
   ): ActionRefusal | undefined {
+    this.inventory.settleProcesses();
     const refusal = this.startReason();
     if (refusal) {
       return refusal;
@@ -400,6 +413,7 @@ export class CraftCommands {
     prefer?: CraftPreference,
     sources?: CraftSources,
   ): ActionRefusal | undefined {
+    this.inventory.settleProcesses();
     const reason = this.previewEntityRepair(recipeId, entityUid, prefer, sources).refusal;
     if (reason) {
       return reason;
@@ -469,6 +483,7 @@ export class CraftCommands {
     expected: Readonly<{ epoch: number }>,
     { prefer, sources }: { prefer?: CraftPreference; sources?: CraftSources | undefined } = {},
   ): ActionRefusal | undefined {
+    this.inventory.settleProcesses();
     if (this.inventory.cellRepair?.state(cell)?.epoch !== expected.epoch) {
       return { ...coreRefusal(this.inventory.registry, 'repairTargetGone'), cells: [[...cell]] };
     }
@@ -524,6 +539,7 @@ export class CraftCommands {
     };
   }
   takeApartEntity(entityUid: number): ActionRefusal | undefined {
+    this.inventory.settleProcesses();
     const { plan, refusal } = this.previewTakeApartEntity(entityUid);
     if (refusal || !plan) {
       return refusal;
@@ -532,7 +548,7 @@ export class CraftCommands {
   }
   /** What clearing a rubble cell would give now, with why it can't start; a job's start pins the cell's episode. */
   previewTakeApartCell(cell: Vec3): {
-    identity: Readonly<{ block: string; epoch: number }> | undefined;
+    identity: CellWorkReview | undefined;
     work: (RubbleClearWork & { block: string }) | undefined;
     refusal: ActionRefusal | undefined;
   } {
@@ -547,8 +563,9 @@ export class CraftCommands {
       };
     }
     const { craft } = this.sim.actions;
+    const review = rubble?.review(cell);
     return {
-      identity: rubble?.review(cell),
+      identity: review && { kind: 'rubble', ...review },
       work: { block, ...work },
       refusal:
         this.startReason() ??
@@ -556,7 +573,140 @@ export class CraftCommands {
         (craft ? undefined : 'Missing craft action owner'),
     };
   }
-  takeApartCell(cell: Vec3, expected: Readonly<{ block: string; epoch: number }>): ActionRefusal | undefined {
+  /**
+   * What felling the tree at a trunk cell would take and give now, with why it can't start. It proves the whole tree
+   * may come down, so ask it when a review opens, never each frame.
+   */
+  previewFellCell(cell: Vec3): {
+    identity: Extract<CellWorkReview, { kind: 'fell' }> | undefined;
+    work: (FellWork & { block: string }) | undefined;
+    qualities: ReturnType<typeof fellQualityLevels>;
+    refusal: ActionRefusal | undefined;
+  } {
+    const { registry, felling } = this.inventory;
+    const found = felling?.identify(cell) ?? coreRefusal(registry, 'fellNotTree');
+    const work = 'tree' in found ? fellWork(registry, found.block, found.tree.tree.shape) : undefined;
+    if (!('tree' in found && work)) {
+      const refusal = 'tree' in found ? coreRefusal(registry, 'fellNotTree') : found;
+      return { identity: undefined, work: undefined, qualities: [], refusal: { ...refusal, cells: [[...cell]] } };
+    }
+    const { tree, block } = found;
+    const { origin, shape } = tree.tree;
+    const snapshot = this.reach();
+    const tools = pinTools(registry, work.qualities, snapshot);
+    const { craft } = this.sim.actions;
+    return {
+      identity: { kind: 'fell', block, epoch: 0, origin: [...origin] as Vec3, shape },
+      work: { block, ...work },
+      qualities: fellQualityLevels(registry, work.qualities, snapshot),
+      refusal:
+        this.startReason() ??
+        (Array.isArray(tools) ? undefined : tools) ??
+        (this.inventory.canReachCell(cell) ? undefined : coreRefusal(registry, 'outOfReach')) ??
+        felling!.obstruction(tree, work.outputs) ??
+        (craft ? undefined : 'Missing craft action owner'),
+    };
+  }
+  private fellCell(cell: Vec3, expected: Extract<CellWorkReview, { kind: 'fell' }>): ActionRefusal | undefined {
+    const { registry, felling } = this.inventory;
+    const found = felling?.identify(cell) ?? coreRefusal(registry, 'fellNotTree');
+    if (!('tree' in found)) {
+      return found;
+    }
+    const { tree, block } = found;
+    const { origin, shape } = tree.tree;
+    if (
+      block !== expected.block ||
+      shape !== expected.shape ||
+      !origin.every((value, axis) => value === expected.origin[axis])
+    ) {
+      return coreRefusal(registry, 'treeChanged');
+    }
+    const refusal = this.startReason();
+    if (refusal) {
+      return refusal;
+    }
+    const work = fellWork(registry, block, shape);
+    if (!work) {
+      return coreRefusal(registry, 'fellNotTree');
+    }
+    const tools = pinTools(registry, work.qualities, this.reach());
+    if (!Array.isArray(tools)) {
+      return tools;
+    }
+    const target = {
+      kind: 'fell' as const,
+      cell: [...cell] as Vec3,
+      block,
+      epoch: 0,
+      origin: [...origin] as Vec3,
+      shape,
+      tools,
+    };
+    return this.sim.actions.beginCraft({
+      kind: 'cellDisassembly',
+      target,
+      outputs: work.outputs,
+      timeGameMinutes: work.timeGameMinutes,
+    });
+  }
+  /** What digging the deposit at a cell would take and give now, with why it can't start. */
+  previewDigCell(cell: Vec3): {
+    identity: Extract<CellWorkReview, { kind: 'dig' }> | undefined;
+    work: (DigWork & { block: string }) | undefined;
+    refusal: ActionRefusal | undefined;
+  } {
+    const { registry, digging } = this.inventory;
+    const found = digging?.identify(cell) ?? coreRefusal(registry, 'digNotGround');
+    const work = 'block' in found ? digWork(registry, found.block) : undefined;
+    if (!('block' in found && work)) {
+      const refusal = 'block' in found ? coreRefusal(registry, 'digNotGround') : found;
+      return { identity: undefined, work: undefined, refusal: { ...refusal, cells: [[...cell]] } };
+    }
+    const { block } = found;
+    const { craft } = this.sim.actions;
+    return {
+      identity: { kind: 'dig', block, epoch: 0 },
+      work: { block, ...work },
+      refusal:
+        this.startReason() ??
+        (this.inventory.canReachCell(cell) ? undefined : coreRefusal(registry, 'outOfReach')) ??
+        digging!.obstruction(cell, work.outputs) ??
+        (craft ? undefined : 'Missing craft action owner'),
+    };
+  }
+  private digCell(cell: Vec3, expected: Extract<CellWorkReview, { kind: 'dig' }>): ActionRefusal | undefined {
+    const { registry, digging } = this.inventory;
+    const found = digging?.identify(cell) ?? coreRefusal(registry, 'digNotGround');
+    if (!('block' in found)) {
+      return found;
+    }
+    if (found.block !== expected.block) {
+      return coreRefusal(registry, 'digChanged');
+    }
+    const refusal = this.startReason();
+    if (refusal) {
+      return refusal;
+    }
+    const work = digWork(registry, found.block);
+    if (!work) {
+      return coreRefusal(registry, 'digNotGround');
+    }
+    return this.sim.actions.beginCraft({
+      kind: 'cellDisassembly',
+      target: { kind: 'dig', cell: [...cell] as Vec3, block: found.block, epoch: 0 },
+      outputs: work.outputs,
+      timeGameMinutes: work.timeGameMinutes,
+    });
+  }
+  takeApartCell(cell: Vec3, expected: CellWorkReview): ActionRefusal | undefined {
+    this.inventory.settleProcesses();
+    if (expected.kind === 'fell') {
+      return this.fellCell(cell, expected);
+    }
+    if (expected.kind === 'dig') {
+      return this.digCell(cell, expected);
+    }
     const identity = this.inventory.rubble?.review(cell);
     if (identity?.block !== expected.block || identity.epoch !== expected.epoch) {
       return coreRefusal(this.inventory.registry, 'rubbleGone');
@@ -575,9 +725,7 @@ export class CraftCommands {
     }
     const plan: CellDisassemblyPlan = {
       kind: 'cellDisassembly',
-      cell: [...cell],
-      block: identity.block,
-      epoch: pinned.epoch,
+      target: { kind: 'rubble', cell: [...cell] as Vec3, block: identity.block, epoch: pinned.epoch },
       outputs: work.outputs.map((output) => ({ ...output })),
       timeGameMinutes: work.timeGameMinutes,
     };
@@ -672,6 +820,7 @@ export class CraftCommands {
     return planned && this.judgedOption(planned);
   }
   servicePart(request: PartServiceRequest): ActionRefusal | undefined {
+    this.inventory.settleProcesses();
     const planned = this.servicePlan(request);
     if (!planned) {
       return coreMessage(this.inventory.registry, 'gone');
@@ -938,6 +1087,7 @@ export class CraftCommands {
     return item.work ? this.existingWorkOptions(uid, item) : this.disassemblyOption(item, choices);
   }
   act(uid: number, operation: WorkOperation, choices: RecoveryChoices = {}): ActionRefusal | undefined {
+    this.inventory.settleProcesses();
     const option = this.options(uid, choices).find((candidate) => candidate.operation === operation);
     if (!option) {
       return coreMessage(this.inventory.registry, 'gone');
