@@ -27,7 +27,8 @@ There are two kinds, told apart by whether the piece is also a heat source:
   no two recipes of one processor share a charge.
 - **Inert material in and out.** A charge is out of every ordinary walker's reach for the whole firing,
   so it may hold nothing, run on its own or change with time. An output is made with no world around it,
-  however late the finish is noticed, so it is held to the same rule.
+  however late the finish is noticed, so it is held to the same rule. A vessel is therefore never taken
+  or given by a processor: one of fired clay is a hand recipe made over a heat source.
 - **Heat from its own firebox only.** A fed recipe states a level its processor's heat source reaches; a
   self-burning one states none. A stove beside the piece never counts.
 - **No hands.** A process takes no tool, workstation or practice, and no hand-crafting path starts one.
