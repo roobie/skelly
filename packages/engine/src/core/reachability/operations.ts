@@ -40,6 +40,7 @@ import {
 } from '../skillTraining.ts';
 import { fillsWith } from '../terrainFill.ts';
 import { gameSecondsToMinutes } from '../time.ts';
+import { TREE_SHAPES } from '../treeShapes.ts';
 import { isAblated } from './bounds.ts';
 import { gapRepairOpportunityEffects, type RepairOppEffects, safeRepairCeiling } from './condition.ts';
 import {
@@ -59,6 +60,7 @@ import {
   placedStock,
   type Requirement,
   repairOpportunityStock,
+  treeKind,
   ZERO_INCLUSIVE,
   ZERO_STRICT,
 } from './contract.ts';
@@ -1079,6 +1081,30 @@ const buildFuelBurnOps = (registry: Registry): Operation[] =>
         ];
   });
 
+/** Felling takes a planted tree, never a block of wood, which content also builds with. */
+const buildFellOps = (
+  registry: Registry,
+  { id, fell }: NonNullable<Registry['blocks'][number]>,
+  fittedIndex?: FittedItemIndex,
+): Operation[] =>
+  fell
+    ? TREE_SHAPES.map((shape) =>
+        makeOp({
+          id: `fell:${id}:${shape}`,
+          kind: 'fell',
+          origin: originOf('blocks', id),
+          source: `block:${id}`,
+          requires: Object.entries(fell.qualities).map(
+            ([quality, level]): AtomicRequirement => ({ kind: 'quality', quality, level, via: 'handheld' }),
+          ),
+          consumes: [treeKind(), treeKind(shape)].map((kind) => ({
+            alternatives: [{ stock: { dim: 'harvest', kind }, amount: ONE_RAT }],
+          })),
+          mints: fell.shapes[shape].outputs.flatMap(({ item, count }) => mintItems(registry, item, count, fittedIndex)),
+        }),
+      )
+    : [];
+
 const buildOpsForBlock = (
   registry: Registry,
   block: NonNullable<Registry['blocks'][number]>,
@@ -1095,6 +1121,7 @@ const buildOpsForBlock = (
   const blockStock = placedStock(source);
   const consumes: OperationGroup[] = [{ alternatives: [{ stock: blockStock, amount: ONE_RAT }] }];
 
+  ops.push(...buildFellOps(registry, block, fittedIndex));
   const clearWork = rubbleClearWork(registry, block.id);
   if (clearWork?.outputs.length) {
     ops.push(

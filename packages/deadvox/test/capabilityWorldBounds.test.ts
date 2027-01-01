@@ -1,4 +1,5 @@
 import type { FurnitureDef, ItemDef, Registry } from '@skelly/engine/content';
+import { claimed } from '@skelly/engine/internal/core/capabilities.ts';
 import { ONE_RAT } from '@skelly/engine/internal/core/exactLinear.ts';
 import { addEventRuleActorBounds, addWaveActorBounds } from '@skelly/engine/internal/core/reachability/actorBounds.ts';
 import {
@@ -24,7 +25,8 @@ import {
   resolveStartBlockAtCell,
 } from '@skelly/engine/internal/core/reachability/siteFold.ts';
 import type { ComposedSiteDef } from '@skelly/engine/internal/core/schema/scenarios.ts';
-import { gameHours, gameMinutes, simSeconds } from '@skelly/engine/internal/core/time.ts';
+import { sitePalette } from '@skelly/engine/internal/core/sitePalette.ts';
+import { gameHours, gameMinutes, gameSeconds, simSeconds } from '@skelly/engine/internal/core/time.ts';
 import { describe, expect, it } from 'vitest';
 import { baseRegistry } from './baseRegistry.ts';
 
@@ -433,6 +435,70 @@ describe('capability world-source upper bounds', () => {
     expect(closure.admittedOps.has('blockBurn:fx_burnable_override')).toBe(true);
     expect(closure.admittedOps.has('rubbleClear:fx_override_remnant')).toBe(false);
     expect(closure.presentItems.has('fx_special_ash')).toBe(false);
+  });
+
+  const logs = { young: 'fx_young_log', broadleaf: 'fx_broad_log', conifer: 'fx_conifer_log' };
+
+  /** A bare layout whose only trees are open ground's, and felling that pays one item per shape. */
+  const fellingFixture = (openDensity: number) => {
+    const reg = baseRegistry();
+    reg.recipes.clear();
+    for (const id of Object.values(logs)) {
+      addItem(reg, id);
+    }
+    addItem(reg, 'fx_saw', { tool: { qualities: { sawing: 1 } } });
+    const tuning = claimed(reg.siteGeneration, 'authoredSite')!;
+    reg.siteGeneration.set(tuning.id, {
+      ...tuning,
+      vegetation: { ...tuning.vegetation, openDensity, openTreeMix: ['young', 'broadleaf'] },
+    });
+    const trunk = reg.blocks[sitePalette(reg).trees.trunk]!;
+    const pays = (item: string) => ({ timeGameMinutes: gameSeconds(1), outputs: [{ item, count: 1 }] });
+    trunk.fell = {
+      qualities: { sawing: 1 },
+      shapes: { young: pays(logs.young), broadleaf: pays(logs.broadleaf), conifer: pays(logs.conifer) },
+    };
+    const sample = structuredClone(reg.layouts.values().next().value!);
+    reg.layouts.set('fx_open_ground', {
+      ...sample,
+      id: 'fx_open_ground',
+      buildings: [],
+      tracks: [],
+      paving: [],
+      vehicles: [],
+      actors: [],
+      hordes: [],
+      showroom: undefined,
+      population: undefined,
+      woodlands: [],
+      cover: undefined,
+    });
+    const { bounds } = foldSiteBounds(reg, 'fx_open_ground');
+    addItemToBounds(bounds, { type: 'fx_saw', count: 1, origin: 'fixture' });
+    const closure = computeClosure(buildWorldClosureInput({ registry: reg, bounds }));
+    const reaches = (...demands: (readonly [string, bigint])[]) =>
+      closure.queryGoal({
+        directDemands: demands.map(([item, num]) => ({
+          stock: itemStock(item, ZERO_INCLUSIVE),
+          amount: { num, den: 1n },
+        })),
+        groups: [],
+        requiredLevels: {},
+      }).kind === 'feasible';
+    return { trees: BigInt(bounds.trees.get('tree') ?? 0), reaches };
+  };
+
+  it('reaches felled wood only where something is planted, open ground counting as planted', () => {
+    expect(fellingFixture(0).reaches([logs.young, 1n])).toBe(false);
+    const open = fellingFixture(0.5);
+    expect(open.reaches([logs.young, 1n])).toBe(true);
+    expect(open.reaches([logs.conifer, 1n])).toBe(false);
+  });
+
+  it('shares one stock of trees between the shapes, never one each', () => {
+    const { trees, reaches } = fellingFixture(0.5);
+    expect(reaches([logs.young, trees])).toBe(true);
+    expect(reaches([logs.young, trees], [logs.broadleaf, 1n])).toBe(false);
   });
 
   it('preserves exact BigInt counts above MAX_SAFE_INTEGER and reports overflow as reachability-internal (Finding 6)', () => {

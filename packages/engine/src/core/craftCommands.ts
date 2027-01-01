@@ -25,6 +25,7 @@ import {
   recoveryQualityRefusal,
   recoveryQualityStatus,
 } from './disassembly.ts';
+import { type FellWork, fellWork, pinTools } from './felling.ts';
 import type { HandlingQueue } from './handling.ts';
 import { housingBlueprint } from './housing.ts';
 import type { Inventory, Plan } from './inventory.ts';
@@ -565,8 +566,85 @@ export class CraftCommands {
         (craft ? undefined : 'Missing craft action owner'),
     };
   }
+  /**
+   * What felling the tree at a trunk cell would take and give now, with why it can't start. It proves the whole tree
+   * may come down, so ask it when a review opens, never each frame.
+   */
+  previewFellCell(cell: Vec3): {
+    identity: Extract<CellWorkReview, { kind: 'fell' }> | undefined;
+    work: (FellWork & { block: string }) | undefined;
+    refusal: ActionRefusal | undefined;
+  } {
+    const { registry, felling } = this.inventory;
+    const found = felling?.identify(cell) ?? coreRefusal(registry, 'fellNotTree');
+    const work = 'tree' in found ? fellWork(registry, found.block, found.tree.tree.shape) : undefined;
+    if (!('tree' in found && work)) {
+      const refusal = 'tree' in found ? coreRefusal(registry, 'fellNotTree') : found;
+      return { identity: undefined, work: undefined, refusal: { ...refusal, cells: [[...cell]] } };
+    }
+    const { tree, block } = found;
+    const { origin, shape } = tree.tree;
+    const tools = pinTools(registry, work.qualities, this.reach());
+    const { craft } = this.sim.actions;
+    return {
+      identity: { kind: 'fell', block, epoch: 0, origin: [...origin] as Vec3, shape },
+      work: { block, ...work },
+      refusal:
+        this.startReason() ??
+        (Array.isArray(tools) ? undefined : tools) ??
+        (this.inventory.canReachCell(cell) ? undefined : coreRefusal(registry, 'outOfReach')) ??
+        felling!.obstruction(tree, work.outputs) ??
+        (craft ? undefined : 'Missing craft action owner'),
+    };
+  }
+  private fellCell(cell: Vec3, expected: Extract<CellWorkReview, { kind: 'fell' }>): ActionRefusal | undefined {
+    const { registry, felling } = this.inventory;
+    const found = felling?.identify(cell) ?? coreRefusal(registry, 'fellNotTree');
+    if (!('tree' in found)) {
+      return found;
+    }
+    const { tree, block } = found;
+    const { origin, shape } = tree.tree;
+    if (
+      block !== expected.block ||
+      shape !== expected.shape ||
+      !origin.every((value, axis) => value === expected.origin[axis])
+    ) {
+      return coreRefusal(registry, 'treeChanged');
+    }
+    const refusal = this.startReason();
+    if (refusal) {
+      return refusal;
+    }
+    const work = fellWork(registry, block, shape);
+    if (!work) {
+      return coreRefusal(registry, 'fellNotTree');
+    }
+    const tools = pinTools(registry, work.qualities, this.reach());
+    if (!Array.isArray(tools)) {
+      return tools;
+    }
+    const target = {
+      kind: 'fell' as const,
+      cell: [...cell] as Vec3,
+      block,
+      epoch: 0,
+      origin: [...origin] as Vec3,
+      shape,
+      tools,
+    };
+    return this.sim.actions.beginCraft({
+      kind: 'cellDisassembly',
+      target,
+      outputs: work.outputs,
+      timeGameMinutes: work.timeGameMinutes,
+    });
+  }
   takeApartCell(cell: Vec3, expected: CellWorkReview): ActionRefusal | undefined {
     this.inventory.settleProcesses();
+    if (expected.kind === 'fell') {
+      return this.fellCell(cell, expected);
+    }
     const identity = this.inventory.rubble?.review(cell);
     if (identity?.block !== expected.block || identity.epoch !== expected.epoch) {
       return coreRefusal(this.inventory.registry, 'rubbleGone');

@@ -33,6 +33,7 @@ import type { SaveSnapshot } from './saveState.ts';
 import { assertScenarioRun } from './scenarioRun.ts';
 import { SKILL_LEVEL_LEGENDARY, SKILL_LEVEL_MIN } from './skillLevels.ts';
 import { freezeSnapshot } from './snapshotData.ts';
+import { TREE_SHAPES } from './treeShapes.ts';
 import { assertSavedVehicleState, type SavedVehiclesState } from './vehicleInstances.ts';
 import { applyPose } from './vehiclePose.ts';
 import type { SavedChunk, SavedColumn } from './world.ts';
@@ -658,6 +659,15 @@ const workSchemas = {
         cell: tuple(safeInt, safeInt, safeInt),
         block: str({ id: true }),
         epoch: positiveInt,
+      }),
+      obj({
+        kind: enumeration(['fell']),
+        cell: tuple(safeInt, safeInt, safeInt),
+        block: str({ id: true }),
+        epoch: enumeration([0]),
+        origin: tuple(safeInt, safeInt, safeInt),
+        shape: enumeration(TREE_SHAPES),
+        tools: arr(obj({ quality: str({ id: true }), level: positiveInt, uid: positiveInt })),
       }),
     ),
     outputs: arr(obj({ item: str({ id: true }), count: positiveInt })),

@@ -19,6 +19,7 @@ import {
 } from 'valibot';
 import { footstepSoundId } from '../footsteps.ts';
 import { MELEE_MOTIONS } from '../meleeMotion.ts';
+import { TREE_SHAPES, type TreeShape } from '../treeShapes.ts';
 import { BlowSoundsSchema } from './blowSounds.ts';
 import { capabilityField } from './capability.ts';
 import {
@@ -31,6 +32,7 @@ import {
   Positive,
   PositiveGameMinutes,
   PositiveRealSeconds,
+  QualityLevel,
   SimRate,
 } from './primitives.ts';
 
@@ -118,6 +120,20 @@ const CrackPatternSchema = pipe(
 );
 
 const BlockYieldSchema = strictObject({ item: Id, count: pipe(Count, minValue(1)) });
+const FellShapeSchema = strictObject({
+  timeGameMinutes: PositiveGameMinutes,
+  outputs: pipe(array(BlockYieldSchema), minLength(1)),
+});
+const FellSchema = strictObject({
+  /** Every quality is needed, each from a handheld; none means bare hands. */
+  qualities: record(Id, QualityLevel),
+  shapes: strictObject(
+    Object.fromEntries(TREE_SHAPES.map((shape) => [shape, FellShapeSchema])) as Record<
+      TreeShape,
+      typeof FellShapeSchema
+    >,
+  ),
+});
 const FallResultSchema = union([
   strictObject({ block: Id }),
   strictObject({ yields: pipe(array(BlockYieldSchema), minLength(1)) }),
@@ -291,6 +307,8 @@ export const BlockSchema = strictObject({
   siegeLeg: optional(strictObject({ durability: Positive })),
   /** A tree's part: a trunk that carries canopy refuses a blow, so felling stays a separate system. */
   tree: optional(picklist(['trunk', 'canopy'])),
+  /** What felling a standing tree from this trunk asks and pays, by the shape that was planted. */
+  fell: optional(FellSchema),
   /** Four-colour palette read only by the `camo` surface pattern. */
   patternPalette: optional(tuple([Color, Color, Color, Color])),
   /** Washout amount in [0, 1], read only by the `camo` surface pattern. */

@@ -2,6 +2,7 @@
 
 import type { Rational } from '../exactLinear.ts';
 import type { RegistryReadMemo } from '../registryReads.ts';
+import type { TreeShape } from '../treeShapes.ts';
 
 export interface Threshold {
   readonly value: number;
@@ -82,6 +83,9 @@ export const repairOpportunityStock = (
   target,
   recipe,
 });
+
+/** A standing tree the world planted: one stock shared by every shape, and one per shape it may be. */
+export const treeKind = (shape?: TreeShape): string => (shape ? `tree:${shape}` : 'tree');
 
 /** The operation that burns fuel in a heat source, admitted only where one can be made to burn. */
 export const fuelBurnOpId = (furniture: string): string => `fuelBurn:${furniture}`;
@@ -206,6 +210,7 @@ export type OperationKind =
   | 'furnitureRuin'
   | 'boardingRemove'
   | 'rubbleClear'
+  | 'fell'
   | 'blockBreak'
   | 'blockBurn'
   | 'unpack'

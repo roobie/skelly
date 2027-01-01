@@ -2,13 +2,15 @@
 
 import type { BlockEntity } from './blockEntities.ts';
 import { claimed } from './capabilities.ts';
-import type { CellDisassemblyPlan } from './cellWork.ts';
+import type { CellDisassemblyPlan, FellTarget, RubbleTarget } from './cellWork.ts';
 import { type Character, dominantSide, offSide } from './character.ts';
+import { compareCodeUnits } from './codeUnitOrder.ts';
 import { spendConsumable } from './consumableSlot.ts';
 import type { RecipeDef } from './content.ts';
 import type { Vec3 } from './coords.ts';
 import { type ActionRefusal, coreMessage, coreRefusal, type Refusal, RefusalError } from './coreText.ts';
 import { admissionRefusal, craftFuel, usableStations, type WorkPlan } from './crafting.ts';
+import type { DisassemblyOutput } from './disassembly.ts';
 import {
   type DisassemblyPlan,
   pieceRecoveryWork,
@@ -18,6 +20,7 @@ import {
   sameDisassemblyOutputs,
   samePieceDisassembly,
 } from './disassembly.ts';
+import { fellWork, pinnedToolRefusal } from './felling.ts';
 import { type Inventory, keptByVersion, validateWorkItem } from './inventory.ts';
 import { type Item, repairCeiling } from './items.ts';
 import { type CraftActionHooks, type CraftRepair, workedTo } from './longAction.ts';
@@ -28,6 +31,7 @@ import { recipeSkillRequirements } from './recipeSkills.ts';
 import { rubbleClearWork } from './rubble.ts';
 import { craftingActivityTier } from './skillTraining.ts';
 import { gameSecondsToMinutes } from './time.ts';
+import type { StandingTree } from './treeHarvest.ts';
 import { validWorldDestination, type WorldDestination } from './worldDestination.ts';
 
 export const placementRefusal = (
@@ -112,12 +116,69 @@ export const cellTakeApartRefusal = (
     ? undefined
     : { ...coreRefusal(inventory.registry, 'outOfReach'), cells: [target.cell] });
 
+/** Why the player can't be working at a fell job's cell with the tools it started with. */
+const fellHandRefusal = (inventory: Inventory, target: FellTarget, snapshot: ReachSnapshot): Refusal | undefined =>
+  (inventory.buried() ? coreRefusal(inventory.registry, 'handsBusy') : undefined) ??
+  (inventory.felling ? undefined : coreRefusal(inventory.registry, 'fellNotTree')) ??
+  (inventory.canReachCell(target.cell)
+    ? undefined
+    : { ...coreRefusal(inventory.registry, 'outOfReach'), cells: [target.cell] }) ??
+  pinnedToolRefusal(inventory.registry, target.tools, snapshot);
+
+/** The tree a fell job would take down now, having proven it may; dear, so never asked of a running job. */
+const fellProof = (
+  inventory: Inventory,
+  target: FellTarget,
+  outputs: readonly DisassemblyOutput[],
+  snapshot: ReachSnapshot,
+): StandingTree | Refusal => {
+  const blocked = fellHandRefusal(inventory, target, snapshot);
+  if (blocked) {
+    return blocked;
+  }
+  const felling = inventory.felling!;
+  const tree = felling.standing(target);
+  return 'tree' in tree ? (felling.obstruction(tree, outputs) ?? tree) : tree;
+};
+
+/** The facts of a fell plan, asked again of content, the reach and the world, since a plan may be stale. */
+const fellAdmission = (
+  inventory: Inventory,
+  target: FellTarget,
+  plan: CellDisassemblyPlan,
+  snapshot: ReachSnapshot,
+): ActionRefusal | undefined => {
+  const work = fellWork(inventory.registry, target.block, target.shape);
+  const asked = (tools: readonly { quality: string; level: number }[]) =>
+    tools
+      .map(({ quality, level }) => `${quality}:${level}`)
+      .sort(compareCodeUnits)
+      .join();
+  if (
+    !work ||
+    work.timeGameMinutes !== plan.timeGameMinutes ||
+    !sameDisassemblyOutputs(work.outputs, plan.outputs) ||
+    asked(work.qualities) !== asked(target.tools)
+  ) {
+    return coreMessage(inventory.registry, 'yieldChanged');
+  }
+  const proof = fellProof(inventory, target, plan.outputs, snapshot);
+  return 'tree' in proof ? undefined : proof;
+};
+
 /**
  * Ownership only: the cell holds no work item, so the world's episode and reach gate the job, and the yield
  * must still match what the standing block's content gives.
  */
-const cellDisassemblyAdmission = (inventory: Inventory, plan: CellDisassemblyPlan): ActionRefusal | undefined => {
+const cellDisassemblyAdmission = (
+  inventory: Inventory,
+  plan: CellDisassemblyPlan,
+  snapshot: ReachSnapshot,
+): ActionRefusal | undefined => {
   const { target } = plan;
+  if (target.kind === 'fell') {
+    return fellAdmission(inventory, target, plan, snapshot);
+  }
   const standing = inventory.rubble?.standing(target.cell);
   const current = standing ? rubbleClearWork(inventory.registry, standing) : undefined;
   return (
@@ -143,7 +204,7 @@ const releaseCellClear = (
   },
 ): void => {
   const blocked =
-    cellTakeApartRefusal(inventory, work.target) ??
+    cellTakeApartRefusal(inventory, work.target as RubbleTarget) ??
     (release.clear ? undefined : 'No rubble owner for a cell taken apart');
   if (blocked) {
     if (typeof blocked === 'string') {
@@ -156,6 +217,24 @@ const releaseCellClear = (
     calendar: release.calendar(),
     ...(release.clear ? { clearRubble: release.clear } : {}),
   });
+};
+
+/**
+ * Pays a finished fell job through the protected removal alone, then discards the work item without releasing its
+ * outputs a second time; a refusal keeps the job, whole, in hand.
+ */
+const releaseFell = (
+  inventory: Inventory,
+  item: Item,
+  { target, outputs }: { target: FellTarget; outputs: readonly DisassemblyOutput[] },
+  snapshot: ReachSnapshot,
+): void => {
+  const proof = fellProof(inventory, target, outputs, snapshot);
+  const refusal = 'tree' in proof ? inventory.felling!.fell(proof, outputs) : proof;
+  if (refusal) {
+    throw new RefusalError(refusal);
+  }
+  inventory.consumeWork(item);
 };
 
 const repairTargetRefusal = (inventory: Inventory, item: Item, reach: ReachSnapshot): ActionRefusal | undefined => {
@@ -502,10 +581,13 @@ const finishFuelledWork = (
   return refusal;
 };
 
-const worldWorkRefusal = (inventory: Inventory, item: Item): Refusal | undefined => {
+const worldWorkRefusal = (inventory: Inventory, item: Item, snapshot: ReachSnapshot): Refusal | undefined => {
   const work = item.work!;
   if (work.kind === 'cellDisassembly') {
-    return cellTakeApartRefusal(inventory, work.target);
+    const { target } = work;
+    return target.kind === 'fell'
+      ? (fellHandRefusal(inventory, target, snapshot) ?? inventory.felling!.stillStanding(target))
+      : cellTakeApartRefusal(inventory, target);
   }
   return work.kind === 'craft' ? placementRefusal(inventory, work.recipe, work.destination, item) : undefined;
 };
@@ -519,7 +601,7 @@ const heldWorkRefusal = (
 ): ActionRefusal | undefined => {
   const work = item.work!;
   return (
-    worldWorkRefusal(inventory, item) ??
+    worldWorkRefusal(inventory, item, snapshot) ??
     repairTargetRefusal(inventory, item, snapshot) ??
     disassemblyToolRefusal(inventory, work, snapshot) ??
     (work.kind === 'craft' ? craftWorkRefusal(inventory, work, snapshot, character) : undefined)
@@ -605,7 +687,7 @@ export const craftActionHooks = (
         );
       }
       if (plan.kind === 'cellDisassembly') {
-        return cellDisassemblyAdmission(inventory, plan);
+        return cellDisassemblyAdmission(inventory, plan, snapshot);
       }
       if (plan.kind === 'partService') {
         return partJobRefusal(inventory, parts, plan, { snapshot, character, judged });
@@ -626,6 +708,14 @@ export const craftActionHooks = (
         work.machine = other.entity.uid;
         inventory.version += 1;
       }
+    },
+    continueRefusal: (uid) => {
+      const work = inventory.itemByUid(uid)?.work;
+      if (work?.kind !== 'cellDisassembly' || work.target.kind !== 'fell') {
+        return;
+      }
+      const proof = fellProof(inventory, work.target, work.outputs, reach());
+      return 'tree' in proof ? undefined : proof;
     },
     validate: (uid, running) => {
       const item = inventory.itemByUid(uid);
@@ -693,6 +783,10 @@ export const craftActionHooks = (
       }
       if (work.kind === 'partService') {
         finishPartService(inventory, parts, { item, work }, { snapshot: reach(), character, feet });
+        return undefined;
+      }
+      if (work.kind === 'cellDisassembly' && work.target.kind === 'fell') {
+        releaseFell(inventory, item, { target: work.target, outputs: work.outputs }, reach());
         return undefined;
       }
       if (work.kind === 'cellDisassembly') {

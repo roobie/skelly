@@ -8,6 +8,7 @@ import type { HandlingQueue } from '../core/handling.ts';
 import type { Inventory, TargetState } from '../core/inventory.ts';
 import type { PartServiceRequest } from '../core/partService.ts';
 import type { CableOperation } from '../core/sitePower.ts';
+import { TREE_SHAPES } from '../core/treeShapes.ts';
 import { validVehicleWorkTarget } from '../core/vehicleInstances.ts';
 import type { WorldDestination } from '../core/worldDestination.ts';
 import { type CastAttempt, PLAYER_CASTER_ID } from './castCommit.ts';
@@ -168,9 +169,20 @@ type MissingPayloadKind = Exclude<ReplayActionPayload['kind'], (typeof PAYLOAD_K
 export const REPLAY_PAYLOAD_KINDS: [MissingPayloadKind] extends [never] ? typeof PAYLOAD_KINDS : MissingPayloadKind =
   PAYLOAD_KINDS;
 
+const isFellReview = (value: Record<string, unknown>): boolean =>
+  value.epoch === 0 &&
+  typeof value.block === 'string' &&
+  value.block.length > 0 &&
+  isTriple(value.origin, Number.isSafeInteger) &&
+  (TREE_SHAPES as readonly unknown[]).includes(value.shape) &&
+  Object.keys(value).every((key) => ['kind', 'block', 'epoch', 'origin', 'shape'].includes(key));
+
 const isCellExpected = (value: unknown, rubble: boolean): boolean => {
   if (!value || typeof value !== 'object' || !('epoch' in value)) {
     return false;
+  }
+  if (rubble && 'kind' in value && value.kind === 'fell') {
+    return isFellReview(value as Record<string, unknown>);
   }
   return (
     Number.isSafeInteger(value.epoch) &&

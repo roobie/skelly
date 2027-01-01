@@ -11810,7 +11810,68 @@ const checkBlockBurnResult = (registry: Registry, block: BlockDef, report: Repor
   }
 };
 
+/** The blocks something in content can put into the world again once it is gone. */
+const remadeBlocks = (registry: Registry): ReadonlySet<string> =>
+  new Set([
+    ...[...registry.recipes.values()].flatMap((recipe) => ('block' in recipe.result ? placedBlockIds(recipe) : [])),
+    ...[...registry.blocks, ...registry.blockMaterials.values()].flatMap(({ fallsTo }) =>
+      fallsTo && 'block' in fallsTo ? [fallsTo.block] : [],
+    ),
+    ...registry.blocks.flatMap(({ burnsTo }) => (burnsTo ? [burnsTo] : [])),
+    ...[...registry.blockMaterials.values()].flatMap(({ flammability }) =>
+      flammability ? [flammability.burnsTo] : [],
+    ),
+  ]);
+
+const checkFellOutputs = (
+  registry: Registry,
+  shapes: NonNullable<Registry['blocks'][number]['fell']>['shapes'],
+  issue: (path: string, message: string) => void,
+): void => {
+  for (const [shape, { outputs }] of Object.entries(shapes)) {
+    outputs.forEach(({ item }, index) => {
+      const path = `.shapes.${shape}.outputs[${index}].item`;
+      if (!registry.items.has(item)) {
+        issue(path, `no item "${item}"`);
+      }
+      if (outputs.findIndex((other) => other.item === item) !== index) {
+        issue(path, `"${item}" is listed twice`);
+      }
+    });
+  }
+};
+
+/** A tree is felled once: only a planted trunk declares it, and nothing makes that block again. */
+const checkFelling = (registry: Registry, report: Report): void => {
+  const declared = registry.blocks.filter(({ fell }) => fell);
+  if (declared.length === 0) {
+    return;
+  }
+  const planted = new Set([...registry.siteGeneration.values()].map(({ palette }) => palette.trees.trunk));
+  const remade = remadeBlocks(registry);
+  const rubble = rubbleBlockIds(registry);
+  for (const { id, tree, solid, fell } of declared) {
+    const issue = (path: string, message: string): void => report('blocks', id, `.fell${path}`, message);
+    if (!(tree === 'trunk' && solid && planted.has(id))) {
+      issue('', 'only the solid trunk block that trees are planted with is felled');
+    }
+    if (remade.has(id) || rubble.has(id)) {
+      issue('', 'a felled trunk block can be neither rubble nor made again');
+    }
+    if (!claimed(registry.supportTuning, 'support')) {
+      issue('', 'naming a tree needs support tuning');
+    }
+    for (const [quality, level] of Object.entries(fell!.qualities)) {
+      if (![...registry.items.values()].some((item) => (item.tool?.qualities[quality] ?? 0) >= level)) {
+        issue(`.qualities.${quality}`, `no tool gives "${quality}" at level ${level}`);
+      }
+    }
+    checkFellOutputs(registry, fell!.shapes, issue);
+  }
+};
+
 const checkBlockMaterials = (registry: Registry, report: Report): void => {
+  checkFelling(registry, report);
   checkBurnResults(registry, report);
   checkBlowSounds(registry, report, 'blockMaterials');
   for (const block of registry.blocks.slice(1)) {

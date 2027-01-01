@@ -8,7 +8,7 @@ import type { CellRepair } from './blockDamage.ts';
 import { BlockEntities, type BlockEntity, type EntitySpec } from './blockEntities.ts';
 import { claimed } from './capabilities.ts';
 import { cargoGrid, cargoSpaceItem, fitIssue } from './cargoSpace.ts';
-import { type CellDisassemblyPlan, copyCellWorkTarget } from './cellWork.ts';
+import { type CellDisassemblyPlan, copyCellWorkTarget, type FellTarget } from './cellWork.ts';
 import { DEFAULT_HANDED_CHARACTER, dominantSide, type HandedCharacter, offSide } from './character.ts';
 import { compareCodeUnits } from './codeUnitOrder.ts';
 import { batteryCapacityMicrojoules } from './consumable.ts';
@@ -42,6 +42,7 @@ import {
   facePosition,
   validFaceAnchor,
 } from './faceAnchor.ts';
+import { fellWork } from './felling.ts';
 import { drawInitialFill, loadOutFillStreamId } from './fill.ts';
 import {
   equalFoodExposure,
@@ -443,6 +444,18 @@ export interface FurnishOutcome {
 export type FactoryVehicleSpec = Pick<VehicleInstance, 'placementKey' | 'origin' | 'facing'> & {
   readonly blueprint: string;
 };
+/** A part service pays through its host and a fell job through its tree, so neither releases items here. */
+const assertPaidByRelease: (
+  payload: NonNullable<Item['work']>,
+) => asserts payload is Exclude<NonNullable<Item['work']>, { kind: 'partService' }> = (payload) => {
+  if (payload.kind === 'partService') {
+    throw new Error('A finished part service releases through its host');
+  }
+  if (payload.kind === 'cellDisassembly' && payload.target.kind === 'fell') {
+    throw new Error('A finished fell job is paid by the removal of its tree');
+  }
+};
+
 /** What a caller may ask of a factory build beyond leaving fittings off. */
 export type FactoryVehicleInputs = Pick<VehicleFactory, 'state' | 'shut' | 'wear' | 'liquids' | 'charge' | 'open'>;
 
@@ -707,6 +720,8 @@ export class Inventory {
   machinesSettledAt: () => number = () => 0;
   /** The world's say over clearing a rubble cell; the game binds it to its world, so cell work refuses without it. */
   rubble: RubbleClearing | undefined;
+  /** The world's answers about standing trees; the game binds it over terrain, so no tree is felled without it. */
+  felling: import('./felling.ts').Felling | undefined;
   burial: import('./rubble.ts').Rubble | undefined;
   /**
    * Why kit of type `type` can't be seated now in slot `slot` of the part in `fittingId` of build `vehicleId`: a body
@@ -2890,8 +2905,10 @@ export class Inventory {
 
   /** Admission has already asked the world; escrow owns references, not a second reach or episode check. */
   private validCellDisassemblyPlan(plan: CellDisassemblyPlan): boolean {
-    const { block, epoch } = plan.target;
-    return Boolean(this.rubble && this.registry.blockIds.has(block) && Number.isSafeInteger(epoch) && epoch > 0);
+    const { kind, block, epoch } = plan.target;
+    // A clearing pins a stamped episode of its rubble; a tree is felled only as long as nothing has replaced the cell.
+    const owned = kind === 'fell' ? this.felling && epoch === 0 : this.rubble && epoch > 0;
+    return Boolean(owned && this.registry.blockIds.has(block) && Number.isSafeInteger(epoch));
   }
 
   private validWorkPlan(plan: WorkPlan, repair?: import('./longAction.ts').CraftRepair, parts?: PartHosts): boolean {
@@ -3276,9 +3293,7 @@ export class Inventory {
     if (!finish) {
       return payload.components;
     }
-    if (payload.kind === 'partService') {
-      throw new Error('A finished part service releases through its host');
-    }
+    assertPaidByRelease(payload);
     if (payload.kind !== 'craft') {
       const outputs = payload.outputs.flatMap(({ item, count }) => this.createMany(item, count, 1, calendar));
       if (payload.kind === 'cellDisassembly') {
@@ -3508,6 +3523,16 @@ export class Inventory {
   }
 
   /** Terminal ownership transfer. Exact input UIDs never merge on cancellation. */
+  /** Discards a finished job whose effect the world has already paid out. */
+  consumeWork(work: Item): void {
+    const at = this.locate(work);
+    if (at) {
+      this.remove(at);
+      work.work = undefined;
+      this.version += 1;
+    }
+  }
+
   releaseWork(
     work: Item,
     finish: boolean,
@@ -5520,14 +5545,12 @@ const validateCellDisassemblyWorkItem = (
   registry: Registry,
   work: Extract<NonNullable<ItemState['work']>, { kind: 'cellDisassembly' }>,
 ): void => {
-  const { cell, block, epoch } = work.target;
-  const clear = rubbleClearWork(registry, block);
+  const { target } = work;
+  const clear = target.kind === 'fell' ? felled(registry, target) : rubbleClearWork(registry, target.block);
+  // A rubble job pins an episode its cell was stamped with; a tree's cells have never been replaced.
+  const episode = target.kind === 'fell' ? target.epoch === 0 : target.epoch >= 1;
   if (
-    !clear ||
-    cell.length !== 3 ||
-    !cell.every(Number.isSafeInteger) ||
-    !Number.isSafeInteger(epoch) ||
-    epoch < 1 ||
+    !(clear && episode && Number.isSafeInteger(target.epoch) && isCell(target.cell)) ||
     work.components.length > 0 ||
     work.repairTarget !== undefined ||
     work.duration !== clear.timeGameMinutes ||
@@ -5535,6 +5558,22 @@ const validateCellDisassemblyWorkItem = (
   ) {
     throw new Error('Invalid disassembly work payload');
   }
+};
+
+const isCell = (cell: Readonly<Vec3>): boolean => cell.length === 3 && cell.every(Number.isSafeInteger);
+
+/** What content gives a saved fell job, if its tools are the very qualities and levels asked, whoever holds them now. */
+const felled = (registry: Registry, { block, shape, origin, tools }: FellTarget) => {
+  const work = fellWork(registry, block, shape);
+  const asked = work && new Map(work.qualities.map(({ quality, level }) => [quality, level]));
+  const pinned = new Set(tools.map(({ quality }) => quality));
+  const sound =
+    asked &&
+    isCell(origin) &&
+    tools.length === asked.size &&
+    pinned.size === asked.size &&
+    tools.every(({ quality, level, uid }) => asked.get(quality) === level && Number.isSafeInteger(uid) && uid > 0);
+  return sound ? work : undefined;
 };
 
 const validatePieceDisassemblyWorkItem = (

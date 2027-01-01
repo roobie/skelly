@@ -87,6 +87,8 @@ import {
   inSight,
 } from '../core/explosive.ts';
 import { type FacePosition, solidPiecesInCell } from '../core/faceAnchor.ts';
+import type { Felling } from '../core/felling.ts';
+import { worldFelling } from '../core/fellingWorld.ts';
 import { fenceRun } from '../core/fenceRun.ts';
 import { isLongGun } from '../core/firearmFitting.ts';
 import {
@@ -1115,6 +1117,12 @@ const prepareSessionResources = (
 const HINT_QUERY_SIM_SECONDS = 0.1;
 const HINT_REUSE_SIM_SECONDS = 0.5;
 
+/** A session given no terrain owner fells no tree. */
+const fellingOver = (
+  owner: SessionOptions['terrainDestruction'],
+  bind: (owner: NonNullable<SessionOptions['terrainDestruction']>) => Felling,
+): Felling | undefined => owner && bind(owner);
+
 export const createSession = (options: SessionOptions) => {
   const { registry, world, isSolid, scale, seed, controls, audio, debug, actorFigureFiles } = options;
   const text = actionText(registry);
@@ -1526,6 +1534,18 @@ export const createSession = (options: SessionOptions) => {
     options.terrainDestruction?.terrain.ensureCell(...cell),
   );
   inventory.rubble = rubbleClearing;
+  inventory.felling = fellingOver(options.terrainDestruction, (terrainOwner) =>
+    worldFelling(
+      registry,
+      () => ({
+        terrain: terrainOwner.terrain,
+        project: () => commandSupply(terrainOwner.source),
+        mover: furnitureMover(),
+        obstructed: (x, y, z) => vehicleOccupancy.isSolid(x, y, z),
+      }),
+      (edited) => options.onTerrainEdited?.(edited, 'felling'),
+    ),
+  );
   /** Clears a pinned rubble episode's cell once its yield is planned; a refusal keeps the job paused. */
   const clearRubbleCell = (cell: Readonly<Vec3>): string | undefined => {
     const edited = world.setBlock(cell[0], cell[1], cell[2], 0);
