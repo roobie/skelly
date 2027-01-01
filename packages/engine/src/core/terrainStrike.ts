@@ -24,6 +24,7 @@ import {
   supportDependants,
   terrainSupportView,
 } from './structureSupport.ts';
+import type { World } from './world.ts';
 
 interface TerrainStrike {
   readonly terrain: CanonicalTerrain;
@@ -274,6 +275,17 @@ export const strikeTerrain = (
   return { outcome: 'broken', recordedDamage: true, ...removed };
 };
 
+/** Empties a cell whose removal is already planned, which may leave it dug. */
+const clearCell = (world: World, cell: Vec3, digs: boolean): Vec3[] => {
+  // A placed block stood in a cell that was open before it, so breaking it digs no ground.
+  const stale = digs && !world.support.isPlaced(cell) ? world.dig(...cell) : world.setBlock(...cell, 0);
+  // The plan already released what was mounted here, and the ruin is committed, so there is no refusing now.
+  if (stale.length === 0) {
+    throw new Error(`Refused replacement after admitted terrain removal: ${cell.join(',')}`);
+  }
+  return stale;
+};
+
 /**
  * Clears distinct solid cells as one change: each drops its `yields`, and what only they held up is ruined. Drops and
  * ruin are planned with every cell already gone, so cell by cell room cannot run out half way through. Undefined,
@@ -314,14 +326,7 @@ export const removeTerrain = (
         }
         destroyed = commitRuin({ ...mover, inventory: live }, plan);
         for (const cell of cells) {
-          // A placed block stood in a cell that was open before it, so breaking it digs no ground.
-          const digs = origin === 'work' && !world.support.isPlaced(cell);
-          const stale = digs ? world.dig(...cell) : world.setBlock(...cell, 0);
-          // The plan already released what was mounted here, and the ruin is committed, so there is no refusing now.
-          if (stale.length === 0) {
-            throw new Error(`Refused replacement after admitted terrain removal: ${cell.join(',')}`);
-          }
-          edited.push(...stale);
+          edited.push(...clearCell(world, cell, origin === 'work'));
         }
       });
       world.support.lostTogether(mover.inventory.registry, cells, terrain.terrain.scale.blockSize);
@@ -340,6 +345,8 @@ type TerrainEventContext = Omit<TerrainStrike, 'supply'> & { readonly project: (
 export interface ProtectedRemoval {
   readonly cells: readonly Vec3[];
   readonly drop: RuinDrop;
+  /** `dig` leaves ground as the player's own break does; `erase` leaves it as a force does. */
+  readonly effect: 'erase' | 'dig';
 }
 
 export type ProtectedRefusal = 'holding' | 'body' | 'vehicle' | 'noRoom';
@@ -473,7 +480,7 @@ export const reviewProtectedRemoval = (
 
 /**
  * Clears the cells, non-solid ones included, as one change that ruins and drops nothing but what `removal` yields, or
- * changes nothing and says why. No ground is dug.
+ * changes nothing and says why.
  */
 export const removeProtected = (
   context: TerrainEventContext,
@@ -484,7 +491,7 @@ export const removeProtected = (
       return { refusal: plan };
     }
     const { terrain, mover } = context;
-    const { cells } = removal;
+    const { cells, effect } = removal;
     const edited: Vec3[] = [];
     supply.publish(
       revision,
@@ -495,11 +502,7 @@ export const removeProtected = (
         }
         commitRuin({ ...mover, inventory: live }, plan);
         for (const cell of cells) {
-          const stale = terrain.world.setBlock(...cell, 0);
-          if (stale.length === 0) {
-            throw new Error(`Refused replacement after admitted terrain removal: ${cell.join(',')}`);
-          }
-          edited.push(...stale);
+          edited.push(...clearCell(terrain.world, cell, effect === 'dig'));
         }
       },
     );

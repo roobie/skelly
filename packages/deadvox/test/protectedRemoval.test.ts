@@ -192,6 +192,7 @@ const fixture = ({ x = 8, built = [], furniture = [], lying = [] }: Variant = {}
   const removal = (count = 2): ProtectedRemoval => ({
     cells: named.cells,
     drop: { pos: [...tree.origin], yields: [{ item: stock, count }] },
+    effect: 'erase',
   });
   const blocks = () => named.cells.map((at) => canonical.getBlock(...at));
   const dropped = () =>
@@ -332,5 +333,54 @@ describe('removing cells nothing depends on', () => {
     });
     expect(reviewProtectedRemoval(f.context(), f.removal(1))).toBeUndefined();
     expect(attempt(f, f.context(), f.removal(2))).toEqual(refused('noRoom'));
+  });
+});
+
+describe('what a removal leaves of the ground', () => {
+  const at: Vec3 = [4, floor, 4];
+  const cut = (effect: ProtectedRemoval['effect'], placed = false) => {
+    const f = fixture();
+    f.canonical.ensureColumn(0, 0);
+    if (placed) {
+      f.world.support.markPlaced(at);
+    }
+    const beside: Vec3[] = [
+      [at[0] - 1, floor, at[2]],
+      [at[0] + 1, floor, at[2]],
+      [at[0], floor - 1, at[2]],
+    ];
+    const around = () => beside.map((cell) => f.canonical.getBlock(...cell));
+    const before = around();
+    const outcome = removeProtected(f.context(), {
+      cells: [at],
+      drop: { pos: at, yields: [{ item: stock, count: 1 }] },
+      effect,
+    });
+    return { f, outcome, before, around };
+  };
+
+  it('marks a cut in natural ground as dug and keeps its support', () => {
+    const { f, outcome, before, around } = cut('dig');
+    expect(outcome).toHaveProperty('edited');
+    expect(f.canonical.getBlock(...at)).toBe(0);
+    expect(around()).toEqual(before);
+    expect(f.world.dug.has(...at)).toBe(true);
+    expect([...f.inventory.piles.values()].map(({ pos }) => pos)).toEqual([at]);
+    expect(f.world.support.cascading).toBe(true);
+    while (f.world.support.cascading) {
+      expect(cascadeSupport(f.context(), 64).edited).toEqual([]);
+    }
+  });
+
+  it('marks nothing when it erases', () => {
+    const { f, outcome } = cut('erase');
+    expect(outcome).toHaveProperty('edited');
+    expect(f.world.dug.has(...at)).toBe(false);
+  });
+
+  it('digs no ground out of a placed block', () => {
+    const { f, outcome } = cut('dig', true);
+    expect(outcome).toHaveProperty('edited');
+    expect(f.world.dug.has(...at)).toBe(false);
   });
 });
