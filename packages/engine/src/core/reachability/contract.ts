@@ -87,6 +87,9 @@ export const repairOpportunityStock = (
 /** A standing tree the world planted: one stock shared by every shape, and one per shape it may be. */
 export const treeKind = (shape?: TreeShape): string => (shape ? `tree:${shape}` : 'tree');
 
+/** A deposit of this block the world made as ground. */
+export const groundKind = (block: string): string => `ground:${block}`;
+
 /** The operation that burns fuel in a heat source, admitted only where one can be made to burn. */
 export const fuelBurnOpId = (furniture: string): string => `fuelBurn:${furniture}`;
 
@@ -211,6 +214,7 @@ export type OperationKind =
   | 'boardingRemove'
   | 'rubbleClear'
   | 'fell'
+  | 'dig'
   | 'blockBreak'
   | 'blockBurn'
   | 'unpack'

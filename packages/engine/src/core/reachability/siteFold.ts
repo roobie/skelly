@@ -81,6 +81,7 @@ import {
 } from './condition.ts';
 import {
   emptyVesselStock,
+  groundKind,
   housingPartStock,
   itemStock,
   liquidStock,
@@ -200,6 +201,12 @@ const serializeKeyPart = (value: unknown): string => JSON.stringify(value ?? nul
 const withoutKey = (withoutSources?: ReadonlySet<string>): string =>
   withoutSources?.size ? [...withoutSources].sort(compareCodeUnits).join(',') : '';
 
+/** Blocks the world makes as ground: they stand like any block, and they alone can be dug. */
+const addGroundToBounds = (bounds: WorldBounds, block: string, count: CountBound, origin: string): void => {
+  addBlockToBounds(bounds, block, count, origin);
+  bounds.ground.set(block, addCount(bounds.ground.get(block) ?? 0, count));
+};
+
 const addNaturalPaletteBlocks = (
   view: Registry,
   bounds: WorldBounds,
@@ -230,7 +237,7 @@ const addNaturalPaletteBlocks = (
   for (const idx of blockIds) {
     const def = view.blocks[idx];
     if (def && !isAblated(opts.withoutSources, 'block', def.id)) {
-      addBlockToBounds(bounds, def.id, 'unbounded', opts.origin);
+      addGroundToBounds(bounds, def.id, 'unbounded', opts.origin);
     }
   }
 };
@@ -292,7 +299,7 @@ const addCoverBlocks = (
   const cells = mulCount(cellsAlong(site.bounds.x0, site.bounds.x1), cellsAlong(site.bounds.z0, site.bounds.z1));
   for (const id of surfaces) {
     if (!isAblated(opts.withoutSources, 'block', id)) {
-      addBlockToBounds(bounds, id, cells, opts.origin);
+      addGroundToBounds(bounds, id, cells, opts.origin);
     }
   }
 };
@@ -844,7 +851,7 @@ const foldLayoutSite = (view: Registry, layout: SiteLayoutDef, opts: SiteFoldInt
   });
   for (const surf of [...layout.tracks.map((t) => t.surface), ...(layout.paving ?? []).map((p) => p.surface)]) {
     if (!isAblated(opts.withoutSources, 'block', surf)) {
-      addBlockToBounds(bounds, surf, 'unbounded', `${origin}:surface`);
+      addGroundToBounds(bounds, surf, 'unbounded', `${origin}:surface`);
     }
   }
 
@@ -980,7 +987,7 @@ const foldComposedCompoundAsk = (
     );
   }
   if (ask.paving && !isAblated(ctx.withoutSources, 'block', ask.paving.surface)) {
-    addBlockToBounds(ctx.bounds, ask.paving.surface, 'unbounded', `${ctx.origin}:compound:${ask.id}:paving`);
+    addGroundToBounds(ctx.bounds, ask.paving.surface, 'unbounded', `${ctx.origin}:compound:${ask.id}:paving`);
   }
   if (ask.occupants) {
     addOccupantDrawActorBounds(ctx.bounds, ask.occupants, 1);
@@ -1022,7 +1029,7 @@ const foldComposedAsk = (
     for (const road of ask.roads) {
       const surface = view.roadProfiles.get(road.profile)?.surface;
       if (surface && !isAblated(ctx.withoutSources, 'block', surface)) {
-        addBlockToBounds(ctx.bounds, surface, 'unbounded', `${ctx.origin}:roads:${ask.id}`);
+        addGroundToBounds(ctx.bounds, surface, 'unbounded', `${ctx.origin}:roads:${ask.id}`);
       }
     }
   }
@@ -2156,6 +2163,18 @@ const seedBlockAndBoardingStocks = (
   }
 };
 
+/** Every kind is seeded, none as zero: a stock the closure is not told of has no bound. */
+const seedHarvestStocks = (registry: Registry, { trees, ground }: WorldBounds, sink: FiniteStockSink): void => {
+  for (const kind of [treeKind(), ...TREE_SHAPES.map((shape) => treeKind(shape))]) {
+    addFiniteStock(sink, { dim: 'harvest', kind }, trees.get(kind) ?? 0);
+  }
+  for (const { id, dig } of registry.blocks) {
+    if (dig) {
+      addFiniteStock(sink, { dim: 'harvest', kind: groundKind(id) }, ground.get(id) ?? 0);
+    }
+  }
+};
+
 const seedPlacedAndWorldStocks = (params: {
   readonly registry: Registry;
   readonly workingBounds: WorldBounds;
@@ -2166,10 +2185,7 @@ const seedPlacedAndWorldStocks = (params: {
   for (const liquidId of registry.liquids.keys()) {
     addFiniteStock(sink, liquidStock(liquidId), workingBounds.liquids.get(liquidId) ?? 0);
   }
-  // Every kind is seeded, none as zero: a stock the closure is not told of has no bound.
-  for (const kind of [treeKind(), ...TREE_SHAPES.map((shape) => treeKind(shape))]) {
-    addFiniteStock(sink, { dim: 'harvest', kind }, workingBounds.trees.get(kind) ?? 0);
-  }
+  seedHarvestStocks(registry, workingBounds, sink);
   const initialPlacedTypes = new Set<string>();
   const boardingsFound = new Map<string, CountBound>();
   for (const furn of registry.furniture.values()) {

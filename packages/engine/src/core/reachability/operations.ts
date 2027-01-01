@@ -47,6 +47,7 @@ import {
   type AtomicRequirement,
   type EmptyingCredit,
   fuelBurnOpId,
+  groundKind,
   housingPartStock,
   itemStock,
   liquidStock,
@@ -1108,6 +1109,30 @@ const buildFellOps = (
       )
     : [];
 
+/**
+ * Digging takes one cell of ground the world made. The cell it takes is a standing block too, so what is dug cannot
+ * also be broken. It asks no tool.
+ */
+const buildDigOps = (
+  registry: Registry,
+  { id, dig }: NonNullable<Registry['blocks'][number]>,
+  fittedIndex?: FittedItemIndex,
+): Operation[] =>
+  dig
+    ? [
+        makeOp({
+          id: `dig:${id}`,
+          kind: 'dig',
+          origin: originOf('blocks', id),
+          source: `block:${id}`,
+          consumes: [placedStock(`block:${id}`), { dim: 'harvest' as const, kind: groundKind(id) }].map((stock) => ({
+            alternatives: [{ stock, amount: ONE_RAT }],
+          })),
+          mints: dig.outputs.flatMap(({ item, count }) => mintItems(registry, item, count, fittedIndex)),
+        }),
+      ]
+    : [];
+
 const buildOpsForBlock = (
   registry: Registry,
   block: NonNullable<Registry['blocks'][number]>,
@@ -1124,7 +1149,7 @@ const buildOpsForBlock = (
   const blockStock = placedStock(source);
   const consumes: OperationGroup[] = [{ alternatives: [{ stock: blockStock, amount: ONE_RAT }] }];
 
-  ops.push(...buildFellOps(registry, block, fittedIndex));
+  ops.push(...buildFellOps(registry, block, fittedIndex), ...buildDigOps(registry, block, fittedIndex));
   const clearWork = rubbleClearWork(registry, block.id);
   if (clearWork?.outputs.length) {
     ops.push(
