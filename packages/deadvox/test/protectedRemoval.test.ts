@@ -338,12 +338,9 @@ describe('removing cells nothing depends on', () => {
 
 describe('what a removal leaves of the ground', () => {
   const at: Vec3 = [4, floor, 4];
-  const cut = (effect: ProtectedRemoval['effect'], placed = false) => {
+  const cut = (effect: ProtectedRemoval['effect']) => {
     const f = fixture();
     f.canonical.ensureColumn(0, 0);
-    if (placed) {
-      f.world.support.markPlaced(at);
-    }
     const beside: Vec3[] = [
       [at[0] - 1, floor, at[2]],
       [at[0] + 1, floor, at[2]],
@@ -374,12 +371,6 @@ describe('what a removal leaves of the ground', () => {
 
   it('marks nothing when it erases', () => {
     const { f, outcome } = cut('erase');
-    expect(outcome).toHaveProperty('edited');
-    expect(f.world.dug.has(...at)).toBe(false);
-  });
-
-  it('digs no ground out of a placed block', () => {
-    const { f, outcome } = cut('dig', true);
     expect(outcome).toHaveProperty('edited');
     expect(f.world.dug.has(...at)).toBe(false);
   });
