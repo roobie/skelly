@@ -2,10 +2,11 @@
 
 import { type ActionRefusal, coreMessage } from '@skelly/engine/internal/core/coreText.ts';
 import type { ReplayControlSample } from '@skelly/engine/internal/game/inputReplay.ts';
-import type { HandSide } from '@skelly/engine/inventory';
+import { claimed, type HandSide } from '@skelly/engine/inventory';
 import type { SaveSnapshot } from '@skelly/engine/save';
 import { createCommandRouter, createSession, type Session } from '@skelly/engine/session';
 import { CHUNK, Chunk, makeScale, World } from '@skelly/engine/world';
+import { pourHint } from '@skelly/presentation/internal/ui/pourHint.ts';
 import { describe, expect, it } from 'vitest';
 import { baseContentSources, stackActorFigureFiles } from './baseContentFiles.ts';
 import { routerPorts } from './commandRouterPorts.ts';
@@ -47,7 +48,17 @@ const content = buildFixtureRegistry([
     source: 'terrain-fill-fixture',
     data: {
       liquids: [{ id: 'fixture_brew', name: 'Fixture brew', densityGramsPerMillilitre: 1 }],
-      items: [flask, { id: 'fixture_soaked', name: 'Fixture soaked stick', category: 'tool', size: [1, 1], weight: 1 }],
+      items: [
+        flask,
+        // Its whole step is over within one tick, as a vessel's last drop is.
+        {
+          ...flask,
+          id: 'fixture_sip',
+          name: 'Fixture sip flask',
+          vessel: { ...flask.vessel, pour: { incrementMicrolitres: STEP, microlitresPerSimSecond: STEP * 1000 } },
+        },
+        { id: 'fixture_soaked', name: 'Fixture soaked stick', category: 'tool', size: [1, 1], weight: 1 },
+      ],
       furniture: [screen],
       recipes: [
         {
@@ -123,6 +134,9 @@ const play = (restore?: Readonly<SaveSnapshot>) => {
     }),
   );
   const look = { ...AT_POOL };
+  /** The movement keys, and a press of the dominant use that the next player tick reads. */
+  const feet = { forward: 0 };
+  let tapped = false;
   session = createSession({
     registry,
     actorFigureFiles: stackActorFigureFiles(registry),
@@ -135,15 +149,28 @@ const play = (restore?: Readonly<SaveSnapshot>) => {
     start: 43_200,
     spawn: SPAWN,
     ready: () => true,
-    controls: { ...router.controls, yaw: () => look.yaw, pitch: () => look.pitch },
+    controls: {
+      ...router.controls,
+      yaw: () => look.yaw,
+      pitch: () => look.pitch,
+      intent: () => ({
+        ...router.controls.intent(),
+        forward: feet.forward,
+        useDominant: tapped,
+        useDominantHeld: held.right,
+      }),
+      consumeDominantUse: () => {
+        tapped = false;
+      },
+    },
     audio: { play: () => undefined },
     notice: () => undefined,
     refusal: (reason) => refusals.push(reason),
     onRead: () => undefined,
   });
   session.sim.paused = false;
-  const hold = (side: HandSide) => {
-    const item = session.inventory.create('fixture_flask');
+  const hold = (side: HandSide, type = 'fixture_flask') => {
+    const item = session.inventory.create(type);
     if (!session.inventory.add(item, { kind: 'hand', side })) {
       throw new Error('Could not hold the flask');
     }
@@ -163,9 +190,29 @@ const play = (restore?: Readonly<SaveSnapshot>) => {
   const release = (side: HandSide) => {
     held[side] = false;
   };
+  /** A press let go before the tick that reads it: the press is sampled, the held key is not. */
+  const tap = () => {
+    tapped = true;
+  };
   const volume = (item: { liquidContents?: { kind: string; volumeMicrolitres?: number } | undefined }) =>
     item.liquidContents?.volumeMicrolitres ?? 0;
-  return { session: session!, look, hold, press, release, advance, volume, refusals, noUse };
+  /** The held-vessel hint as the prompt asks for it, and the reasons its lines say. */
+  const hint = () => {
+    const said: string[] = [];
+    const line = pourHint(
+      {
+        inventory: session.inventory,
+        text: claimed(registry.ui, 'interface')!.screenText.interaction,
+        keys: { label: (id) => id },
+        liquidOffer: router.offeredLiquid,
+        refused: (reason) => said.push(reason),
+      },
+      undefined,
+      () => undefined,
+    );
+    return { offered: line !== undefined, said };
+  };
+  return { session: session!, look, feet, hold, press, release, tap, advance, volume, hint, refusals, noUse };
 };
 
 /** Long enough for one step and part of the next. */
@@ -237,24 +284,109 @@ describe('filling from a pool in play', () => {
     expect(game.volume(vessel)).toBe(CAPACITY);
   });
 
-  it('answers the hint as it answers the press', () => {
+  it('takes nothing on a press let go before the held keys are next read', () => {
+    const game = play();
+    const vessel = game.hold('right', 'fixture_sip');
+    // Handling ticks every third player tick, so three presses a tick apart cover the tick they share.
+    for (let phase = 0; phase < 3; phase += 1) {
+      game.tap();
+      game.advance(A_STEP_AND_A_BIT + 1 / 60);
+    }
+    expect(game.volume(vessel)).toBe(0);
+    expect(game.session.queue.busy).toBe(false);
+  });
+
+  /** The flattest look at the pool that still meets water within reach. */
+  const farthestPitch = (game: Pick<ReturnType<typeof play>, 'look' | 'hint' | 'advance'>): number => {
+    let near = AT_POOL.pitch;
+    let far = 0;
+    while (far - near > 1e-6) {
+      game.look.pitch = (near + far) / 2;
+      // The eye reads the look of the last player tick.
+      game.advance(1 / 60);
+      if (game.hint().offered) {
+        near = game.look.pitch;
+      } else {
+        far = game.look.pitch;
+      }
+    }
+    return near;
+  };
+
+  it('keeps filling from a surface at the limit of reach however the look turns, and ends on walking off', () => {
+    const game = play();
+    const vessel = game.hold('right');
+    // The body settles before the limit is measured.
+    game.advance(1);
+    game.look.pitch = farthestPitch(game);
+    game.advance(1 / 60);
+    game.press('right');
+    game.look.yaw = AWAY.yaw;
+    game.look.pitch = 0.5;
+    game.advance(A_STEP_AND_A_BIT * 2);
+    expect(game.refusals).toEqual([]);
+    const taken = game.volume(vessel);
+    expect(taken).toBeGreaterThan(STEP);
+    // Backing away from the shore.
+    game.look.yaw = AT_POOL.yaw;
+    game.feet.forward = -1;
+    game.advance(A_STEP_AND_A_BIT);
+    expect(game.refusals.join('\n')).toContain(coreMessage(registry, 'liquidUnreachable'));
+    expect(game.session.queue.busy).toBe(false);
+  });
+
+  it('hints filling only while the press would start it', () => {
     const game = play();
     game.hold('right');
-    const decision = game.session.pours.handLiquid('right', undefined);
-    expect(decision).toMatchObject({ kind: 'fill', refusal: undefined });
+    game.hold('left');
+    expect(game.hint()).toEqual({ offered: true, said: [] });
+    game.press('right');
+    expect(game.session.queue.busy).toBe(true);
+    // The running hand says nothing of pouring or filling; its gauge is drawn elsewhere.
+    // Busy hands: the other hand's press is refused, so neither key is offered.
+    expect(game.hint().offered).toBe(false);
+    game.press('left');
+    expect(game.refusals).toHaveLength(1);
+    game.release('right');
+    game.release('left');
+    game.advance(A_STEP_AND_A_BIT);
     game.look.yaw = AWAY.yaw;
-    expect(game.session.pours.handLiquid('right', undefined)).toBeUndefined();
+    // The eye reads the look of the last player tick.
+    game.advance(0.1);
+    expect(game.hint().offered).toBe(false);
+    game.press('right');
+    expect(game.session.queue.busy).toBe(false);
+  });
+
+  it('says on the hint the same reason a refused press gives', () => {
+    const game = play();
+    game.hold('right');
+    game.press('right');
+    game.advance((CAPACITY / RATE) * 2);
+    game.release('right');
+    const { offered, said } = game.hint();
+    expect(offered).toBe(true);
+    game.press('right');
+    expect(said).toEqual(game.refusals);
+    expect(said).toHaveLength(1);
   });
 
   it('keeps what was filled through a save and forgets the unfinished step, and a recipe takes only its own volume', () => {
     const game = play();
     const vessel = game.hold('right');
     game.press('right');
-    game.advance(A_STEP_AND_A_BIT * 2);
+    game.advance(A_STEP_AND_A_BIT);
     const taken = game.volume(vessel);
-    expect(game.session.queue.busy).toBe(true);
+    const unfinished = game.session.queue.jobs[0]!;
+    expect(unfinished.elapsed).toBeGreaterThan(0);
+    expect(unfinished.elapsed).toBeLessThan(unfinished.duration);
 
-    const restored = play(game.session.snapshot({ worldId: 'fill-world', characterId: 'fill-player' }));
+    const snapshot = game.session.snapshot({ worldId: 'fill-world', characterId: 'fill-player' });
+    // Saving leaves the running step to finish.
+    game.advance(unfinished.duration - unfinished.elapsed + 0.1);
+    expect(game.volume(vessel)).toBe(taken + STEP);
+
+    const restored = play(snapshot);
     const kept = restored.session.inventory.hands.right!;
     expect(kept.uid).toBe(vessel.uid);
     expect(restored.volume(kept)).toBe(taken);

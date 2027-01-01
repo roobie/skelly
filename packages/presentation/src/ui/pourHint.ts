@@ -1,13 +1,13 @@
 // The hint for a held vessel: pouring at an aimed filler, a generator's or a vehicle's, or filling from aimed liquid.
 import type { Inventory } from '@skelly/engine/inventory';
-import type { createSession } from '@skelly/engine/session';
+import type { createCommandRouter } from '@skelly/engine/session';
 import type { InteractionTarget } from '@skelly/engine/sim';
 import { coreLabel } from '@skelly/engine/text';
 import { type CableHintSources, heldHands, heldLine } from './cableHint.ts';
 import { type HintText, hintHtml as html } from './keyCap.ts';
 
-export interface PourHintSources extends Pick<CableHintSources, 'text' | 'keys'> {
-  readonly pours: ReturnType<typeof createSession>['pours'];
+export interface PourHintSources extends Pick<CableHintSources, 'text' | 'keys' | 'refused'> {
+  readonly liquidOffer: ReturnType<typeof createCommandRouter>['offeredLiquid'];
   readonly inventory: Inventory;
 }
 
@@ -21,7 +21,7 @@ export const pourHint = (
   under: () => HintText | undefined,
 ): HintText | undefined => {
   const lines = heldHands(sources).flatMap(({ hand, key }) => {
-    const decision = sources.pours.handLiquid(hand, target);
+    const decision = sources.liquidOffer(hand, target);
     return decision
       ? [
           heldLine(

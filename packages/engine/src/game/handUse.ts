@@ -28,6 +28,7 @@ import {
   unarmedMeleeWeapon,
 } from './melee.ts';
 import type { PlayerControls } from './playerControls.ts';
+import type { HandLiquid } from './pourJobs.ts';
 import {
   ignitionTargetForHand,
   type PrimaryActionSelection,
@@ -54,6 +55,8 @@ export interface HandUseDeps {
   blockSize: number;
   pick: InteractionPickWorld;
   firearmReady: (uid: number) => boolean;
+  /** Whether a hand's use is held now. */
+  handHeld: (hand: HandSide) => boolean;
   sprinting: () => boolean;
   meleeReadiness: (meleeWeaponHeld: boolean, emptyHand?: HandSide) => MeleeReadiness;
   fireWeapon: (item: Item, atSimSeconds: number) => boolean;
@@ -72,6 +75,7 @@ interface MeleeSelection {
 export interface HandUse {
   activateHeld: (item: Item) => string | undefined;
   perform: (hand: 'right' | 'left') => void;
+  offeredLiquid: (hand: HandSide, target: InteractionTarget | undefined) => HandLiquid | undefined;
   /** The nearest visible furniture panel, cell or vehicle part along this look from this eye. */
   interactionTargetAt: (origin: Vec3, direction: Vec3) => InteractionTarget | undefined;
   /** Refuses a primary use while handling is busy; true when it refused. */
@@ -148,9 +152,12 @@ export function createHandUse(deps: HandUseDeps): HandUse {
     if (!decision) {
       return false;
     }
-    refusalReason(
-      decision.kind === 'pour' ? pours.pressFiller(hand, decision.end) : pours.pressFill(hand, decision.surface),
-    );
+    // A press let go before this tick reads the held key starts nothing: a short step would finish unheld.
+    if (decision.refusal !== undefined || deps.handHeld(hand)) {
+      refusalReason(
+        decision.kind === 'pour' ? pours.pressFiller(hand, decision.end) : pours.pressFill(hand, decision.surface),
+      );
+    }
     return true;
   };
 
@@ -265,9 +272,12 @@ export function createHandUse(deps: HandUseDeps): HandUse {
       showRefusal(reason, deps.sim().time);
     }
   };
-  const refusePrimaryUseWhileHandling = (): boolean => {
+  const handlingBusy = (): boolean => {
     const { queue, firearms } = deps.session();
-    if (!(queue.busy || firearms.busy)) {
+    return queue.busy || firearms.busy;
+  };
+  const refusePrimaryUseWhileHandling = (): boolean => {
+    if (!handlingBusy()) {
       return false;
     }
     showRefusal(lines.common.busy, deps.sim().time);
@@ -326,11 +336,38 @@ export function createHandUse(deps: HandUseDeps): HandUse {
     }
   };
 
+  /** What holds a press back before anything answers it; the press refuses by it and the hint hides by it. */
+  const pressHeldBack = (kind: PrimaryActionSelection['kind']): 'handling' | 'free-look' | undefined => {
+    if (kind !== 'cast' && handlingBusy()) {
+      return 'handling';
+    }
+    return freeLookAllowsUse(controls.freeLooking, kind) ? undefined : 'free-look';
+  };
+
   /** The press is refused, or spent at a wheel; a cast press waits for handling to finish, as a throw does. */
-  const useHeldBack = (hand: HandSide, kind: PrimaryActionSelection['kind']): boolean =>
-    (kind !== 'cast' && refusePrimaryUseWhileHandling()) ||
-    !freeLookAllowsUse(controls.freeLooking, kind) ||
-    sharpenAtWheel(hand);
+  const useHeldBack = (hand: HandSide, kind: PrimaryActionSelection['kind']): boolean => {
+    const held = pressHeldBack(kind);
+    if (held === 'handling') {
+      showRefusal(lines.common.busy, deps.sim().time);
+    }
+    return held !== undefined || sharpenAtWheel(hand);
+  };
+
+  const selectedAction = (hand: HandSide): PrimaryActionSelection => {
+    const inventory = deps.inventory();
+    const held = inventory.hands[hand];
+    return selectPrimaryAction(inventory, hand, held && deps.session().survival.selectedItemAction(held)?.id);
+  };
+
+  /** What a press of `hand`'s use would pour or fill; nothing while the press would be held back. */
+  const offeredLiquid = (hand: HandSide, target: InteractionTarget | undefined): HandLiquid | undefined => {
+    const item = deps.inventory().hands[hand];
+    // Only a pouring vessel has either, and asking the pick for every item would cost the others.
+    if (!(item && registry.items.get(item.type)?.vessel?.pour) || deps.sim().body.actionRefusal) {
+      return undefined;
+    }
+    return pressHeldBack(selectedAction(hand).kind) ? undefined : deps.session().pours.handLiquid(hand, target);
+  };
 
   const perform = (hand: 'right' | 'left') => {
     const session = deps.session();
@@ -341,7 +378,7 @@ export function createHandUse(deps: HandUseDeps): HandUse {
     }
     const inventory = deps.inventory();
     const held = inventory.hands[hand];
-    const action = selectPrimaryAction(inventory, hand, held && survival.selectedItemAction(held)?.id);
+    const action = selectedAction(hand);
     if (useHeldBack(hand, action.kind) || (held && pressLiquid(hand, held))) {
       return;
     }
@@ -440,6 +477,7 @@ export function createHandUse(deps: HandUseDeps): HandUse {
   return {
     activateHeld,
     perform,
+    offeredLiquid,
     interactionTargetAt,
     refusePrimaryUseWhileHandling,
     meleeSelection,

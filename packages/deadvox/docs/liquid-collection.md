@@ -23,7 +23,9 @@ A filler the player aims at answers before the water behind it, its refusal incl
 taking something else. The hint reads the same decision as the press, so it offers only what the press answers. See
 `packages/engine/src/game/pourJobs.ts`, `createPourJobs`.
 
-The press picks the surface, so looking away while still holding goes on, but walking out of reach ends it. A step moves
+The press picks the surface and the look it picked it by, so turning or pitching while still holding goes on, but
+walking out of reach or something put in between ends it. The eye leads the neck, so asking again at the current look
+would lose a surface at the limit of reach; see `packages/engine/src/game/pourJobs.ts`, `AimedSurface`. A step moves
 liquid only when it finishes, and an unfinished step is never saved. A vessel never mixes liquids.
 
 Reachability counts a source only together with a vessel that can already be had and takes that liquid; without one, a

@@ -4462,13 +4462,18 @@ export const createSession = (options: SessionOptions) => {
     bodyRefusal: () => sim.body.actionRefusal,
     handRefusal: (hand) => ladderHold.refusal(hand),
     terrain: {
-      aim: () => pickLiquidSurface(playerLookDirection(), liquidView()),
-      refusal: (surface) => liquidSurfaceLoss(surface, liquidView()) && coreMessage(registry, 'liquidUnreachable'),
+      aim: () => {
+        const look = playerLook();
+        const surface = pickLiquidSurface(playerLookDirection(look), liquidView(look));
+        return surface && { ...surface, ...look };
+      },
+      refusal: (surface) =>
+        liquidSurfaceLoss(surface, liquidView(surface)) && coreMessage(registry, 'liquidUnreachable'),
     },
   });
-  /** The liquid as the sim's own eye sees it, over the live terrain and what stands in it. */
-  const liquidView = (): LiquidSurfaceView => ({
-    origin: playerEye(),
+  /** The liquid as the sim's own eye at `look` sees it, over the live terrain and what stands in it. */
+  const liquidView = (look: PlayerLook): LiquidSurfaceView => ({
+    origin: playerEye(look),
     maxDistance: reachTuning(registry).useReachMetres / s,
     blocks: registry.blocks,
     blockAt: (x, y, z) => world.getBlock(x, y, z),

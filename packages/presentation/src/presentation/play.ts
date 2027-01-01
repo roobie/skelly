@@ -3863,11 +3863,17 @@ const startPlayWith = (
       key,
       item: inventory.name(item),
     });
+  /** What this frame's interaction hint says about a refusal, and whether the aim is on. */
+  const hintReasons: string[] = [];
+  let aimingOn = false;
+  const sayReason = (reason: string): void => {
+    hintReasons.push(reason);
+  };
   const furnitureHint = (target: Extract<InteractionTarget, { kind: 'furniture' }>): HintText => {
-    const sources = { inventory, text: screenText.interaction, keys: inputBindings };
+    const sources = { inventory, text: screenText.interaction, keys: inputBindings, refused: sayReason };
     const piece = { name: () => pieceName(target.entity), switchHint: () => powerControlHint(target) };
     const held =
-      pourHint({ ...sources, pours: session.pours }, target, () => piece.switchHint() ?? piece.name()) ??
+      pourHint({ ...sources, liquidOffer: router.offeredLiquid }, target, () => piece.switchHint() ?? piece.name()) ??
       cableHint({ ...sources, cables: session.cables }, target, piece);
     const hint = held ?? powerControlHint(target) ?? furnitureInteractionHint(target.entity, target.part);
     const fire = fireHint(target.entity, inventory) ?? processHint(target.entity, inventory);
@@ -3903,10 +3909,15 @@ const startPlayWith = (
       return furnitureHint(target);
     }
     const under = () => targetHint(target, key, aimedPart);
-    return (
-      pourHint({ inventory, text: screenText.interaction, keys: inputBindings, pours: session.pours }, target, under) ??
-      under()
-    );
+    const liquid = {
+      inventory,
+      text: screenText.interaction,
+      keys: inputBindings,
+      refused: sayReason,
+      liquidOffer: router.offeredLiquid,
+    };
+    // An aim that is off asks nothing of the terrain.
+    return (aimingOn && pourHint(liquid, target, under)) || under();
   };
   const targetHint = (
     target: Exclude<InteractionTarget, { kind: 'furniture' }> | undefined,
@@ -4037,6 +4048,8 @@ const startPlayWith = (
     // From a seat, and while carrying or picking, the prompt is not the aimed part's.
     const aimedPart =
       target?.kind === 'vehicle' && !(session.seat.occupied || carry || pick) ? vehiclePartHint(target) : undefined;
+    hintReasons.length = 0;
+    aimingOn = input.locked && visible.interaction;
     const interactionHint = shownHint(target, carry, pick, aimedPart);
     drawActionMenu(visible.interaction && input.locked && !debugTools?.buildOn);
     const climb = visible.interaction ? session.climbHint() : undefined;
@@ -4046,6 +4059,7 @@ const startPlayWith = (
         notice,
         noticeUntil,
         interactionHint,
+        interactionReasons: hintReasons,
         refusalReason: aimedPart?.refusal,
         // A refusal names no key and stays plain text, so the prompt knows a denied hold's answer as the same line.
         itemActionHint: climb?.includes('{')

@@ -1,10 +1,10 @@
 import type { InteractionTarget } from '@skelly/engine/internal/core/interactionPick.ts';
-import { type LiquidSurfaceHit, liquidSurfaceLoss } from '@skelly/engine/internal/core/liquidSurfacePick.ts';
+import { liquidSurfaceLoss } from '@skelly/engine/internal/core/liquidSurfacePick.ts';
 import { FILLER_PART } from '@skelly/engine/internal/core/powerInstruments.ts';
 import { raycast } from '@skelly/engine/internal/core/raycast.ts';
 import type { SitePower } from '@skelly/engine/internal/core/sitePower.ts';
 import { simTimestamp } from '@skelly/engine/internal/core/time.ts';
-import { createPourJobs } from '@skelly/engine/internal/game/pourJobs.ts';
+import { type AimedSurface, createPourJobs } from '@skelly/engine/internal/game/pourJobs.ts';
 import { selectPrimaryAction } from '@skelly/engine/internal/game/primaryAction.ts';
 import { HandlingQueue, Inventory, type Item } from '@skelly/engine/inventory';
 import { bindReach } from '@skelly/engine/sim';
@@ -82,11 +82,13 @@ const registry = {
   liquids: new Map([...base.liquids, ...items.registry.liquids]),
 };
 const POOL = terrain.registry.blockIds.get('fixture_pool')!;
-const SURFACE: LiquidSurfaceHit = {
+const SURFACE: AimedSurface = {
   cell: [1, 0, 0],
   block: 'fixture_pool',
   liquid: 'fixture_brew',
   point: [1.5, 1, 0.5],
+  yaw: 0,
+  pitch: 0,
 };
 const LOST = 'fixture: the pool is lost';
 

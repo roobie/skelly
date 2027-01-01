@@ -25,12 +25,18 @@ export const VESSEL_POUR = 'pour.vessel';
 export const FILLER_POUR = 'pour.filler';
 export const TERRAIN_FILL = 'fill.terrain';
 
+/**
+ * A surface with the look that picked it. The eye leads the neck, so turning moves it: asking again at the pressed look
+ * keeps the pick's own sight line until the body moves.
+ */
+export type AimedSurface = LiquidSurfaceHit & { readonly yaw: number; readonly pitch: number };
+
 /** What filling from the terrain asks of the world. */
 export interface TerrainFillSource {
   /** The surface the player's aim meets now. */
-  readonly aim: () => LiquidSurfaceHit | undefined;
+  readonly aim: () => AimedSurface | undefined;
   /** Why the pinned surface can't be taken from now: gone, covered, hidden, unloaded or out of reach. */
-  readonly refusal: (surface: LiquidSurfaceHit) => string | undefined;
+  readonly refusal: (surface: AimedSurface) => string | undefined;
 }
 
 /** A filler a held vessel can pour at: a generator's, or a vehicle's cap on the part in `fittingId`. */
@@ -65,22 +71,24 @@ export interface PourJobsOptions {
 /** What a press of one hand's use does with a held vessel, and why it would be refused. */
 export type HandLiquid = { readonly refusal: string | undefined } & (
   | { readonly kind: 'pour'; readonly end: FillerEnd }
-  | { readonly kind: 'fill'; readonly surface: LiquidSurfaceHit }
+  | { readonly kind: 'fill'; readonly surface: AimedSurface }
 );
 
 /** A pinned surface as a job keeps it. */
-const surfaceParam = ({ cell, block, liquid, point }: LiquidSurfaceHit): JobParams => ({
+const surfaceParam = ({ cell, block, liquid, point, yaw, pitch }: AimedSurface): JobParams => ({
   cell: [...cell],
   block,
   liquid,
   point: [...point],
+  yaw,
+  pitch,
 });
 
-const surfaceFrom = ({ surface }: JobParams): LiquidSurfaceHit => {
+const surfaceFrom = ({ surface }: JobParams): AimedSurface => {
   if (typeof surface !== 'object' || surface === null || Array.isArray(surface)) {
     throw new Error('Invalid fill job surface');
   }
-  return surface as unknown as LiquidSurfaceHit;
+  return surface as unknown as AimedSurface;
 };
 
 const numberParam = (params: JobParams, name: string): number => {
@@ -338,7 +346,7 @@ export const createPourJobs = ({
   const fillStep = (
     hand: HandSide,
     receiverUid: number,
-    surface: LiquidSurfaceHit,
+    surface: AimedSurface,
     limitMicrolitres?: number,
   ): TerrainFillStep => {
     const item = inventory.hands[hand];
@@ -358,7 +366,7 @@ export const createPourJobs = ({
    * The first step a press of this hand's use at a liquid surface would take; undefined when the press is not a fill's:
    * the hand holds no pouring vessel, or the vessel's own use comes first.
    */
-  const firstFillStep = (hand: HandSide, surface: LiquidSurfaceHit): TerrainFillStep | undefined => {
+  const firstFillStep = (hand: HandSide, surface: AimedSurface): TerrainFillStep | undefined => {
     const item = inventory.hands[hand];
     const fills =
       item && isTerrainReceiver(registry, item.type) && selectPrimaryAction(inventory, hand).kind === 'none';
@@ -366,14 +374,14 @@ export const createPourJobs = ({
   };
 
   /** What a press would do; undefined when the press is not a fill's. */
-  const fillAdmission = (hand: HandSide, surface: LiquidSurfaceHit): { refusal: string | undefined } | undefined => {
+  const fillAdmission = (hand: HandSide, surface: AimedSurface): { refusal: string | undefined } | undefined => {
     const step = firstFillStep(hand, surface);
     return step && { refusal: step.ok ? undefined : step.refusal };
   };
 
   const enqueueFill = (
     step: Extract<TerrainFillStep, { ok: true }>,
-    { hand, surface, beforeSimSeconds }: { hand: HandSide; surface: LiquidSurfaceHit; beforeSimSeconds: number },
+    { hand, surface, beforeSimSeconds }: { hand: HandSide; surface: AimedSurface; beforeSimSeconds: number },
     position: 'last' | 'next',
   ): void => {
     const enqueue = position === 'next' ? 'enqueueNextAction' : 'enqueueAction';
@@ -388,7 +396,7 @@ export const createPourJobs = ({
   };
 
   /** A press of a held vessel at a liquid surface: starts filling, or says why not. */
-  const pressFill = (hand: HandSide, surface: LiquidSurfaceHit): string | undefined => {
+  const pressFill = (hand: HandSide, surface: AimedSurface): string | undefined => {
     const step = firstFillStep(hand, surface);
     if (!step?.ok) {
       return step?.refusal;

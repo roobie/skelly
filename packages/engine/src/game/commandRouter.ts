@@ -256,6 +256,8 @@ export interface CommandRouter {
   /** Cancels a held cast at the next player tick, as a replay of this recording does too. */
   cancelCast: () => void;
   useTarget: (entity: BlockEntity) => void;
+  /** What a hand's use would pour or fill at this aim, for the hint that offers it. */
+  offeredLiquid: HandUse['offeredLiquid'];
   itemThrowFlight: (item: Item, hand: HandSide, distanceMetres: number) => ItemFlight;
   applyScreenCommand: (payload: ReplayActionPayload) => ActionRefusal | undefined;
   /** Applies a screen command now, or records it and applies it at the next player tick. */
@@ -1732,6 +1734,7 @@ export function createCommandRouter(ports: CommandRouterPorts): CommandRouter {
     blockSize: ports.scale.blockSize,
     pick: ports.pick,
     firearmReady: isFirearmReady,
+    handHeld: handUseHeld,
     sprinting: ports.sprinting,
     meleeReadiness,
     fireWeapon,
@@ -1844,6 +1847,11 @@ export function createCommandRouter(ports: CommandRouterPorts): CommandRouter {
     applyScreenCommand,
     dispatchScreenCommand,
     activateHeld: handUse.activateHeld,
+    // Build mode and the throwing stance take the press before hand use sees it.
+    offeredLiquid: (hand, target) =>
+      ports.buildMode() || (throwingStance && hand === dominantSide(ports.inventory().character))
+        ? undefined
+        : handUse.offeredLiquid(hand, target),
     modalCommand,
     readingClosed,
     dispatchReplayAction,
