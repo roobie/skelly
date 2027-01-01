@@ -26,7 +26,8 @@ taking something else. The hint reads the same decision as the press, so it offe
 The press picks the surface and the look it picked it by, so turning or pitching while still holding goes on, but
 walking out of reach or something put in between ends it. The eye leads the neck, so asking again at the current look
 would lose a surface at the limit of reach; see `packages/engine/src/game/pourJobs.ts`, `AimedSurface`. A step moves
-liquid only when it finishes, and an unfinished step is never saved. A vessel never mixes liquids.
+liquid only when it finishes, and an unfinished step is never saved. A vessel never mixes liquids, and nothing empties
+one onto the ground, so a fuel can lists the fuels it takes: water in it would keep fuel out.
 
 Reachability counts a source only together with a vessel that can already be had and takes that liquid; without one, a
 vessel made from the liquid would pay for its own filling. See

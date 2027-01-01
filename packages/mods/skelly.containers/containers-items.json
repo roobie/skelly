@@ -7,7 +7,7 @@
       "name": "Jerry can",
       "size": [4, 5],
       "vessel": {
-        "accepts": "any",
+        "accepts": ["diesel", "gasoline", "lamp_fuel"],
         "capacityMicrolitres": 20000000,
         "initialContents": {
           "kind": "filled",
@@ -28,7 +28,7 @@
       "name": "Diesel can",
       "size": [4, 5],
       "vessel": {
-        "accepts": "any",
+        "accepts": ["diesel", "gasoline", "lamp_fuel"],
         "capacityMicrolitres": 20000000,
         "initialContents": {
           "kind": "filled",

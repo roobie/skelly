@@ -202,6 +202,16 @@ export const witnessSite = ({ soil, stamped = [] }: WitnessGround) => {
       left -= moved;
     }
   };
+  /** Drags `amount` single pieces in side by side, each as it hangs: a drag turns nothing. */
+  const dragIn = (piece: BlockEntity, type: string, amount: number, pocket: number) => {
+    entities.markSearched(piece);
+    const [width] = registry.items.get(type)!.size;
+    for (let place = 0; place < amount; place += 1) {
+      const item = all(type).find((found) => !piece.pockets![pocket]!.some((held) => held.item === found))!;
+      const at = { x: place * width, y: 0, rotated: false };
+      arrange(inventory.move(item, { kind: 'furniture', entity: piece, pocket, at }, 1).ok, `drag in ${type}`);
+    }
+  };
   const take = (item: Item) =>
     arrange(
       inventory.hands.right === item || inventory.move(item, { kind: 'hand', side: 'right' }).ok,
@@ -248,6 +258,7 @@ export const witnessSite = ({ soil, stamped = [] }: WitnessGround) => {
     all,
     count,
     load,
+    dragIn,
     take,
     putDown,
     aimAtWater,

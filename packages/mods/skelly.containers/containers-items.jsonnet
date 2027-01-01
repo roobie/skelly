@@ -7,6 +7,8 @@ local canPour = {
   incrementMicrolitres: 100000,
   microlitresPerSimSecond: std.floor(canLitres * 1000000 / canEmptiesSimSeconds),
 };
+// Fuels only: see `packages/deadvox/docs/liquid-collection.md`, "Filling from the terrain".
+local canFuels = ['diesel', 'gasoline', 'lamp_fuel'];
 (import 'tools/jsonnet/lib/item-policy.libsonnet').itemPack({
   items: [
     {
@@ -18,7 +20,7 @@ local canPour = {
       vessel: {
         capacityMicrolitres: canLitres * 1000000,
         pour: canPour,
-        accepts: 'any',
+        accepts: canFuels,
         initialContents: { kind: 'filled', liquid: 'gasoline', volumeMicrolitres: 20000000 },
       },
     },
@@ -31,7 +33,7 @@ local canPour = {
       vessel: {
         capacityMicrolitres: canLitres * 1000000,
         pour: canPour,
-        accepts: 'any',
+        accepts: canFuels,
         initialContents: { kind: 'filled', liquid: 'diesel', volumeMicrolitres: 20000000 },
       },
     },

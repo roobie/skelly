@@ -38,7 +38,7 @@ const [charge] = firing.components[0] as readonly { item: string; count: number 
 const fuelFor = (fuel: string) =>
   Math.ceil(firing.timeGameMinutes / registry.items.get(fuel)!.fuel!.burnTimeGameMinutes);
 
-// The firebox takes what lasts a batch, whichever fuel, put in one piece at a time by hand.
+// The firebox takes what lasts a batch, whichever fuel, dragged in one piece at a time without turning any.
 it.each(['log', 'charcoal'])("fires a whole batch of bricks on a batch's fuel of %s", (fuel) => {
   const made = witnessSite({ soil: [] });
   const { inventory, all, count } = made;
@@ -52,9 +52,7 @@ it.each(['log', 'charcoal'])("fires a whole batch of bricks on a batch's fuel of
   give(charge!.item, charge!.count);
   give(fuel, pieces);
   made.load(kiln, charge!.item, charge!.count, chamber);
-  for (let piece = 0; piece < pieces; piece += 1) {
-    made.load(kiln, fuel, 1, firebox);
-  }
+  made.dragIn(kiln, fuel, pieces, firebox);
   const lighter = inventory.create('lighter');
   arrange(inventory.add(lighter, { kind: 'hand', side: 'right' }), 'hold a lighter');
   expect(made.router.applyScreenCommand({ kind: 'furniture.fire', entityUid: kiln.uid, lit: true })).toBeUndefined();
@@ -103,7 +101,7 @@ it('takes a novice from clay, stones, logs and a pond to laid and repaired brick
   expect(kiln.fire?.lit).not.toBe(true);
 
   made.load(kiln, charge!.item, charge!.count, chamber);
-  made.load(kiln, 'log', fuelFor('log'), firebox);
+  made.dragIn(kiln, 'log', fuelFor('log'), firebox);
   made.take(drill);
   expect(made.router.applyScreenCommand({ kind: 'furniture.fire', entityUid: kiln.uid, lit: true })).toBeUndefined();
   expect(
