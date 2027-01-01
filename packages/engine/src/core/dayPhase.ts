@@ -1,4 +1,4 @@
-import type { Vec3 } from './coords.ts';
+import { fromEastUpNorth, type Vec3 } from './coords.ts';
 
 export const DAY_PHASES = ['night', 'dawn', 'day', 'dusk'] as const;
 export type DayPhase = (typeof DAY_PHASES)[number];
@@ -13,7 +13,7 @@ export interface DayPhaseState {
   readonly phase: DayPhase;
   /** 0 at full night, 1 at full day, blended by solar elevation through twilight. */
   readonly sightBlend: number;
-  /** Direct sun direction in east/up/north axes. */
+  /** Direct sun direction in world axes. */
   readonly sunDirection: Vec3;
   /** Solar elevation angle in radians. */
   readonly sunElevation: number;
@@ -91,7 +91,7 @@ export const dayPhaseAt = (cycle: DayCycle, timeOfDay: number): DayPhaseState =>
   return {
     phase,
     sightBlend,
-    sunDirection: [east / length, up / length, north / length],
+    sunDirection: fromEastUpNorth(east / length, up / length, north / length),
     sunElevation,
     sunrise,
     sunset,

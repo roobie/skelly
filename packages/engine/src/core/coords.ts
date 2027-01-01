@@ -9,6 +9,9 @@ const WORLD_NORTH: Readonly<Vec3> = [0, 0, -1];
 const FULL_TURN = Math.PI * 2;
 const NORTH_YAW = Math.atan2(-WORLD_NORTH[0], -WORLD_NORTH[2]);
 
+/** A direction given by its compass components, in world axes. */
+export const fromEastUpNorth = (east: number, up: number, north: number): Vec3 => [east, up, north * WORLD_NORTH[2]];
+
 /** Converts counterclockwise camera yaw in radians to a clockwise bearing in degrees. */
 export const compassBearing = (yaw: number): number =>
   ((((NORTH_YAW - yaw) % FULL_TURN) + FULL_TURN) % FULL_TURN) * (180 / Math.PI);
