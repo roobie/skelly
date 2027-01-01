@@ -325,13 +325,17 @@ local basics = shape.colliding({
       // reads as logs, and the cut ends show on the front.
       id: 'log_pile', name: 'Log pile', size: [3, 3, 2], color: '#6b5137', material: 'wood',
       serves: ['firewood'],
-      // What the most logs it can give weigh, so moving the pile never moves wood for less.
+      // No less than the most wood it can give weighs, so moving the pile never moves wood for less.
       massKg: 48,
+      // Kindling too: a first fire needs sticks, and felling takes a saw while an offcut gives a novice none.
       takeApart: {
         yield: {
           timeGameMinutes: 5,
           skill: 'crafting',
-          yields: [{ item: 'log', count: 12, fractions: recovered, rounding: 'floor' }],
+          yields: [
+            { item: 'log', count: 10, fractions: recovered, rounding: 'floor' },
+            { item: 'stick', count: 16, fractions: recovered, rounding: 'floor' },
+          ],
         },
       },
       shape: [

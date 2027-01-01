@@ -156,7 +156,7 @@ it('burns a log from the pile in a fire pit built of stones and sticks, past whe
   expect(pit.fire?.lit).toBe(false);
 });
 
-it('weighs a pile no less than the most logs it gives, and a fire pit what goes into it', () => {
+it('weighs a pile no less than the most wood it gives, and a fire pit what goes into it', () => {
   const kg = (item: string, count: number) => (typeWeightGrams(registry, item) * count) / 1000;
   const logs = registry.furniture
     .get(PILE)!
