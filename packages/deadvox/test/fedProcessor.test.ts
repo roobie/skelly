@@ -229,6 +229,7 @@ describe('a batch on a firebox', () => {
     expect(pocket(fed, CHAMBER)).toEqual([]);
     expect(put(fed, FIREBOX, TINDER, 2).ok).toBe(true);
     const queued = fed.pockets![FIREBOX]![0]!.item;
+    expect(inventory.move(queued, { kind: 'pile', pos: FEET }, 1).ok).toBe(true);
     const admitted = (recipe: string, item: typeof queued) =>
       inventory.beginWork({
         kind: 'craft',
