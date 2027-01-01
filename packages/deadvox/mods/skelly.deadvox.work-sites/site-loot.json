@@ -90,12 +90,6 @@
           "weight": 3
         },
         {
-          "count": [1, 2],
-          "id": "old_cable",
-          "item": "old_cable",
-          "weight": 2
-        },
-        {
           "condition": [0.5, 1],
           "id": "hacksaw",
           "item": "hacksaw",
@@ -151,9 +145,15 @@
           "weight": 2
         },
         {
+          "count": [1, 2],
+          "id": "old_cable",
+          "item": "old_cable",
+          "weight": 2
+        },
+        {
           "id": "nothing",
           "nothing": true,
-          "weight": 3
+          "weight": 1
         }
       ],
       "id": "site_machine_stock",

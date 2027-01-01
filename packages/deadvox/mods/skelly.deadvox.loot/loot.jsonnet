@@ -146,7 +146,6 @@ local pills(weight, least, parts, of) =
         item('duct_tape', 2),
         item('nails', 2, count=[5, 20]),
         item('scrap_steel', 3, count=[1, 2]),
-        item('old_cable', 3, count=[1, 2]),
         item('aa_battery', 1, count=[1, 2]),
         item('portable_radio', 1),
         item('broken_toaster', 1),
@@ -162,7 +161,8 @@ local pills(weight, least, parts, of) =
         item('rope', 1),
         item('lamp_oil', 2),
         item('oil_lamp', 1),
-        nothing(3),
+        // In place of an empty roll, so no other find gets rarer.
+        item('old_cable', 3, count=[1, 2]),
       ],
     },
     {
@@ -393,7 +393,6 @@ local pills(weight, least, parts, of) =
       rolls: [1, 1],
       entries: [
         item('copper_wire', 2),
-        item('old_cable', 2, count=[1, 2]),
         item('power_cable', 1),
         item('duct_tape', 3),
         item('aa_battery', 2, count=[1, 2]),
@@ -412,7 +411,7 @@ local pills(weight, least, parts, of) =
         item('glass_lens', 1),
         item('scrap_steel', 2, count=[1, 2]),
         table('plant_spares', 3),
-        nothing(2),
+        item('old_cable', 2, count=[1, 2]),
       ],
     },
     // A plant module's spares and what makes them, so a power station's stores and any workshop can restore one.

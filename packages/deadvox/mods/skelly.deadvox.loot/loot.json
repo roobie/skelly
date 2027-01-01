@@ -436,12 +436,6 @@
         },
         {
           "count": [1, 2],
-          "id": "old_cable",
-          "item": "old_cable",
-          "weight": 3
-        },
-        {
-          "count": [1, 2],
           "id": "aa_battery",
           "item": "aa_battery",
           "weight": 1
@@ -517,8 +511,9 @@
           "weight": 1
         },
         {
-          "id": "nothing",
-          "nothing": true,
+          "count": [1, 2],
+          "id": "old_cable",
+          "item": "old_cable",
           "weight": 3
         }
       ],
@@ -1357,12 +1352,6 @@
           "weight": 2
         },
         {
-          "count": [1, 2],
-          "id": "old_cable",
-          "item": "old_cable",
-          "weight": 2
-        },
-        {
           "id": "power_cable",
           "item": "power_cable",
           "weight": 1
@@ -1455,8 +1444,9 @@
           "weight": 3
         },
         {
-          "id": "nothing",
-          "nothing": true,
+          "count": [1, 2],
+          "id": "old_cable",
+          "item": "old_cable",
           "weight": 2
         }
       ],
