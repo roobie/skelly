@@ -227,7 +227,9 @@ describe('felling a standing tree', () => {
     expect(f.fell()).toBeUndefined();
     f.wait(FELL_SECONDS);
     expect(f.standing()).toBe(false);
-    expect(f.resume(f.job.uid)).toBeDefined();
+    // In hand as a job must be, so that only the tree is left to refuse it.
+    expect(f.inventory.move(f.job, { kind: 'hand', side: 'right' }).ok).toBe(true);
+    expect(f.resume(f.job.uid)).toMatchObject({ key: 'treeChanged' });
     f.wait(FELL_SECONDS);
     expect(f.woodCount()).toBe(pays.outputs[0]!.count);
   });
@@ -314,7 +316,13 @@ describe('felling a standing tree', () => {
     expect(Math.max(...char!)).toBeLessThan(Math.min(...wood!));
   });
 
-  it.each<[string, (work: { outputs: { count: number }[]; target: FellTarget }) => void]>([
+  it.each<[string, (work: { outputs: { count: number }[]; target: FellTarget }, nextUid: number) => void]>([
+    [
+      'tool never made',
+      (work, nextUid) => {
+        work.target.tools = work.target.tools.map((tool) => ({ ...tool, uid: nextUid }));
+      },
+    ],
     [
       'yield',
       (work) => {
@@ -341,7 +349,7 @@ describe('felling a standing tree', () => {
     };
     search(saved);
     expect(found).toHaveLength(1);
-    forge(found[0]!);
+    forge(found[0]!, saved.character.inventory.nextItemUid);
     expect(() => fixture(saved)).toThrow();
   });
 });

@@ -3522,7 +3522,6 @@ export class Inventory {
     this.retireHost(at.entity, work, retirePiece);
   }
 
-  /** Terminal ownership transfer. Exact input UIDs never merge on cancellation. */
   /** Discards a finished job whose effect the world has already paid out. */
   consumeWork(work: Item): void {
     const at = this.locate(work);
@@ -3533,6 +3532,7 @@ export class Inventory {
     }
   }
 
+  /** Terminal ownership transfer. Exact input UIDs never merge on cancellation. */
   releaseWork(
     work: Item,
     finish: boolean,
@@ -5116,6 +5116,20 @@ const assertAllLooseCargo = (
   }
 };
 
+/** A job may pin a tool since lost, never one the allocator has yet to make: a later item would answer for it. */
+const assertPinsAllocated = (tree: ReturnType<typeof savedItemTree>, nextItemUid: number): void => {
+  for (const { item } of tree) {
+    const { work } = item;
+    if (
+      work?.kind === 'cellDisassembly' &&
+      work.target.kind === 'fell' &&
+      work.target.tools.some(({ uid }) => uid >= nextItemUid)
+    ) {
+      throw new Error('Invalid disassembly work payload');
+    }
+  }
+};
+
 const validateInventoryTree = (
   registry: Registry,
   state: InventoryState,
@@ -5192,8 +5206,9 @@ const validateInventoryTree = (
     }
   }
   // What rubble buries is the world's to restore, but no more free of these rules.
-  const withBuried = savedItemTree(state, vehicles, undefined, { actors, ...(rubble && { rubble }) });
-  assertAllLooseCargo(registry, state, withBuried);
+  const withBuried = () => savedItemTree(state, vehicles, undefined, { actors, ...(rubble && { rubble }) });
+  assertAllLooseCargo(registry, state, withBuried());
+  assertPinsAllocated(withBuried(), state.nextItemUid);
   for (const pile of state.piles) {
     grid(pile.items, PILE_GRID);
   }
