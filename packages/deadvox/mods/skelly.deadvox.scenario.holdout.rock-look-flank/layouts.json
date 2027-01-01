@@ -52,7 +52,7 @@
       },
       "player": {
         "bearing": 0,
-        "position": [0.25, 29.5, -9.5]
+        "position": [0.25, 29.5, -10]
       },
       "terrain": [
         {

@@ -69,7 +69,7 @@ export const STOPS = {
   crest: { position: [0.25, 37.5, -44], bearing: 150 },
   // On the hill's south side, facing uphill at rock faces that look south towards the sun; the north flank shows only the
   // faces turned from it.
-  flank: { position: [0.25, 29.5, -9.5], bearing: 0 },
+  flank: { position: [0.25, 29.5, -10], bearing: 0 },
   heatherEdge: { position: [48, 21.5, 14], bearing: 90 },
   mud: { position: [-56, 21.5, 22], bearing: 240 },
   track: { position: [-12, 35.5, -34], bearing: 20 },
