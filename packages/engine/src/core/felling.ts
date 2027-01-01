@@ -43,6 +43,23 @@ const providers = (index: ReturnType<typeof indexCraftReach>, { quality, level }
     .filter((provider) => provider.level >= level)
     .sort((a, b) => a.level - b.level || a.entry.item.uid - b.entry.item.uid);
 
+const toolRefusal = (registry: Registry, key: 'fellNeedsTool' | 'fellToolUnusable', quality: string): Refusal =>
+  coreRefusal(registry, key, { tool: registry.toolQualities.get(quality)!.name });
+
+/** What a review shows of each quality a job asks: the most any handheld in reach gives. */
+export const fellQualityLevels = (
+  registry: Registry,
+  qualities: readonly FellQuality[],
+  snapshot: ReachSnapshot,
+): { name: string; required: number; available: number }[] => {
+  const index = indexCraftReach(snapshot);
+  return qualities.map(({ quality, level }) => ({
+    name: registry.toolQualities.get(quality)!.name,
+    required: level,
+    available: Math.max(0, ...(index.qualities.get(quality) ?? []).map((provider) => provider.level)),
+  }));
+};
+
 /** The tools a job starts with, or the first quality nothing in reach gives. */
 export const pinTools = (
   registry: Registry,
@@ -54,7 +71,7 @@ export const pinTools = (
   for (const asked of qualities) {
     const [best] = providers(index, asked);
     if (!best) {
-      return coreRefusal(registry, 'toolNotInReach', { quality: asked.quality });
+      return toolRefusal(registry, 'fellNeedsTool', asked.quality);
     }
     tools.push({ ...asked, uid: best.entry.item.uid });
   }
@@ -69,11 +86,13 @@ export const pinnedToolRefusal = (
 ): Refusal | undefined => {
   const index = indexCraftReach(snapshot);
   const lost = tools.find((tool) => !providers(index, tool).some(({ entry }) => entry.item.uid === tool.uid));
-  return lost && coreRefusal(registry, 'toolNotInReach', { quality: lost.quality });
+  return lost && toolRefusal(registry, 'fellToolUnusable', lost.quality);
 };
 
 /** What of the world a fell job asks. Nothing here changes it but `fell`. */
 export interface Felling {
+  /** The block at `cell` if it declares felling; says nothing of whether a tree stands there. */
+  readonly trunkAt: (cell: Readonly<Vec3>) => string | undefined;
   /** The intact tree whose trunk is at `cell`, and the block standing there. */
   readonly identify: (cell: Readonly<Vec3>) => { readonly tree: StandingTree; readonly block: string } | Refusal;
   /** The target's tree as it stands now. */

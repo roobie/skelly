@@ -25,7 +25,7 @@ import {
   recoveryQualityRefusal,
   recoveryQualityStatus,
 } from './disassembly.ts';
-import { type FellWork, fellWork, pinTools } from './felling.ts';
+import { type FellWork, fellQualityLevels, fellWork, pinTools } from './felling.ts';
 import type { HandlingQueue } from './handling.ts';
 import { housingBlueprint } from './housing.ts';
 import type { Inventory, Plan } from './inventory.ts';
@@ -93,7 +93,9 @@ export const jobName = (registry: Registry, work: NonNullable<Item['work']>): st
         ? registry.furniture.get(work.furniture)!.name
         : registry.boardings.get(work.boarding)!.name;
     case 'cellDisassembly':
-      return registry.blocks[registry.blockIds.get(work.target.block)!]!.name;
+      return work.target.kind === 'fell'
+        ? coreLabel(registry, 'fellingTree')
+        : registry.blocks[registry.blockIds.get(work.target.block)!]!.name;
     case 'partService':
       return partServiceName(registry, work);
     default:
@@ -573,6 +575,7 @@ export class CraftCommands {
   previewFellCell(cell: Vec3): {
     identity: Extract<CellWorkReview, { kind: 'fell' }> | undefined;
     work: (FellWork & { block: string }) | undefined;
+    qualities: ReturnType<typeof fellQualityLevels>;
     refusal: ActionRefusal | undefined;
   } {
     const { registry, felling } = this.inventory;
@@ -580,15 +583,17 @@ export class CraftCommands {
     const work = 'tree' in found ? fellWork(registry, found.block, found.tree.tree.shape) : undefined;
     if (!('tree' in found && work)) {
       const refusal = 'tree' in found ? coreRefusal(registry, 'fellNotTree') : found;
-      return { identity: undefined, work: undefined, refusal: { ...refusal, cells: [[...cell]] } };
+      return { identity: undefined, work: undefined, qualities: [], refusal: { ...refusal, cells: [[...cell]] } };
     }
     const { tree, block } = found;
     const { origin, shape } = tree.tree;
-    const tools = pinTools(registry, work.qualities, this.reach());
+    const snapshot = this.reach();
+    const tools = pinTools(registry, work.qualities, snapshot);
     const { craft } = this.sim.actions;
     return {
       identity: { kind: 'fell', block, epoch: 0, origin: [...origin] as Vec3, shape },
       work: { block, ...work },
+      qualities: fellQualityLevels(registry, work.qualities, snapshot),
       refusal:
         this.startReason() ??
         (Array.isArray(tools) ? undefined : tools) ??

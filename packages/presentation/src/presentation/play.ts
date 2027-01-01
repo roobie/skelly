@@ -3164,7 +3164,7 @@ const startPlayWith = (
         if (selected?.id === 'cut') {
           return { kind: 'cell.cut', cell: [...target.cell] };
         }
-        if (selected?.id === 'repair' || selected?.id === 'take_apart') {
+        if (selected?.id === 'repair' || selected?.id === 'take_apart' || selected?.id === 'fell') {
           quickbarInput.cancel();
           screen.openCellWork(target.cell, selected.id);
           mainMenuOpen = false;

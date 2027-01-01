@@ -11,6 +11,7 @@ import type { CraftCharacter } from '../core/character.ts';
 import { CONSUMABLE_SLOT } from '../core/consumable.ts';
 import { deviceInHands, keptConsumable, swapConsumable, unloadConsumable } from '../core/consumableSlot.ts';
 import { coreLabel, coreMessage } from '../core/coreText.ts';
+import { jobName } from '../core/craftCommands.ts';
 import { freshnessWord, isRotten, servingDef } from '../core/food.ts';
 import type { HandlingQueue, JobParams, JobValue } from '../core/handling.ts';
 import { igniterRefusal, lightFire, lightRefusal, putOutFire, spendIgnition } from '../core/heat.ts';
@@ -218,7 +219,10 @@ export class Survival {
     if (!(item.work && paused) || this.handOf(item) === undefined) {
       return actions;
     }
-    const name = defOf(this.inventory.registry, item.type).name.toLowerCase();
+    // A fell job is held as a nameless work item, so its Continue names the work.
+    const felling = item.work.kind === 'cellDisassembly' && item.work.target.kind === 'fell';
+    const { registry } = this.inventory;
+    const name = (felling ? jobName(registry, item.work) : defOf(registry, item.type).name).toLowerCase();
     return [
       ...actions,
       {

@@ -732,6 +732,14 @@ const furnitureBodyTemplate = (
   );
 };
 
+/** The tab of a review of one thing in the world is named by what it reviews. */
+const repairTabLabel = (text: InventoryText, operation: WorldOperation | 'fell' | undefined): string => {
+  if (operation === 'fell') {
+    return text.tabFell;
+  }
+  return operation === 'take_apart' || operation === 'work_on' ? text.tabTakeApart : text.tabRepair;
+};
+
 const inventoryTemplate = (
   vm: InventoryScreenViewModel,
   {
@@ -742,7 +750,7 @@ const inventoryTemplate = (
     keys,
   }: {
     tab: InventoryTab;
-    worldOperation: WorldOperation | undefined;
+    worldOperation: WorldOperation | 'fell' | undefined;
     splitRatio: number;
     text: InventoryText;
     keys: BindingRegistry;
@@ -774,7 +782,7 @@ const inventoryTemplate = (
       ${(['items', 'skills', 'crafting', 'actions', ...(worldOperation ? ['repair' as const] : [])] as const).map(
         (name) => html`
         <button type="button" class="inv-tab" data-tab=${name} aria-selected=${tab === name} @click=${() => selectTab(name)}>
-          ${({ items: text.tabItems, skills: text.tabSkills, crafting: text.tabCrafting, actions: text.tabActions, repair: worldOperation === 'take_apart' || worldOperation === 'work_on' ? text.tabTakeApart : text.tabRepair } satisfies Record<InventoryTab, string>)[name]}
+          ${({ items: text.tabItems, skills: text.tabSkills, crafting: text.tabCrafting, actions: text.tabActions, repair: repairTabLabel(text, worldOperation) } satisfies Record<InventoryTab, string>)[name]}
         </button>
       `,
       )}
@@ -1031,6 +1039,7 @@ export class InventoryScreen {
   private readonly inv: Pick<
     Inventory,
     | 'canReachCell'
+    | 'felling'
     | 'cellRepair'
     | 'rubble'
     | 'canReachEntity'
@@ -1070,8 +1079,17 @@ export class InventoryScreen {
     return this.cellWorld;
   }
 
-  openCellWork(cell: [number, number, number], operation: 'repair' | 'take_apart'): void {
-    const identity = operation === 'repair' ? this.inv.cellRepair?.state(cell) : this.inv.rubble?.review(cell);
+  /** What a cell review pins; a fell review's tree is identified by its own preview, never by this screen. */
+  private cellIdentity(cell: [number, number, number], operation: 'repair' | 'take_apart' | 'fell') {
+    if (operation === 'fell') {
+      const block = this.inv.felling?.trunkAt(cell);
+      return block === undefined ? undefined : { block, epoch: 0 };
+    }
+    return operation === 'take_apart' ? this.inv.rubble?.review(cell) : this.inv.cellRepair?.state(cell);
+  }
+
+  openCellWork(cell: [number, number, number], operation: 'repair' | 'take_apart' | 'fell'): void {
+    const identity = this.cellIdentity(cell, operation);
     if (!identity) {
       return;
     }
@@ -1108,6 +1126,7 @@ export class InventoryScreen {
       Inventory,
       | 'canReachCell'
       | 'cellRepair'
+      | 'felling'
       | 'rubble'
       | 'canReachEntity'
       | 'canReachVehicle'
@@ -1355,9 +1374,7 @@ export class InventoryScreen {
 
   private cellTargetLost(): boolean {
     const cell = this.cellWorld;
-    const identity =
-      cell &&
-      (cell.operation === 'repair' ? this.inv.cellRepair?.state(cell.cell) : this.inv.rubble?.review(cell.cell));
+    const identity = cell && this.cellIdentity(cell.cell, cell.operation);
     return (
       cell !== undefined &&
       (!identity || identity.block !== cell.block || identity.epoch !== cell.epoch || !this.inv.canReachCell(cell.cell))
@@ -2470,9 +2487,11 @@ export class InventoryScreen {
               : this.inv.registry.boardings.get(work.boarding)!.name,
         });
       case 'cellDisassembly':
-        return fillText(text.takingApart, {
-          item: this.inv.registry.blocks[this.inv.registry.blockIds.get(work.target.block)!]!.name,
-        });
+        return work.target.kind === 'fell'
+          ? jobName(this.inv.registry, work)
+          : fillText(text.takingApart, {
+              item: this.inv.registry.blocks[this.inv.registry.blockIds.get(work.target.block)!]!.name,
+            });
       case 'partService':
         return jobName(this.inv.registry, work);
       default:

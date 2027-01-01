@@ -1,15 +1,24 @@
+// @vitest-environment happy-dom
+import { BindingRegistry } from '@skelly/engine/input';
 import { CanonicalTerrain, installColumn } from '@skelly/engine/internal/core/canonicalTerrain.ts';
 import type { FellTarget } from '@skelly/engine/internal/core/cellWork.ts';
+import { coreMessage } from '@skelly/engine/internal/core/coreText.ts';
 import { fireProcessor } from '@skelly/engine/internal/core/processors.ts';
 import type { ColumnSource } from '@skelly/engine/internal/core/site.ts';
 import { placeTree } from '@skelly/engine/internal/core/vegetation.ts';
+import { cellActionsFor } from '@skelly/engine/internal/game/cellActions.ts';
 import { decodeSave, type SaveSnapshot } from '@skelly/engine/save';
-import { createSession, IDLE } from '@skelly/engine/session';
+import { createCommandRouter, createSession, IDLE } from '@skelly/engine/session';
 import { gameSeconds } from '@skelly/engine/sim';
 import { type BlockBox, CHUNK, sitePalette, type Vec3, World } from '@skelly/engine/world';
+import { mountCraftPanel } from '@skelly/presentation/internal/ui/craftController.ts';
+import { housingSites } from '@skelly/presentation/internal/ui/housingSites.ts';
+import { InventoryScreen } from '@skelly/presentation/internal/ui/inventoryScreen.ts';
 import { contentLookup } from '@skelly/presentation/ui';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { INPUT_BINDINGS } from '../src/product/controls.ts';
 import { baseContentSources, stackActorFigureFiles } from './baseContentFiles.ts';
+import { routerPorts } from './commandRouterPorts.ts';
 import { buildFixtureRegistry } from './economyFixtures.ts';
 import { BURN, BURN_MINUTES, CHAR, KILN, LOG, plain, processorContent, STARTER } from './fixtures/processorFixture.ts';
 import { fixtureTerrain } from './fixtures/terrain.ts';
@@ -31,6 +40,7 @@ const { registry, issues: contentIssues } = processorContent({
 if (contentIssues.length > 0) {
   throw new Error(JSON.stringify(contentIssues));
 }
+registry.toolQualities.set(QUALITY, { id: QUALITY, name: SAW });
 const { trees: palette, terrain: ground } = sitePalette(registry);
 const pays = { timeGameMinutes: gameSeconds(FELL_SECONDS), outputs: [{ item: WOOD, count: 2 }] };
 registry.blocks[palette.trunk]!.fell = {
@@ -282,7 +292,7 @@ describe('felling a standing tree', () => {
     carry(feet, away);
     f.lay(SAW);
     takeUp();
-    expect(f.resume(f.job.uid)).toMatchObject({ key: 'toolNotInReach' });
+    expect(f.resume(f.job.uid)).toMatchObject({ key: 'fellToolUnusable' });
     setDown();
     carry(away, feet);
     takeUp();
@@ -351,5 +361,156 @@ describe('felling a standing tree', () => {
     expect(found).toHaveLength(1);
     forge(found[0]!, saved.character.inventory.nextItemUid);
     expect(() => fixture(saved)).toThrow();
+  });
+});
+
+/** The game's own screen, review panel and command router over a fixture's session. */
+const opened: (() => void)[] = [];
+const screens = (f: ReturnType<typeof fixture>) => {
+  const { session, inventory } = f;
+  const root = document.createElement('section');
+  const panel = document.createElement('section');
+  const drag = document.createElement('div');
+  drag.id = 'inventory-drag-root';
+  document.body.append(root, panel, drag);
+  const shown: string[] = [];
+  const router = createCommandRouter(
+    routerPorts({
+      registry,
+      session: () => session,
+      inventory: () => inventory,
+      sim: () => session.sim,
+      presentation: {
+        ...routerPorts({ registry }).presentation,
+        closeInventoryScreen: () => screen.close(),
+        syncMenuState: () => undefined,
+        // Selecting the held work in the screen counts as a look at it.
+        weaponInspected: () => undefined,
+      },
+    }),
+  );
+  const screen: InventoryScreen = new InventoryScreen(root, inventory, () => session.queue, {
+    bindings: new BindingRegistry(INPUT_BINDINGS),
+    reviewControls: () => panel,
+    reach: session.reach,
+    feet: () => feet,
+    nearby: () => session.reach().piles,
+    distance: () => 0,
+    containers: () => [],
+    entityDistance: () => 0,
+    vehicleDistance: () => 0,
+    dispatch: router.dispatchScreenCommand,
+    searching: () => false,
+    notice: (text) => shown.push(text),
+    describe: () => [],
+    workOptions: (uid) => session.crafting.options(uid),
+    character: () => session.character,
+    body: () => session.sim.body,
+    needs: () => '',
+  });
+  const review = mountCraftPanel(panel, session, {
+    dispatch: router.dispatchScreenCommand,
+    notice: (text) => shown.push(text),
+    sites: housingSites(session),
+    details: () => undefined,
+    pickSpot: () => undefined,
+  });
+  const redraw = () => {
+    screen.update();
+    review.update(screen.isOpen, undefined, screen.cellWork);
+  };
+  opened.push(() => {
+    review.update(false);
+    screen.close();
+    root.remove();
+    panel.remove();
+    drag.remove();
+  });
+  return {
+    root,
+    panel,
+    screen,
+    /** What reached the message line, outside the review itself. */
+    shown,
+    redraw,
+    openReview: () => {
+      screen.openCellWork([...trunk], 'fell');
+      redraw();
+    },
+    start: () => panel.querySelector<HTMLButtonElement>('.craft-start')!,
+    reasons: () => [...panel.querySelectorAll('.craft-reason')].map((line) => line.textContent),
+  };
+};
+
+describe('asking to fell a tree from the screen', () => {
+  afterEach(() => {
+    for (const close of opened.splice(0)) {
+      close();
+    }
+  });
+
+  it('offers it in the ring on a trunk and not on leaves, without proving anything', () => {
+    const f = fixture();
+    const proof = vi.spyOn(f.inventory.felling!, 'obstruction');
+    const ring = (cell: Vec3) =>
+      cellActionsFor(f.inventory, f.world, cell, { knownRecipes: new Set(), clock: f.session.sim.clock }).map(
+        ({ id }) => id,
+      );
+
+    expect(ring(trunk)).toContain('fell');
+    expect(ring(leaf)).not.toContain('fell');
+    expect(proof).not.toHaveBeenCalled();
+  });
+
+  it('proves a review once however often it is drawn, and closes it on the Start it accepts', () => {
+    const f = fixture();
+    f.lay(SAW);
+    const ui = screens(f);
+    const preview = vi.spyOn(f.session.crafting, 'previewFellCell');
+    const proof = vi.spyOn(f.inventory.felling!, 'obstruction');
+
+    ui.openReview();
+    for (let frame = 0; frame < 3; frame += 1) {
+      ui.redraw();
+    }
+    expect(preview).toHaveBeenCalledOnce();
+    expect(proof).toHaveBeenCalledOnce();
+    expect(document.activeElement).toBe(ui.start());
+    expect(ui.reasons()).toEqual([]);
+
+    ui.start().click();
+    ui.redraw();
+    expect(f.jobs()).toHaveLength(1);
+    expect(ui.screen.isOpen).toBe(false);
+    expect(preview).toHaveBeenCalledOnce();
+  });
+
+  it('says why a Start was refused once, beside Start, and keeps the review open', () => {
+    const f = fixture();
+    f.lay(SAW);
+    const ui = screens(f);
+    ui.openReview();
+    // Put on the crown after the review found the tree clear.
+    f.inventory.furnish({ type: KILN, pos: [...crownTop], size: [1, 1, 1], facing: 'n' });
+
+    ui.start().click();
+    expect(ui.reasons()).toEqual([coreMessage(registry, 'treeHolding')]);
+    expect(ui.start().getAttribute('aria-disabled')).toBe('true');
+    expect(ui.shown).toEqual([]);
+    expect(ui.screen.isOpen).toBe(true);
+    expect(f.jobs()).toHaveLength(0);
+  });
+
+  it('says why Continue was refused on the screen it was pressed on', () => {
+    const f = stopped();
+    const ui = screens(f);
+    f.inventory.furnish({ type: KILN, pos: [...crownTop], size: [1, 1, 1], facing: 'n' });
+    ui.screen.open();
+    ui.screen.selected = f.job;
+    ui.screen.update();
+
+    ui.root.querySelector<HTMLButtonElement>('[data-work-operation="continue"]')!.click();
+    expect(ui.shown).toEqual([coreMessage(registry, 'treeHolding')]);
+    expect(f.session.sim.actions.job).toMatchObject({ stopped: true });
   });
 });

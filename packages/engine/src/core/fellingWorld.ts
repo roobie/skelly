@@ -65,6 +65,10 @@ export const worldFelling = (
     drop: { pos: [...tree.tree.origin] as Vec3, yields: outputs },
   });
   return {
+    trunkAt: (cell) => {
+      const block = registry.blocks[context().terrain.getBlock(...cell)];
+      return block?.fell ? block.id : undefined;
+    },
     identify,
     standing,
     stillStanding: (target) => {

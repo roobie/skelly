@@ -26,6 +26,19 @@ same work by the same means. It does not hold them: they stay where they are and
 and the job only asks that they be in reach. Content may ask for any number of qualities,
 none meaning bare hands; see `packages/engine/src/core/schema/blocks.ts`, `BlockSchema`.
 
+The declaration sits with the natural trunk block in `skelly.natural-world`, whose
+dependencies already supply the wood it yields. It names a quality and never an item, so any
+tool content gives that quality fells too. A refusal has to name a missing tool, so a quality
+felling asks for declares its own words; see
+`packages/engine/src/core/schema/recipes.ts`, `ToolQualitySchema`.
+
+## Asking
+
+The ring offers felling on any block that declares it, and refusals come in the review. Naming
+the tree and proving its removal walk the whole of it, too much for a ring or a panel that is
+drawn every frame: the review asks once as it opens, and Start asks again. See
+`packages/presentation/src/ui/craftController.ts`, `mountCraftPanel`.
+
 ## Paying
 
 The wood comes only out of the protected removal of the tree, never out of releasing the

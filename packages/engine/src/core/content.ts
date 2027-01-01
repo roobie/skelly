@@ -11841,6 +11841,22 @@ const checkFellOutputs = (
   }
 };
 
+/** A quality a fell asks for needs a name to refuse it by, and some tool that gives it. */
+const checkFellQualities = (
+  registry: Registry,
+  qualities: NonNullable<Registry['blocks'][number]['fell']>['qualities'],
+  issue: (path: string, message: string) => void,
+): void => {
+  for (const [quality, level] of Object.entries(qualities)) {
+    if (!registry.toolQualities.has(quality)) {
+      issue(`.qualities.${quality}`, `no toolQualities entry names "${quality}"`);
+    }
+    if (![...registry.items.values()].some((item) => (item.tool?.qualities[quality] ?? 0) >= level)) {
+      issue(`.qualities.${quality}`, `no tool gives "${quality}" at level ${level}`);
+    }
+  }
+};
+
 /** A tree is felled once: only a planted trunk declares it, and nothing makes that block again. */
 const checkFelling = (registry: Registry, report: Report): void => {
   const declared = registry.blocks.filter(({ fell }) => fell);
@@ -11861,11 +11877,7 @@ const checkFelling = (registry: Registry, report: Report): void => {
     if (!claimed(registry.supportTuning, 'support')) {
       issue('', 'naming a tree needs support tuning');
     }
-    for (const [quality, level] of Object.entries(fell!.qualities)) {
-      if (![...registry.items.values()].some((item) => (item.tool?.qualities[quality] ?? 0) >= level)) {
-        issue(`.qualities.${quality}`, `no tool gives "${quality}" at level ${level}`);
-      }
-    }
+    checkFellQualities(registry, fell!.qualities, issue);
     checkFellOutputs(registry, fell!.shapes, issue);
   }
 };

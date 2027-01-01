@@ -44,7 +44,7 @@ export const workName = (registry: Registry, item: Item): string => {
   if (work?.kind === 'disassembly') {
     return fillText(text.disassembly, { item: registry.items.get(work.source)!.name });
   }
-  if (work?.kind === 'partService') {
+  if (work?.kind === 'partService' || (work?.kind === 'cellDisassembly' && work.target.kind === 'fell')) {
     return jobName(registry, work);
   }
   const recipe = work?.kind === 'craft' ? registry.recipes.get(work.recipe) : undefined;
@@ -115,7 +115,7 @@ export interface CraftRow {
   name: string;
   /** The repair subject or craft result name, for the start button. */
   itemName: string;
-  kind: 'craft' | 'repair' | 'take_apart' | 'remove_part' | 'fit_part' | 'continue' | 'cancel';
+  kind: 'craft' | 'repair' | 'take_apart' | 'fell' | 'remove_part' | 'fit_part' | 'continue' | 'cancel';
   /** The Start button's label where the producer words it whole. */
   commit?: string;
   /** The commitment strip's formatted length, from `craftTime`; the time left when `progress` is set. */
@@ -232,6 +232,32 @@ export const takeApartRow = (
     qualities: ('qualities' in projection ? (projection.qualities ?? []) : []).map(
       ({ quality, required, available }) => ({ name: quality, required, best: available }),
     ),
+    skills: [],
+    workstation: null,
+  };
+};
+
+export const fellLabel = (registry: Registry): string =>
+  claimed(registry.ui, 'interface')!.screenText.worldService.fell;
+
+/** Felling one tree, as the review's preview found it: what it needs, how long it takes and what it gives. */
+export const fellRow = (
+  registry: Registry,
+  target: import('./cellWork.ts').CellWorldWork,
+  preview: ReturnType<CraftCommands['previewFellCell']>,
+): CraftRow => {
+  const { work, refusal, qualities } = preview;
+  return {
+    id: `fell:${target.cell.join(',')}`,
+    name: fellLabel(registry),
+    itemName: registry.blocks[registry.blockIds.get(target.block)!]!.name,
+    kind: 'fell',
+    commit: fellLabel(registry),
+    ...(work ? { length: craftTime(work.timeGameMinutes, craftingText(registry)) } : {}),
+    yields: (work?.outputs ?? []).map(({ item, count }) => ({ name: registry.items.get(item)!.name, count })),
+    reason: refusal,
+    components: [],
+    qualities: qualities.map(({ name, required, available }) => ({ name, required, best: available })),
     skills: [],
     workstation: null,
   };

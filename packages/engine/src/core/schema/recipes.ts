@@ -40,6 +40,12 @@ export const RecipeTagSchema = strictObject({
   searchTerms: array(Name),
 });
 
+/** What the character calls the tool a quality asks for; the quality's id is not player text. */
+export const ToolQualitySchema = strictObject({
+  id: Id,
+  name: Name,
+});
+
 export const PLACEMENT_REVIEW_ORDERS = ['spot-first', 'review-first'] as const;
 
 /**

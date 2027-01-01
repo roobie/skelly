@@ -17,7 +17,15 @@ import type { Depiction } from '../render/powerInstruments.ts';
 import { siteMarks, socketBoxes } from '../render/slotSockets.ts';
 import { cataloguePage, categoryPath, craftCatalogue, initialCraftCatalogue } from './craftCatalogue.ts';
 import { type CraftCatalogueView, type CraftPanelActions, type CraftPartsView, renderCrafting } from './crafting.ts';
-import { type CraftRow, craftingText, craftRows, pieceWorkRow, takeApartRow } from './craftReadout.ts';
+import {
+  type CraftRow,
+  craftingText,
+  craftRows,
+  fellLabel,
+  fellRow,
+  pieceWorkRow,
+  takeApartRow,
+} from './craftReadout.ts';
 import type { FindActions } from './findField.ts';
 import type { WorldOperation } from './inventoryTabs.ts';
 import { type WorkSite, type WorkSiteProducer, type WorkTarget, workTargetKey } from './workSite.ts';
@@ -75,6 +83,7 @@ export const mountCraftPanel = (
       | 'previewPieceWork'
       | 'previewCellRepair'
       | 'previewTakeApartCell'
+      | 'previewFellCell'
     >;
   },
   controls: {
@@ -98,6 +107,12 @@ export const mountCraftPanel = (
   const { itemViewer: viewTuning, siteMark } = claimed(registry.graphics, 'graphics')!;
   let world: WorldWork | undefined;
   let cellWorld: import('./cellWork.ts').CellWorldWork | undefined;
+  /** What the open fell review found. Its proof is dear, so it is asked once and redraws read it from here. */
+  let fellReview: ReturnType<Session['crafting']['previewFellCell']> | undefined;
+  const fellPreview = () => {
+    fellReview ??= session.crafting.previewFellCell(cellWorld!.cell);
+    return fellReview;
+  };
   /** The pinned piece, for the reviews of a whole piece, which no other model has. */
   const piece = () => {
     const { target } = world!;
@@ -199,6 +214,19 @@ export const mountCraftPanel = (
       controls.pickSpot(id);
     }
   };
+  /** A refused fell Start is said beside Start, which the review's own reason line is, and nowhere else. */
+  const fellStart = (): void => {
+    const { identity } = fellPreview();
+    if (!identity) {
+      return;
+    }
+    const reason = controls.dispatch({ kind: 'craft.take-apart-cell', cell: cellWorld!.cell, expected: identity });
+    if (reason !== undefined) {
+      fellReview = { ...fellPreview(), refusal: reason };
+      revision += 1;
+      refresh();
+    }
+  };
   const startPayload = (id: string): ReplayActionPayload | undefined => {
     if (cellWorld?.operation === 'take_apart') {
       return {
@@ -231,6 +259,10 @@ export const mountCraftPanel = (
     start: (id) => {
       if (!(world || cellWorld) && registry.recipes.get(id)?.placementReviewOrder !== undefined) {
         placementStart(id);
+        return;
+      }
+      if (cellWorld?.operation === 'fell') {
+        fellStart();
         return;
       }
       dispatch(startPayload(id));
@@ -433,6 +465,9 @@ export const mountCraftPanel = (
     return operation === 'repair' ? text.repairName : text.takeApartName;
   };
   const reviewHeading = () => {
+    if (cellWorld?.operation === 'fell') {
+      return fellLabel(registry);
+    }
     if (cellWorld) {
       return fillText(cellWorld.operation === 'repair' ? text.repairName : text.takeApartName, { item: targetName() });
     }
@@ -463,6 +498,9 @@ export const mountCraftPanel = (
     requests = new Map();
     if (cellWorld?.operation === 'take_apart') {
       return [takeApartRow(registry, cellWorld, session.crafting)];
+    }
+    if (cellWorld?.operation === 'fell') {
+      return [fellRow(registry, cellWorld, fellPreview())];
     }
     if (world?.operation === 'continue') {
       const owned = pieceWorkRow(registry, piece().uid, session.crafting);
@@ -555,6 +593,15 @@ export const mountCraftPanel = (
     const canvas = panel.querySelector<HTMLCanvasElement>('.craft-target-canvas');
     return canvas && [canvas.clientWidth, canvas.clientHeight, globalThis.devicePixelRatio];
   };
+  /** What a redraw of a cell's review watches; a fell review holds its answer, so it watches nothing here. */
+  const cellReading = ({ cell, operation }: import('./cellWork.ts').CellWorldWork) => {
+    if (operation === 'fell') {
+      return null;
+    }
+    return operation === 'repair'
+      ? session.inventory.cellRepair?.state(cell)
+      : session.crafting.previewTakeApartCell(cell);
+  };
   const drawKey = ({ knowledge, skills, stations }: Readings) =>
     JSON.stringify([
       state,
@@ -565,10 +612,7 @@ export const mountCraftPanel = (
       world && workTargetKey(world.target),
       world && controls.targetView?.version?.(world.target),
       cellWorld,
-      cellWorld &&
-        (cellWorld.operation === 'repair'
-          ? session.inventory.cellRepair?.state(cellWorld.cell)
-          : session.crafting.previewTakeApartCell(cellWorld.cell)),
+      cellWorld && cellReading(cellWorld),
       world?.operation,
       world?.target.work?.work?.elapsed,
       session.crafting.startReason(),
@@ -672,6 +716,7 @@ export const mountCraftPanel = (
         work?.operation !== world?.operation ||
         work?.site !== world?.site;
       if (cellWork !== cellWorld || repinned) {
+        fellReview = undefined;
         openGroup = undefined;
         shownSlot = undefined;
         pickedService = undefined;
