@@ -3898,23 +3898,30 @@ const startPlayWith = (
         inputBindings,
       );
     }
+    // Furniture weighs its filler against its cables itself; every other aim may still meet liquid.
+    if (target?.kind === 'furniture') {
+      return furnitureHint(target);
+    }
+    const under = () => targetHint(target, key, aimedPart);
+    return (
+      pourHint({ inventory, text: screenText.interaction, keys: inputBindings, pours: session.pours }, target, under) ??
+      under()
+    );
+  };
+  const targetHint = (
+    target: Exclude<InteractionTarget, { kind: 'furniture' }> | undefined,
+    key: ReturnType<typeof keyCap>,
+    aimedPart: ReturnType<typeof vehiclePartHint> | undefined,
+  ): HintText | undefined => {
     switch (target?.kind) {
       case 'item':
         return groundItemHint(target.item, key);
-      case 'furniture':
-        return furnitureHint(target);
       case 'deadBody':
         return deadBodyHint(target.id, key);
       case 'body':
         return downedBodyHint(target.id);
       case 'vehicle':
-        return (
-          pourHint(
-            { inventory, text: screenText.interaction, keys: inputBindings, pours: session.pours },
-            target,
-            () => aimedPart?.hint,
-          ) ?? aimedPart?.hint
-        );
+        return aimedPart?.hint;
       case 'cell': {
         const [action] = cellActionsFor(inventory, engine.simulationWorld, target.cell, {
           knownRecipes: session.character.knownRecipes,
