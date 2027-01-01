@@ -45,3 +45,6 @@ tree in each cell of its grid whatever the shape, so all shapes draw on one stoc
 that grid, and each shape only on its own eligibility. Open ground is planted too. Natural
 trees add nothing to a start's structural floor, since no particular one is guaranteed. See
 `packages/engine/src/core/reachability/siteFold.ts`, `foldSiteBounds`.
+
+A bound may overstate what the world yields, never grant what it cannot: only the claimed
+generator's trunk is felled, and a density that can never be positive stands no tree.

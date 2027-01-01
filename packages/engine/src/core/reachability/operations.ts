@@ -1081,13 +1081,16 @@ const buildFuelBurnOps = (registry: Registry): Operation[] =>
         ];
   });
 
-/** Felling takes a planted tree, never a block of wood, which content also builds with. */
+/**
+ * Felling takes a planted tree, never a block of wood, which content also builds with. Only the claimed generator
+ * plants any, so another palette's trunk draws on no stock.
+ */
 const buildFellOps = (
   registry: Registry,
   { id, fell }: NonNullable<Registry['blocks'][number]>,
   fittedIndex?: FittedItemIndex,
 ): Operation[] =>
-  fell
+  fell && claimed(registry.siteGeneration, 'authoredSite')?.palette.trees.trunk === id
     ? TREE_SHAPES.map((shape) =>
         makeOp({
           id: `fell:${id}:${shape}`,

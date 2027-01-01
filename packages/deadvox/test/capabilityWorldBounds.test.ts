@@ -440,7 +440,11 @@ describe('capability world-source upper bounds', () => {
   const logs = { young: 'fx_young_log', broadleaf: 'fx_broad_log', conifer: 'fx_conifer_log' };
 
   /** A bare layout whose only trees are open ground's, and felling that pays one item per shape. */
-  const fellingFixture = (openDensity: number) => {
+  const fellingFixture = (
+    openDensity: number,
+    field: { ceiling?: number; floor?: number; gain?: number } = {},
+    alter: (reg: Registry) => void = () => undefined,
+  ) => {
     const reg = baseRegistry();
     reg.recipes.clear();
     for (const id of Object.values(logs)) {
@@ -450,7 +454,12 @@ describe('capability world-source upper bounds', () => {
     const tuning = claimed(reg.siteGeneration, 'authoredSite')!;
     reg.siteGeneration.set(tuning.id, {
       ...tuning,
-      vegetation: { ...tuning.vegetation, openDensity, openTreeMix: ['young', 'broadleaf'] },
+      vegetation: {
+        ...tuning.vegetation,
+        openDensity,
+        openTreeMix: ['young', 'broadleaf'],
+        forestDensityField: { ...tuning.vegetation.forestDensityField, ...field },
+      },
     });
     const trunk = reg.blocks[sitePalette(reg).trees.trunk]!;
     const pays = (item: string) => ({ timeGameMinutes: gameSeconds(1), outputs: [{ item, count: 1 }] });
@@ -473,6 +482,7 @@ describe('capability world-source upper bounds', () => {
       woodlands: [],
       cover: undefined,
     });
+    alter(reg);
     const { bounds } = foldSiteBounds(reg, 'fx_open_ground');
     addItemToBounds(bounds, { type: 'fx_saw', count: 1, origin: 'fixture' });
     const closure = computeClosure(buildWorldClosureInput({ registry: reg, bounds }));
@@ -485,8 +495,36 @@ describe('capability world-source upper bounds', () => {
         groups: [],
         requiredLevels: {},
       }).kind === 'feasible';
-    return { trees: BigInt(bounds.trees.get('tree') ?? 0), reaches };
+    return { reg, trees: BigInt(bounds.trees.get('tree') ?? 0), reaches };
   };
+
+  it('fells only the trunk the claimed generator plants, never one an idle palette names', () => {
+    const { reaches } = fellingFixture(0.5, {}, (reg) => {
+      const tuning = claimed(reg.siteGeneration, 'authoredSite')!;
+      const planted = reg.blocks[sitePalette(reg).trees.trunk]!;
+      const idle = { ...planted, id: 'fx_idle_trunk' };
+      reg.blockIds.set(idle.id, reg.blocks.push(idle) - 1);
+      planted.fell = undefined;
+      const { capability: _claim, ...unclaimed } = tuning;
+      reg.siteGeneration.set('fx_idle_generation', {
+        ...unclaimed,
+        id: 'fx_idle_generation',
+        palette: { ...tuning.palette, trees: { ...tuning.palette.trees, trunk: idle.id } },
+      });
+    });
+    expect(reaches([logs.young, 1n])).toBe(false);
+  });
+
+  it.each([
+    ['ceiling', { ceiling: 0 }],
+    ['floor and gain', { floor: 0, gain: 0 }],
+  ])('counts no tree where the density field %s keeps every draw empty', (_name, field) => {
+    const { reg, reaches } = fellingFixture(0.5, field);
+    expect(reaches([logs.young, 1n])).toBe(false);
+    expect(foldSiteBounds(reg, 'forest').bounds.trees.get('tree') ?? 0).toBe(0);
+    // A start's own density stands the forest's trees in place of the field.
+    expect(foldSiteBounds(reg, 'forest', { startDensities: [0.5] }).bounds.trees.get('tree')).toBeGreaterThan(0);
+  });
 
   it('reaches felled wood only where something is planted, open ground counting as planted', () => {
     expect(fellingFixture(0).reaches([logs.young, 1n])).toBe(false);

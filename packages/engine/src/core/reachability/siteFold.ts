@@ -35,7 +35,7 @@ import {
   unturned,
 } from '../templates.ts';
 import { TREE_SHAPES, type TreeShape } from '../treeShapes.ts';
-import { scatterGrid } from '../vegetation.ts';
+import { densityFieldCanBePositive, scatterGrid } from '../vegetation.ts';
 import {
   addEventRuleActorBounds,
   addOccupantDrawActorBounds,
@@ -111,6 +111,8 @@ export interface SiteFoldOptions {
   readonly withoutSources?: ReadonlySet<string> | undefined;
   readonly memo?: RegistryReadMemo | undefined;
   readonly includeStartPlacement?: StartDef['placement'] | undefined;
+  /** The `density` of each start on the site, where the caller knows which starts it folds for. */
+  readonly startDensities?: readonly StartDef['density'][] | undefined;
 }
 
 export interface SiteFoldResult {
@@ -248,7 +250,7 @@ const coverRulesHaveTrees = (
 /** The shapes a planted plan may draw: its woodlands', its cover classes' and, between them, open ground's. */
 const plantedShapes = (view: Registry, plan: Pick<SiteLayoutDef, 'woodlands' | 'cover'>): ReadonlySet<TreeShape> => {
   const vegetation = claimed(view.siteGeneration, 'authoredSite')?.vegetation;
-  if (!vegetation) {
+  if (!(vegetation && densityFieldCanBePositive(vegetation.forestDensityField))) {
     return new Set();
   }
   const classes = [
@@ -1351,6 +1353,15 @@ const foldGeneratedCity = (view: Registry, bounds: WorldBounds, opts: SiteFoldIn
   });
 };
 
+/** A start's own density stands the forest in place of the field; with no start known, the field is what grows it. */
+const forestCanPlant = (
+  field: Parameters<typeof densityFieldCanBePositive>[0],
+  startDensities: SiteFoldOptions['startDensities'] = [],
+): boolean =>
+  (startDensities.length === 0 ? [null] : startDensities).some((density) =>
+    typeof density === 'number' ? density > 0 : densityFieldCanBePositive(field),
+  );
+
 const foldGeneratedSite = (view: Registry, siteId: string, opts: SiteFoldInternalOptions): SiteFoldResult => {
   const bounds = createWorldBounds();
   const defaultOutfitMixes = new Set<string>();
@@ -1364,7 +1375,7 @@ const foldGeneratedSite = (view: Registry, siteId: string, opts: SiteFoldInterna
       withoutSources: opts.withoutSources,
     });
     const vegetation = claimed(view.siteGeneration, 'authoredSite')?.vegetation;
-    if (vegetation) {
+    if (vegetation && forestCanPlant(vegetation.forestDensityField, opts.startDensities)) {
       const reach = vegetation.forestHalfExtentMetres;
       addTreeStocks(view, bounds, {
         area: { x0: -reach, x1: reach, z0: -reach, z1: reach },
@@ -1419,7 +1430,11 @@ export const foldCityStartPlacementBounds = (
 };
 
 export const foldSiteBounds = (registry: Registry, siteId: string, opts: SiteFoldOptions = {}): SiteFoldResult => {
-  const baseOpts: SiteFoldOptions = { withoutSources: opts.withoutSources, memo: opts.memo };
+  const baseOpts: SiteFoldOptions = {
+    withoutSources: opts.withoutSources,
+    memo: opts.memo,
+    startDensities: opts.startDensities,
+  };
   const compute = (view: Registry): SiteFoldResult => {
     const internalOpts: SiteFoldInternalOptions = { ...baseOpts, cache: createSiteFoldCache() };
     const layout = view.layouts.get(siteId);
@@ -1436,7 +1451,8 @@ export const foldSiteBounds = (registry: Registry, siteId: string, opts: SiteFol
   };
   const result: SiteFoldResult = opts.memo
     ? (() => {
-        const key = `reachability:site:${siteId}:${withoutKey(opts.withoutSources)}`;
+        const densities = serializeKeyPart(opts.startDensities);
+        const key = `reachability:site:${siteId}:${withoutKey(opts.withoutSources)}:${densities}`;
         const cached = opts.memo.run(registry, key, compute);
         return {
           bounds: scaleWorldBounds(cached.bounds, 1),
@@ -1777,6 +1793,7 @@ export const foldSitesAndStartBounds = (params: {
       withoutSources,
       memo,
       includeStartPlacement: start?.site === siteId ? start.placement : undefined,
+      startDensities: start?.site === siteId ? [start.density] : undefined,
     });
     mergeWorldBounds(bounds, res.bounds, 'add');
     if (start?.site === siteId) {
