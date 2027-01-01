@@ -1,9 +1,10 @@
 // A novice reaches charcoal from what stands and lies in the world: nothing from loot, a kit or a saw.
 
 import { CanonicalTerrain, installColumn } from '@skelly/engine/internal/core/canonicalTerrain.ts';
-import { pieceDisassemblyOutputs, pieceRecoveryWork } from '@skelly/engine/internal/core/disassembly.ts';
+import { claimedId } from '@skelly/engine/internal/core/capabilities.ts';
+import { maxRecoveryOutputs, pieceRecoveryWork } from '@skelly/engine/internal/core/disassembly.ts';
 import type { ColumnSource } from '@skelly/engine/internal/core/site.ts';
-import { startPlayerMelee, unarmedMeleeWeapon } from '@skelly/engine/internal/game/melee.ts';
+import { resolvePlayerMeleeWeapon, startPlayerMelee, unarmedMeleeWeapon } from '@skelly/engine/internal/game/melee.ts';
 import type { Item } from '@skelly/engine/inventory';
 import { createCommandRouter, createSession, IDLE } from '@skelly/engine/session';
 import { type BlockEntity, CHUNK, sitePalette, type Vec3, World } from '@skelly/engine/world';
@@ -11,6 +12,7 @@ import { expect, it } from 'vitest';
 import { stackActorFigureFiles } from './baseContentFiles.ts';
 import { baseRegistry } from './baseRegistry.ts';
 import { routerPorts } from './commandRouterPorts.ts';
+import { swungMeleeClass } from './fixtures/swungMeleeClass.ts';
 import { fixtureTerrain } from './fixtures/terrain.ts';
 
 const registry = baseRegistry();
@@ -130,7 +132,16 @@ const site = () => {
   /** Bare fists against one cell of the ground until it gives way. */
   const punch = (cell: Vec3) => {
     const before = world.getBlock(...cell);
-    const weapon = unarmedMeleeWeapon(registry.meleeClasses);
+    // The blow as the player's own swing resolves it, so hands too weak for soil break nothing.
+    const weapon = resolvePlayerMeleeWeapon(
+      unarmedMeleeWeapon(registry.meleeClasses),
+      {
+        defaults: swungMeleeClass(registry.meleeClasses, claimedId(registry.meleeClasses, 'unarmed')),
+        damageKinds: registry.damageKinds,
+      },
+      session.character,
+      sim.body.consequences.swingSlowdown * sim.body.pain.effects.handlingSlowdown,
+    );
     for (let blow = 0; blow < MOST_BLOWS && world.getBlock(...cell) === before; blow += 1) {
       const origin = session.playerEye();
       const away = cell.map((value, axis) => value + 0.5 - origin[axis]!);
@@ -203,7 +214,7 @@ it('takes a novice from sticks and logs through clay and a kiln to burning charc
   for (const cell of SOIL) {
     made.punch(cell);
   }
-  expect(count('rubble_stone')).toBe(SOIL.length);
+  expect(count('rubble_stone')).toBeGreaterThan(0);
   made.finish(crafting.place('build_charcoal_kiln', { kind: 'entity', pos: [3, FLOOR + 1, 7], facing: 'n' }));
   const kiln = [...entities.all].find((entity) => entity.type === 'charcoal_kiln')!;
 
@@ -245,5 +256,5 @@ it('gives back no clay when a used kiln is taken apart', () => {
   expect(count('clay')).toBe(0);
   // Nor to the most skilled hands, whose shares a novice's rounding would hide.
   const work = pieceRecoveryWork(registry, 'charcoal_kiln')!;
-  expect(pieceDisassemblyOutputs(work, 10, {}).map(({ item }) => item)).not.toContain('clay');
+  expect(maxRecoveryOutputs(registry, work).map(({ item }) => item)).not.toContain('clay');
 });
