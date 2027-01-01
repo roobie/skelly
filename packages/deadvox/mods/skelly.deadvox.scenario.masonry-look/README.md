@@ -12,7 +12,7 @@ You start at noon in wetland by a pond, facing west with empty hands. Your match
 | Where | What it is for |
 |---|---|
 | just ahead | clay banks, and farther on the pond |
-| just behind you | the materials for one kiln, loose logs, a fire drill and an empty clay jar |
+| just behind you | clay and stones for mortar, one kiln and a second jar, loose logs, a fire drill and an empty clay jar |
 | a few steps behind, north to south | an empty kiln, a kiln holding its charge, a cracked brick wall with brick and mortar by it, a log pile |
 
 1. Take the jar to the pond, look down at the water and hold the use button. Is it clear what can be filled, and that it filled?

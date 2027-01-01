@@ -29,23 +29,31 @@ const POND: Vec3 = [10, FLOOR, 6];
 const WALL: Vec3 = [6, FLOOR + 1, 7];
 const NEW_BRICK: Vec3 = [6, FLOOR + 1, 5];
 
+const firing = registry.recipes.get('kiln_fire_bricks')!;
+const kilnDefinition = registry.furniture.get('brick_kiln')!;
+const chamber = kilnDefinition.processor!.pocket;
+const firebox = kilnDefinition.heatSource!.pocket!;
+const [charge] = firing.components[0] as readonly { item: string; count: number }[];
+/** As many pieces of a fuel as burn for the whole firing. */
+const fuelFor = (fuel: string) =>
+  Math.ceil(firing.timeGameMinutes / registry.items.get(fuel)!.fuel!.burnTimeGameMinutes);
+
 // The firebox takes what lasts a batch, whichever fuel, put in one piece at a time by hand.
-it.each(['log', 'charcoal'])('fires a whole batch of bricks on one firebox full of %s', (fuel) => {
+it.each(['log', 'charcoal'])("fires a whole batch of bricks on a batch's fuel of %s", (fuel) => {
   const made = witnessSite({ soil: [] });
   const { inventory, all, count } = made;
   const kiln = made.stand('brick_kiln', [3, FLOOR + 1, 7]);
-  const firing = registry.recipes.get('kiln_fire_bricks')!;
-  const pieces = Math.ceil(firing.timeGameMinutes / registry.items.get(fuel)!.fuel!.burnTimeGameMinutes);
+  const pieces = fuelFor(fuel);
   const give = (type: string, amount: number) => {
     for (let given = 0; given < amount; given += 1) {
       arrange(inventory.add(inventory.create(type), { kind: 'pile', pos: FEET }), `find ${type}`);
     }
   };
-  give('clay', 4);
+  give(charge!.item, charge!.count);
   give(fuel, pieces);
-  made.load(kiln, 'clay', 4, 0);
+  made.load(kiln, charge!.item, charge!.count, chamber);
   for (let piece = 0; piece < pieces; piece += 1) {
-    made.load(kiln, fuel, 1, 1);
+    made.load(kiln, fuel, 1, firebox);
   }
   const lighter = inventory.create('lighter');
   arrange(inventory.add(lighter, { kind: 'hand', side: 'right' }), 'hold a lighter');
@@ -58,7 +66,7 @@ it.each(['log', 'charcoal'])('fires a whole batch of bricks on one firebox full 
   made.collect(kiln, 'fired_brick');
 
   expect(count('fired_brick')).toBeGreaterThan(0);
-  expect(all('clay')).toEqual([]);
+  expect(all(charge!.item)).toEqual([]);
 });
 
 it('takes a novice from clay, stones, logs and a pond to laid and repaired brickwork', () => {
@@ -94,8 +102,8 @@ it('takes a novice from clay, stones, logs and a pond to laid and repaired brick
   const kiln = [...entities.all].find((entity) => entity.type === 'brick_kiln')!;
   expect(kiln.fire?.lit).not.toBe(true);
 
-  made.load(kiln, 'clay', 4, 0);
-  made.load(kiln, 'log', 3, 1);
+  made.load(kiln, charge!.item, charge!.count, chamber);
+  made.load(kiln, 'log', fuelFor('log'), firebox);
   made.take(drill);
   expect(made.router.applyScreenCommand({ kind: 'furniture.fire', entityUid: kiln.uid, lit: true })).toBeUndefined();
   expect(

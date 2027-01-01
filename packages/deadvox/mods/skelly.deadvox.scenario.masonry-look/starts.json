@@ -77,12 +77,21 @@
           "item": "rubble_stone"
         },
         {
-          "count": 8,
+          "count": 6,
           "destination": {
             "kind": "pile",
             "pos": [62, 43, 63]
           },
           "id": "clay",
+          "item": "clay"
+        },
+        {
+          "count": 4,
+          "destination": {
+            "kind": "pile",
+            "pos": [62, 43, 64]
+          },
+          "id": "more_clay",
           "item": "clay"
         },
         {

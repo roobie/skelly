@@ -23,7 +23,9 @@ export default {
           ...fixtureBase.kit,
           pile('drill', 'fire_drill', 1, [62, 61]),
           pile('stones', 'rubble_stone', 8, [62, 62]),
-          pile('clay', 'clay', 8, [62, 63]),
+          // Enough for mortar, one kiln and a second jar.
+          pile('clay', 'clay', 6, [62, 63]),
+          pile('more_clay', 'clay', 4, [62, 64]),
           pile('jar', 'clay_jar', 1, [62, 65]),
           pile('logs', 'log', 3, [62, 66]),
           // Beside the wall, to lay one cell and repair another without a firing.

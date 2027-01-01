@@ -15,7 +15,6 @@ local canPour = {
       category: 'misc',
       model: 'jerry_can',
       size: [4, 5],
-      description: 'A fuel-filled can.',
       vessel: {
         capacityMicrolitres: canLitres * 1000000,
         pour: canPour,
@@ -29,7 +28,6 @@ local canPour = {
       category: 'misc',
       model: 'jerry_can',
       size: [4, 5],
-      description: 'A fuel-filled can.',
       vessel: {
         capacityMicrolitres: canLitres * 1000000,
         pour: canPour,

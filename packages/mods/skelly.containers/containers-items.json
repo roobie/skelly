@@ -2,7 +2,6 @@
   "items": [
     {
       "category": "misc",
-      "description": "A fuel-filled can.",
       "id": "jerry_can",
       "model": "jerry_can",
       "name": "Jerry can",
@@ -24,7 +23,6 @@
     },
     {
       "category": "misc",
-      "description": "A fuel-filled can.",
       "id": "diesel_can",
       "model": "jerry_can",
       "name": "Diesel can",
