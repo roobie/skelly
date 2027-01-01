@@ -649,6 +649,18 @@
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.city/starts.json"
     },
     {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.clay-look/layouts.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.clay-look/layouts.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.clay-look/pack/manifest.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.clay-look/pack/manifest.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.clay-look/starts.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.clay-look/starts.json"
+    },
+    {
       "source": "packages/deadvox/mods/skelly.deadvox.scenario.climbing-look/items.jsonnet",
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.climbing-look/items.json"
     },
