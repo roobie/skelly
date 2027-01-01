@@ -5,6 +5,7 @@ import { gameMinutes } from '@skelly/engine/internal/core/time.ts';
 import { createCommandRouter } from '@skelly/engine/internal/game/commandRouter.ts';
 import type { SaveSnapshot } from '@skelly/engine/save';
 import type { Vec3 } from '@skelly/engine/world';
+import { fireControlPanel } from '@skelly/presentation/internal/ui/fireControlPanel.ts';
 import { processControlPanel, processHint } from '@skelly/presentation/internal/ui/processPanel.ts';
 import { describe, expect, it } from 'vitest';
 import { routerPorts } from './commandRouterPorts.ts';
@@ -259,6 +260,18 @@ describe('a batch on a firebox', () => {
     expect(done(loaded)).toBe(true);
   });
 
+  it('is left as it stands by a planning copy that settles, which can be copied again', () => {
+    const made = firing(5);
+    made.jump(BATCH * 2);
+    const copy = made.inventory.project();
+    const planned = copy.entities.byUid(made.fed.uid)!;
+    const state = () => structuredClone({ process: planned.process, fire: planned.fire, pockets: planned.pockets });
+    const before = state();
+    copy.settleStanding();
+    expect(state()).toEqual(before);
+    expect(() => copy.project()).not.toThrow();
+  });
+
   it('drops its result when ruined after its due instant, however late that is noticed', () => {
     const made = firing(5);
     const { fed, jump, session, count, entities } = made;
@@ -336,24 +349,43 @@ describe('a saved fed batch is refused', () => {
 
 describe('the opened fed processor', () => {
   it('shows its fire and its batch, and tells a paused batch from a burning one', () => {
-    const made = firing(1);
-    const { fed, inventory, session, jump } = made;
+    const made = firing(5);
+    const { fed, inventory, session, jump, light } = made;
     const panel = () => processControlPanel(fed, inventory, session.character.knownRecipes)!;
+    jump(FUEL);
     const burning = { status: panel().status, hint: processHint(fed, inventory) };
     expect(panel().fire?.payload?.kind).toBe('furniture.fire');
     expect(panel().payload?.kind).toBe('furniture.process');
-    jump(BATCH * 2);
-    inventory.settleStanding();
+    // At the same instant, so the time left is the same and only the pause differs.
+    arrange(light(fed, false), 'put out');
     expect(panel().status).not.toBe(burning.status);
     expect(processHint(fed, inventory)).not.toBe(burning.hint);
   });
 
+  it('shows a fire burnt out, and a batch paused, right after a clock jump', () => {
+    const { fed, inventory, session, stove, stoke, light } = firing(1);
+    stoke(stove, 1);
+    arrange(light(stove), 'light the stove');
+    const panel = () => processControlPanel(fed, inventory, session.character.knownRecipes)!;
+    const burning = processHint(fed, inventory);
+    session.jumpToCalendarGameSeconds(START + BATCH * 2);
+    expect(panel().fire?.payload).toMatchObject({ lit: true });
+    expect(fireControlPanel(stove, inventory)?.payload).toMatchObject({ lit: true });
+    expect(processHint(fed, inventory)).not.toBe(burning);
+  });
+
+  it('shows a batch finished right after a clock jump past it', () => {
+    const { fed, inventory, session } = firing(5);
+    session.jumpToCalendarGameSeconds(START + BATCH * 2);
+    expect(processControlPanel(fed, inventory, session.character.knownRecipes)?.payload).toBeUndefined();
+    expect(processHint(fed, inventory)).toBeUndefined();
+  });
+
   it('gives nothing back when a paused batch is given up', () => {
-    const { fed, self, inventory, session, jump, count } = firing(1);
+    const { fed, inventory, session, jump, count } = firing(1);
     const router = createCommandRouter(
       routerPorts({ registry, session: () => session, inventory: () => inventory, sim: () => session.sim }),
     );
-    expect(self.process).toBeUndefined();
     jump(BATCH * 2);
     const abort = processControlPanel(fed, inventory, session.character.knownRecipes)!.payload!;
     expect(router.applyScreenCommand(abort)).toBeUndefined();

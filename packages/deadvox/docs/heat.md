@@ -16,7 +16,9 @@ that is not drawn changes nothing. See `packages/engine/src/core/heat.ts`, `Fire
 A fire runs on the game calendar and is settled lazily: the result depends only on the instant reached, never on how
 many steps led there. Whoever plans over the firebox or destroys the piece settles first, so a unit that has already
 started burning cannot also be taken out. See `packages/engine/src/core/inventory.ts`, `Inventory.settleStanding`. A
-removal already in flight settles power alone, so a fire can't take the item being moved.
+removal already in flight settles power alone, so a fire can't take the item being moved. A planning copy never settles
+a fire: it can finish no batch the fire feeds, and the command has settled the live one before copying it. A debug clock
+jump runs no tick, so it settles as it lands; see `packages/engine/src/game/session.ts`, `jumpToCalendarGameSeconds`.
 
 A unit of fuel is consumed whole when its burn starts, and the next queued unit follows without a gap. Putting a fire
 out keeps what is left of the started unit and never gives the unit back.

@@ -113,7 +113,7 @@ export const settleFire = (inventory: Inventory, entity: BlockEntity, at: number
  */
 export const settleFires = (inventory: Inventory): void => {
   const at = inventory.foodClock();
-  if (at === undefined) {
+  if (at === undefined || inventory.planning) {
     return;
   }
   const sources = [...inventory.entities.heatSources()];

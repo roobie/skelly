@@ -2366,7 +2366,7 @@ const startPlayWith = (
     skipGameHours: (hours) => skipGameHours(hours),
     setTimeOfDay: (hour, minute) => {
       const timeOfDay = hour * 3600 + minute * 60;
-      sim.setDebugCalendarTime(nextTimeOfDay(sim.calendar, timeOfDay));
+      session.jumpToCalendarGameSeconds(nextTimeOfDay(sim.calendar, timeOfDay));
       options.saveController?.rearmAutosaveAfterTimeSeek();
     },
     setAttribute: (id, value) => !replayPlayer && session.character.setAttribute(id, value),

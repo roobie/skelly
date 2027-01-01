@@ -755,6 +755,11 @@ export class Inventory {
    */
   settlePower: () => void = () => undefined;
   /**
+   * Set on a planning copy, which leaves fires and the batches they feed as they stood: it can finish no batch, and a
+   * command settles the live ones before it copies them.
+   */
+  planning = false;
+  /**
    * What a command calls before it takes, moves or puts anything: brings fires and then power to now, so that what is
    * planned over is as it stands, and work moved by now is credited with every piece where it was. A removal in flight
    * calls only `settlePower`, so a fire can't take the item it is moving.
@@ -830,6 +835,7 @@ export class Inventory {
       character: this.character,
       vehicles: this.vehicles.snapshotState(),
     });
+    projected.planning = true;
     projected.foodClock = () => foodAt;
     projected.foodRate = this.foodRate;
     projected.faceEnvironment = this.faceEnvironment;
@@ -870,6 +876,7 @@ export class Inventory {
         });
       }
     }
+    projected.planning = true;
     projected.foodClock = () => foodAt;
     projected.foodRate = this.foodRate;
     projected.faceEnvironment = this.faceEnvironment;
