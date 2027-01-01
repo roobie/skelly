@@ -1,7 +1,7 @@
 ---
 read_if:
   - you change how a standing tree is named, felled or paid for
-  - you change work on a terrain cell, its saved target or the protected removal
+  - you change work on a terrain cell, its saved target or the protected removal, as digging does too
   - you declare a fellable trunk or its tools, or change how static reachability counts trees
 ---
 # Felling a tree
