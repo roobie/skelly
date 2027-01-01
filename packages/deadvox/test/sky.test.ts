@@ -4,6 +4,7 @@ import type { DayCycleDef } from '@skelly/engine/internal/core/schema.ts';
 import { sunDirection as sunDirectionAtCycle } from '@skelly/engine/internal/core/sky.ts';
 import { dayPhaseAt } from '@skelly/engine/sim';
 import { skyAt as skyAtCycle } from '@skelly/engine/sky';
+import { compassBearing, type Vec3 } from '@skelly/engine/world';
 import { describe, expect, it } from 'vitest';
 import { BASE_DAY_CYCLE, phaseMidpoint } from './dayPhaseFixture.ts';
 
@@ -68,7 +69,19 @@ const largestLightTurn = (start: number, end: number, step: number): number => {
 const numbersOf = (value: unknown): number[] =>
   typeof value === 'number' ? [value] : Object.values(value as object).flatMap(numbersOf);
 
+/** The compass bearing of the side of the sky a world direction points to, as the HUD compass would read it. */
+const bearingOf = ([x, , z]: Vec3): number => compassBearing(Math.atan2(-x, -z));
+
 describe('sky', () => {
+  it.each([
+    { latitudeDegrees: 50, side: 'south', towards: 180 },
+    { latitudeDegrees: -50, side: 'north', towards: 0 },
+  ])('puts the noon sun in the $side of the compass at latitude $latitudeDegrees', ({ latitudeDegrees, towards }) => {
+    const sun = sunDirectionAtCycle(12, { ...BASE_DAY_CYCLE, latitudeDegrees });
+    const turn = Math.abs(((bearingOf(sun) - towards + 540) % 360) - 180);
+    expect(turn).toBeLessThan(90);
+  });
+
   it('keys the sky look to phase position across different solar cycles', () => {
     const reference = phaseSamples(keyedCycle);
     const comparison = phaseSamples(otherCycle);

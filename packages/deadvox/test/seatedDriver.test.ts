@@ -319,6 +319,18 @@ const seatAcross = (f: ReturnType<typeof fixture>): string => {
   return found.id;
 };
 
+/** Fills the ground above the floor from `from` blocks on, counted out along `axis` the way `sign` points. */
+const wallOff = (world: World, { axis, sign }: { readonly axis: 0 | 2; readonly sign: number }, from: number) => {
+  for (let beyond = from; beyond < from + 8; beyond++) {
+    const cell = sign > 0 ? beyond : -beyond - 1;
+    for (let across = FIRST_CZ * CHUNK; across < (LAST_CZ + 1) * CHUNK; across++) {
+      for (let y = 1; y < 8; y++) {
+        world.setBlock(...((axis === 0 ? [cell, y, across] : [across, y, cell]) as Vec3), SOLID);
+      }
+    }
+  }
+};
+
 /**
  * A body the player's size walked along x through `through`, meeting the session's solids and the player's body as
  * another walker meets them; how far past `through` it got.
@@ -731,6 +743,61 @@ describe('a driver who takes the wheel and drives off', () => {
     f.run(SECONDS_TO_SWING * 60);
 
     expect(vehicles.get(f.id)!.fittings.find(({ id }) => id === fittingId)!.open).not.toBe(true);
+  });
+
+  /** A driver of the fire engine, whose nearest way out ends in its door's way, with that door open. */
+  const atFireEngineDoor = () => {
+    const f = fixture(undefined, 'fire_engine');
+    f.session.seat.sit(f.id);
+    const { vehicles } = f.session.inventory;
+    const fittingId = doorOf(vehicles, f.id, f.session.seat.occupied!.fittingId);
+    openSeatDoor(f);
+    const shutPieces = () =>
+      vehiclePartHullsAt(registry, vehicles, blockSize, { vehicleId: f.id, fittingId, clock: 0 });
+    /** Gets out, then shuts the door from where the body landed: what each answered, and whether it shut. */
+    const leaveAndShut = () => {
+      const left = leaveBy(f);
+      f.run();
+      const refusal = f.session.operateVehiclePart(f.id, fittingId);
+      f.run(SECONDS_TO_SWING * 60);
+      const shut = vehicles.get(f.id)!.fittings.find(({ id }) => id === fittingId)!.open !== true;
+      return { left, refusal, shut };
+    };
+    return { f, shutPieces, leaveAndShut };
+  };
+
+  it('lands a driver who gets out through a door clear of where it shuts, so it shuts at once', () => {
+    const { leaveAndShut } = atFireEngineDoor();
+
+    expect(leaveAndShut()).toEqual({ left: 'left', refusal: undefined, shut: true });
+  });
+
+  it('still lets a driver out where the only free ground is in the way of the door', () => {
+    const { f, shutPieces, leaveAndShut } = atFireEngineDoor();
+    const { outward } = driverRoute(f.session.inventory.vehicles, f.id);
+    const axis = Math.abs(outward[0]) > 0.5 ? 0 : 2;
+    const sign = Math.sign(outward[axis]!);
+    /** How far out the door's outer face is when shut, in blocks, measured outwards. */
+    const face = Math.max(
+      ...shutPieces().flatMap(({ vertices }) => vertices.map((v) => (sign * v[axis]!) / blockSize)),
+    );
+    // A wall a little short of a body's width beyond that face, so that no body fits between the two. Walls stand on
+    // whole cells, so the build is moved until the place for it is a cell boundary.
+    const wanted = face + 2 * f.session.body.halfWidth - 0.01;
+    const wall = Math.ceil(wanted);
+    const translation: Vec3 = [0, 0, 0];
+    translation[axis] = sign * (wall - wanted) * blockSize;
+    f.carry(false, { rotation: UNTURNED, translation });
+    wallOff(f.world, { axis, sign }, wall);
+
+    expect(leaveAndShut(), 'the door does not shut on the body').toEqual({
+      left: 'left',
+      refusal: undefined,
+      shut: false,
+    });
+    expect(bodyOverlapsPieces(f.session.body, shutPieces(), blockSize), 'the body stands where the door shuts').toBe(
+      true,
+    );
   });
 
   it('keeps the driver seated while the door by the seat opens or shuts, and says why', () => {
