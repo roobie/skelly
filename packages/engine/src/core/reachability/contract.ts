@@ -212,6 +212,7 @@ export type OperationKind =
   | 'liquidBurn'
   | 'fuelBurn'
   | 'liquidPour'
+  | 'liquidCollect'
   | 'liquidDrain'
   | 'generatorRefuel'
   | 'partRemove'

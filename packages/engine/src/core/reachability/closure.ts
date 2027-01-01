@@ -1597,6 +1597,10 @@ class ClosureState {
         this.recordItemFilledLiquid(removedPart, liq);
       }
     }
+    // The vessel that collected can pour it on, though no new filled item exists.
+    if (op.kind === 'liquidCollect') {
+      this.recordItemFilledLiquid(op.liquidTransfer!.receiverItem!, op.liquidTransfer!.liquid);
+    }
     if (op.kind === 'liquidDrain' && op.wholeRunEmptySpec) {
       this.transferableLiquids.add(op.wholeRunEmptySpec.liquid);
     }

@@ -38,6 +38,7 @@ import {
   skillActivityPractice,
   skillActivityPracticeRate,
 } from '../skillTraining.ts';
+import { fillsWith } from '../terrainFill.ts';
 import { gameSecondsToMinutes } from '../time.ts';
 import { isAblated } from './bounds.ts';
 import { gapRepairOpportunityEffects, type RepairOppEffects, safeRepairCeiling } from './condition.ts';
@@ -1761,6 +1762,37 @@ const buildAllLiquidOps = (
   return ops;
 };
 
+/**
+ * Filling a held vessel from a block's liquid, one operation for each vessel that can: it repeats for ever, but only
+ * where the block stands and that vessel is usable, so no liquid exists without both.
+ */
+const buildCollectOps = (
+  registry: Registry,
+  block: NonNullable<Registry['blocks'][number]>,
+  vessels: readonly ItemDef[],
+): Operation[] => {
+  const liquid = block.collectsLiquid;
+  if (liquid === undefined) {
+    return [];
+  }
+  return vessels
+    .filter((vessel) => fillsWith(registry, vessel.id, liquid))
+    .map((vessel) =>
+      makeOp({
+        id: `liquidCollect:${block.id}:${vessel.id}`,
+        kind: 'liquidCollect',
+        origin: originOf('blocks', block.id),
+        source: `block:${block.id}`,
+        requires: [
+          { kind: 'placed', type: `block:${block.id}` },
+          { kind: 'usable', type: vessel.id },
+        ],
+        mints: [{ stock: liquidStock(liquid), amount: intRat(vessel.vessel!.pour!.incrementMicrolitres) }],
+        liquidTransfer: { liquid, receiverItem: vessel.id },
+      }),
+    );
+};
+
 export const buildOperations = (input: OperationBuildInput): Operation[] => {
   const { registry, withoutSources } = input;
   const fittedIndex = input.fittedIndex ?? createFittedItemIndex(registry);
@@ -1784,7 +1816,10 @@ export const buildOperations = (input: OperationBuildInput): Operation[] => {
   ops.push(...buildFurnitureAndBoardingOps(input, fittedIndex));
   for (const block of registry.blocks) {
     if (block) {
-      ops.push(...buildOpsForBlock(registry, block, input.startFireStrengthByBlock, fittedIndex));
+      ops.push(
+        ...buildOpsForBlock(registry, block, input.startFireStrengthByBlock, fittedIndex),
+        ...buildCollectOps(registry, block, vessels),
+      );
     }
   }
   ops.push(
