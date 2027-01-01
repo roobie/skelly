@@ -34,6 +34,7 @@ import {
   type BalanceResult,
   type DamageSource,
   type EmptyingCredit,
+  fuelBurnOpId,
   itemStock,
   meetsThreshold,
   type Operation,
@@ -147,6 +148,10 @@ export interface ClosureResult {
   readonly getInternalError: () => { readonly goalId: string; readonly reason: string } | undefined;
 }
 
+/** The recipe whose result an operation makes, for the operations that make one. */
+const makingRecipe = (registry: Registry, { kind, recipeId }: Operation) =>
+  (kind === 'craft' || kind === 'process') && recipeId ? registry.recipes.get(recipeId) : undefined;
+
 export const collectCraftedOutputs = (
   registry: Registry,
   closure: ClosureResult,
@@ -155,10 +160,7 @@ export const collectCraftedOutputs = (
   const blocks = new Set<string>();
   const entities = new Set<string>();
   for (const op of closure.admittedOps.values()) {
-    if (op.kind !== 'craft' || !op.recipeId) {
-      continue;
-    }
-    const recipe = registry.recipes.get(op.recipeId);
+    const recipe = makingRecipe(registry, op);
     if (!recipe) {
       continue;
     }
@@ -276,6 +278,17 @@ const seedItemCharges = (
   }
   return map;
 };
+
+/** Whether anything obtainable strikes a light: an igniter with the charge for one ignition. */
+export const usableFirestarter = (
+  registry: Registry,
+  present: Iterable<string>,
+  charge: ReadonlyMap<string, number>,
+): boolean =>
+  [...present].some((id) => {
+    const igniter = registry.items.get(id)?.igniter;
+    return igniter !== undefined && (charge.get(id) ?? 0) >= igniter.perIgnition;
+  });
 
 const demandKey = (d: BalanceDemand): string =>
   `${stockKey(d.stock)}:${d.amount.num}/${d.amount.den}:${d.requireEmpty ? '1' : '0'}`;
@@ -884,6 +897,13 @@ class ClosureState {
         return this.placedTypes.has(req.type);
       case 'litLight':
         return this.litLights.has(req.item);
+      case 'firestarter':
+        return usableFirestarter(this.registry, this.presentItems, this.itemCharge);
+      case 'heat':
+        return [...this.registry.furniture.values()].some(
+          ({ id, heatSource }) =>
+            heatSource !== undefined && heatSource.level >= req.level && this.admittedOps.has(fuelBurnOpId(id)),
+        );
       case 'vehicleEngine':
         return req.fuel
           ? this.runnableVehicleFuels.has(`${req.vehicle}:${req.fuel}`)
@@ -928,16 +948,6 @@ class ClosureState {
     return requires.every((req) =>
       'anyOf' in req ? req.anyOf.some((atom) => this.atomicRequirementMet(atom)) : this.atomicRequirementMet(req),
     );
-  }
-
-  private hasUsableFirestarter(): boolean {
-    for (const id of this.presentItems) {
-      const ig = this.registry.items.get(id)?.igniter;
-      if (ig && (this.itemCharge.get(id) ?? 0) >= ig.perIgnition) {
-        return true;
-      }
-    }
-    return false;
   }
 
   private canTurnOnLight(itemId: string, hasFirestarter: boolean): boolean {
@@ -1073,7 +1083,7 @@ class ClosureState {
 
   refreshDerivedFacts(): boolean {
     let changed = this.refreshPowerFacts();
-    const hasFirestarter = this.hasUsableFirestarter();
+    const hasFirestarter = usableFirestarter(this.registry, this.presentItems, this.itemCharge);
     const hasMeleeTarget = this.hasAttainableMeleeTarget();
     for (const item of this.registry.items.values()) {
       if (!this.litLights.has(item.id) && this.canTurnOnLight(item.id, hasFirestarter)) {
@@ -1586,6 +1596,10 @@ class ClosureState {
       if (removedPart) {
         this.recordItemFilledLiquid(removedPart, liq);
       }
+    }
+    // The vessel that collected can pour it on, though no new filled item exists.
+    if (op.kind === 'liquidCollect') {
+      this.recordItemFilledLiquid(op.liquidTransfer!.receiverItem!, op.liquidTransfer!.liquid);
     }
     if (op.kind === 'liquidDrain' && op.wholeRunEmptySpec) {
       this.transferableLiquids.add(op.wholeRunEmptySpec.liquid);

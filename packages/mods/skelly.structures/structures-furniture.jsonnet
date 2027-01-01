@@ -276,6 +276,8 @@ local basics = shape.colliding({
       // A cast-iron stove with a hotplate: the one fire that heats the room and cooks.
       id: 'wood_stove', name: 'Wood stove', size: [2, 3, 2], color: '#343536', material: 'steel',
       serves: ['cooking', 'heating'],
+      container: { pockets: [{ name: 'Firebox', grid: [4, 4], handlingSimSeconds: 1 }] },
+      heatSource: { level: 1, pocket: 0, fuels: ['wood', 'charcoal'] },
       shape: [
         { position: [0.2, 0.25, 0.2], size: [1.6, 1.5, 1.6] },
         { position: [0.3, 0, 0.3], size: [0.2, 0.25, 0.2] },
@@ -288,10 +290,54 @@ local basics = shape.colliding({
       ],
     },
     {
+      // A ring of stones round a bed of ash: the fire a player can build without metal or tools.
+      id: 'fire_pit', name: 'Fire pit', size: [2, 1, 2], color: '#77726a', material: 'stone',
+      // The mass of what its build recipe takes, not the estimate from its volume.
+      massKg: 2.48,
+      container: { pockets: [{ name: 'Firebox', grid: [4, 4], handlingSimSeconds: 1 }] },
+      heatSource: { level: 1, pocket: 0, fuels: ['wood', 'charcoal'] },
+      shape: [
+        { position: [0.35, 0, 0.35], size: [1.3, 0.08, 1.3], color: '#3b3835' },
+      ] + [
+        { position: [x, 0, z], size: [0.42, 0.36, 0.42], color: ['#77726a', '#8a857c'][std.floor((x + z) * 10) % 2] }
+        for x in [0.08, 0.55, 1.03, 1.5]
+        for z in [0.08, 1.5]
+      ] + [
+        { position: [x, 0, z], size: [0.42, 0.3, 0.42], color: '#827b71' }
+        for x in [0.08, 1.5]
+        for z in [0.55, 1.03]
+      ],
+    } + {
+      takeApart: {
+        yield: {
+          timeGameMinutes: 5,
+          skill: 'crafting',
+          yields: [
+            { item: 'rubble_stone', count: 12, fractions: recovered, rounding: 'floor' },
+            // Fewer than go in: stones come out as they went, the sticks in a used pit are partly burnt.
+            { item: 'stick', count: 2, fractions: recovered, rounding: 'floor' },
+          ],
+        },
+      },
+    },
+    {
       // Split logs stacked ends out, the winter's fuel for a wood stove; courses alternate bark tones so the stack
       // reads as logs, and the cut ends show on the front.
       id: 'log_pile', name: 'Log pile', size: [3, 3, 2], color: '#6b5137', material: 'wood',
       serves: ['firewood'],
+      // No less than the most wood it can give weighs, so moving the pile never moves wood for less.
+      massKg: 48,
+      // Kindling too: a first fire needs sticks, and felling takes a saw while an offcut gives a novice none.
+      takeApart: {
+        yield: {
+          timeGameMinutes: 5,
+          skill: 'crafting',
+          yields: [
+            { item: 'log', count: 10, fractions: recovered, rounding: 'floor' },
+            { item: 'stick', count: 16, fractions: recovered, rounding: 'floor' },
+          ],
+        },
+      },
       shape: [
         { position: [0.05, 0.5 * course, 0.1], size: [2.9, 0.46, 1.85], color: ['#6b5137', '#5c4630'][course % 2] }
         for course in std.range(0, 4)

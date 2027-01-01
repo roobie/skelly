@@ -4,6 +4,8 @@ export type TerrainEditSource =
   | 'fire'
   | 'supportCascade'
   | 'rubbleClearing'
+  | 'felling'
+  | 'digging'
   | 'worldPlacement'
   | 'landing'
   | 'debugBuild';

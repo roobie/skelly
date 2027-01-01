@@ -32,5 +32,6 @@ export default {
     tag('edge', 'Sharpening', ['blade', 'edge']),
     tag('carpentry', 'Carpentry', ['joinery', 'woodwork']),
     tag('tailoring', 'Tailoring', ['sewing', 'needlework']),
+    tag('masonry', 'Masonry', ['stonework']),
   ],
 };

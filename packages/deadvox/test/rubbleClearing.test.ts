@@ -262,6 +262,20 @@ it('ends a pinned episode when any block change replaces the cell', () => {
   expect(f.session.crafting.takeApartCell(cell, reviewed)).toMatchObject({ key: 'rubbleGone' });
 });
 
+it('admits no plan whose episode the cell has left, even for identical rubble', () => {
+  const f = fixture();
+  const pinned = f.world.rubble.pin(f.registry, cell)!;
+  f.world.setBlock(cell[0], cell[1], cell[2], blockId(f.registry, wallType));
+  f.world.setBlock(cell[0], cell[1], cell[2], f.rubble);
+  const refusal = f.session.sim.actions.beginCraft({
+    kind: 'cellDisassembly',
+    target: { kind: 'rubble', cell: [...cell] as Vec3, block: pinned.block, epoch: pinned.epoch },
+    ...rubbleClearWork(f.registry, rubbleType)!,
+  });
+  expect(refusal).toMatchObject({ key: 'rubbleGone' });
+  expect(handWork(f.inventory)).toBeUndefined();
+});
+
 it('restores a clearing job and its pinned episode through a save round-trip', async () => {
   const f = fixture();
   expect(f.takeApart()).toBeUndefined();

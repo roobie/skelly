@@ -712,6 +712,49 @@ const withTestHouse = async (browserInstance, port, renderOverride, run) => {
   }
 };
 
+/**
+ * The look start's shore: looking down at the water with its empty flask, the hint offers the fill, and holding that
+ * hand's use puts liquid in the flask.
+ * @type {StageCase}
+ */
+const verifyTerrainFill = async (browserInstance, port, renderOverride) => {
+  const { page, pageErrors } = await openStagePage(browserInstance, flowViewport);
+  try {
+    await loadStartScreen(page, primaryActionUrl(port, renderOverride, 'skelly.deadvox.scenario.liquid-look', {}));
+    await enterLoadedWorld(page);
+    await page.waitForFunction(() => globalThis.primaryActionTest.session.body.onGround);
+    await page.evaluate(() => {
+      globalThis.primaryActionTest.input.controls.pitch = -1.2;
+    });
+    await page.waitForFunction(() => {
+      const { inventory } = globalThis.primaryActionTest;
+      const label = [...inventory.registry.ui.values()].find((def) => def.capability === 'interface')?.coreActionLabels
+        .fill;
+      return Boolean(label && document.querySelector('#prompt')?.textContent?.includes(label));
+    });
+    // A bare press: moving the pointer first would turn the locked look off the water.
+    await page.mouse.down();
+    await waitForSimulation(
+      page,
+      () => {
+        const r = globalThis.primaryActionTest;
+        const contents = r.inventory.hands[r.dominant]?.liquidContents;
+        return { time: r.session.sim.time, paused: r.session.sim.paused, reached: contents?.kind === 'filled' };
+      },
+      undefined,
+      {
+        seconds: 10,
+        label: 'the flask takes a step of water',
+        record: (line) => process.stderr.write(`${line}\n`),
+      },
+    );
+    await page.mouse.up();
+    assert.deepEqual(pageErrors, []);
+  } finally {
+    await page.close();
+  }
+};
+
 /** @param {Page} page */
 const verifyContainerSearchTab = async (page) => {
   for (const screenWasOpen of [true, false]) {
@@ -3453,6 +3496,7 @@ try {
     endSegment('hand-action-cases');
     assert.deepEqual(pageErrors, []);
     await page.close();
+    await timePhase('terrain-fill-case', () => verifyTerrainFill(stageBrowser, port, renderOverride));
     }
     // biome-ignore format: The phase keeps its established linear contract body.
     if (group === 'flow-throw-actions') {

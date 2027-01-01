@@ -12,9 +12,10 @@ export default itemPresentation(metadata, {
   glass_shards: ['glass'],
   rubber_strip: ['polymer', 'polymer'],
   wood_offcut: ['wood', 'wood'],
+  log: ['wood', 'wood'],
 }).pack({
   models: [
-    ...['glass_shards', 'wood_offcut', 'rubber_strip', 'cloth_bundle'].map(glb),
+    ...['glass_shards', 'wood_offcut', 'rubber_strip', 'cloth_bundle', 'log'].map(glb),
     ...usedModels(index, [materials, basicRecipes, electronics, structures]),
   ],
 });

@@ -566,9 +566,17 @@ it.each([
     messages: true,
     interaction: false,
   },
+  {
+    prompt: 'an action that wraps the reason',
+    hint: 'Fill: fixture refusal reason · F: pick up',
+    said: true,
+    messages: true,
+    interaction: true,
+    marked: true,
+  },
 ])(
   'says a refused press’s reason exactly once, the prompt being $prompt',
-  ({ hint, item = false, refusal = false, marked = false, ...options }) => {
+  ({ hint, item = false, refusal = false, said = false, marked = false, ...options }) => {
     const reason = 'fixture refusal reason';
     const prompt = drawn(
       playPromptText(
@@ -579,6 +587,7 @@ it.each([
           interactionHint: hint === 'reason' ? reason : hint,
           itemActionHint: item ? reason : undefined,
           refusalReason: refusal ? reason : undefined,
+          interactionReasons: said ? [reason] : [],
           interruption: undefined,
           resting: false,
         },

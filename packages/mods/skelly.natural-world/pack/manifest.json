@@ -11,6 +11,10 @@
     },
     {
       "kind": "content",
+      "path": "clay-bank.json"
+    },
+    {
+      "kind": "content",
       "path": "vegetation.json"
     },
     {

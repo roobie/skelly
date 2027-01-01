@@ -1,0 +1,28 @@
+{
+  "items": [
+    {
+      "buoyancy": "mineral",
+      "category": "material",
+      "id": "clay",
+      "name": "Clay",
+      "size": [1, 1],
+      "stack": 6,
+      "weight": 1000,
+      "workInProgress": false
+    },
+    {
+      "buoyancy": "wood",
+      "category": "material",
+      "fuel": {
+        "burnTimeGameMinutes": 60,
+        "kind": "charcoal"
+      },
+      "id": "charcoal",
+      "name": "Charcoal",
+      "size": [1, 1],
+      "stack": 6,
+      "weight": 1000,
+      "workInProgress": false
+    }
+  ]
+}

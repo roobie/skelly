@@ -5,7 +5,7 @@
 import type { LootEntry, Registry } from './content.ts';
 import { spawnHolder } from './holders.ts';
 import { PILE_GRID } from './inventoryScale.ts';
-import { findSpot, type Item, ItemFactory } from './items.ts';
+import { findSpot, type Item, ItemFactory, itemStackLimit } from './items.ts';
 import { admittedCandidates, type LootContext, type LootSpawnPoint } from './loot.ts';
 
 type Supply = LootSpawnPoint['supply'];
@@ -228,6 +228,25 @@ const groundPileVerdict = (registry: Registry, supply: Supply, context: LootCont
     }
     throw error;
   }
+};
+
+/** Whether these stocks, each stacked as far as its item stacks, lie together in one empty pile. */
+export const fitsOnePile = (registry: Registry, stocks: readonly { item: string; count: number }[]): boolean => {
+  const factory = new ItemFactory();
+  const placed: Placed[] = [];
+  for (const { item: type, count } of stocks) {
+    const item = factory.create(registry, type, 1, {
+      ...(registry.items.get(type)?.paperMap ? { paperMap: { x: 0, z: 0 } } : {}),
+    });
+    for (let left = count; left > 0; left -= itemStackLimit(registry.items.get(type)!)) {
+      const spot = findSpot(registry, { size: PILE_GRID, placed }, item);
+      if (!spot) {
+        return false;
+      }
+      placed.push({ item, ...spot });
+    }
+  }
+  return true;
 };
 
 const describe = (supply: Supply): string => {

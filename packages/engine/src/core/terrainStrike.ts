@@ -1,5 +1,5 @@
 import { bashBlock } from './blockDamage.ts';
-import type { BlockEntity } from './blockEntities.ts';
+import { type BlockEntity, boxIntersectsBody } from './blockEntities.ts';
 import type { Blow } from './blow.ts';
 import type { CanonicalTerrain } from './canonicalTerrain.ts';
 import { claimed } from './capabilities.ts';
@@ -17,7 +17,14 @@ import {
 } from './furnitureMove.ts';
 import { blockBreakYields, blockFallResult, rubbleBlockIds } from './rubble.ts';
 import type { BlockMaterialDef } from './schema.ts';
-import { createSupport, terrainSupportView } from './structureSupport.ts';
+import {
+  cellKeys,
+  createSupport,
+  sidewaysDependants,
+  supportDependants,
+  terrainSupportView,
+} from './structureSupport.ts';
+import type { World } from './world.ts';
 
 interface TerrainStrike {
   readonly terrain: CanonicalTerrain;
@@ -164,6 +171,7 @@ const restingOn = (mover: FurnitureMover, cells: readonly Readonly<Vec3>[]) => {
 
 /** What stood on cells that have stopped holding anything, as under a vehicle that has driven off, falls. */
 export const releaseRestingOn = (mover: FurnitureMover, cells: readonly Readonly<Vec3>[]): void => {
+  mover.inventory.settleStanding();
   const { roots, piles } = restingOn(mover, cells);
   if (roots.length === 0 && piles.length === 0) {
     return;
@@ -267,6 +275,17 @@ export const strikeTerrain = (
   return { outcome: 'broken', recordedDamage: true, ...removed };
 };
 
+/** Empties a cell whose removal is already planned, which may leave it dug. */
+const clearCell = (world: World, cell: Vec3, digs: boolean): Vec3[] => {
+  // A placed block stood in a cell that was open before it, so breaking it digs no ground.
+  const stale = digs && !world.support.isPlaced(cell) ? world.dig(...cell) : world.setBlock(...cell, 0);
+  // The plan already released what was mounted here, and the ruin is committed, so there is no refusing now.
+  if (stale.length === 0) {
+    throw new Error(`Refused replacement after admitted terrain removal: ${cell.join(',')}`);
+  }
+  return stale;
+};
+
 /**
  * Clears distinct solid cells as one change: each drops its `yields`, and what only they held up is ruined. Drops and
  * ruin are planned with every cell already gone, so cell by cell room cannot run out half way through. Undefined,
@@ -307,14 +326,7 @@ export const removeTerrain = (
         }
         destroyed = commitRuin({ ...mover, inventory: live }, plan);
         for (const cell of cells) {
-          // A placed block stood in a cell that was open before it, so breaking it digs no ground.
-          const digs = origin === 'work' && !world.support.isPlaced(cell);
-          const stale = digs ? world.dig(...cell) : world.setBlock(...cell, 0);
-          // The plan already released what was mounted here, and the ruin is committed, so there is no refusing now.
-          if (stale.length === 0) {
-            throw new Error(`Refused replacement after admitted terrain removal: ${cell.join(',')}`);
-          }
-          edited.push(...stale);
+          edited.push(...clearCell(world, cell, origin === 'work'));
         }
       });
       world.support.lostTogether(mover.inventory.registry, cells, terrain.terrain.scale.blockSize);
@@ -328,6 +340,175 @@ export const removeTerrain = (
 };
 
 type TerrainEventContext = Omit<TerrainStrike, 'supply'> & { readonly project: () => TerrainStrike['supply'] };
+
+/** Cells that leave together only if nothing depends on them, and the one cell whose column their drops come down. */
+export interface ProtectedRemoval {
+  readonly cells: readonly Vec3[];
+  readonly drop: RuinDrop;
+  /** `dig` leaves ground as the player's own break does; `erase` leaves it as a force does. */
+  readonly effect: 'erase' | 'dig';
+}
+
+export type ProtectedRefusal = 'holding' | 'body' | 'vehicle' | 'noRoom';
+
+/** Whether a piece, pile or mounted thing rests on, hangs from or is fixed to any of the cells. */
+const holdsThings = (strike: TerrainStrike, cells: readonly Vec3[]): boolean => {
+  // A vehicle passing under a piece is not what holds it up.
+  const { obstructed: _, ...bare } = strike;
+  const mover = provisionalMover(bare, cells);
+  const { roots, piles } = restingOn(mover, cells);
+  return (
+    roots.length > 0 ||
+    piles.length > 0 ||
+    cells.some(
+      (cell) =>
+        hostLossRoots(mover, [cell[0], cell[1] - 1, cell[2]]).length > 0 ||
+        mover.inventory.mountsOn({ kind: 'cell', cell }).length > 0,
+    )
+  );
+};
+
+/**
+ * Whether the cascade that follows would drop a block. It judges what `cascadeSupport` would, with every cell already
+ * air, and stops at the first that nothing holds, so the walk never goes past what depends on the cells directly and
+ * what runs sideways from a block that lost its floor and stayed.
+ */
+const strandsBlocks = (terrain: CanonicalTerrain, registry: Registry, cells: readonly Vec3[]): boolean => {
+  const view = terrainSupportView(terrain, { cells, block: 0 });
+  const support = createSupport(registry, view);
+  const [first] = cells;
+  if (!first) {
+    return false;
+  }
+  const keyOf = cellKeys(first);
+  const gone = new Set(cells.map(keyOf));
+  // Each cell's strongest question so far: whether it was asked about as one that lost its floor.
+  const asked = new Map<number, boolean>();
+  let stranded = false;
+  const judge = (cell: Vec3, lostFloor: boolean): void => {
+    const key = keyOf(cell);
+    const before = asked.get(key);
+    if (stranded || before === true || before === lostFloor || gone.has(key)) {
+      return;
+    }
+    asked.set(key, lostFloor);
+    const inside = cell[1] >= view.minY && cell[1] < view.maxY;
+    if (!(inside && registry.blocks[view.block(...cell)]!.solid) || view.natural(...cell)) {
+      return;
+    }
+    if (!support.supported(cell)) {
+      stranded = true;
+    } else if (lostFloor) {
+      sidewaysDependants(registry, cell, view.blockSize, judge);
+    }
+  };
+  return cells.some((cell) => {
+    supportDependants(registry, cell, view.blockSize, judge);
+    return stranded;
+  });
+};
+
+/** Who is on the cells: a body or a vehicle in the space over a solid one would lose what it stands on. */
+const standingOn = (
+  { terrain, mover, obstructed }: TerrainStrike,
+  cells: readonly Vec3[],
+): 'body' | 'vehicle' | undefined => {
+  const { blocks } = mover.inventory.registry;
+  const bodies = [mover.player, ...mover.others];
+  for (const [x, y, z] of cells) {
+    if (blocks[terrain.getBlock(x, y, z)]!.solid) {
+      if (bodies.some((body) => boxIntersectsBody([x, y + 1, z], [1, 1, 1], body))) {
+        return 'body';
+      }
+      if (obstructed?.(x, y + 1, z)) {
+        return 'vehicle';
+      }
+    }
+  }
+  return undefined;
+};
+
+const planProtected = (strike: TerrainStrike, { cells, drop }: ProtectedRemoval): RuinPlan | ProtectedRefusal => {
+  const { terrain, mover, obstructed } = strike;
+  if (holdsThings(strike, cells) || strandsBlocks(terrain, mover.inventory.registry, cells)) {
+    return 'holding';
+  }
+  const on = standingOn(strike, cells);
+  if (on) {
+    return on;
+  }
+  // No roots, piles or support losses: every one refused above, so the plan only finds room for the drops.
+  const room = (from: TerrainStrike) => planRuin(provisionalMover(from, cells), [], [], { drops: [drop] });
+  const plan = room(strike);
+  if (plan) {
+    return plan;
+  }
+  const { obstructed: _, ...bare } = strike;
+  return obstructed && room(bare) ? 'vehicle' : 'noRoom';
+};
+
+/** Runs the plan on a fresh projection until one needs no more supply, and hands the answer to `then`. */
+const withProtectedPlan = <T>(
+  context: TerrainEventContext,
+  removal: ProtectedRemoval,
+  then: (supply: TerrainStrike['supply'], revision: number, plan: RuinPlan | ProtectedRefusal) => T,
+): T => {
+  const supply = context.project();
+  // Each read compares everything the projection owns, so a column is read once however many cells it holds.
+  const columns = new Map(removal.cells.map(([x, , z]) => [`${toChunk(x)},${toChunk(z)}`, [toChunk(x), toChunk(z)]]));
+  for (const [cx, cz] of columns.values()) {
+    supply.readColumn(cx!, cz!);
+  }
+  for (;;) {
+    const { revision } = supply;
+    try {
+      return then(supply, revision, planProtected({ ...context, supply }, removal));
+    } catch (error) {
+      if (error !== expanded) {
+        throw error;
+      }
+    }
+  }
+};
+
+/** Why `removeProtected` would refuse now; it changes nothing. */
+export const reviewProtectedRemoval = (
+  context: TerrainEventContext,
+  removal: ProtectedRemoval,
+): ProtectedRefusal | undefined =>
+  withProtectedPlan(context, removal, (_supply, _revision, plan) => (typeof plan === 'string' ? plan : undefined));
+
+/**
+ * Clears the cells, non-solid ones included, as one change that ruins and drops nothing but what `removal` yields, or
+ * changes nothing and says why.
+ */
+export const removeProtected = (
+  context: TerrainEventContext,
+  removal: ProtectedRemoval,
+): { readonly refusal: ProtectedRefusal } | { readonly edited: Vec3[] } =>
+  withProtectedPlan(context, removal, (supply, revision, plan) => {
+    if (typeof plan === 'string') {
+      return { refusal: plan };
+    }
+    const { terrain, mover } = context;
+    const { cells, effect } = removal;
+    const edited: Vec3[] = [];
+    supply.publish(
+      revision,
+      (cx, cz) => terrain.ensureColumn(cx, cz),
+      (live) => {
+        for (const cell of cells) {
+          terrain.ensureCell(...cell);
+        }
+        commitRuin({ ...mover, inventory: live }, plan);
+        for (const cell of cells) {
+          edited.push(...clearCell(terrain.world, cell, effect === 'dig'));
+        }
+      },
+    );
+    terrain.world.support.lostTogether(mover.inventory.registry, cells, terrain.terrain.scale.blockSize);
+    return { edited };
+  });
 
 interface TerrainLanding {
   cell: Vec3;

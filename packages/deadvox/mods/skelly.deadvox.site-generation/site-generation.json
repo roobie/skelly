@@ -182,6 +182,20 @@
           },
           "wetland": {
             "density": 0.12,
+            "mix": {
+              "fallback": "mud",
+              "layers": [
+                {
+                  "coreAbove": 0.56000000000000005,
+                  "edgeAbove": 0.65000000000000002,
+                  "octaves": 3,
+                  "seedSalt": 21,
+                  "surface": "clay_bank",
+                  "wavelengthMetres": 4
+                }
+              ],
+              "reachMetres": 5
+            },
             "surface": "mud",
             "treeMix": ["young", "broadleaf"]
           },
@@ -203,7 +217,7 @@
           },
           "shapes": {
             "broadleaf": {
-              "branchReachMetres": 2,
+              "branchReachMetres": 1.5,
               "crown": {
                 "centreMetres": 5.5,
                 "kind": "ellipsoid",

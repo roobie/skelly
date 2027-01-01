@@ -80,6 +80,8 @@ export const craftCatalogue = (
   const all = state.allKnown;
   const recipes = [...known]
     .map((id) => registry.recipes.get(id)!)
+    // A process is fired in its furniture, which lists its own charges; no view here can start one.
+    .filter((recipe) => recipe.kind !== 'process')
     .filter((recipe) => all || !(recipe.activation || recipe.repair?.entity || recipe.repair?.block !== undefined))
     .filter((recipe) => all || searching || recipe.kind !== 'repair' || hasTarget(recipe));
   const categories = new Set(recipes.flatMap((recipe) => categoryPath(registry, recipe.category)));

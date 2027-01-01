@@ -55,7 +55,8 @@ or cannot make fast, by hand. It serves only the recipes that name it and lends 
 use it without drawing power. Recipes made by hand or at an unpowered station keep that route: power adds ways to make
 things and takes none away. See `packages/deadvox/mods/skelly.deadvox.work-sites/machines.jsonnet`.
 
-A machine asks for power only while a job runs on it. An idle one draws nothing and makes no sound, so owning machines
+A machine asks for power only while a job runs on it and has whatever heat it needs (`packages/deadvox/docs/heat.md`,
+"Heat for recipes"). An idle one draws nothing and makes no sound, so owning machines
 costs no fuel, adds no switches to tend and calls no horde. A job takes a set time at the machine's wattage: watts are
 what the player runs short of, and a separate energy budget would be a second thing to manage for the same choice.
 

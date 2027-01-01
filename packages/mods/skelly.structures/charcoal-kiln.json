@@ -1,0 +1,121 @@
+{
+  "furniture": [
+    {
+      "breach": {
+        "durability": 60,
+        "minimumStrength": 3.5
+      },
+      "color": "#a86b49",
+      "container": {
+        "pockets": [
+          {
+            "grid": [8, 3],
+            "handlingSimSeconds": 1,
+            "name": "Chamber"
+          }
+        ]
+      },
+      "id": "charcoal_kiln",
+      "massKg": 7.36,
+      "material": "stone",
+      "moveSounds": {
+        "drag": "furniture_drag",
+        "lift": "furniture_scrape"
+      },
+      "name": "Charcoal kiln",
+      "processor": {
+        "pocket": 0
+      },
+      "shape": [
+        {
+          "color": "#77726a",
+          "position": [0, 0, 0],
+          "size": [0.45, 0.36, 0.45]
+        },
+        {
+          "color": "#8a857c",
+          "position": [1.55, 0, 0],
+          "size": [0.45, 0.36, 0.45]
+        },
+        {
+          "color": "#77726a",
+          "position": [0, 0, 0.52],
+          "size": [0.45, 0.36, 0.45]
+        },
+        {
+          "color": "#8a857c",
+          "position": [1.55, 0, 0.52],
+          "size": [0.45, 0.36, 0.45]
+        },
+        {
+          "color": "#77726a",
+          "position": [0, 0, 1.04],
+          "size": [0.45, 0.36, 0.45]
+        },
+        {
+          "color": "#8a857c",
+          "position": [1.55, 0, 1.04],
+          "size": [0.45, 0.36, 0.45]
+        },
+        {
+          "color": "#77726a",
+          "position": [0, 0, 1.55],
+          "size": [0.45, 0.36, 0.45]
+        },
+        {
+          "color": "#8a857c",
+          "position": [0.52, 0, 1.55],
+          "size": [0.45, 0.36, 0.45]
+        },
+        {
+          "color": "#77726a",
+          "position": [1.03, 0, 1.55],
+          "size": [0.45, 0.36, 0.45]
+        },
+        {
+          "color": "#8a857c",
+          "position": [1.55, 0, 1.55],
+          "size": [0.45, 0.36, 0.45]
+        },
+        {
+          "position": [0.15, 0, 0.15],
+          "size": [1.7, 0.9, 1.7]
+        },
+        {
+          "position": [0.3, 0.9, 0.3],
+          "size": [1.4, 0.45, 1.4]
+        },
+        {
+          "position": [0.55, 1.35, 0.55],
+          "size": [0.9, 0.35, 0.9]
+        },
+        {
+          "color": "#17191a",
+          "position": [0.65, 0.05, 0.08],
+          "size": [0.7, 0.6, 0.1]
+        },
+        {
+          "color": "#17191a",
+          "position": [0.8, 1.7, 0.8],
+          "size": [0.4, 0.2, 0.4]
+        }
+      ],
+      "size": [2, 2, 2],
+      "solidFill": 0.01,
+      "takeApart": {
+        "yield": {
+          "skill": "crafting",
+          "timeGameMinutes": 5,
+          "yields": [
+            {
+              "count": 4,
+              "fractions": [0.5, 0.6, 0.7, 0.8, 0.9, 1],
+              "item": "rubble_stone",
+              "rounding": "floor"
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

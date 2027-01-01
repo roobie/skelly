@@ -243,6 +243,41 @@
       "components": [
         [
           {
+            "count": 12,
+            "item": "rubble_stone"
+          }
+        ],
+        [
+          {
+            "count": 4,
+            "item": "stick"
+          }
+        ]
+      ],
+      "coreStage": 0,
+      "id": "build_fire_pit",
+      "placementReviewOrder": "review-first",
+      "qualities": {},
+      "result": {
+        "count": 1,
+        "entity": "fire_pit"
+      },
+      "searchTerms": ["build", "fire"],
+      "skillUnlock": {
+        "level": 0,
+        "skill": "crafting"
+      },
+      "skills": {
+        "crafting": 0
+      },
+      "tags": ["wood"],
+      "timeGameMinutes": 15
+    },
+    {
+      "category": "fixtures",
+      "components": [
+        [
+          {
             "count": 3,
             "item": "wooden_plank"
           }
