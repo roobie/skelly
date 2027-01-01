@@ -190,8 +190,9 @@ const play = (restore?: Readonly<SaveSnapshot>) => {
   const release = (side: HandSide) => {
     held[side] = false;
   };
-  /** A press let go before the tick that reads it: the press is sampled, the held key is not. */
-  const tap = () => {
+  /** A dominant press the next tick samples; let go before that tick, its held key is not sampled with it. */
+  const tap = (keepHolding = false) => {
+    held.right = keepHolding;
     tapped = true;
   };
   const volume = (item: { liquidContents?: { kind: string; volumeMicrolitres?: number } | undefined }) =>
@@ -294,6 +295,10 @@ describe('filling from a pool in play', () => {
     }
     expect(game.volume(vessel)).toBe(0);
     expect(game.session.queue.busy).toBe(false);
+    // The same press of the same vessel fills when the key is still held.
+    game.tap(true);
+    game.advance(A_STEP_AND_A_BIT);
+    expect(game.volume(vessel)).toBeGreaterThan(0);
   });
 
   /** The flattest look at the pool that still meets water within reach. */
