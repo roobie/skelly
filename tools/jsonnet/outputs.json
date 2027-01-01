@@ -3261,6 +3261,10 @@
       "output": "packages/mods/skelly.basic-recipes/basic-recipes-items.json"
     },
     {
+      "source": "packages/mods/skelly.basic-recipes/charcoal.content.ts",
+      "output": "packages/mods/skelly.basic-recipes/charcoal.json"
+    },
+    {
       "source": "packages/mods/skelly.basic-recipes/fire-drill.content.ts",
       "output": "packages/mods/skelly.basic-recipes/fire-drill.json"
     },
@@ -3721,6 +3725,10 @@
       "output": "packages/mods/skelly.materials/assets/manifest.json"
     },
     {
+      "source": "packages/mods/skelly.materials/clay-charcoal.content.ts",
+      "output": "packages/mods/skelly.materials/clay-charcoal.json"
+    },
+    {
       "source": "packages/mods/skelly.materials/materials-items.jsonnet",
       "output": "packages/mods/skelly.materials/materials-items.json"
     },
@@ -3791,6 +3799,10 @@
     {
       "source": "packages/mods/skelly.natural-world/block-materials.jsonnet",
       "output": "packages/mods/skelly.natural-world/block-materials.json"
+    },
+    {
+      "source": "packages/mods/skelly.natural-world/clay-bank.content.ts",
+      "output": "packages/mods/skelly.natural-world/clay-bank.json"
     },
     {
       "source": "packages/mods/skelly.natural-world/furniture-materials.jsonnet",
@@ -3879,6 +3891,10 @@
     {
       "source": "packages/mods/skelly.structures/assets/manifest.content.ts",
       "output": "packages/mods/skelly.structures/assets/manifest.json"
+    },
+    {
+      "source": "packages/mods/skelly.structures/charcoal-kiln.content.ts",
+      "output": "packages/mods/skelly.structures/charcoal-kiln.json"
     },
     {
       "source": "packages/mods/skelly.structures/models-structures.content.ts",

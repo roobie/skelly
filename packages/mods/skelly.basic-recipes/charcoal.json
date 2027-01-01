@@ -1,0 +1,74 @@
+{
+  "recipes": [
+    {
+      "category": "fixtures",
+      "components": [
+        [
+          {
+            "count": 6,
+            "item": "clay"
+          }
+        ],
+        [
+          {
+            "count": 4,
+            "item": "rubble_stone"
+          }
+        ],
+        [
+          {
+            "count": 4,
+            "item": "stick"
+          }
+        ]
+      ],
+      "coreStage": 0,
+      "id": "build_charcoal_kiln",
+      "placementReviewOrder": "review-first",
+      "qualities": {},
+      "result": {
+        "count": 1,
+        "entity": "charcoal_kiln"
+      },
+      "searchTerms": ["build", "charcoal", "clay"],
+      "skillUnlock": {
+        "level": 0,
+        "skill": "crafting"
+      },
+      "skills": {
+        "crafting": 0
+      },
+      "tags": ["masonry"],
+      "timeGameMinutes": 30
+    },
+    {
+      "category": "materials",
+      "components": [
+        [
+          {
+            "count": 2,
+            "item": "log"
+          }
+        ]
+      ],
+      "id": "kiln_charcoal_logs",
+      "kind": "process",
+      "processor": "charcoal_kiln",
+      "qualities": {},
+      "result": {
+        "count": 2,
+        "item": "charcoal"
+      },
+      "searchTerms": ["charcoal", "fuel"],
+      "skillUnlock": {
+        "level": 0,
+        "skill": "crafting"
+      },
+      "skills": {
+        "crafting": 0
+      },
+      "tags": ["wood"],
+      "timeGameMinutes": 360
+    }
+  ]
+}

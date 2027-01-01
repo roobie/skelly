@@ -18,6 +18,11 @@ digging and placing would make one deposit pay again, and a stale job would harv
 replacement. A declared block can be neither rubble, made again nor felled, so one cell
 never offers two jobs of work; see `packages/engine/src/core/content.ts`, `checkDigging`.
 
+A deposit that ground cover puts down, such as a clay bank, is cover only: a site may not
+lay it and a building may not stamp it. A stamped cell is never dug, so it would only look
+like a bank. It lies in wetland patches, so finding one is part of the work, and a site
+without wetland has none.
+
 ## What a dig may not do
 
 Nothing is sacrificed to it. The removal refuses while anything stands on, hangs from or

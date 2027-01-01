@@ -29,7 +29,19 @@
           mixed_woodland: { density: 0.7, treeMix: ['broadleaf', 'broadleaf', 'broadleaf', 'conifer', 'young'] },
           scrub: { density: 0.3, treeMix: ['young', 'young', 'broadleaf'] },
           heath: { surface: 'heather', density: 0.08, treeMix: ['young', 'conifer'] },
-          wetland: { surface: 'mud', density: 0.12, treeMix: ['young', 'broadleaf'] },
+          // Wet mud broken by banks of clay. Holdout draws this class beside standing water, behind the sandy shore.
+          wetland: {
+            surface: 'mud',
+            density: 0.12,
+            treeMix: ['young', 'broadleaf'],
+            mix: {
+              reachMetres: 5,
+              fallback: 'mud',
+              layers: [
+                { surface: 'clay_bank', wavelengthMetres: 4, seedSalt: 21, octaves: 3, edgeAbove: 0.65, coreAbove: 0.56 },
+              ],
+            },
+          },
           // Exposed rock is a mosaic, not a sheet: heather and loose stone in patches of a few metres over rock, the
           // heather more at the class edge than in its core, and the rock itself giving way to grass at the edge.
           // Its surfaces are the rock-edged variants, so the mosaic never reshapes the walkable ground.

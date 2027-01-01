@@ -25,7 +25,8 @@ export default itemPack({
       skillUnlock: { skill: 'crafting', level: 0 },
       skills: { crafting: 0 },
       qualities: {},
-      components: [[{ item: 'stick', count: 2 }], [{ item: 'cloth_strip', count: 1 }]],
+      // Sticks alone, so a fire needs nothing found or cut.
+      components: [[{ item: 'stick', count: 4 }]],
     },
   ],
 });

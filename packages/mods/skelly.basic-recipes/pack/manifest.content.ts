@@ -9,6 +9,7 @@ export default packManifest({
     'basic-recipes-construction',
     'workshop-family',
     'fire-drill',
+    'charcoal',
   ],
   dependencies: [
     'skelly.building-blocks',

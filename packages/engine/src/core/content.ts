@@ -12014,8 +12014,83 @@ const checkFelling = (registry: Registry, report: Report): void => {
   }
 };
 
+type Stamp = readonly [section: ContentSection, id: string, path: string, block: string];
+
+/** The blocks a building's own template or assembly lays, its way and stairs included. */
+const buildingStamps = (registry: Registry): Stamp[] => [
+  ...[...registry.templates.values()].flatMap((template) =>
+    Object.entries(template.palette).flatMap(([char, entry]): Stamp[] =>
+      typeof entry === 'string' ? [['templates', template.id, `.palette["${char}"]`, entry]] : [],
+    ),
+  ),
+  ...[...registry.mapStyles.values()].flatMap((style) =>
+    Object.entries(style.bindings).map(
+      ([name, { block }]): Stamp => ['mapStyles', style.id, `.bindings.${name}.block`, block],
+    ),
+  ),
+  ...(['templates', 'mapAssemblies'] as const).flatMap((section) =>
+    [...registry[section].values()].flatMap(({ id, access }): Stamp[] => [
+      ...(access?.approach ? [[section, id, '.access.approach.surface', access.approach.surface] as const] : []),
+      ...(access?.stairs ?? []).map(({ block }, i): Stamp => [section, id, `.access.stairs[${i}].block`, block]),
+    ]),
+  ),
+];
+
+/** The blocks a site lays on its ground by plan: ways, floors, walls and the ground palette. */
+const siteStamps = (registry: Registry): Stamp[] => [
+  ...[...registry.roadProfiles.values()].map(({ id, surface }): Stamp => ['roadProfiles', id, '.surface', surface]),
+  ...[...registry.layouts.values()].flatMap(({ id, tracks, paving, showroom }): Stamp[] => [
+    ...tracks.map(({ surface }, i): Stamp => ['layouts', id, `.tracks[${i}].surface`, surface]),
+    ...(paving ?? []).map(({ surface }, i): Stamp => ['layouts', id, `.paving[${i}].surface`, surface]),
+    ...(showroom?.catalogue ? [['layouts', id, '.showroom.catalogue.floor', showroom.catalogue.floor] as const] : []),
+  ]),
+  ...[...registry.scenarios.values()].flatMap((scenario): Stamp[] => {
+    if ('asks' in scenario) {
+      return scenario.asks.flatMap((ask, i): Stamp[] =>
+        ask.kind === 'compound' && ask.paving
+          ? [['scenarios', scenario.id, `.asks[${i}].paving.surface`, ask.paving.surface]]
+          : [],
+      );
+    }
+    const { perimeter } = scenario.city;
+    return perimeter
+      ? [
+          ['scenarios', scenario.id, '.city.perimeter.block', perimeter.block],
+          ...(perimeter.wire
+            ? [['scenarios', scenario.id, '.city.perimeter.wire.block', perimeter.wire.block] as const]
+            : []),
+        ]
+      : [];
+  }),
+  ...[...registry.siteGeneration.values()].flatMap(({ id, palette }): Stamp[] => {
+    const { terrain, trees, ...single } = palette;
+    return Object.entries({ ...terrain, ...trees, ...single }).map(
+      ([key, block]): Stamp => ['siteGeneration', id, `.palette.${key}`, block],
+    );
+  }),
+];
+
+/** The deposits some ground cover puts down: what a mix or a covered region surfaces and can be dug. */
+const coverDeposits = (registry: Registry): ReadonlySet<string> => {
+  const profiles = claimed(registry.siteGeneration, 'authoredSite')?.vegetation.regionProfiles ?? {};
+  const surfaces = new Set(
+    Object.values(profiles).flatMap(({ surface, mix }) => [
+      ...(surface === undefined ? [] : [surface]),
+      ...(mix ? [mix.fallback, ...mix.layers.map((layer) => layer.surface)] : []),
+    ]),
+  );
+  return new Set(registry.blocks.flatMap(({ id, dig }) => (dig && surfaces.has(id) ? [id] : [])));
+};
+
 /** A deposit is dug once: nothing makes its block again, and it is no other kind of work. */
 const checkDigging = (registry: Registry, report: Report): void => {
+  // A deposit of the cover is a natural find, and a stamped cell is never dug, so laying one would only look diggable.
+  const natural = coverDeposits(registry);
+  for (const [section, id, path, block] of [...buildingStamps(registry), ...siteStamps(registry)]) {
+    if (natural.has(block)) {
+      report(section, id, path, `"${block}" is a deposit of the ground cover, which nothing else lays`);
+    }
+  }
   const remade = remadeBlocks(registry);
   const rubble = rubbleBlockIds(registry);
   for (const { id, solid, fell, dig } of registry.blocks) {

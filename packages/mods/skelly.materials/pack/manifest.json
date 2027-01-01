@@ -7,6 +7,10 @@
     },
     {
       "kind": "content",
+      "path": "clay-charcoal.json"
+    },
+    {
+      "kind": "content",
       "path": "models-materials.json"
     },
     {

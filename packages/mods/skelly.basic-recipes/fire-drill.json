@@ -20,14 +20,8 @@
       "components": [
         [
           {
-            "count": 2,
+            "count": 4,
             "item": "stick"
-          }
-        ],
-        [
-          {
-            "count": 1,
-            "item": "cloth_strip"
           }
         ]
       ],
