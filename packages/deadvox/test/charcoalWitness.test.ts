@@ -1,7 +1,9 @@
 // A novice reaches charcoal from what stands and lies in the world: nothing from loot, a kit or a saw.
 
 import { CanonicalTerrain, installColumn } from '@skelly/engine/internal/core/canonicalTerrain.ts';
+import { pieceDisassemblyOutputs, pieceRecoveryWork } from '@skelly/engine/internal/core/disassembly.ts';
 import type { ColumnSource } from '@skelly/engine/internal/core/site.ts';
+import { startPlayerMelee, unarmedMeleeWeapon } from '@skelly/engine/internal/game/melee.ts';
 import type { Item } from '@skelly/engine/inventory';
 import { createCommandRouter, createSession, IDLE } from '@skelly/engine/session';
 import { type BlockEntity, CHUNK, sitePalette, type Vec3, World } from '@skelly/engine/world';
@@ -16,18 +18,20 @@ const FLOOR = 3;
 const FEET: Vec3 = [8, FLOOR + 1, 6];
 const scale = { blockSize: 0.5, minCy: 0, maxCy: 0 };
 const blockIndex = (id: string) => registry.blockIds.get(id)!;
-/** Cells of bank in the ground ahead, and of rubble lying on it. */
+/** Cells of the clay ground ahead to dig, and of soil beside them to break with bare hands. */
 const BANKS: Vec3[] = [
   [8, FLOOR, 8],
   [8, FLOOR, 7],
   [9, FLOOR, 7],
 ];
-const RUBBLE: Vec3[] = [
-  [7, FLOOR + 1, 8],
-  [7, FLOOR + 1, 7],
-  [7, FLOOR + 1, 6],
-  [9, FLOOR + 1, 8],
+const SOIL: Vec3[] = [
+  [7, FLOOR, 6],
+  [7, FLOOR, 5],
+  [8, FLOOR, 5],
+  [8, FLOOR, 6],
 ];
+/** Far more blows than breaking soil takes. */
+const MOST_BLOWS = 200;
 
 const arrange = (done: boolean, what: string) => {
   if (!done) {
@@ -35,14 +39,15 @@ const arrange = (done: boolean, what: string) => {
   }
 };
 
-/** Flat clay ground with the standing things a farm has: its log pile, its stove and some rubble. Empty hands. */
+/** Flat clay ground with patches of soil, and the standing things a farm has: its log pile and stove. Empty hands. */
 const site = () => {
   const ground = { ...sitePalette(registry).terrain, sand: blockIndex('clay_bank') };
   const world = new World();
   const evaluator = fixtureTerrain({
     scale,
     blocks: ground,
-    structures: [],
+    // A stamped cell is never dug, so the clay is the ground itself and the soil, which is only struck, is stamped.
+    structures: SOIL.map(([x, y, z]) => ({ min: [x, y, z], max: [x + 1, y + 1, z + 1], block: ground.grass })),
     site: {
       kind: 'forest-flat',
       data: { floor: FLOOR, bounds: { x0: 0, x1: CHUNK, z0: 0, z1: CHUNK }, trees: [], litter: ground.grass },
@@ -54,6 +59,8 @@ const site = () => {
     supplySourcesIn: () => [],
     actorsIn: () => [],
   };
+  /** A press of the crouch key not yet taken by the session. */
+  let crouchPressed = false;
   const session = createSession({
     registry,
     actorFigureFiles: stackActorFigureFiles(registry),
@@ -73,15 +80,17 @@ const site = () => {
       pitch: () => 0,
       walking: () => false,
       descending: () => false,
+      consumeStanceToggle: () => {
+        const pressed = crouchPressed;
+        crouchPressed = false;
+        return pressed ? 'crouch' : undefined;
+      },
     },
     audio: { play: () => undefined },
     notice: () => undefined,
     onRead: () => undefined,
   });
   installColumn(world, evaluator.generateColumn(0, 0));
-  for (const cell of RUBBLE) {
-    world.setBlock(...cell, blockIndex('masonry_rubble'));
-  }
   const { inventory, crafting, sim, entities } = session;
   for (const held of [inventory.hands.left, inventory.hands.right]) {
     arrange(!held || inventory.consume(held), 'empty hands');
@@ -108,6 +117,42 @@ const site = () => {
   const all = (type: string): Item[] =>
     [...inventory.items()].map(({ item }) => item).filter((item) => item.type === type);
   const count = (type: string) => all(type).reduce((sum, item) => sum + item.count, 0);
+  const frames = (total: number) => {
+    for (let frame = 0; frame < total; frame += 1) {
+      session.frame(1 / 30);
+    }
+  };
+  /** A standing arm falls short of the ground, so the player goes down to it. */
+  const crouch = () => {
+    crouchPressed = true;
+    frames(60);
+  };
+  /** Bare fists against one cell of the ground until it gives way. */
+  const punch = (cell: Vec3) => {
+    const before = world.getBlock(...cell);
+    const weapon = unarmedMeleeWeapon(registry.meleeClasses);
+    for (let blow = 0; blow < MOST_BLOWS && world.getBlock(...cell) === before; blow += 1) {
+      const origin = session.playerEye();
+      const away = cell.map((value, axis) => value + 0.5 - origin[axis]!);
+      const length = Math.hypot(...away);
+      startPlayerMelee(
+        session.playerCombat,
+        sim.needs,
+        {
+          origin,
+          direction: away.map((value) => value / length) as Vec3,
+          weapon,
+          profile: 'fists',
+          twoHanded: false,
+          hands: { right: null, left: null },
+        },
+        sim.body,
+      );
+      // Long enough for the swing to land and the breath to come back.
+      frames(90);
+    }
+    arrange(world.getBlock(...cell) !== before, `break ${cell}`);
+  };
   const router = createCommandRouter(
     routerPorts({ registry, session: () => session, inventory: () => inventory, sim: () => sim }),
   );
@@ -123,7 +168,22 @@ const site = () => {
   const take = (item: Item) => arrange(inventory.move(item, { kind: 'hand', side: 'right' }).ok, `take ${item.type}`);
   const putDown = (item: Item) =>
     arrange(inventory.move(item, { kind: 'pile', pos: FEET }).ok, `put down ${item.type}`);
-  return { inventory, crafting, entities, router, stand, leaveFiring, finish, all, count, load, take, putDown };
+  return {
+    crouch,
+    punch,
+    inventory,
+    crafting,
+    entities,
+    router,
+    stand,
+    leaveFiring,
+    finish,
+    all,
+    count,
+    load,
+    take,
+    putDown,
+  };
 };
 
 it('takes a novice from sticks and logs through clay and a kiln to burning charcoal', () => {
@@ -139,9 +199,11 @@ it('takes a novice from sticks and logs through clay and a kiln to burning charc
   for (const cell of BANKS) {
     made.finish(crafting.takeApartCell(cell, crafting.previewDigCell(cell).identity!));
   }
-  for (const cell of RUBBLE) {
-    made.finish(crafting.takeApartCell(cell, crafting.previewTakeApartCell(cell).identity!));
+  made.crouch();
+  for (const cell of SOIL) {
+    made.punch(cell);
   }
+  expect(count('rubble_stone')).toBe(SOIL.length);
   made.finish(crafting.place('build_charcoal_kiln', { kind: 'entity', pos: [3, FLOOR + 1, 7], facing: 'n' }));
   const kiln = [...entities.all].find((entity) => entity.type === 'charcoal_kiln')!;
 
@@ -171,6 +233,7 @@ it('gives back no clay when a used kiln is taken apart', () => {
     made.router.applyScreenCommand({ kind: 'furniture.process', entityUid: kiln.uid, fire: true }),
   ).toBeUndefined();
   made.leaveFiring();
+  expect(count('charcoal')).toBeGreaterThan(0);
   for (const item of made.all('charcoal')) {
     made.putDown(item);
   }
@@ -180,4 +243,7 @@ it('gives back no clay when a used kiln is taken apart', () => {
 
   expect(made.entities.byUid(kiln.uid)).toBeUndefined();
   expect(count('clay')).toBe(0);
+  // Nor to the most skilled hands, whose shares a novice's rounding would hide.
+  const work = pieceRecoveryWork(registry, 'charcoal_kiln')!;
+  expect(pieceDisassemblyOutputs(work, 10, {}).map(({ item }) => item)).not.toContain('clay');
 });
