@@ -16,7 +16,8 @@ local item = rows.item, table = rows.table, nothing = rows.nothing;
       id: 'site_machine_stock', rolls: [1, 3],
       entries: [
         item('scrap_steel', 4, count=[2, 5]), item('sheet_steel_small', 2, count=[1, 3]), item('small_spring', 2, count=[1, 3]),
-        item('fastener_pack', 3), item('hacksaw', 1, condition=[0.5, 1]), item('wrench', 1, condition=[0.5, 1]),
+        item('fastener_pack', 3), item('old_cable', 2, count=[1, 2]), item('hacksaw', 1, condition=[0.5, 1]),
+        item('wrench', 1, condition=[0.5, 1]),
         item('scissor_jack', 1, condition=[0.5, 1]), item('bottle_jack', 0.5, condition=[0.5, 1]),
         item('whetstone', 1), item('repair_kit', 1), item('blowtorch', 0.5, condition=[0.5, 1]),
         item('gas_canister', 1), item('workshop_manual', 0.5), table('building_tools', 2), nothing(3),

@@ -38,13 +38,15 @@ breach.breaking(shape.colliding({
       ],
       upright: true,
       // Cataclysm: DDA's fridge uncraft yields one large and sixteen small sheets (its coils and compressor have no
-      // item here); a take-apart yield is skill-rolled only (`packages/deadvox/docs/crafting.md`, "Work and progression").
+      // item here), and its flex and wiring come out as cable; a take-apart yield is skill-rolled only
+      // (`packages/deadvox/docs/crafting.md`, "Work and progression").
       takeApart: { yield: {
         timeGameMinutes: 30,
         skill: 'mechanics',
         yields: [
           { item: 'sheet_steel', count: 1, fractions: recovered, rounding: 'floor' },
           { item: 'sheet_steel_small', count: 16, fractions: recovered, rounding: 'floor' },
+          { item: 'old_cable', count: 2, fractions: recovered, rounding: 'floor' },
         ],
       } },
       container: {

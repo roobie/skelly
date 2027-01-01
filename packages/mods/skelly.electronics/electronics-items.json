@@ -3,22 +3,19 @@
     {
       "buoyancy": "metal",
       "category": "material",
-      "disassembly": {
-        "skill": "mechanics",
-        "timeGameMinutes": 8,
-        "yields": [
-          {
-            "count": 1,
-            "fractions": [0.5, 1],
-            "item": "scrap_steel",
-            "rounding": "floor"
-          }
-        ]
-      },
       "id": "copper_wire",
       "model": "copper_wire",
       "name": "Salvaged wire",
       "size": [1, 2],
+      "workInProgress": false
+    },
+    {
+      "buoyancy": "metal",
+      "category": "material",
+      "id": "old_cable",
+      "model": "jumper_cable",
+      "name": "Old cable",
+      "size": [2, 2],
       "workInProgress": false
     },
     {
@@ -314,7 +311,7 @@
         [
           {
             "count": 1,
-            "item": "scrap_steel"
+            "item": "old_cable"
           }
         ]
       ],

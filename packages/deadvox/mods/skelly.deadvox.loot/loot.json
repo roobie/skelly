@@ -436,6 +436,12 @@
         },
         {
           "count": [1, 2],
+          "id": "old_cable",
+          "item": "old_cable",
+          "weight": 3
+        },
+        {
+          "count": [1, 2],
           "id": "aa_battery",
           "item": "aa_battery",
           "weight": 1
@@ -1348,6 +1354,12 @@
         {
           "id": "copper_wire",
           "item": "copper_wire",
+          "weight": 2
+        },
+        {
+          "count": [1, 2],
+          "id": "old_cable",
+          "item": "old_cable",
           "weight": 2
         },
         {
