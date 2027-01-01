@@ -235,6 +235,11 @@ export const BlockSchema = strictObject({
   /** A medium the body can be in, such as water; never derived from `solid`, since air is not solid either. */
   liquid: optional(LiquidBlock),
   /**
+   * The liquid a vessel takes from this medium's exposed top. Stated, never inferred from the medium, so that water to
+   * wade in is not a supply until content says so.
+   */
+  collectsLiquid: optional(Id),
+  /**
    * Cells of ground a one-block rise of this block eases over, 0 when omitted: a hard edge. See
    * `packages/deadvox/docs/decisions/0013-ramps-over-voxel-steps.md`, "Decision".
    */

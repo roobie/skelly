@@ -75,6 +75,7 @@ local core = import 'ui-core-text.libsonnet';
       cabled: "A cable's plugged into it",
       barricaded: "Something's in the doorway",
       reserved: core.coreMessages.placementReserved,
+      firing: "It's still firing",
       fallsOnPlayer: "What's on top would fall on me",
       fallsOnOther: "What's on top would fall on someone",
       nowhereToLand: "There's nowhere for what's on it to land",

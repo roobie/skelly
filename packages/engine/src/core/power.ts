@@ -65,6 +65,11 @@ export interface PowerWork {
   remainingGameMilliseconds: (consumerId: string) => number | undefined;
   /** Settle every owner over the same interval, applying tied completions together before returning. */
   settle: (elapsedGameMilliseconds: number, servedConsumerIds: readonly string[]) => void;
+  /**
+   * Game milliseconds from the network's time until something the work relies on besides power changes, so that no
+   * interval runs past it, whether or not a consumer is served; absent with nothing to wait for. Always above 0.
+   */
+  boundary?: () => number | undefined;
   /** Service as it stands from the network's time on, told at every balance, even one that no time follows. */
   balanced?: (servedConsumerIds: readonly string[]) => void;
 }
@@ -77,6 +82,10 @@ export const combinedWork = (...owners: readonly PowerWork[]): PowerWork => ({
     for (const owner of owners) {
       owner.settle(elapsed, served);
     }
+  },
+  boundary: () => {
+    const soonest = Math.min(...owners.map((owner) => owner.boundary?.() ?? Number.POSITIVE_INFINITY));
+    return soonest === Number.POSITIVE_INFINITY ? undefined : soonest;
   },
   balanced: (served) => {
     for (const owner of owners) {
@@ -710,7 +719,10 @@ export class PowerNetwork {
       if (this.atGameMilliseconds === to) {
         return changes;
       }
-      let elapsed = Math.min(to, solar.next) - this.atGameMilliseconds;
+      let elapsed = Math.min(
+        Math.min(to, solar.next) - this.atGameMilliseconds,
+        this.work?.boundary?.() ?? Number.POSITIVE_INFINITY,
+      );
       for (const transfer of transfers) {
         elapsed = Math.min(elapsed, transferDuration(transfer));
       }

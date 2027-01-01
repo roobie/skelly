@@ -209,6 +209,11 @@
     firestarterSpent: 'The firestarter is used up',
     noFuel: 'There is no fuel in it',
     alreadyLit: "It's already lit",
+    notACharge: "This isn't a load it can fire",
+    processUnknown: "I don't know how to fire this",
+    processSkill: "I'm not skilled enough to fire this",
+    chargeInUse: 'A job needs part of this load',
+    processRuined: "It's too damaged to fire",
   },
   itemActions: {
     place: 'Place',

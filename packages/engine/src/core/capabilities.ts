@@ -71,7 +71,9 @@ export const claimedId = <T extends Claimant>(entries: ReadonlyMap<string, T>, c
 const requiredForStack = (registry: Registry, section: string, requirement: string): boolean =>
   requirement === 'required' ||
   (section === 'skillProgression' && registry.skills.size > 0) ||
-  (section === 'powerTuning' && registry.powerDevices.size > 0) ||
+  // The power network's time also moves work that needs heat.
+  (section === 'powerTuning' &&
+    (registry.powerDevices.size > 0 || [...registry.recipes.values()].some(({ heat }) => heat !== undefined))) ||
   (section === 'fireTuning' &&
     [...registry.blockMaterials.values()].some(({ flammability }) => flammability !== undefined)) ||
   (section === 'supportTuning' && [...registry.blockMaterials.values()].some(({ breakable }) => breakable)) ||
