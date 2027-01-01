@@ -1407,6 +1407,7 @@ const foldGeneratedCity = (view: Registry, bounds: WorldBounds, opts: SiteFoldIn
         bounds,
         foldPoolChoices(view, admitted, maxSlots, {
           includeAuthoredMarkers: true,
+          includeApproachSurfaces: 'trail',
           origin: 'generated:city',
           withoutSources: opts.withoutSources,
           memo: opts.memo,

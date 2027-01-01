@@ -1048,6 +1048,11 @@ export const boundPoolDraws = (choices: readonly PoolChoiceBound[], draws: numbe
     'add',
   );
   mergeCountMap(
+    out.ground,
+    combinePoolScalarMap(active, draws, (b) => b.ground),
+    'add',
+  );
+  mergeCountMap(
     out.actors,
     combinePoolScalarMap(active, draws, (b) => b.actors),
     'add',
