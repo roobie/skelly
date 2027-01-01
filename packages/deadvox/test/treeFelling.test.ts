@@ -7,6 +7,7 @@ import { fireProcessor } from '@skelly/engine/internal/core/processors.ts';
 import type { ColumnSource } from '@skelly/engine/internal/core/site.ts';
 import { placeTree, type TreePlacement, treeShapes } from '@skelly/engine/internal/core/vegetation.ts';
 import { cellActionsFor } from '@skelly/engine/internal/game/cellActions.ts';
+import { PlayerTickActions } from '@skelly/engine/internal/game/playerTickActions.ts';
 import { decodeSave, type SaveSnapshot } from '@skelly/engine/save';
 import { createCommandRouter, createSession, IDLE } from '@skelly/engine/session';
 import { gameSeconds } from '@skelly/engine/sim';
@@ -406,7 +407,7 @@ describe('felling one of the shipped trees beside another', () => {
 
 /** The game's own screen, review panel and command router over a fixture's session. */
 const opened: (() => void)[] = [];
-const screens = (f: ReturnType<typeof fixture>) => {
+const screens = (f: ReturnType<typeof fixture>, { recording = false } = {}) => {
   const { session, inventory } = f;
   const root = document.createElement('section');
   const panel = document.createElement('section');
@@ -414,8 +415,18 @@ const screens = (f: ReturnType<typeof fixture>) => {
   drag.id = 'inventory-drag-root';
   document.body.append(root, panel, drag);
   const shown: string[] = [];
+  // As in play, where a replay records: the command is queued and runs on the next player tick.
+  const pending = new PlayerTickActions();
+  const ports = recording
+    ? {
+        recorder: () => ({ queueAction: () => undefined, recordTick: () => true }),
+        inputContext: () => 'inventory' as const,
+        pendingPlayerTickActions: pending,
+      }
+    : {};
   const router = createCommandRouter(
     routerPorts({
+      ...ports,
       registry,
       session: () => session,
       inventory: () => inventory,
@@ -473,6 +484,9 @@ const screens = (f: ReturnType<typeof fixture>) => {
     /** What reached the message line, outside the review itself. */
     shown,
     redraw,
+    tick: () => pending.applyAtNextTick(),
+    /** The review's lines that say something is missing, its reason aside. */
+    gaps: () => panel.querySelectorAll('.craft-gap:not(.craft-reason)').length,
     openReview: () => {
       screen.openCellWork([...trunk], 'fell');
       redraw();
@@ -522,23 +536,56 @@ describe('asking to fell a tree from the screen', () => {
     ui.redraw();
     expect(f.jobs()).toHaveLength(1);
     expect(ui.screen.isOpen).toBe(false);
-    expect(preview).toHaveBeenCalledOnce();
+    // Once more for the press, which judges afresh.
+    expect(preview).toHaveBeenCalledTimes(2);
   });
 
-  it('says why a Start was refused once, beside Start, and keeps the review open', () => {
+  /** Someone standing on the trunk, who felling it would drop. */
+  const climber = (f: ReturnType<typeof fixture>) =>
+    f.session.actors.add(registry.actors.get('shambler')!, [trunk[0] + 0.5, trunk[1] + 4, trunk[2] + 0.5]);
+
+  it('refuses a recorded Start beside Start, and starts on a second press once the way is clear', () => {
     const f = fixture();
     f.lay(SAW);
-    const ui = screens(f);
+    const ui = screens(f, { recording: true });
     ui.openReview();
-    // Put on the crown after the review found the tree clear.
-    f.inventory.furnish({ type: KILN, pos: [...crownTop], size: [1, 1, 1], facing: 'n' });
+    const body = climber(f);
 
     ui.start().click();
-    expect(ui.reasons()).toEqual([coreMessage(registry, 'treeHolding')]);
-    expect(ui.start().getAttribute('aria-disabled')).toBe('true');
-    expect(ui.shown).toEqual([]);
-    expect(ui.screen.isOpen).toBe(true);
+    ui.tick();
+    expect(ui.reasons()).toEqual([coreMessage(registry, 'treeBodyInWay')]);
+    expect(ui.start().getAttribute('aria-disabled')).toBe('false');
     expect(f.jobs()).toHaveLength(0);
+
+    f.session.actors.store.remove(body);
+    ui.start().click();
+    ui.tick();
+    expect(f.jobs()).toHaveLength(1);
+    expect(ui.screen.isOpen).toBe(false);
+  });
+
+  it('replaces the saw line and the reason together when pressed with a saw now in reach', () => {
+    const f = fixture();
+    climber(f);
+    const ui = screens(f, { recording: true });
+    ui.openReview();
+    const without = ui.reasons();
+    expect(ui.gaps()).toBe(1);
+
+    f.lay(SAW);
+    ui.redraw();
+    expect(ui.reasons()).toEqual(without);
+    ui.start().click();
+    expect(ui.gaps()).toBe(0);
+    expect(ui.reasons()).toEqual([coreMessage(registry, 'treeBodyInWay')]);
+    expect(without).not.toEqual(ui.reasons());
+  });
+
+  it('does not offer it on a trunk cell the hands cannot reach', () => {
+    const f = fixture(undefined, { ...STAND, spawn: [trunk[0], trunk[1], trunk[2] + 12] });
+    expect(f.world.getBlock(...trunk)).toBe(palette.trunk);
+    const ring = cellActionsFor(f.inventory, f.world, trunk, { knownRecipes: new Set(), clock: f.session.sim.clock });
+    expect(ring.map(({ id }) => id)).not.toContain('fell');
   });
 
   it('says why Continue was refused on the screen it was pressed on', () => {

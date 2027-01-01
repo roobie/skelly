@@ -34,10 +34,13 @@ felling asks for declares its own words; see
 
 ## Asking
 
-The ring offers felling on any block that declares it, and refusals come in the review. Naming
-the tree and proving its removal walk the whole of it, too much for a ring or a panel that is
-drawn every frame: the review asks once as it opens, and Start asks again. See
-`packages/presentation/src/ui/craftController.ts`, `mountCraftPanel`.
+The ring offers felling on any block in reach that declares it, and other refusals come in the
+review. Naming the tree and proving its removal walk the whole of it, too much for a ring or a
+panel that is drawn every frame: the review asks once as it opens, and again on each press of
+Start, which therefore stays pressable beside a reason, so it can be tried again once the
+cause is gone. The command may only be recorded for the next tick, so the press is also what
+says why beside Start. See `packages/presentation/src/ui/craftController.ts`,
+`mountCraftPanel`.
 
 ## Paying
 

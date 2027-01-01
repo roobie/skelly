@@ -214,18 +214,18 @@ export const mountCraftPanel = (
       controls.pickSpot(id);
     }
   };
-  /** A refused fell Start is said beside Start, which the review's own reason line is, and nowhere else. */
+  /**
+   * Start judges the tree again, and a refusal stays beside Start with the rest of that answer, sending nothing. The
+   * command may only be recorded here, so a refusal on its tick never reaches this review.
+   */
   const fellStart = (): void => {
-    const { identity } = fellPreview();
-    if (!identity) {
-      return;
+    fellReview = session.crafting.previewFellCell(cellWorld!.cell);
+    revision += 1;
+    const { identity, refusal } = fellReview;
+    if (identity && refusal === undefined) {
+      dispatch({ kind: 'craft.take-apart-cell', cell: cellWorld!.cell, expected: identity });
     }
-    const reason = controls.dispatch({ kind: 'craft.take-apart-cell', cell: cellWorld!.cell, expected: identity });
-    if (reason !== undefined) {
-      fellReview = { ...fellPreview(), refusal: reason };
-      revision += 1;
-      refresh();
-    }
+    refresh();
   };
   const startPayload = (id: string): ReplayActionPayload | undefined => {
     if (cellWorld?.operation === 'take_apart') {

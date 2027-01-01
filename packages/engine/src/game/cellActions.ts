@@ -33,7 +33,8 @@ export const cellActionsFor = (
   }
   // Offered on what the trunk declares alone: whether this tree may come down costs too much to ask of a ring.
   const aimed = world.getBlock(...cell);
-  if (aimed !== NOT_LOADED && registry.blocks[aimed]?.fell) {
+  // The eye reaches further up a trunk than the hands, and a review of a cell out of reach closes at once.
+  if (aimed !== NOT_LOADED && registry.blocks[aimed]?.fell && inventory.canReachCell(cell)) {
     actions.push({ id: 'fell', label: text.fell });
   }
   // A dry cutter still offers the cut, so choosing it says why it can't start.

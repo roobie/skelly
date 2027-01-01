@@ -137,6 +137,8 @@ export interface CraftRow {
   /** Take apart's read-only yield; crafting and repair choose inputs instead. */
   yields?: { name: string; count: number }[];
   reason: ActionRefusal | undefined;
+  /** Start judges again when pressed, so it stays pressable while it shows the last answer's reason. */
+  startAsksAgain?: true;
   components: {
     group: number;
     preferred: string;
@@ -256,6 +258,7 @@ export const fellRow = (
     ...(work ? { length: craftTime(work.timeGameMinutes, craftingText(registry)) } : {}),
     yields: (work?.outputs ?? []).map(({ item, count }) => ({ name: registry.items.get(item)!.name, count })),
     reason: refusal,
+    ...(preview.identity ? { startAsksAgain: true as const } : {}),
     components: [],
     qualities: qualities.map(({ name, required, available }) => ({ name, required, best: available })),
     skills: [],
