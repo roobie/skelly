@@ -33,6 +33,7 @@ import type { SaveSnapshot } from './saveState.ts';
 import { assertScenarioRun } from './scenarioRun.ts';
 import { SKILL_LEVEL_LEGENDARY, SKILL_LEVEL_MIN } from './skillLevels.ts';
 import { freezeSnapshot } from './snapshotData.ts';
+import { TREE_SHAPES } from './treeShapes.ts';
 import { assertSavedVehicleState, type SavedVehiclesState } from './vehicleInstances.ts';
 import { applyPose } from './vehiclePose.ts';
 import type { SavedChunk, SavedColumn } from './world.ts';
@@ -204,7 +205,7 @@ interface Envelope {
 }
 
 const MAGIC = 'SKELLY_SAVE';
-export const SAVE_SCHEMA_VERSION = 122;
+export const SAVE_SCHEMA_VERSION = 125;
 export const DEFAULT_MAX_PAYLOAD_BYTES = 50 * 1024 * 1024;
 const ID = /^[a-z0-9_]+$/;
 const HASH = /^[0-9a-f]{64}$/;
@@ -652,9 +653,23 @@ const workSchemas = {
   } satisfies WorkFields<'pieceDisassembly'>),
   cellDisassembly: obj({
     kind: enumeration(['cellDisassembly']),
-    cell: tuple(safeInt, safeInt, safeInt),
-    block: str({ id: true }),
-    epoch: positiveInt,
+    target: union(
+      obj({
+        kind: enumeration(['rubble']),
+        cell: tuple(safeInt, safeInt, safeInt),
+        block: str({ id: true }),
+        epoch: positiveInt,
+      }),
+      obj({
+        kind: enumeration(['fell']),
+        cell: tuple(safeInt, safeInt, safeInt),
+        block: str({ id: true }),
+        epoch: enumeration([0]),
+        origin: tuple(safeInt, safeInt, safeInt),
+        shape: enumeration(TREE_SHAPES),
+        tools: arr(obj({ quality: str({ id: true }), level: positiveInt, uid: positiveInt })),
+      }),
+    ),
     outputs: arr(obj({ item: str({ id: true }), count: positiveInt })),
     ...workProgress,
     components: arr(lazy(() => itemSchema)),
@@ -769,6 +784,10 @@ const blockEntitySchema = obj({
   work: opt(lazy(() => itemSchema)),
   housing: opt(arr(obj({ slot: str({ id: true }), item: opt(lazy(() => itemSchema)) }))),
   charging: opt(obj({ batteryUid: positiveInt, atGameMilliseconds: nonNegativeInt })),
+  fire: opt(obj({ lit: bool, remainingGameMilliseconds: positiveInt, atGameMilliseconds: nonNegativeInt })),
+  process: opt(
+    obj({ recipe: str({ id: true }), doneAtGameMilliseconds: positiveInt, inputs: arr(lazy(() => itemSchema)) }),
+  ),
   turret: opt(
     obj({
       yaw: num(),
@@ -2481,7 +2500,7 @@ function validateItemContentReferences(
     } else if (item.work?.kind === 'pieceDisassembly') {
       validatePieceDisassemblyReferences(item.work, `${path}.work`, check);
     } else if (item.work?.kind === 'cellDisassembly') {
-      check('block', item.work.block, `${path}.work.block`);
+      check('block', item.work.target.block, `${path}.work.target.block`);
       item.work.outputs.forEach((output, index) => {
         check('item', output.item, `${path}.work.outputs[${index}].item`);
       });
@@ -2618,6 +2637,9 @@ function validateContentReferences(snapshot: SaveSnapshot, startId: string, look
   }
   for (const [ei, entity] of snapshot.character.inventory.entities.entities.entries()) {
     check('furniture', entity.type, `character.inventory.entities[${ei}].type`);
+    if (entity.process) {
+      check('recipe', entity.process.recipe, `character.inventory.entities[${ei}].process.recipe`);
+    }
   }
   const grabbed = grabbedLadder(snapshot);
   if (grabbed) {

@@ -692,6 +692,11 @@ const LightSchema = strictObject({
 
 const IgniterSchema = strictObject({ capacity: Positive, perIgnition: Positive });
 
+export const FuelKindSchema = picklist(['wood', 'charcoal']);
+
+/** One unit of solid fuel, burnt whole in a heat source that takes its kind. */
+const FuelSchema = strictObject({ kind: FuelKindSchema, burnTimeGameMinutes: PositiveGameMinutes });
+
 /** A thrown charge whose fuse starts when it leaves the hand (`packages/deadvox/DESIGN.md`, "Hand grenade"). */
 const ExplosiveSchema = strictObject({
   fuseSimSeconds: PositiveSimSeconds,
@@ -1235,6 +1240,7 @@ export const ItemSchema = strictObject({
   ),
   light: optional(LightSchema),
   igniter: optional(IgniterSchema),
+  fuel: optional(FuelSchema),
   explosive: optional(ExplosiveSchema),
   trap: optional(TrapSchema),
   readable: optional(ReadableSchema),

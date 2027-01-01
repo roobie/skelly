@@ -66,7 +66,7 @@
             broadleaf: {
               crown: { kind: 'ellipsoid', centreMetres: 5.5, radiiMetres: [3, 2, 2.5] },
               heightMetres: 5,
-              branchReachMetres: 2,
+              branchReachMetres: 1.5,
             },
             conifer: {
               crown: { kind: 'cone', baseMetres: 2, topMetres: 8.5, taper: 0.38, minHalfWidthMetres: 0.25 },

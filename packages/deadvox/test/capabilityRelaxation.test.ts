@@ -76,6 +76,7 @@ import { PRODUCT_ENTRY_PACK } from '../src/product/packSelection.ts';
 import { readAvailablePacks } from '../tools/readBundledPacks.ts';
 import { stackActorFigureFiles } from './baseContentFiles.ts';
 import { BASE_CLOCK } from './dayPhaseFixture.ts';
+import { noTerrain } from './fixtures/noTerrain.ts';
 import { FIXTURE_CHEST_METRES } from './fixtures/reacher.ts';
 import { fixtureTerrain, terrainFor } from './fixtures/terrain.ts';
 import { ownDoorway } from './seatDoorwaySupport.ts';
@@ -1799,6 +1800,7 @@ describe('Gate D: runtime-to-abstract relaxation proofs (37 cases)', () => {
       now: () => simTimestamp(0),
       bodyRefusal: () => undefined,
       handRefusal: () => undefined,
+      terrain: noTerrain,
     });
     pours.bind(h.queue);
     expect(pours.pour(h.inventory.hands.right!.uid, h.inventory.hands.left!.uid)).toBeUndefined();
@@ -1882,6 +1884,7 @@ describe('Gate D: runtime-to-abstract relaxation proofs (37 cases)', () => {
       now: () => simTimestamp(0),
       bodyRefusal: () => undefined,
       handRefusal: () => undefined,
+      terrain: noTerrain,
     });
     pours.bind(h.queue);
     expect(pours.pour(h.inventory.hands.right!.uid, h.inventory.hands.left!.uid)).toBeUndefined();

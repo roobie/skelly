@@ -289,7 +289,8 @@ const spotRow = (row: CraftRow, actions: CraftPanelActions, text: CraftingText) 
 const toolRows = (row: CraftRow, text: CraftingText) =>
   html`${row.qualities.map((q) => html`<div class=${q.best < q.required ? 'craft-gap' : ''}>${fillText(text.quality, { quality: q.name, best: countText(q.best), required: countText(q.required) })}</div>`)}
     ${row.skills.map((s) => html`<div class=${s.available < s.required ? 'craft-gap' : ''}>${fillText(text.skill, { skill: s.name, level: countText(s.available), required: countText(s.required) })}</div>`)}
-    ${stationRow(row.workstation, text)}`;
+    ${stationRow(row.workstation, text)}
+    ${row.heat === undefined ? nothing : html`<div>${fillText(text.heat, { level: countText(row.heat) })}</div>`}`;
 const stationRow = (station: CraftRow['workstation'], text: CraftingText) => {
   if (!station) {
     return nothing;
@@ -301,16 +302,18 @@ const stationRow = (station: CraftRow['workstation'], text: CraftingText) => {
   return html`<div>${line}</div>`;
 };
 /** The persistent strip: what Start commits, on which slot for a parts review, its length, and why it cannot start. */
-const commitment = (row: CraftRow, actions: CraftPanelActions, text: CraftingText, slot?: string) =>
-  html`<footer class="craft-commitment">${slot === undefined ? nothing : html`<div class="craft-strip-slot">${slot}</div>`}${row.length === undefined ? nothing : html`<div class="craft-time">${fillText(row.progress ? text.remaining : text.length, { span: row.length })}</div>`}
-      <button class="craft-start" type="button" aria-disabled=${row.reason === undefined ? 'false' : 'true'} aria-describedby=${row.reason === undefined ? nothing : `craft-reason-${row.id}`}
+const commitment = (row: CraftRow, actions: CraftPanelActions, text: CraftingText, slot?: string) => {
+  const blocked = row.reason !== undefined && !row.startAsksAgain;
+  return html`<footer class="craft-commitment">${slot === undefined ? nothing : html`<div class="craft-strip-slot">${slot}</div>`}${row.length === undefined ? nothing : html`<div class="craft-time">${fillText(row.progress ? text.remaining : text.length, { span: row.length })}</div>`}
+      <button class="craft-start" type="button" aria-disabled=${blocked ? 'true' : 'false'} aria-describedby=${row.reason === undefined ? nothing : `craft-reason-${row.id}`}
         @click=${() => {
-          if (row.reason === undefined) {
+          if (!blocked) {
             actions.start(row.id);
           }
         }}>${commitLabel(row, text)}</button>
       ${row.reason === undefined ? nothing : html`<p id=${`craft-reason-${row.id}`} class="craft-gap craft-reason">${refusalText(row.reason)}</p>${typeof row.reason === 'string' || row.reason.detail === undefined ? nothing : html`<p class="craft-reason-detail">${row.reason.detail}</p>`}`}
     </footer>`;
+};
 const partsReviewTemplate = (
   parts: CraftPartsView,
   actions: CraftPanelActions,

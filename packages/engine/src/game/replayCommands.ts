@@ -1,5 +1,6 @@
 import { actionText } from '../core/actionText.ts';
 import { isCastRay } from '../core/castRules.ts';
+import type { CellWorkReview } from '../core/cellWork.ts';
 import type { RecoveryChoices, WorkOperation } from '../core/craftCommands.ts';
 import type { CraftPreference, CraftSources } from '../core/crafting.ts';
 import { type FaceAnchor, validFaceAnchor } from '../core/faceAnchor.ts';
@@ -7,6 +8,7 @@ import type { HandlingQueue } from '../core/handling.ts';
 import type { Inventory, TargetState } from '../core/inventory.ts';
 import type { PartServiceRequest } from '../core/partService.ts';
 import type { CableOperation } from '../core/sitePower.ts';
+import { TREE_SHAPES } from '../core/treeShapes.ts';
 import { validVehicleWorkTarget } from '../core/vehicleInstances.ts';
 import type { WorldDestination } from '../core/worldDestination.ts';
 import { type CastAttempt, PLAYER_CASTER_ID } from './castCommit.ts';
@@ -31,6 +33,8 @@ export type ReplayActionPayload =
   | { kind: 'furniture.interact'; entityUid: number; alternatives?: true; part?: 'curtain' }
   | { kind: 'furniture.lift'; entityUid: number; floorLocked?: boolean }
   | { kind: 'furniture.use'; entityUid: number }
+  | { kind: 'furniture.fire'; entityUid: number; lit: boolean }
+  | { kind: 'furniture.process'; entityUid: number; fire: boolean }
   | { kind: 'furniture.slide'; entityUid: number; way: 'push' }
   | { kind: 'furniture.place'; pos: [number, number, number] }
   | { kind: 'cell.cut'; cell: [number, number, number] }
@@ -82,7 +86,7 @@ export type ReplayActionPayload =
   | {
       kind: 'craft.take-apart-cell';
       cell: [number, number, number];
-      expected: Readonly<{ block: string; epoch: number }>;
+      expected: CellWorkReview;
     }
   | ({ kind: 'craft.service-part' } & PartServiceRequest)
   | { kind: 'craft.continue' }
@@ -119,6 +123,8 @@ const PAYLOAD_KINDS = [
   'furniture.interact',
   'furniture.lift',
   'furniture.use',
+  'furniture.fire',
+  'furniture.process',
   'furniture.slide',
   'furniture.place',
   'cell.cut',
@@ -163,15 +169,31 @@ type MissingPayloadKind = Exclude<ReplayActionPayload['kind'], (typeof PAYLOAD_K
 export const REPLAY_PAYLOAD_KINDS: [MissingPayloadKind] extends [never] ? typeof PAYLOAD_KINDS : MissingPayloadKind =
   PAYLOAD_KINDS;
 
+const isFellReview = (value: Record<string, unknown>): boolean =>
+  value.epoch === 0 &&
+  typeof value.block === 'string' &&
+  value.block.length > 0 &&
+  isTriple(value.origin, Number.isSafeInteger) &&
+  (TREE_SHAPES as readonly unknown[]).includes(value.shape) &&
+  Object.keys(value).every((key) => ['kind', 'block', 'epoch', 'origin', 'shape'].includes(key));
+
 const isCellExpected = (value: unknown, rubble: boolean): boolean => {
   if (!value || typeof value !== 'object' || !('epoch' in value)) {
     return false;
   }
+  if (rubble && 'kind' in value && value.kind === 'fell') {
+    return isFellReview(value as Record<string, unknown>);
+  }
   return (
     Number.isSafeInteger(value.epoch) &&
     (value.epoch as number) >= (rubble ? 0 : 1) &&
-    (!rubble || ('block' in value && typeof value.block === 'string' && value.block.length > 0)) &&
-    Object.keys(value).every((key) => key === 'epoch' || (rubble && key === 'block'))
+    (!rubble ||
+      ('kind' in value &&
+        value.kind === 'rubble' &&
+        'block' in value &&
+        typeof value.block === 'string' &&
+        value.block.length > 0)) &&
+    Object.keys(value).every((key) => key === 'epoch' || (rubble && (key === 'block' || key === 'kind')))
   );
 };
 
@@ -268,6 +290,10 @@ const isPowerPayload = (payload: Record<string, unknown>): boolean =>
 
 const isSlidePayload = (payload: Record<string, unknown>): boolean =>
   isUid(payload.entityUid) && payload.way === 'push';
+
+/** A heat source's or a processor's action: the piece and which way. */
+const isFirePayload = (payload: Record<string, unknown>): boolean =>
+  isUid(payload.entityUid) && typeof payload[payload.kind === 'furniture.fire' ? 'lit' : 'fire'] === 'boolean';
 
 const isInteractPayload = (payload: Record<string, unknown>): boolean =>
   isUid(payload.entityUid) &&
@@ -521,6 +547,9 @@ export const isReplayActionPayload = (value: unknown): value is ReplayActionPayl
       return isUid(payload.entityUid);
     case 'cable.unplug':
       return isCablePayload(payload);
+    case 'furniture.fire':
+    case 'furniture.process':
+      return isFirePayload(payload);
     case 'furniture.interact':
       return isInteractPayload(payload);
     case 'furniture.lift':
@@ -642,6 +671,8 @@ export interface ReplayCommandOwners {
   interact: (entityUid: number, alternatives?: true, part?: 'curtain') => string | undefined;
   lift: (entityUid: number, floorLocked?: boolean) => string | undefined;
   useFurniture: (entityUid: number) => string | undefined;
+  fire: (entityUid: number, lit: boolean) => string | undefined;
+  process: (entityUid: number, fire: boolean) => string | undefined;
   slide: (entityUid: number, way: 'push') => string | undefined;
   /** Sets the carried piece down at the aimed cell. */
   place: (pos: [number, number, number]) => string | undefined;
@@ -677,10 +708,7 @@ export interface ReplayCommandOwners {
   /** Starts taking a world piece apart where it stands, as work hosted on the piece. */
   craftTakeApartEntity: (entityUid: number) => ActionRefusal | undefined;
   /** Starts clearing the rubble cell aimed at, as work held in the dominant hand; the command revalidates the cell. */
-  craftTakeApartCell: (
-    cell: [number, number, number],
-    expected: Readonly<{ block: string; epoch: number }>,
-  ) => ActionRefusal | undefined;
+  craftTakeApartCell: (cell: [number, number, number], expected: CellWorkReview) => ActionRefusal | undefined;
   /** Starts removing or fitting one housing slot's part, as work hosted on the piece; the command revalidates. */
   craftServicePart: (request: PartServiceRequest) => ActionRefusal | undefined;
   craftContinue: () => ActionRefusal | undefined;
@@ -761,6 +789,10 @@ export const applyReplayActionPayload = (
       return owners.lift(payload.entityUid, payload.floorLocked);
     case 'furniture.use':
       return owners.useFurniture(payload.entityUid);
+    case 'furniture.fire':
+      return owners.fire(payload.entityUid, payload.lit);
+    case 'furniture.process':
+      return owners.process(payload.entityUid, payload.fire);
     case 'furniture.slide':
       return owners.slide(payload.entityUid, payload.way);
     case 'furniture.place':

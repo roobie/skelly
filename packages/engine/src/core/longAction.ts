@@ -214,6 +214,8 @@ export interface CraftActionHooks {
   owns: (uid: number) => boolean;
   /** `running` asks about the job as it goes; without it, about starting or continuing it. */
   validate: (uid: number, running?: boolean) => ActionRefusal | undefined;
+  /** What a Continue asks beyond `validate`, being too dear for a view to ask of a job it lists. */
+  continueRefusal: (uid: number) => ActionRefusal | undefined;
   /** Brings whatever moves work besides the worker to now. */
   settle: () => void;
   /** Chooses what a continued job runs on. */
@@ -818,6 +820,11 @@ export class LongActions {
     this.current = { jobType: 'reading', stopped: false, last: this.sim.time, bookUid, elapsed, duration };
     return undefined;
   }
+  /** Starting or going on with a stopped job: its dear proof, then the clock, then the work into hand. */
+  private beginContinued(workUid: number): ActionRefusal | undefined {
+    return this.craft!.continueRefusal(workUid) ?? this.startTiming('craft') ?? this.takeUp(workUid);
+  }
+
   startCraft(workUid: number): ActionRefusal | undefined {
     const actionRefusal = this.bodyActionRefusal();
     if (actionRefusal) {
@@ -842,7 +849,7 @@ export class LongActions {
     }
     // Going on with a job that never paused is no new start.
     const running = this.current?.jobType === 'craft' && !this.current.stopped;
-    const refusal = this.startTiming('craft') ?? (running ? undefined : this.takeUp(workUid));
+    const refusal = running ? this.startTiming('craft') : this.beginContinued(workUid);
     if (refusal) {
       return refusal;
     }
@@ -864,7 +871,9 @@ export class LongActions {
     if (this.discardMissingStoppedReading()) {
       return undefined;
     }
-    const reason = this.validateOwner(job);
+    const reason =
+      this.validateOwner(job) ??
+      (job.jobType === 'craft' && job.stopped ? this.craft!.continueRefusal(job.workUid) : undefined);
     if (reason) {
       return reason;
     }

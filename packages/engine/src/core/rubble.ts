@@ -128,15 +128,6 @@ export const rubbleClearWork = (registry: Registry, block: string): RubbleClearW
     : undefined;
 };
 
-/** A job clearing one rubble cell, retaining the episode it pins at Start. */
-export interface CellDisassemblyPlan extends RubbleClearWork {
-  kind: 'cellDisassembly';
-  cell: Vec3;
-  /** The rubble block the job names; another block at the cell ends the job's target. */
-  block: string;
-  epoch: number;
-}
-
 /** A job's identity for the rubble standing at a cell. */
 export interface RubbleEpisode {
   readonly block: string;
