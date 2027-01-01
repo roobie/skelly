@@ -1,12 +1,14 @@
 // @vitest-environment happy-dom
+import type { Registry } from '@skelly/engine/content';
 import { BindingRegistry } from '@skelly/engine/input';
 import { CanonicalTerrain, installColumn } from '@skelly/engine/internal/core/canonicalTerrain.ts';
+import { claimed } from '@skelly/engine/internal/core/capabilities.ts';
 import { ONE_RAT } from '@skelly/engine/internal/core/exactLinear.ts';
 import { solveBalance } from '@skelly/engine/internal/core/reachability/balance.ts';
-import { createWorldBounds } from '@skelly/engine/internal/core/reachability/bounds.ts';
+import { createWorldBounds, type WorldBounds } from '@skelly/engine/internal/core/reachability/bounds.ts';
 import { computeClosure } from '@skelly/engine/internal/core/reachability/closure.ts';
 import { itemStock } from '@skelly/engine/internal/core/reachability/contract.ts';
-import { buildWorldClosureInput } from '@skelly/engine/internal/core/reachability/siteFold.ts';
+import { buildWorldClosureInput, foldSiteBounds } from '@skelly/engine/internal/core/reachability/siteFold.ts';
 import type { ColumnSource } from '@skelly/engine/internal/core/site.ts';
 import { cellActionsFor } from '@skelly/engine/internal/game/cellActions.ts';
 import { PILE_GRID } from '@skelly/engine/inventory';
@@ -212,7 +214,96 @@ describe('declaring how a deposit is dug', () => {
   });
 });
 
+/** Which of the items the static check can have all at once, given what a place holds. */
+const staticCheck = (content: Registry, bounds: WorldBounds) => {
+  const input = buildWorldClosureInput({ registry: content, bounds });
+  const closure = computeClosure(input);
+  const context = {
+    admittedOps: [...closure.admittedOps.values()],
+    finiteStockBounds: input.finiteStockBounds,
+    finiteStocks: input.finiteStocks,
+    itemThresholds: closure.itemThresholds,
+    vesselsNeedingEmptyRow: new Set<string>(),
+    startingSkills: {},
+    skillThreshold: () => 0,
+  };
+  return (...items: string[]) =>
+    solveBalance(context, {
+      directDemands: [],
+      groups: items.map((item) => ({ alternatives: [{ stock: itemStock(item), amount: ONE_RAT }] })),
+      requiredLevels: {},
+    }).kind === 'feasible';
+};
+
+const yieldItem = (content: Registry, id: string) => {
+  content.items.set(id, { id, name: id, category: 'material', size: [1, 1], weight: 1, workInProgress: false });
+  return { timeGameMinutes: gameSeconds(60), outputs: [{ item: id, count: 1 }] };
+};
+
 describe('the static check of what digging gives', () => {
+  it('digs the ground a site is generated with, and nothing stamped onto it', () => {
+    const content = baseRegistry();
+    const sample = content.blocks.find((block) => block.solid)!;
+    const add = (id: string) => {
+      content.blockIds.set(id, content.blocks.length);
+      content.blocks.push({ ...sample, id, name: id, dig: yieldItem(content, `${id}_yield`) });
+      return id;
+    };
+    const floorBlock = add('dig_fixture_floor');
+    const stepBlock = add('dig_fixture_step');
+    const { trees } = sitePalette(content);
+    content.blocks[trees.branch] = { ...content.blocks[trees.branch]!, dig: yieldItem(content, 'dig_fixture_bough') };
+
+    const template = [...content.templates.values()].find(({ access }) => access)!;
+    content.templates.set('dig_fixture_house', {
+      ...template,
+      id: 'dig_fixture_house',
+      access: { ...template.access!, approach: { kind: 'steps', surface: stepBlock } },
+    });
+    content.catalogueRows.set('dig_fixture_row', { id: 'dig_fixture_row', furniture: [] } as never);
+    const layout = [...content.layouts.values()][0]!;
+    const path = content.blocks[sitePalette(content).terrain.grass]!.id;
+    content.layouts.set('dig_fixture_site', {
+      ...layout,
+      id: 'dig_fixture_site',
+      buildings: [{ template: 'dig_fixture_house', at: [4, 4], turn: 0 } as never],
+      tracks: [
+        {
+          points: [
+            [0, 0],
+            [8, 0],
+          ],
+          width: 1,
+          surface: path,
+        },
+      ],
+      paving: [],
+      woodlands: [
+        {
+          profile: Object.keys(claimed(content.siteGeneration, 'authoredSite')!.vegetation.regionProfiles)[0]!,
+          polygon: [
+            [0, 0],
+            [8, 0],
+            [8, 8],
+          ],
+        },
+      ],
+      cover: undefined,
+      water: [],
+      showroom: { row: [0, 0, 0], facing: 's', spacing: 1, slots: [], catalogue: { floor: floorBlock } } as never,
+    });
+
+    const { bounds } = foldSiteBounds(content, 'dig_fixture_site');
+    const can = staticCheck(content, bounds);
+    // The branch stands in the site, as a tree's; it is not ground.
+    expect(bounds.blocks.has(content.blocks[trees.branch]!.id)).toBe(true);
+    expect([can(`${floorBlock}_yield`), can(`${stepBlock}_yield`), can('dig_fixture_bough')]).toEqual([
+      true,
+      true,
+      false,
+    ]);
+  });
+
   it('lets one cell be dug or broken, not both', () => {
     const content = baseRegistry();
     const seam = 'dig_fixture_seam';
@@ -237,25 +328,8 @@ describe('the static check of what digging gives', () => {
     const bounds = createWorldBounds();
     bounds.blocks.set(seam, 1);
     bounds.ground.set(seam, 1);
-    const input = buildWorldClosureInput({ registry: content, bounds });
-    const closure = computeClosure(input);
-    const context = {
-      admittedOps: [...closure.admittedOps.values()],
-      finiteStockBounds: input.finiteStockBounds,
-      finiteStocks: input.finiteStocks,
-      itemThresholds: closure.itemThresholds,
-      vesselsNeedingEmptyRow: new Set<string>(),
-      startingSkills: {},
-      skillThreshold: () => 0,
-    };
-    const wanting = (...items: string[]) =>
-      solveBalance(context, {
-        directDemands: [],
-        groups: items.map((item) => ({ alternatives: [{ stock: itemStock(item), amount: ONE_RAT }] })),
-        requiredLevels: {},
-      }).kind;
-
-    expect([wanting(dug), wanting(broken), wanting(dug, broken)]).toEqual(['feasible', 'feasible', 'shortfall']);
+    const can = staticCheck(content, bounds);
+    expect([can(dug), can(broken), can(dug, broken)]).toEqual([true, true, false]);
   });
 });
 

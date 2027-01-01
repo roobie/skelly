@@ -30,5 +30,8 @@ A job asks no tool.
 ## Static reachability
 
 Ground the world makes is its own stock beside the standing blocks, because a building's
-block is never dug. Digging takes from both, so one cell is dug or broken, not both. See
-`packages/engine/src/core/reachability/siteFold.ts`, `foldSiteBounds`.
+block is never dug. Digging takes from both, so one cell is dug or broken, not both. The
+stock holds only what the natural terrain generates, ways and floors it lays included,
+and nothing stamped onto it, such as a tree: anything else would let the check count a dig
+no player can start. See `packages/engine/src/core/reachability/siteFold.ts`,
+`foldSiteBounds`, and `packages/engine/src/core/canonicalTerrain.ts`, `naturalBlock`.

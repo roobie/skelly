@@ -214,6 +214,8 @@ const addNaturalPaletteBlocks = (
     readonly origin: string;
     readonly includeTrees: boolean;
     readonly includeWater: boolean;
+    /** Whether the terrain itself paves streets: a city's does, and a layout's paving is declared where it lies. */
+    readonly pavedStreets?: boolean;
     readonly withoutSources?: ReadonlySet<string> | undefined;
   },
 ): void => {
@@ -221,25 +223,27 @@ const addNaturalPaletteBlocks = (
     return;
   }
   const palette = sitePalette(view);
-  const blockIds: number[] = [
-    palette.terrain.grass,
-    palette.terrain.dirt,
-    palette.terrain.rock,
-    palette.terrain.sand,
-    palette.paving,
-  ];
+  const ground: number[] = [palette.terrain.grass, palette.terrain.dirt, palette.terrain.rock, palette.terrain.sand];
+  // Trees are stamped onto the ground, so they stand as blocks and are never dug.
+  const standing: number[] = [];
+  (opts.pavedStreets ? ground : standing).push(palette.paving);
   if (opts.includeWater) {
-    blockIds.push(palette.terrain.water);
+    ground.push(palette.terrain.water);
   }
   if (opts.includeTrees) {
-    blockIds.push(palette.trees.trunk, palette.trees.branch, palette.trees.leaves, palette.leafLitter);
+    standing.push(palette.trees.trunk, palette.trees.branch, palette.trees.leaves);
+    ground.push(palette.leafLitter);
   }
-  for (const idx of blockIds) {
-    const def = view.blocks[idx];
-    if (def && !isAblated(opts.withoutSources, 'block', def.id)) {
-      addGroundToBounds(bounds, def.id, 'unbounded', opts.origin);
+  const add = (ids: readonly number[], into: typeof addBlockToBounds | typeof addGroundToBounds): void => {
+    for (const idx of ids) {
+      const def = view.blocks[idx];
+      if (def && !isAblated(opts.withoutSources, 'block', def.id)) {
+        into(bounds, def.id, 'unbounded', opts.origin);
+      }
     }
-  }
+  };
+  add(ground, addGroundToBounds);
+  add(standing, addBlockToBounds);
 };
 
 const coverRulesHaveTrees = (
@@ -465,7 +469,7 @@ const addApproachSurface = (
       (params.includeApproachSurfaces === 'trail' && approach.kind === 'trail')) &&
     !isAblated(params.withoutSources, 'block', approach.surface)
   ) {
-    addBlockToBounds(bounds, approach.surface, 'unbounded', `${params.origin}:approach`);
+    addGroundToBounds(bounds, approach.surface, 'unbounded', `${params.origin}:approach`);
   }
 };
 
@@ -775,7 +779,7 @@ const foldLayoutShowroom = (
     }
   }
   if (!isAblated(opts.withoutSources, 'block', layout.showroom.catalogue.floor)) {
-    addBlockToBounds(bounds, layout.showroom.catalogue.floor, 'unbounded', `${origin}:catalogue`);
+    addGroundToBounds(bounds, layout.showroom.catalogue.floor, 'unbounded', `${origin}:catalogue`);
   }
 };
 
@@ -1344,6 +1348,7 @@ const foldCityScenario = (view: Registry, scenario: CityScenarioDef, opts: SiteF
     origin: `${origin}:terrain`,
     includeTrees: false,
     includeWater: false,
+    pavedStreets: true,
     withoutSources: opts.withoutSources,
   });
 
@@ -1416,6 +1421,7 @@ const foldGeneratedCity = (view: Registry, bounds: WorldBounds, opts: SiteFoldIn
     origin: 'generated:city:terrain',
     includeTrees: false,
     includeWater: false,
+    pavedStreets: true,
     withoutSources: opts.withoutSources,
   });
 };
