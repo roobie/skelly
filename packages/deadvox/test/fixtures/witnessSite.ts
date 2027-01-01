@@ -2,6 +2,7 @@
 
 import { CanonicalTerrain, installColumn } from '@skelly/engine/internal/core/canonicalTerrain.ts';
 import { claimedId } from '@skelly/engine/internal/core/capabilities.ts';
+import { fitsAt } from '@skelly/engine/internal/core/items.ts';
 import type { ColumnSource } from '@skelly/engine/internal/core/site.ts';
 import type { ReplayControlSample } from '@skelly/engine/internal/game/inputReplay.ts';
 import { resolvePlayerMeleeWeapon, startPlayerMelee, unarmedMeleeWeapon } from '@skelly/engine/internal/game/melee.ts';
@@ -202,14 +203,23 @@ export const witnessSite = ({ soil, stamped = [] }: WitnessGround) => {
       left -= moved;
     }
   };
-  /** Drags `amount` single pieces in side by side, each as it hangs: a drag turns nothing. */
+  /** Drags `amount` single pieces in, each as it hangs to the first place it fits: a drag turns nothing. */
   const dragIn = (piece: BlockEntity, type: string, amount: number, pocket: number) => {
     entities.markSearched(piece);
-    const [width] = registry.items.get(type)!.size;
-    for (let place = 0; place < amount; place += 1) {
+    const [w, h] = registry.furniture.get(piece.type)!.container!.pockets[pocket]!.grid!;
+    const places = Array.from({ length: w * h }, (_, cell) => ({
+      x: cell % w,
+      y: Math.floor(cell / w),
+      rotated: false,
+    }));
+    for (let left = amount; left > 0; left -= 1) {
       const item = all(type).find((found) => !piece.pockets![pocket]!.some((held) => held.item === found))!;
-      const at = { x: place * width, y: 0, rotated: false };
-      arrange(inventory.move(item, { kind: 'furniture', entity: piece, pocket, at }, 1).ok, `drag in ${type}`);
+      // A drop on another piece would trade places with it.
+      const at = places.find((place) =>
+        fitsAt(registry, { size: { w, h }, placed: piece.pockets![pocket]! }, item, place),
+      );
+      arrange(at !== undefined, `see room to drag in ${type}`);
+      arrange(inventory.move(item, { kind: 'furniture', entity: piece, pocket, at: at! }, 1).ok, `drag in ${type}`);
     }
   };
   const take = (item: Item) =>

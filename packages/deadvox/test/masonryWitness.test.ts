@@ -41,10 +41,12 @@ const fuelFor = (fuel: string) =>
 
 // The firebox takes what lasts a batch: a drag turns no piece, and a move with no place picked may lay it flat.
 it.each([
-  ['log', 'dragIn'],
-  ['log', 'load'],
-  ['charcoal', 'load'],
-] as const)("fires a whole batch of bricks on a batch's fuel of %s (%s)", (fuel, way) => {
+  ['log', ['dragIn']],
+  ['log', ['load']],
+  ['log', ['load', 'load', 'dragIn']],
+  ['log', ['dragIn', 'load', 'dragIn']],
+  ['charcoal', ['load']],
+] as const)("fires a whole batch of bricks on a batch's fuel of %s (%j)", (fuel, ways) => {
   const made = witnessSite({ soil: [] });
   const { inventory, all, count } = made;
   const kiln = made.stand('brick_kiln', [3, FLOOR + 1, 7]);
@@ -57,7 +59,9 @@ it.each([
   give(charge!.item, charge!.count);
   give(fuel, pieces);
   made.load(kiln, charge!.item, charge!.count, chamber);
-  made[way](kiln, fuel, pieces, firebox);
+  for (let piece = 0; piece < pieces; piece += 1) {
+    made[ways[piece % ways.length]!](kiln, fuel, 1, firebox);
+  }
   const lighter = inventory.create('lighter');
   arrange(inventory.add(lighter, { kind: 'hand', side: 'right' }), 'hold a lighter');
   expect(made.router.applyScreenCommand({ kind: 'furniture.fire', entityUid: kiln.uid, lit: true })).toBeUndefined();

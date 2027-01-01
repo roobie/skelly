@@ -39,8 +39,8 @@ export default {
         container: {
           pockets: [
             { name: 'Chamber', grid: [4, 2], handlingSimSeconds: 1 },
-            // The logs of a whole firing, whether dragged in upright or put in flat.
-            { name: 'Firebox', grid: [9, 6], handlingSimSeconds: 1 },
+            // The logs of a whole firing, dragged in upright, put in flat or both: one of each stands over the other.
+            { name: 'Firebox', grid: [9, 7], handlingSimSeconds: 1 },
           ],
         },
         processor: { pocket: 0 },
