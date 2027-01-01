@@ -46,9 +46,11 @@ const UiScreenTextSchema = strictObject({
     lit: ['gameMinutes'],
     out: [],
     outFuelled: ['gameMinutes'],
-    litExact: ['gameMinutes', 'gameSeconds'],
-    outExact: ['gameMinutes', 'gameSeconds'],
+    litExact: ['time'],
+    outExact: ['time'],
   }),
+  /** The parts of an exact time, by `packages/engine/src/core/numberText.ts`, `durationText`. */
+  duration: slottedTable({ hours: ['value'], minutes: ['value'], seconds: ['value'] }),
   /** A processor's opened chamber and its two actions, each with its consequence; exact times show only there. */
   process: slottedTable({
     fire: [],
@@ -56,9 +58,9 @@ const UiScreenTextSchema = strictObject({
     fireDetail: [],
     abortDetail: [],
     hint: [],
-    firing: ['gameMinutes', 'gameSeconds'],
+    firing: ['time'],
     part: ['count', 'name'],
-    charge: ['charge', 'result', 'gameMinutes', 'gameSeconds'],
+    charge: ['charge', 'result', 'time'],
   }),
   /** A cold store's status detail, with its food rate as a share of the usual one. */
   coldStore: slottedTable({ detail: ['percent'] }),

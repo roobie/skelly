@@ -3,6 +3,7 @@ import { coreMessage } from '@skelly/engine/internal/core/coreText.ts';
 import {
   countText,
   decimalText,
+  durationText,
   hundredthsText,
   percentText,
   statText,
@@ -38,6 +39,12 @@ it('leaves no float-noise tail in any kind of number text', () => {
 
 it('never shows a tank holding more than its capacity, a fraction of a millilitre included', () => {
   expect(tankText(1.5, 1.5)).toBe(volumeText(1.5));
+});
+
+it('writes a duration in hours and minutes from an hour up and in minutes and seconds under it, with no zero part', () => {
+  const units = { hours: '{value}H', minutes: '{value}M', seconds: '{value}S' };
+  const shown = [7200, 7140, 3570, 40, 60, 0, 3601].map((gameSeconds) => durationText(gameSeconds, units));
+  expect(shown).toEqual(['2H', '1H 59M', '59M 30S', '40S', '1M', '0S', '1H 1M']);
 });
 
 it('rejects a raw number at every guarded text-slot boundary, at compile time', () => {

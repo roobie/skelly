@@ -1,5 +1,5 @@
 import { claimed, fuelLeftGameMilliseconds, type Inventory } from '@skelly/engine/inventory';
-import { countText, fillText } from '@skelly/engine/text';
+import { countText, durationText, fillText } from '@skelly/engine/text';
 import type { BlockEntity } from '@skelly/engine/world';
 import type { PowerControlPanel } from './powerControlPanel.ts';
 
@@ -31,11 +31,8 @@ export const fireControlPanel = (entity: BlockEntity, inventory: Inventory): Pow
   const text = fireText(inventory);
   const lit = entity.fire?.lit === true;
   const left = fuelLeft(entity, inventory);
-  const wholeGameSeconds = Math.ceil(left / 1000);
-  const time = {
-    gameMinutes: countText(Math.floor(wholeGameSeconds / 60)),
-    gameSeconds: countText(wholeGameSeconds % 60),
-  };
+  const { duration } = claimed(inventory.registry.ui, 'interface')!.screenText;
+  const time = { time: durationText(Math.ceil(left / 1000), duration) };
   const out = left === 0 ? text.out : fillText(text.outExact, time);
   return {
     kind: 'meta',

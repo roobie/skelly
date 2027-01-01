@@ -4,6 +4,8 @@
 // (`src/core/textTemplate.ts`, `fillText`, and `packages/presentation/src/ui/keyCap.ts`, `fillHint`), so a
 // number must name its kind here.
 
+import { fillText } from './textTemplate.ts';
+
 /** Whole counts: rounds, levels, indexes, calories, cells. */
 export const countText = (value: number | bigint): string =>
   typeof value === 'bigint' ? value.toString() : String(Math.round(value));
@@ -43,6 +45,31 @@ export const statText = (value: number): string => String(Math.round(value * 10)
 /** Local wall-clock parts supplied by presentation, to the minute. */
 export const savedTimeText = (localRealHours: number, localRealMinutes: number): string =>
   `${countText(localRealHours).padStart(2, '0')}:${countText(localRealMinutes).padStart(2, '0')}`;
+
+/**
+ * Whole game seconds still to run or needed: from an hour up, hours and minutes, a started minute counting whole;
+ * under it, minutes and seconds. No part is zero unless the whole duration is. `units` are content lines.
+ */
+export const durationText = (
+  gameSeconds: number,
+  units: Readonly<Record<'hours' | 'minutes' | 'seconds', string>>,
+): string => {
+  const hourly = gameSeconds >= 3600;
+  const minutes = hourly ? Math.ceil(gameSeconds / 60) : Math.floor(gameSeconds / 60);
+  const parts: [string, number][] = hourly
+    ? [
+        [units.hours, Math.floor(minutes / 60)],
+        [units.minutes, minutes % 60],
+      ]
+    : [
+        [units.minutes, minutes],
+        [units.seconds, gameSeconds % 60],
+      ];
+  const shown = parts.filter(([, value]) => value > 0);
+  return (shown.length > 0 ? shown : [[units.seconds, 0] as const])
+    .map(([unit, value]) => fillText(unit, { value: countText(value) }))
+    .join(' ');
+};
 
 /** A share already scaled to percent, with its sign. */
 export const percentText = (value: number): string => `${Math.round(value)}%`;

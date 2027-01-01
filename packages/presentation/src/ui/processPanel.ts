@@ -1,17 +1,9 @@
 import { chargedRecipe, chargeOfRecipe, claimed, type Inventory, processDurationMs } from '@skelly/engine/inventory';
-import { countText, fillText } from '@skelly/engine/text';
+import { countText, durationText, fillText } from '@skelly/engine/text';
 import type { BlockEntity } from '@skelly/engine/world';
 import type { PowerControlPanel } from './powerControlPanel.ts';
 
 const processText = (inventory: Inventory) => claimed(inventory.registry.ui, 'interface')!.screenText.process;
-
-const clockParts = (milliseconds: number) => {
-  const wholeGameSeconds = Math.ceil(milliseconds / 1000);
-  return {
-    gameMinutes: countText(Math.floor(wholeGameSeconds / 60)),
-    gameSeconds: countText(wholeGameSeconds % 60),
-  };
-};
 
 /** A fired processor in the world, where its time left is not told. */
 export const processHint = (entity: BlockEntity, inventory: Inventory): string | undefined =>
@@ -38,6 +30,8 @@ export const processControlPanel = (
   }
   const text = processText(inventory);
   const { registry } = inventory;
+  const units = claimed(registry.ui, 'interface')!.screenText.duration;
+  const time = (milliseconds: number) => durationText(Math.ceil(milliseconds / 1000), units);
   const name = (item: string) => registry.items.get(item)!.name;
   const recipes = knownCharges(entity, inventory, known);
   const lines = recipes.map((recipe) => {
@@ -48,7 +42,7 @@ export const processControlPanel = (
     return fillText(text.charge, {
       charge,
       result: fillText(text.part, { count: countText(result.count), name: name(result.item) }),
-      ...clockParts(processDurationMs(recipe)),
+      time: time(processDurationMs(recipe)),
     });
   });
   const firing = entity.process;
@@ -58,7 +52,7 @@ export const processControlPanel = (
   const offered = firing !== undefined || (charge !== undefined && known.has(charge.id));
   return {
     kind: 'meta',
-    ...(left === undefined ? {} : { status: fillText(text.firing, clockParts(left)) }),
+    ...(left === undefined ? {} : { status: fillText(text.firing, { time: time(left) }) }),
     lines,
     ...(offered
       ? {
