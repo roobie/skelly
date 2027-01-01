@@ -19,6 +19,7 @@ import {
 } from 'valibot';
 import { footstepSoundId } from '../footsteps.ts';
 import { MELEE_MOTIONS } from '../meleeMotion.ts';
+import { TREE_SHAPES, type TreeShape } from '../treeShapes.ts';
 import { BlowSoundsSchema } from './blowSounds.ts';
 import { capabilityField } from './capability.ts';
 import {
@@ -31,6 +32,7 @@ import {
   Positive,
   PositiveGameMinutes,
   PositiveRealSeconds,
+  QualityLevel,
   SimRate,
 } from './primitives.ts';
 
@@ -118,6 +120,24 @@ const CrackPatternSchema = pipe(
 );
 
 const BlockYieldSchema = strictObject({ item: Id, count: pipe(Count, minValue(1)) });
+const FellShapeSchema = strictObject({
+  timeGameMinutes: PositiveGameMinutes,
+  outputs: pipe(array(BlockYieldSchema), minLength(1)),
+});
+const FellSchema = strictObject({
+  /** Every quality is needed, each from a handheld; none means bare hands. */
+  qualities: record(Id, QualityLevel),
+  shapes: strictObject(
+    Object.fromEntries(TREE_SHAPES.map((shape) => [shape, FellShapeSchema])) as Record<
+      TreeShape,
+      typeof FellShapeSchema
+    >,
+  ),
+});
+const DigSchema = strictObject({
+  timeGameMinutes: PositiveGameMinutes,
+  outputs: pipe(array(BlockYieldSchema), minLength(1)),
+});
 const FallResultSchema = union([
   strictObject({ block: Id }),
   strictObject({ yields: pipe(array(BlockYieldSchema), minLength(1)) }),
@@ -165,6 +185,8 @@ export const SupportTuningSchema = strictObject({
   cascadeCellsPerTick: pipe(Count, minValue(1)),
   /** Most cells one strike reads, the trunk cell included, when looking for canopy on a trunk; a search that runs out refuses the blow. */
   trunkSearchCells: pipe(Count, minValue(1)),
+  /** Most cells read to say which tree a trunk belongs to, overlapping boxes included; past it no tree is named. */
+  fellTreeCells: pipe(Count, minValue(1)),
   crushDamage: NonNegative,
   crushCause: Name,
   suffocationDamagePerSimSecond: NonNegative,
@@ -233,6 +255,11 @@ export const BlockSchema = strictObject({
   /** A medium the body can be in, such as water; never derived from `solid`, since air is not solid either. */
   liquid: optional(LiquidBlock),
   /**
+   * The liquid a vessel takes from this medium's exposed top. Stated, never inferred from the medium, so that water to
+   * wade in is not a supply until content says so.
+   */
+  collectsLiquid: optional(Id),
+  /**
    * Cells of ground a one-block rise of this block eases over, 0 when omitted: a hard edge. See
    * `packages/deadvox/docs/decisions/0013-ramps-over-voxel-steps.md`, "Decision".
    */
@@ -284,6 +311,10 @@ export const BlockSchema = strictObject({
   siegeLeg: optional(strictObject({ durability: Positive })),
   /** A tree's part: a trunk that carries canopy refuses a blow, so felling stays a separate system. */
   tree: optional(picklist(['trunk', 'canopy'])),
+  /** What felling a standing tree from this trunk asks and pays, by the shape that was planted. */
+  fell: optional(FellSchema),
+  /** What digging this block takes and pays where it is still the ground the world made. */
+  dig: optional(DigSchema),
   /** Four-colour palette read only by the `camo` surface pattern. */
   patternPalette: optional(tuple([Color, Color, Color, Color])),
   /** Washout amount in [0, 1], read only by the `camo` surface pattern. */

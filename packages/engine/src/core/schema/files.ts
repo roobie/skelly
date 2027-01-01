@@ -54,7 +54,7 @@ import { PatchSchema } from './patches.ts';
 import { PlayerSchema } from './player.ts';
 import { PoolSchema } from './pools.ts';
 import { Id } from './primitives.ts';
-import { RecipeCategorySchema, RecipeSchema, RecipeTagSchema } from './recipes.ts';
+import { RecipeCategorySchema, RecipeSchema, RecipeTagSchema, ToolQualitySchema } from './recipes.ts';
 import { RuleSchema } from './rules.ts';
 import { SaveTuningSchema } from './saves.ts';
 import { ScenarioSchema } from './scenarios.ts';
@@ -188,6 +188,7 @@ const SECTION_DESCRIPTOR = {
   recipes: { schema: optional(array(RecipeSchema)), label: 'recipes', order: 10 },
   recipeCategories: { schema: optional(array(RecipeCategorySchema)), label: 'recipe categories', order: 10.1 },
   recipeTags: { schema: optional(array(RecipeTagSchema)), label: 'recipe tags', order: 10.2 },
+  toolQualities: { schema: optional(array(ToolQualitySchema)), label: 'tool qualities', order: 10.3 },
   layouts: { schema: optional(array(SiteLayoutSchema)), label: 'site layouts', order: 11 },
   catalogueRows: { schema: optional(array(CatalogueRowSchema)), label: 'catalogue rows', order: 11.1 },
   body: { schema: optional(array(BodyTuningSchema)), label: 'body tuning', order: 12 },

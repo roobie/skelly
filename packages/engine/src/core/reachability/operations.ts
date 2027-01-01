@@ -16,6 +16,7 @@ import {
 import { ONE_RAT, type Rational, ratFromNumber } from '../exactLinear.ts';
 import { firearmSlotIds, isExportedSingleFit, isLongGun, LIGHT_MOUNT_SLOT, SLING_SLOT } from '../firearmFitting.ts';
 import { liftableFurniture } from '../furnitureMove.ts';
+import { fitsFirebox } from '../heat.ts';
 import {
   addFactoryFittedChildren,
   addIndexedFactoryFittedChildren,
@@ -37,12 +38,16 @@ import {
   skillActivityPractice,
   skillActivityPracticeRate,
 } from '../skillTraining.ts';
+import { fillsWith } from '../terrainFill.ts';
 import { gameSecondsToMinutes } from '../time.ts';
+import { TREE_SHAPES } from '../treeShapes.ts';
 import { isAblated } from './bounds.ts';
 import { gapRepairOpportunityEffects, type RepairOppEffects, safeRepairCeiling } from './condition.ts';
 import {
   type AtomicRequirement,
   type EmptyingCredit,
+  fuelBurnOpId,
+  groundKind,
   housingPartStock,
   itemStock,
   liquidStock,
@@ -56,6 +61,7 @@ import {
   placedStock,
   type Requirement,
   repairOpportunityStock,
+  treeKind,
   ZERO_INCLUSIVE,
   ZERO_STRICT,
 } from './contract.ts';
@@ -251,6 +257,12 @@ const recipeRequirements = (recipe: RecipeDef): Requirement[] => {
   if (recipe.workstation) {
     requires.push({ kind: 'station', stationId: recipe.workstation, requireService: true });
   }
+  if (recipe.heat) {
+    requires.push({ kind: 'heat', level: recipe.heat.level });
+  }
+  if (recipe.processor !== undefined) {
+    requires.push({ kind: 'placed', type: recipe.processor }, { kind: 'firestarter' });
+  }
   if (recipe.repair?.entity) {
     requires.push({ kind: 'placed', type: recipe.repair.entity });
   } else if (recipe.repair?.block) {
@@ -323,6 +335,9 @@ const recipeKind = (recipe: RecipeDef): OperationKind => {
   if (recipe.activation === 'sharpen') {
     return 'sharpen';
   }
+  if (recipe.kind === 'process') {
+    return 'process';
+  }
   return recipe.repair ? 'repair' : 'craft';
 };
 
@@ -358,7 +373,8 @@ const buildRecipeOps = (params: {
     consumes,
     mints,
     transitions,
-    awards: recipeAwards(registry, recipe),
+    // A process runs with nobody at it, so it teaches nothing.
+    awards: recipe.kind === 'process' ? [] : recipeAwards(registry, recipe),
     recipeId: recipe.id,
     bookRoutes: allowBooks ? (booksByRecipe.get(recipe.id) ?? []) : [],
     skillUnlock:
@@ -1042,9 +1058,80 @@ const buildFurnitureAndBoardingOps = (input: OperationBuildInput, fittedIndex: F
       }),
     );
   }
-  ops.push(...buildFurnitureRuinOps(input, fittedIndex));
+  ops.push(...buildFurnitureRuinOps(input, fittedIndex), ...buildFuelBurnOps(registry));
   return ops;
 };
+
+/** Burning is an end use of the fuel: it needs the heat source standing and something to light it, and mints nothing. */
+const buildFuelBurnOps = (registry: Registry): Operation[] =>
+  [...registry.furniture.values()].flatMap((furniture) => {
+    const fuels = [...registry.items.values()].filter((item) => fitsFirebox(registry, furniture, item));
+    return fuels.length === 0
+      ? []
+      : [
+          makeOp({
+            id: fuelBurnOpId(furniture.id),
+            kind: 'fuelBurn',
+            origin: originOf('furniture', furniture.id),
+            source: `furniture:${furniture.id}`,
+            requires: [{ kind: 'placed', type: furniture.id }, { kind: 'firestarter' }],
+            consumes: [
+              { alternatives: fuels.map((item) => ({ stock: itemStock(item.id, ZERO_INCLUSIVE), amount: ONE_RAT })) },
+            ],
+          }),
+        ];
+  });
+
+/**
+ * Felling takes a planted tree, never a block of wood, which content also builds with. Only the claimed generator
+ * plants any, so another palette's trunk draws on no stock.
+ */
+const buildFellOps = (
+  registry: Registry,
+  { id, fell }: NonNullable<Registry['blocks'][number]>,
+  fittedIndex?: FittedItemIndex,
+): Operation[] =>
+  fell && claimed(registry.siteGeneration, 'authoredSite')?.palette.trees.trunk === id
+    ? TREE_SHAPES.map((shape) =>
+        makeOp({
+          id: `fell:${id}:${shape}`,
+          kind: 'fell',
+          origin: originOf('blocks', id),
+          source: `block:${id}`,
+          requires: Object.entries(fell.qualities).map(
+            ([quality, level]): AtomicRequirement => ({ kind: 'quality', quality, level, via: 'handheld' }),
+          ),
+          consumes: [treeKind(), treeKind(shape)].map((kind) => ({
+            alternatives: [{ stock: { dim: 'harvest', kind }, amount: ONE_RAT }],
+          })),
+          mints: fell.shapes[shape].outputs.flatMap(({ item, count }) => mintItems(registry, item, count, fittedIndex)),
+        }),
+      )
+    : [];
+
+/**
+ * Digging takes one cell of ground the world made. The cell it takes is a standing block too, so what is dug cannot
+ * also be broken. It asks no tool.
+ */
+const buildDigOps = (
+  registry: Registry,
+  { id, dig }: NonNullable<Registry['blocks'][number]>,
+  fittedIndex?: FittedItemIndex,
+): Operation[] =>
+  dig
+    ? [
+        makeOp({
+          id: `dig:${id}`,
+          kind: 'dig',
+          origin: originOf('blocks', id),
+          source: `block:${id}`,
+          consumes: [placedStock(`block:${id}`), { dim: 'harvest' as const, kind: groundKind(id) }].map((stock) => ({
+            alternatives: [{ stock, amount: ONE_RAT }],
+          })),
+          mints: dig.outputs.flatMap(({ item, count }) => mintItems(registry, item, count, fittedIndex)),
+        }),
+      ]
+    : [];
 
 const buildOpsForBlock = (
   registry: Registry,
@@ -1062,6 +1149,7 @@ const buildOpsForBlock = (
   const blockStock = placedStock(source);
   const consumes: OperationGroup[] = [{ alternatives: [{ stock: blockStock, amount: ONE_RAT }] }];
 
+  ops.push(...buildFellOps(registry, block, fittedIndex), ...buildDigOps(registry, block, fittedIndex));
   const clearWork = rubbleClearWork(registry, block.id);
   if (clearWork?.outputs.length) {
     ops.push(
@@ -1729,6 +1817,37 @@ const buildAllLiquidOps = (
   return ops;
 };
 
+/**
+ * Filling a held vessel from a block's liquid, one operation for each vessel that can: it repeats for ever, but only
+ * where the block stands and that vessel is usable, so no liquid exists without both.
+ */
+const buildCollectOps = (
+  registry: Registry,
+  block: NonNullable<Registry['blocks'][number]>,
+  vessels: readonly ItemDef[],
+): Operation[] => {
+  const liquid = block.collectsLiquid;
+  if (liquid === undefined) {
+    return [];
+  }
+  return vessels
+    .filter((vessel) => fillsWith(registry, vessel.id, liquid))
+    .map((vessel) =>
+      makeOp({
+        id: `liquidCollect:${block.id}:${vessel.id}`,
+        kind: 'liquidCollect',
+        origin: originOf('blocks', block.id),
+        source: `block:${block.id}`,
+        requires: [
+          { kind: 'placed', type: `block:${block.id}` },
+          { kind: 'usable', type: vessel.id },
+        ],
+        mints: [{ stock: liquidStock(liquid), amount: intRat(vessel.vessel!.pour!.incrementMicrolitres) }],
+        liquidTransfer: { liquid, receiverItem: vessel.id },
+      }),
+    );
+};
+
 export const buildOperations = (input: OperationBuildInput): Operation[] => {
   const { registry, withoutSources } = input;
   const fittedIndex = input.fittedIndex ?? createFittedItemIndex(registry);
@@ -1752,7 +1871,10 @@ export const buildOperations = (input: OperationBuildInput): Operation[] => {
   ops.push(...buildFurnitureAndBoardingOps(input, fittedIndex));
   for (const block of registry.blocks) {
     if (block) {
-      ops.push(...buildOpsForBlock(registry, block, input.startFireStrengthByBlock, fittedIndex));
+      ops.push(
+        ...buildOpsForBlock(registry, block, input.startFireStrengthByBlock, fittedIndex),
+        ...buildCollectOps(registry, block, vessels),
+      );
     }
   }
   ops.push(

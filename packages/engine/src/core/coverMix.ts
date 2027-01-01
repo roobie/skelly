@@ -22,6 +22,10 @@ interface Mix {
 
 const LATTICE_PER_REACH = 3;
 
+/** Whether a layer can show anywhere: its noise stays below 1 and must beat a cut between the layer's two thresholds. */
+export const layerCanShow = ({ edgeAbove, coreAbove }: Pick<Layer, 'edgeAbove' | 'coreAbove'>): boolean =>
+  Math.min(edgeAbove, coreAbove) < 1;
+
 /**
  * The mosaic of top blocks a cover class draws where its profile has a `mix`: patches of a few metres by layered noise,
  * with the first layer to hold winning. Only the top block changes, so heights and placement are untouched; what

@@ -626,6 +626,13 @@
     },
     "materials": ["brass", "steel-stainless", "steel-grey"]
   },
+  "assets/models/log.glb": {
+    "bounds": {
+      "min": [-0.20999999344348907, 0.0010634573409333825, -0.06577848643064499],
+      "max": [0.20999999344348907, 0.13893654942512512, 0.07000000029802322]
+    },
+    "materials": [null, null]
+  },
   "assets/models/long_plank.glb": {
     "bounds": {
       "min": [-0.03999999910593033, 0, -8.881783998477905e-18],

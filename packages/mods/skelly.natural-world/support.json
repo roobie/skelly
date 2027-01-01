@@ -13,6 +13,7 @@
       "cascadeCellsPerTick": 64,
       "crushCause": "falling rubble",
       "crushDamage": 20,
+      "fellTreeCells": 32768,
       "id": "support",
       "pushSearchCells": 4096,
       "pushStepMetres": 0.10000000000000001,

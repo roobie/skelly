@@ -3,6 +3,7 @@
 
 import { type AftermathOdds, aftermathWeight, innerAftermathOdds } from '../aftermathOdds.ts';
 import { blocks, buildingSource, layoutBuildingSite, placementOf } from '../authoredPlacement.ts';
+import { rulesThatCanWin } from '../baselineCover.ts';
 import { claimed } from '../capabilities.ts';
 import { lotChoices } from '../cityLots.ts';
 import { benchmarkCityGrid, type CityGrid } from '../cityPlan.ts';
@@ -10,6 +11,7 @@ import { compareCodeUnits } from '../codeUnitOrder.ts';
 import { fillCells } from '../composeFill.ts';
 import type { Registry } from '../content.ts';
 import type { Vec3 } from '../coords.ts';
+import { layerCanShow } from '../coverMix.ts';
 import { bitLength, type Rational } from '../exactLinear.ts';
 import { liftableFurniture } from '../furnitureMove.ts';
 import { createFittedItemIndex } from '../items.ts';
@@ -34,6 +36,8 @@ import {
   templateResolves,
   unturned,
 } from '../templates.ts';
+import { TREE_SHAPES, type TreeShape } from '../treeShapes.ts';
+import { densityFieldCanBePositive, scatterGrid } from '../vegetation.ts';
 import {
   addEventRuleActorBounds,
   addOccupantDrawActorBounds,
@@ -77,6 +81,7 @@ import {
 } from './condition.ts';
 import {
   emptyVesselStock,
+  groundKind,
   housingPartStock,
   itemStock,
   liquidStock,
@@ -85,6 +90,7 @@ import {
   type Stock,
   stockKey,
   type Threshold,
+  treeKind,
   ZERO_INCLUSIVE,
 } from './contract.ts';
 import {
@@ -108,6 +114,8 @@ export interface SiteFoldOptions {
   readonly withoutSources?: ReadonlySet<string> | undefined;
   readonly memo?: RegistryReadMemo | undefined;
   readonly includeStartPlacement?: StartDef['placement'] | undefined;
+  /** The `density` of each start on the site, where the caller knows which starts it folds for. */
+  readonly startDensities?: readonly StartDef['density'][] | undefined;
 }
 
 export interface SiteFoldResult {
@@ -193,6 +201,12 @@ const serializeKeyPart = (value: unknown): string => JSON.stringify(value ?? nul
 const withoutKey = (withoutSources?: ReadonlySet<string>): string =>
   withoutSources?.size ? [...withoutSources].sort(compareCodeUnits).join(',') : '';
 
+/** Blocks the world makes as ground: they stand like any block, and they alone can be dug. */
+const addGroundToBounds = (bounds: WorldBounds, block: string, count: CountBound, origin: string): void => {
+  addBlockToBounds(bounds, block, count, origin);
+  bounds.ground.set(block, addCount(bounds.ground.get(block) ?? 0, count));
+};
+
 const addNaturalPaletteBlocks = (
   view: Registry,
   bounds: WorldBounds,
@@ -200,6 +214,8 @@ const addNaturalPaletteBlocks = (
     readonly origin: string;
     readonly includeTrees: boolean;
     readonly includeWater: boolean;
+    /** Whether the terrain itself paves streets: a city's does, and a layout's paving is declared where it lies. */
+    readonly pavedStreets?: boolean;
     readonly withoutSources?: ReadonlySet<string> | undefined;
   },
 ): void => {
@@ -207,25 +223,27 @@ const addNaturalPaletteBlocks = (
     return;
   }
   const palette = sitePalette(view);
-  const blockIds: number[] = [
-    palette.terrain.grass,
-    palette.terrain.dirt,
-    palette.terrain.rock,
-    palette.terrain.sand,
-    palette.paving,
-  ];
+  const ground: number[] = [palette.terrain.grass, palette.terrain.dirt, palette.terrain.rock, palette.terrain.sand];
+  // Trees are stamped onto the ground, so they stand as blocks and are never dug.
+  const standing: number[] = [];
+  (opts.pavedStreets ? ground : standing).push(palette.paving);
   if (opts.includeWater) {
-    blockIds.push(palette.terrain.water);
+    ground.push(palette.terrain.water);
   }
   if (opts.includeTrees) {
-    blockIds.push(palette.trees.trunk, palette.trees.branch, palette.trees.leaves, palette.leafLitter);
+    standing.push(palette.trees.trunk, palette.trees.branch, palette.trees.leaves);
+    ground.push(palette.leafLitter);
   }
-  for (const idx of blockIds) {
-    const def = view.blocks[idx];
-    if (def && !isAblated(opts.withoutSources, 'block', def.id)) {
-      addBlockToBounds(bounds, def.id, 'unbounded', opts.origin);
+  const add = (ids: readonly number[], into: typeof addBlockToBounds | typeof addGroundToBounds): void => {
+    for (const idx of ids) {
+      const def = view.blocks[idx];
+      if (def && !isAblated(opts.withoutSources, 'block', def.id)) {
+        into(bounds, def.id, 'unbounded', opts.origin);
+      }
     }
-  }
+  };
+  add(ground, addGroundToBounds);
+  add(standing, addBlockToBounds);
 };
 
 const coverRulesHaveTrees = (
@@ -240,6 +258,105 @@ const coverRulesHaveTrees = (
     return false;
   }
   return cover.rules.some((rule) => rule.classes.some((cls) => (gen.vegetation.regionProfiles[cls]?.density ?? 0) > 0));
+};
+
+/**
+ * At least as many ground cells as have their centres in [`start`, `end`) metres along one axis: every cell the span
+ * touches, which may be one more at an edge off the grid. Subtracting half a cell to find the centres would round an
+ * edge onto the grid and lose a cell the generator makes.
+ */
+const cellsAlong = (start: number, end: number): CountBound => {
+  const cells = Math.ceil(end / TEMPLATE_BLOCK_SIZE) - Math.floor(start / TEMPLATE_BLOCK_SIZE);
+  return Number.isSafeInteger(cells) ? cells : 'overflow';
+};
+
+/**
+ * The blocks a site's active cover profiles can put on top, as `packages/engine/src/core/terrainEvaluator.ts`,
+ * `createTerrainEvaluator`, chooses them: a mixed profile's layers and fallback, else its surface. Cover is only ever
+ * the top block of a ground cell, so each is bounded by the site's ground cells, whatever outranks cover in some of
+ * them. A relief rule or mix layer that no seed or ground could bring to show does not count.
+ */
+const addCoverBlocks = (
+  view: Registry,
+  bounds: WorldBounds,
+  site: Pick<SiteLayoutDef, 'bounds' | 'woodlands' | 'cover'>,
+  opts: {
+    readonly origin: string;
+    readonly hasWater: boolean;
+    readonly withoutSources?: ReadonlySet<string> | undefined;
+  },
+): void => {
+  const profiles = claimed(view.siteGeneration, 'authoredSite')?.vegetation.regionProfiles;
+  if (!profiles) {
+    return;
+  }
+  const winners = rulesThatCanWin(site.cover?.rules ?? [], opts.hasWater).flatMap(({ classes }) => classes);
+  const surfaces = new Set(
+    [...site.woodlands.map(({ profile }) => profile), ...winners].flatMap((id) => {
+      const { mix, surface } = profiles[id] ?? {};
+      if (mix) {
+        return [...mix.layers.filter(layerCanShow).map((layer) => layer.surface), mix.fallback];
+      }
+      return surface === undefined ? [] : [surface];
+    }),
+  );
+  const cells = mulCount(cellsAlong(site.bounds.x0, site.bounds.x1), cellsAlong(site.bounds.z0, site.bounds.z1));
+  for (const id of surfaces) {
+    if (!isAblated(opts.withoutSources, 'block', id)) {
+      addGroundToBounds(bounds, id, cells, opts.origin);
+    }
+  }
+};
+
+/** The shapes a planted plan may draw: its woodlands', its cover classes' and, between them, open ground's. */
+const plantedShapes = (view: Registry, plan: Pick<SiteLayoutDef, 'woodlands' | 'cover'>): ReadonlySet<TreeShape> => {
+  const vegetation = claimed(view.siteGeneration, 'authoredSite')?.vegetation;
+  if (!(vegetation && densityFieldCanBePositive(vegetation.forestDensityField))) {
+    return new Set();
+  }
+  const classes = [
+    ...plan.woodlands.map(({ profile }) => profile),
+    ...(plan.cover?.rules.flatMap((rule) => rule.classes) ?? []),
+  ];
+  return new Set([
+    ...(vegetation.openDensity > 0 ? vegetation.openTreeMix : []),
+    ...classes.flatMap((id) => {
+      const profile = vegetation.regionProfiles[id];
+      return profile && profile.density > 0 ? profile.treeMix : [];
+    }),
+  ]);
+};
+
+/**
+ * A scatter stands one tree at most in each grid cell whatever its shape, so the shapes share one stock of trees and
+ * are never summed. Roads, lots and seeded draws only lower the count.
+ */
+const addTreeStocks = (
+  view: Registry,
+  bounds: WorldBounds,
+  planting: {
+    readonly area: SiteLayoutDef['bounds'];
+    readonly shapes: ReadonlySet<TreeShape>;
+    readonly withoutSources?: ReadonlySet<string> | undefined;
+  },
+): void => {
+  const generation = claimed(view.siteGeneration, 'authoredSite');
+  const { area, shapes, withoutSources } = planting;
+  if (!generation || shapes.size === 0) {
+    return;
+  }
+  if (isAblated(withoutSources, 'block', view.blocks[sitePalette(view).trees.trunk]!.id)) {
+    return;
+  }
+  // In blocks, as the generators walk it.
+  const inBlocks = (metres: number): number => metres / TEMPLATE_BLOCK_SIZE;
+  const { count } = scatterGrid(
+    { x0: inBlocks(area.x0), x1: inBlocks(area.x1), z0: inBlocks(area.z0), z1: inBlocks(area.z1) },
+    inBlocks(generation.vegetation.treeCellMetres),
+  );
+  for (const kind of [treeKind(), ...[...shapes].map((shape) => treeKind(shape))]) {
+    bounds.trees.set(kind, addCount(bounds.trees.get(kind) ?? 0, count));
+  }
 };
 
 const foldSingleTemplatePiece = (params: {
@@ -352,7 +469,7 @@ const addApproachSurface = (
       (params.includeApproachSurfaces === 'trail' && approach.kind === 'trail')) &&
     !isAblated(params.withoutSources, 'block', approach.surface)
   ) {
-    addBlockToBounds(bounds, approach.surface, 'unbounded', `${params.origin}:approach`);
+    addGroundToBounds(bounds, approach.surface, 'unbounded', `${params.origin}:approach`);
   }
 };
 
@@ -662,7 +779,7 @@ const foldLayoutShowroom = (
     }
   }
   if (!isAblated(opts.withoutSources, 'block', layout.showroom.catalogue.floor)) {
-    addBlockToBounds(bounds, layout.showroom.catalogue.floor, 'unbounded', `${origin}:catalogue`);
+    addGroundToBounds(bounds, layout.showroom.catalogue.floor, 'unbounded', `${origin}:catalogue`);
   }
 };
 
@@ -726,9 +843,19 @@ const foldLayoutSite = (view: Registry, layout: SiteLayoutDef, opts: SiteFoldInt
     includeWater: (layout.water?.length ?? 0) > 0,
     withoutSources: opts.withoutSources,
   });
+  addCoverBlocks(view, bounds, layout, {
+    origin: `${origin}:cover`,
+    hasWater: (layout.water?.length ?? 0) > 0,
+    withoutSources: opts.withoutSources,
+  });
+  addTreeStocks(view, bounds, {
+    area: layout.bounds,
+    shapes: plantedShapes(view, layout),
+    withoutSources: opts.withoutSources,
+  });
   for (const surf of [...layout.tracks.map((t) => t.surface), ...(layout.paving ?? []).map((p) => p.surface)]) {
     if (!isAblated(opts.withoutSources, 'block', surf)) {
-      addBlockToBounds(bounds, surf, 'unbounded', `${origin}:surface`);
+      addGroundToBounds(bounds, surf, 'unbounded', `${origin}:surface`);
     }
   }
 
@@ -864,7 +991,7 @@ const foldComposedCompoundAsk = (
     );
   }
   if (ask.paving && !isAblated(ctx.withoutSources, 'block', ask.paving.surface)) {
-    addBlockToBounds(ctx.bounds, ask.paving.surface, 'unbounded', `${ctx.origin}:compound:${ask.id}:paving`);
+    addGroundToBounds(ctx.bounds, ask.paving.surface, 'unbounded', `${ctx.origin}:compound:${ask.id}:paving`);
   }
   if (ask.occupants) {
     addOccupantDrawActorBounds(ctx.bounds, ask.occupants, 1);
@@ -906,7 +1033,7 @@ const foldComposedAsk = (
     for (const road of ask.roads) {
       const surface = view.roadProfiles.get(road.profile)?.surface;
       if (surface && !isAblated(ctx.withoutSources, 'block', surface)) {
-        addBlockToBounds(ctx.bounds, surface, 'unbounded', `${ctx.origin}:roads:${ask.id}`);
+        addGroundToBounds(ctx.bounds, surface, 'unbounded', `${ctx.origin}:roads:${ask.id}`);
       }
     }
   }
@@ -921,6 +1048,16 @@ const foldComposedSite = (view: Registry, site: ComposedSiteDef, opts: SiteFoldI
     origin: `${origin}:terrain`,
     includeTrees: site.woodlands.length > 0 || coverRulesHaveTrees(view, site.cover),
     includeWater: (site.relief?.water.length ?? 0) > 0,
+    withoutSources: opts.withoutSources,
+  });
+  addCoverBlocks(view, bounds, site, {
+    origin: `${origin}:cover`,
+    hasWater: (site.relief?.water.length ?? 0) > 0,
+    withoutSources: opts.withoutSources,
+  });
+  addTreeStocks(view, bounds, {
+    area: site.bounds,
+    shapes: plantedShapes(view, site),
     withoutSources: opts.withoutSources,
   });
 
@@ -1211,6 +1348,7 @@ const foldCityScenario = (view: Registry, scenario: CityScenarioDef, opts: SiteF
     origin: `${origin}:terrain`,
     includeTrees: false,
     includeWater: false,
+    pavedStreets: true,
     withoutSources: opts.withoutSources,
   });
 
@@ -1269,6 +1407,7 @@ const foldGeneratedCity = (view: Registry, bounds: WorldBounds, opts: SiteFoldIn
         bounds,
         foldPoolChoices(view, admitted, maxSlots, {
           includeAuthoredMarkers: true,
+          includeApproachSurfaces: 'trail',
           origin: 'generated:city',
           withoutSources: opts.withoutSources,
           memo: opts.memo,
@@ -1283,9 +1422,19 @@ const foldGeneratedCity = (view: Registry, bounds: WorldBounds, opts: SiteFoldIn
     origin: 'generated:city:terrain',
     includeTrees: false,
     includeWater: false,
+    pavedStreets: true,
     withoutSources: opts.withoutSources,
   });
 };
+
+/** A start's own density stands the forest in place of the field; with no start known, the field is what grows it. */
+const forestCanPlant = (
+  field: Parameters<typeof densityFieldCanBePositive>[0],
+  startDensities: SiteFoldOptions['startDensities'] = [],
+): boolean =>
+  (startDensities.length === 0 ? [null] : startDensities).some((density) =>
+    typeof density === 'number' ? density > 0 : densityFieldCanBePositive(field),
+  );
 
 const foldGeneratedSite = (view: Registry, siteId: string, opts: SiteFoldInternalOptions): SiteFoldResult => {
   const bounds = createWorldBounds();
@@ -1299,6 +1448,15 @@ const foldGeneratedSite = (view: Registry, siteId: string, opts: SiteFoldInterna
       includeWater: true,
       withoutSources: opts.withoutSources,
     });
+    const vegetation = claimed(view.siteGeneration, 'authoredSite')?.vegetation;
+    if (vegetation && forestCanPlant(vegetation.forestDensityField, opts.startDensities)) {
+      const reach = vegetation.forestHalfExtentMetres;
+      addTreeStocks(view, bounds, {
+        area: { x0: -reach, x1: reach, z0: -reach, z1: reach },
+        shapes: new Set(vegetation.forestTreeMix),
+        withoutSources: opts.withoutSources,
+      });
+    }
     for (const [actorType, weight] of ordinarySpawnWeights(view)) {
       if (weight > 0) {
         addActorToBounds(bounds, actorType, 'unbounded');
@@ -1346,7 +1504,11 @@ export const foldCityStartPlacementBounds = (
 };
 
 export const foldSiteBounds = (registry: Registry, siteId: string, opts: SiteFoldOptions = {}): SiteFoldResult => {
-  const baseOpts: SiteFoldOptions = { withoutSources: opts.withoutSources, memo: opts.memo };
+  const baseOpts: SiteFoldOptions = {
+    withoutSources: opts.withoutSources,
+    memo: opts.memo,
+    startDensities: opts.startDensities,
+  };
   const compute = (view: Registry): SiteFoldResult => {
     const internalOpts: SiteFoldInternalOptions = { ...baseOpts, cache: createSiteFoldCache() };
     const layout = view.layouts.get(siteId);
@@ -1363,7 +1525,8 @@ export const foldSiteBounds = (registry: Registry, siteId: string, opts: SiteFol
   };
   const result: SiteFoldResult = opts.memo
     ? (() => {
-        const key = `reachability:site:${siteId}:${withoutKey(opts.withoutSources)}`;
+        const densities = serializeKeyPart(opts.startDensities);
+        const key = `reachability:site:${siteId}:${withoutKey(opts.withoutSources)}:${densities}`;
         const cached = opts.memo.run(registry, key, compute);
         return {
           bounds: scaleWorldBounds(cached.bounds, 1),
@@ -1704,6 +1867,7 @@ export const foldSitesAndStartBounds = (params: {
       withoutSources,
       memo,
       includeStartPlacement: start?.site === siteId ? start.placement : undefined,
+      startDensities: start?.site === siteId ? [start.density] : undefined,
     });
     mergeWorldBounds(bounds, res.bounds, 'add');
     if (start?.site === siteId) {
@@ -2006,6 +2170,18 @@ const seedBlockAndBoardingStocks = (
   }
 };
 
+/** Every kind is seeded, none as zero: a stock the closure is not told of has no bound. */
+const seedHarvestStocks = (registry: Registry, { trees, ground }: WorldBounds, sink: FiniteStockSink): void => {
+  for (const kind of [treeKind(), ...TREE_SHAPES.map((shape) => treeKind(shape))]) {
+    addFiniteStock(sink, { dim: 'harvest', kind }, trees.get(kind) ?? 0);
+  }
+  for (const { id, dig } of registry.blocks) {
+    if (dig) {
+      addFiniteStock(sink, { dim: 'harvest', kind: groundKind(id) }, ground.get(id) ?? 0);
+    }
+  }
+};
+
 const seedPlacedAndWorldStocks = (params: {
   readonly registry: Registry;
   readonly workingBounds: WorldBounds;
@@ -2016,6 +2192,7 @@ const seedPlacedAndWorldStocks = (params: {
   for (const liquidId of registry.liquids.keys()) {
     addFiniteStock(sink, liquidStock(liquidId), workingBounds.liquids.get(liquidId) ?? 0);
   }
+  seedHarvestStocks(registry, workingBounds, sink);
   const initialPlacedTypes = new Set<string>();
   const boardingsFound = new Map<string, CountBound>();
   for (const furn of registry.furniture.values()) {

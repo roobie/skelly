@@ -61,6 +61,12 @@
       "usage": ["Residential", "Industrial", "Medical", "Hunting", "Police", "Military", "Infected"]
     },
     {
+      "id": "log",
+      "notLoot": false,
+      "tiers": [],
+      "usage": []
+    },
+    {
       "id": "wax",
       "notLoot": false,
       "tiers": ["Tier1", "Tier2", "Tier3"],

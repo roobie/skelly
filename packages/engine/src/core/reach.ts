@@ -529,6 +529,7 @@ export const reach = (player: ReachPlayer): ReachSnapshot => {
       location.kind === 'slot' ||
       location.kind === 'housing' ||
       location.kind === 'cable' ||
+      location.kind === 'process' ||
       (location.kind === 'furniture' && location.entity.charging?.batteryUid === item.uid)
     ) {
       continue;
