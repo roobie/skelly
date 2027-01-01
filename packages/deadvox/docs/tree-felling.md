@@ -51,6 +51,12 @@ start, on Continue and at the finish; a running job only rechecks its hands, rea
 and reads the tree again only after the world changed; see
 `packages/engine/src/core/felling.ts`, `Felling`.
 
+The proof judges what stands around the removal by the ordinary support rules, neighbouring
+trees included. So every planted shape must hold itself up: a branch longer than its
+material spans would refuse the felling of trees it has nothing to do with, and would drop at
+the next change nearby. See
+`packages/deadvox/test/vegetation.test.ts`, "grows a %s that holds itself up".
+
 ## Static reachability
 
 Trees are their own stock: wood placed as blocks is not a tree. A scatter stands at most one

@@ -70,7 +70,7 @@ const cone = (leaf: number, { baseMetres, topMetres, taper, minHalfWidthMetres }
 };
 
 /** Metre-authored shapes reuse structure rasterization and chunk clipping, not another stamping engine. */
-const treeShapes = (registry: Registry, scale: Scale): Readonly<Record<TreeShape, readonly BlockBox[]>> => {
+export const treeShapes = (registry: Registry, scale: Scale): Readonly<Record<TreeShape, readonly BlockBox[]>> => {
   const { trunk, branch, leaves: leaf } = sitePalette(registry).trees;
   const { trunkHalfWidthMetres: half, branchLayer, shapes } = siteGenerationOf(registry).vegetation.trees;
   const upper = branchLayer.topDropMetres;

@@ -203,7 +203,7 @@
           },
           "shapes": {
             "broadleaf": {
-              "branchReachMetres": 2,
+              "branchReachMetres": 1.5,
               "crown": {
                 "centreMetres": 5.5,
                 "kind": "ellipsoid",

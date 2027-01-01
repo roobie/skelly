@@ -5,7 +5,7 @@ import type { FellTarget } from '@skelly/engine/internal/core/cellWork.ts';
 import { coreMessage } from '@skelly/engine/internal/core/coreText.ts';
 import { fireProcessor } from '@skelly/engine/internal/core/processors.ts';
 import type { ColumnSource } from '@skelly/engine/internal/core/site.ts';
-import { placeTree } from '@skelly/engine/internal/core/vegetation.ts';
+import { placeTree, type TreePlacement, treeShapes } from '@skelly/engine/internal/core/vegetation.ts';
 import { cellActionsFor } from '@skelly/engine/internal/game/cellActions.ts';
 import { decodeSave, type SaveSnapshot } from '@skelly/engine/save';
 import { createCommandRouter, createSession, IDLE } from '@skelly/engine/session';
@@ -18,8 +18,10 @@ import { contentLookup } from '@skelly/presentation/ui';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { INPUT_BINDINGS } from '../src/product/controls.ts';
 import { baseContentSources, stackActorFigureFiles } from './baseContentFiles.ts';
+import { baseRegistry } from './baseRegistry.ts';
 import { routerPorts } from './commandRouterPorts.ts';
 import { buildFixtureRegistry } from './economyFixtures.ts';
+import { boxCells } from './fixtures/boxCells.ts';
 import { BURN, BURN_MINUTES, CHAR, KILN, LOG, plain, processorContent, STARTER } from './fixtures/processorFixture.ts';
 import { fixtureTerrain } from './fixtures/terrain.ts';
 import { encodeFixture, formatVersion } from './snapshotTestSupport.ts';
@@ -69,14 +71,24 @@ const arrange = (done: boolean, what: string) => {
   }
 };
 
-const fixture = (restored?: Readonly<SaveSnapshot>) => {
+/** The content and planted trees a fixture stands up; the first tree is the one felled. */
+const STAND: { registry: typeof registry; ground: typeof ground; trees: TreePlacement[]; spawn: Vec3 } = {
+  registry,
+  ground,
+  trees: [tree],
+  spawn: feet,
+};
+
+const fixture = (restored?: Readonly<SaveSnapshot>, stand = STAND) => {
+  const { registry: content, ground: blocks, trees, spawn } = stand;
+  const aimed: Vec3 = [...trees[0]!.origin];
   const world = new World();
   const evaluator = fixtureTerrain({
     scale,
-    blocks: ground,
+    blocks,
     site: {
       kind: 'forest-flat',
-      data: { floor, bounds: { x0: 0, x1: CHUNK, z0: 0, z1: CHUNK }, trees: [tree], litter: ground.grass },
+      data: { floor, bounds: { x0: 0, x1: CHUNK, z0: 0, z1: CHUNK }, trees, litter: blocks.grass },
     },
   });
   const canonical = new CanonicalTerrain(world, evaluator);
@@ -88,16 +100,16 @@ const fixture = (restored?: Readonly<SaveSnapshot>) => {
   };
   const issues: string[] = [];
   const session = createSession({
-    registry,
-    actorFigureFiles: stackActorFigureFiles(registry),
+    registry: content,
+    actorFigureFiles: stackActorFigureFiles(content),
     world,
     scale,
     seed: 17,
     start: START,
-    spawn: feet,
+    spawn,
     terrainDestruction: { terrain: canonical, source },
-    isSolid: (x, y, z) => registry.blocks[world.getBlock(x, y, z)]!.solid,
-    isOpaque: (x, y, z) => registry.blocks[world.getBlock(x, y, z)]!.solid,
+    isSolid: (x, y, z) => content.blocks[world.getBlock(x, y, z)]!.solid,
+    isOpaque: (x, y, z) => content.blocks[world.getBlock(x, y, z)]!.solid,
     ready: () => false,
     controls: {
       active: () => true,
@@ -127,18 +139,18 @@ const fixture = (restored?: Readonly<SaveSnapshot>) => {
   const roundTrip = async (snapshot = session.snapshot({ worldId: 'fell-fixture', characterId: 'fell-character' })) => {
     const decoded = await decodeSave(await encodeFixture(snapshot), {
       version: formatVersion,
-      contentLookup: (...query) => contentLookup(registry, ...query),
+      contentLookup: (...query) => contentLookup(content, ...query),
     });
     return decoded.snapshot;
   };
-  const fell = () => crafting.takeApartCell(trunk, crafting.previewFellCell(trunk).identity!);
+  const fell = () => crafting.takeApartCell(aimed, crafting.previewFellCell(aimed).identity!);
   /** Every job in the world, by the item that carries it. */
   const jobs = () => [...inventory.items()].map(({ item }) => item).filter((item) => item.work);
   const wood = () => [...inventory.items()].filter(({ item }) => item.type === WOOD);
   const woodCount = () => wood().reduce((total, { item }) => total + item.count, 0);
   const wait = (seconds: number) => sim.scheduler.advance(Math.ceil(seconds / sim.clock.ratio) + 1);
   const resume = (uid: number) => crafting.act(uid, 'continue');
-  const standing = () => world.getBlock(...trunk) === palette.trunk;
+  const standing = () => world.getBlock(...aimed) === palette.trunk;
   return {
     world,
     canonical,
@@ -361,6 +373,34 @@ describe('felling a standing tree', () => {
     expect(found).toHaveLength(1);
     forge(found[0]!, saved.character.inventory.nextItemUid);
     expect(() => fixture(saved)).toThrow();
+  });
+});
+
+describe('felling one of the shipped trees beside another', () => {
+  it('takes a broadleaf whose neighbour stands within a span, and leaves the neighbour whole', () => {
+    const shipped = baseRegistry();
+    const blocks = sitePalette(shipped).terrain;
+    const shape = treeShapes(shipped, scale).broadleaf;
+    const at = (west: number) => placeTree('broadleaf', [west, floor + 1, 16], shape);
+    const first = at(8);
+    // Footprints that only touch put the two crowns' branches well within any beam's span of each other.
+    const second = at(8 + first.bounds.x1 - first.bounds.x0);
+    expect(second.bounds.x0).toBe(first.bounds.x1);
+    const [x, y, z] = first.origin;
+    // Beside the trunk, on the side away from the neighbour.
+    const spawn: Vec3 = [x - 2, y, z];
+    const f = fixture(undefined, { registry: shipped, ground: blocks, trees: [first, second], spawn });
+    const cellsOf = ({ boxes }: typeof first) => [...boxCells(boxes)].map(({ cell }) => f.world.getBlock(...cell));
+    const neighbour = cellsOf(second);
+    f.lay('hand_saw', spawn);
+
+    expect(f.fell()).toBeUndefined();
+    const { timeGameMinutes } = shipped.blocks[f.world.getBlock(x, y, z)]!.fell!.shapes.broadleaf;
+    f.wait(timeGameMinutes);
+    f.wait(timeGameMinutes);
+
+    expect(f.world.getBlock(x, y, z)).toBe(0);
+    expect(cellsOf(second)).toEqual(neighbour);
   });
 });
 
