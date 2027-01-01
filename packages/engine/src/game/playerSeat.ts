@@ -20,6 +20,7 @@ import {
 import { driverSeatOf, type SeatPlace, seatPlaceOf, seatsByFitting, type VehicleSeat } from '../core/vehicleSeat.ts';
 import type { VehicleSolids } from '../core/vehicleSolids.ts';
 import type { EntryRefusal, RouteRefusal } from './seatAdmission.ts';
+import { shutPlaceHolds } from './vehiclePartAction.ts';
 
 /** Why a body did or did not take a build's seat; one already seated takes no other seat without getting out. */
 export type SitOutcome = 'seated' | 'noSeat' | 'alreadySeated' | EntryRefusal;
@@ -585,7 +586,8 @@ export class PlayerSeat {
    * The first spot, stepping out through `route`'s opening from its middle and then from points along it, where a
    * standing body clears the build's plan, overlaps no terrain and no convex piece, has ground other than the build
    * within a block under its feet, and is seen from the seat's hips past nothing but the build. It goes no farther out
-   * than a step can reach, and never out by another side of the build. Feet in blocks.
+   * than a step can reach, and never out by another side of the build. Of such spots, the first clear of where the
+   * route's parts shut wins; with none, the first of all, since a way out never closes over a door. Feet in blocks.
    */
   private exitSpot(body: Body, seat: VehicleSeat, at: SeatPlace, route: SeatRoute): Vec3 | undefined {
     const { blockSize: s, hipHeightMetres, solid, vehicleBodies, vehicleRays, stepMetres } = this.options;
@@ -618,13 +620,21 @@ export class PlayerSeat {
       }
       return undefined;
     };
+    const { registry, vehicles } = this.options;
+    const shutting = route.openings
+      .flatMap(({ closures }) => closures)
+      .map((fittingId) => shutPlaceHolds(registry, vehicles, s, { vehicleId: seat.vehicleId, fittingId }));
+    let inTheWay: Vec3 | undefined;
     for (const step of stepsOut(body, route, build, { blockSize: s, stepMetres })) {
       const spot = footing(step);
       if (spot) {
-        return spot;
+        if (!shutting.some((holds) => holds({ ...body, pos: spot }))) {
+          return spot;
+        }
+        inTheWay ??= spot;
       }
     }
-    return undefined;
+    return inTheWay;
   }
 
   private outlineOf(vehicleId: number): Outline {
