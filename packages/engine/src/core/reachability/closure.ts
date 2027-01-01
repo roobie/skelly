@@ -290,6 +290,20 @@ export const usableFirestarter = (
     return igniter !== undefined && (charge.get(id) ?? 0) >= igniter.perIgnition;
   });
 
+/** Whether a heat source that hot can be placed, fuelled and lit; with `source`, only that one counts. */
+export const heatAdmitted = (
+  registry: Registry,
+  admittedOps: Pick<ReadonlySet<string>, 'has'>,
+  { level, source }: { readonly level: number; readonly source?: string | undefined },
+): boolean =>
+  [...registry.furniture.values()].some(
+    ({ id, heatSource }) =>
+      (source === undefined || id === source) &&
+      heatSource !== undefined &&
+      heatSource.level >= level &&
+      admittedOps.has(fuelBurnOpId(id)),
+  );
+
 const demandKey = (d: BalanceDemand): string =>
   `${stockKey(d.stock)}:${d.amount.num}/${d.amount.den}:${d.requireEmpty ? '1' : '0'}`;
 
@@ -900,10 +914,7 @@ class ClosureState {
       case 'firestarter':
         return usableFirestarter(this.registry, this.presentItems, this.itemCharge);
       case 'heat':
-        return [...this.registry.furniture.values()].some(
-          ({ id, heatSource }) =>
-            heatSource !== undefined && heatSource.level >= req.level && this.admittedOps.has(fuelBurnOpId(id)),
-        );
+        return heatAdmitted(this.registry, this.admittedOps, req);
       case 'vehicleEngine':
         return req.fuel
           ? this.runnableVehicleFuels.has(`${req.vehicle}:${req.fuel}`)

@@ -147,8 +147,11 @@ export type AtomicRequirement =
   | { readonly kind: 'litLight'; readonly item: string }
   /** An igniter with an ignition left. */
   | { readonly kind: 'firestarter' }
-  /** A fire of at least this level: a heat source that hot, placed, with fuel it takes obtained and lit. */
-  | { readonly kind: 'heat'; readonly level: number }
+  /**
+   * A fire of at least this level: a heat source that hot, placed, with fuel it takes obtained and lit. With `source`,
+   * only that furniture's own fire meets it.
+   */
+  | { readonly kind: 'heat'; readonly level: number; readonly source?: string | undefined }
   | { readonly kind: 'vehicleEngine'; readonly vehicle: string; readonly fuel?: string | undefined };
 
 export type Requirement = AtomicRequirement | { readonly anyOf: readonly AtomicRequirement[] };

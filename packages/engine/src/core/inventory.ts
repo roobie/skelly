@@ -755,6 +755,11 @@ export class Inventory {
    */
   settlePower: () => void = () => undefined;
   /**
+   * Set on a planning copy, which leaves fires and the batches they feed as they stood: it can finish no batch, and a
+   * command settles the live ones before it copies them.
+   */
+  planning = false;
+  /**
    * What a command calls before it takes, moves or puts anything: brings fires and then power to now, so that what is
    * planned over is as it stands, and work moved by now is credited with every piece where it was. A removal in flight
    * calls only `settlePower`, so a fire can't take the item it is moving.
@@ -830,6 +835,7 @@ export class Inventory {
       character: this.character,
       vehicles: this.vehicles.snapshotState(),
     });
+    projected.planning = true;
     projected.foodClock = () => foodAt;
     projected.foodRate = this.foodRate;
     projected.faceEnvironment = this.faceEnvironment;
@@ -870,6 +876,7 @@ export class Inventory {
         });
       }
     }
+    projected.planning = true;
     projected.foodClock = () => foodAt;
     projected.foodRate = this.foodRate;
     projected.faceEnvironment = this.faceEnvironment;
@@ -4317,6 +4324,13 @@ export class Inventory {
     }
   }
 
+  /** A fired processor's chamber takes nothing until its batch is over; any firebox beside it stays in use. */
+  private chamberRefusal(target: Extract<Target, { kind: 'pocket' | 'pile' | 'furniture' }>): string | undefined {
+    return target.kind === 'furniture' && target.pocket === this.entities.defOf(target.entity).processor?.pocket
+      ? this.entities.firingRefusal(target.entity)
+      : undefined;
+  }
+
   /** A firebox takes only fuel its heat source burns. */
   private fireboxRefusal(
     item: Item,
@@ -4409,7 +4423,7 @@ export class Inventory {
     const admission =
       this.looseCargoRefusal(item, target) ??
       this.fireboxRefusal(item, target) ??
-      (target.kind === 'furniture' ? this.entities.firingRefusal(target.entity) : undefined) ??
+      this.chamberRefusal(target) ??
       this.admissionRefusal(item, container, { held, count, leaving }) ??
       this.slotAdmissionRefusal(item, target, count, leaving);
     if (admission) {

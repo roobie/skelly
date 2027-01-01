@@ -66,10 +66,6 @@ export const processDoneAt = (recipe: RecipeDef, nowGameMilliseconds: number): n
   return Number.isSafeInteger(done) && done > nowGameMilliseconds ? done : undefined;
 };
 
-/** Whether a saved finish is one firing this recipe could still be waiting for. */
-export const processPending = (recipe: RecipeDef, doneAt: number, nowGameMilliseconds: number): boolean =>
-  doneAt > nowGameMilliseconds && doneAt - nowGameMilliseconds <= processDurationMs(recipe);
-
 /**
  * Where these items would lie in the processor's empty chamber, within everything the chamber accepts and can hold, or
  * undefined where they don't all fit.

@@ -57,6 +57,12 @@ const UiScreenTextSchema = strictObject({
     abortDetail: [],
     hint: [],
     firing: ['gameMinutes', 'gameSeconds'],
+    /** A batch on its own firebox: burning, and paused with fuel in the box or without. */
+    pausedHint: [],
+    fedFiring: ['gameMinutes', 'gameSeconds'],
+    fireOut: ['gameMinutes', 'gameSeconds'],
+    outOfFuel: ['gameMinutes', 'gameSeconds'],
+    shut: [],
     part: ['count', 'name'],
     charge: ['charge', 'result', 'gameMinutes', 'gameSeconds'],
   }),

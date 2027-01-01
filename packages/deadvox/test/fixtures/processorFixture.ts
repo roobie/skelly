@@ -48,6 +48,30 @@ export const kiln = (id: string, extra: object = {}) => ({
   ...extra,
 });
 
+/** A processor fed by its own firebox, the fuel it burns and the recipe fired in it. */
+export const FED_KILN = 'process_fixture_fed_kiln';
+export const TINDER = 'process_fixture_tinder';
+export const FED = 'process_fixture_fed';
+export const TINDER_MINUTES = 1;
+export const FED_MINUTES = 3;
+export const FED_LEVEL = 2;
+
+export const tinder = plain(TINDER, { fuel: { kind: 'wood', burnTimeGameMinutes: TINDER_MINUTES } });
+
+export const fedPockets = {
+  pockets: [
+    { name: 'Chamber', grid: [4, 4], handlingSimSeconds: 0.5 },
+    { name: 'Fuel', grid: [4, 4], handlingSimSeconds: 0.5 },
+  ],
+};
+
+export const fedKiln = (id: string = FED_KILN, extra: object = {}) =>
+  kiln(id, {
+    container: fedPockets,
+    heatSource: { level: FED_LEVEL, pocket: 1, fuels: ['wood'] },
+    ...extra,
+  });
+
 export const processRecipe = (id: string, extra: object = {}) => ({
   id,
   category: 'materials',

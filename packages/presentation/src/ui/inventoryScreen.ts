@@ -534,7 +534,7 @@ const powerControlTemplate = (
   uid: number,
   panel: PowerControlPanel,
   dispatch: (payload: ReplayActionPayload) => void,
-): TemplateResult => html`<div class="inv-power-control" data-power-control=${uid}>
+): TemplateResult => html`${panel.fire ? powerControlTemplate(uid, panel.fire, dispatch) : nothing}<div class="inv-power-control" data-power-control=${uid}>
   ${panel.status === undefined ? nothing : html`<div>${panel.detail ? factDetail(panel.status, panel.detail) : panel.status}</div>`}
   ${(panel.lines ?? []).map((line) => html`<div>${line}</div>`)}
   ${powerButtonTemplate(uid, panel, dispatch)}
@@ -1374,7 +1374,9 @@ export class InventoryScreen {
   /** What a piece's switch and supply lines show, so a change to either redraws the screen. */
   private powerControlSignature(entity: BlockEntity): string {
     const panel = this.hooks.powerControl?.(entity);
-    return panel ? `${panel.label}|${panel.status ?? ''}|${panel.lines?.join('|') ?? ''}` : '';
+    return [panel?.fire, panel]
+      .map((part) => (part ? `${part.label}|${part.status ?? ''}|${part.lines?.join('|') ?? ''}` : ''))
+      .join('|');
   }
 
   private cellTargetLost(): boolean {

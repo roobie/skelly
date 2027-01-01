@@ -258,7 +258,8 @@ const recipeRequirements = (recipe: RecipeDef): Requirement[] => {
     requires.push({ kind: 'station', stationId: recipe.workstation, requireService: true });
   }
   if (recipe.heat) {
-    requires.push({ kind: 'heat', level: recipe.heat.level });
+    // A process is heated by the firebox of the piece it is fired in, whatever else burns nearby.
+    requires.push({ kind: 'heat', level: recipe.heat.level, source: recipe.processor });
   }
   if (recipe.processor !== undefined) {
     requires.push({ kind: 'placed', type: recipe.processor }, { kind: 'firestarter' });

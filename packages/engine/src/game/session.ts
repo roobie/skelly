@@ -5342,6 +5342,14 @@ export const createSession = (options: SessionOptions) => {
         }
       }
     },
+    /**
+     * Debug time travel. No tick runs on the way, so what stands is settled here, before a panel or hint reads a fire
+     * or a batch as it was before the jump.
+     */
+    jumpToCalendarGameSeconds: (calendarSeconds: number): void => {
+      sim.setDebugCalendarTime(calendarSeconds);
+      inventory.settleStanding();
+    },
     /** Isolated plain-data copy of everything a save keeps. */
     snapshot: ({ worldId, characterId }: SessionSnapshotIds): Readonly<SaveSnapshot> => {
       const { motion, driver } = vehicleMotion.snapshotState();

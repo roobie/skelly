@@ -205,7 +205,7 @@ interface Envelope {
 }
 
 const MAGIC = 'SKELLY_SAVE';
-export const SAVE_SCHEMA_VERSION = 125;
+export const SAVE_SCHEMA_VERSION = 126;
 export const DEFAULT_MAX_PAYLOAD_BYTES = 50 * 1024 * 1024;
 const ID = /^[a-z0-9_]+$/;
 const HASH = /^[0-9a-f]{64}$/;
@@ -792,7 +792,12 @@ const blockEntitySchema = obj({
   charging: opt(obj({ batteryUid: positiveInt, atGameMilliseconds: nonNegativeInt })),
   fire: opt(obj({ lit: bool, remainingGameMilliseconds: positiveInt, atGameMilliseconds: nonNegativeInt })),
   process: opt(
-    obj({ recipe: str({ id: true }), doneAtGameMilliseconds: positiveInt, inputs: arr(lazy(() => itemSchema)) }),
+    obj({
+      recipe: str({ id: true }),
+      doneAtGameMilliseconds: opt(positiveInt),
+      leftGameMilliseconds: opt(positiveInt),
+      inputs: arr(lazy(() => itemSchema)),
+    }),
   ),
   turret: opt(
     obj({
