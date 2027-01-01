@@ -15,7 +15,7 @@ import {
   recordStreamedColumnChange,
   type SessionControls,
 } from '@skelly/engine/session';
-import { realSeconds as realDuration } from '@skelly/engine/sim';
+import { offSide, realSeconds as realDuration } from '@skelly/engine/sim';
 import { makeScale, type SolidAt, type Vec3, World } from '@skelly/engine/world';
 import { describe, expect, it } from 'vitest';
 import { stackActorFigureFiles } from './baseContentFiles.ts';
@@ -501,6 +501,19 @@ describe('climbing a ledge', () => {
     lookFreely();
     advance();
     expect(session.climbHint()).toBeUndefined();
+  });
+
+  it('asks for a free hand once one is full, but not while the hands are at a job', () => {
+    const { session, advance } = makeRuntime();
+    const shards = session.inventory.create('glass_shards');
+    session.inventory.add(shards, { kind: 'pile', pos: [0, 1, 0] });
+    expect(session.queue.enqueue(shards, { kind: 'hand', side: offSide(session.character) }).ok).toBe(true);
+    expect(session.queue.busy).toBe(true);
+    expect(session.climbHint()).toBeUndefined();
+    session.sim.scheduler.advance(session.queue.remaining + 0.5);
+    advance();
+    expect(session.queue.busy).toBe(false);
+    expect(session.climbHint()).toBe(actionText(registry).climb.refused.noHand);
   });
 
   it('withdraws what it offered once the surroundings change', () => {
