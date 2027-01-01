@@ -7,6 +7,7 @@ export default packManifest({
   content: [
     'structures-furniture',
     'charcoal-kiln',
+    'brick-kiln',
     'structures-fixtures',
     'structures-items',
     'structures-sounds',

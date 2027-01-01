@@ -59,7 +59,7 @@
       },
       "id": "brick",
       "material": "masonry",
-      "name": "Brick",
+      "name": "Brick masonry",
       "pattern": "brick",
       "solid": true,
       "weatherable": true

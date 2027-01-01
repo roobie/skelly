@@ -1,0 +1,24 @@
+{
+  "items": [
+    {
+      "buoyancy": "mineral",
+      "category": "misc",
+      "id": "clay_jar",
+      "name": "Clay jar",
+      "size": [2, 2],
+      "vessel": {
+        "accepts": ["water"],
+        "capacityMicrolitres": 1000000,
+        "initialContents": {
+          "kind": "empty"
+        },
+        "pour": {
+          "incrementMicrolitres": 100000,
+          "microlitresPerSimSecond": 500000
+        }
+      },
+      "weight": 800,
+      "workInProgress": false
+    }
+  ]
+}

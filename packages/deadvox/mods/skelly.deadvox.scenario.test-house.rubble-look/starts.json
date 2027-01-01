@@ -74,8 +74,8 @@
             "parent": "jeans",
             "pocket": 0
           },
-          "id": "scrap_1",
-          "item": "scrap_steel"
+          "id": "brick",
+          "item": "fired_brick"
         },
         {
           "destination": {
@@ -83,8 +83,8 @@
             "parent": "jeans",
             "pocket": 1
           },
-          "id": "scrap_2",
-          "item": "scrap_steel"
+          "id": "mortar",
+          "item": "clay_mortar"
         }
       ],
       "recipes": [
@@ -92,7 +92,6 @@
         "candle",
         "repair_kit",
         "repair_crowbar",
-        "repair_brick",
         "repair_planks",
         "door_bar",
         "build_sawhorse",
@@ -187,7 +186,6 @@
           "candle",
           "repair_kit",
           "repair_crowbar",
-          "repair_brick",
           "repair_planks",
           "door_bar",
           "build_sawhorse",

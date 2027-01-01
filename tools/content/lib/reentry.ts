@@ -87,7 +87,6 @@ export const reentry: Reentry = {
     'candle',
     'repair_kit',
     'repair_crowbar',
-    'repair_brick',
     'repair_planks',
     'door_bar',
     'build_sawhorse',

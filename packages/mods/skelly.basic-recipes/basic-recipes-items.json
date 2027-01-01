@@ -808,43 +808,6 @@
         [
           {
             "count": 1,
-            "item": "scrap_steel"
-          }
-        ]
-      ],
-      "coreStage": 1,
-      "id": "repair_brick",
-      "kind": "repair",
-      "qualities": {
-        "repairing": 1
-      },
-      "repair": {
-        "amount": 60,
-        "block": "brick",
-        "perSkill": 30,
-        "skill": "crafting"
-      },
-      "result": {
-        "count": 1,
-        "item": "scrap_steel"
-      },
-      "searchTerms": [],
-      "skillUnlock": {
-        "level": 0,
-        "skill": "crafting"
-      },
-      "skills": {
-        "crafting": 0
-      },
-      "tags": ["metal"],
-      "timeGameMinutes": 20
-    },
-    {
-      "category": "repair_structures",
-      "components": [
-        [
-          {
-            "count": 1,
             "item": "wooden_plank"
           }
         ]

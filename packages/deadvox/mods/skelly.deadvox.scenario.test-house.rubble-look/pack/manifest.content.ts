@@ -11,6 +11,7 @@ export default packManifest({
     'skelly.building-blocks',
     'skelly.deadvox.scenario.debug',
     'skelly.deadvox.scenario.test-house',
+    'skelly.masonry',
     'skelly.natural-world',
   ]),
 });

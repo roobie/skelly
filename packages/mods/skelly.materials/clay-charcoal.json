@@ -23,6 +23,26 @@
       "stack": 6,
       "weight": 1000,
       "workInProgress": false
+    },
+    {
+      "buoyancy": "mineral",
+      "category": "material",
+      "id": "clay_mortar",
+      "name": "Clay mortar",
+      "size": [1, 1],
+      "stack": 6,
+      "weight": 600,
+      "workInProgress": false
+    },
+    {
+      "buoyancy": "mineral",
+      "category": "material",
+      "id": "fired_brick",
+      "name": "Fired brick",
+      "size": [2, 1],
+      "stack": 4,
+      "weight": 900,
+      "workInProgress": false
     }
   ]
 }

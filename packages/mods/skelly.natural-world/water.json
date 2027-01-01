@@ -1,0 +1,9 @@
+{
+  "liquids": [
+    {
+      "densityGramsPerMillilitre": 1,
+      "id": "water",
+      "name": "Water"
+    }
+  ]
+}

@@ -1,0 +1,137 @@
+{
+  "furniture": [
+    {
+      "breach": {
+        "durability": 60,
+        "minimumStrength": 3.5
+      },
+      "color": "#a86b49",
+      "container": {
+        "pockets": [
+          {
+            "grid": [4, 2],
+            "handlingSimSeconds": 1,
+            "name": "Chamber"
+          },
+          {
+            "grid": [8, 6],
+            "handlingSimSeconds": 1,
+            "name": "Firebox"
+          }
+        ]
+      },
+      "heatSource": {
+        "fuels": ["wood", "charcoal"],
+        "level": 2,
+        "pocket": 1
+      },
+      "id": "brick_kiln",
+      "massKg": 9.12,
+      "material": "stone",
+      "moveSounds": {
+        "drag": "furniture_drag",
+        "lift": "furniture_scrape"
+      },
+      "name": "Brick kiln",
+      "processor": {
+        "pocket": 0
+      },
+      "shape": [
+        {
+          "color": "#77726a",
+          "position": [0, 0, 0],
+          "size": [0.45, 0.36, 0.45]
+        },
+        {
+          "color": "#8a857c",
+          "position": [1.55, 0, 0],
+          "size": [0.45, 0.36, 0.45]
+        },
+        {
+          "color": "#77726a",
+          "position": [0, 0, 0.52],
+          "size": [0.45, 0.36, 0.45]
+        },
+        {
+          "color": "#8a857c",
+          "position": [1.55, 0, 0.52],
+          "size": [0.45, 0.36, 0.45]
+        },
+        {
+          "color": "#77726a",
+          "position": [0, 0, 1.04],
+          "size": [0.45, 0.36, 0.45]
+        },
+        {
+          "color": "#8a857c",
+          "position": [1.55, 0, 1.04],
+          "size": [0.45, 0.36, 0.45]
+        },
+        {
+          "color": "#77726a",
+          "position": [0, 0, 1.55],
+          "size": [0.45, 0.36, 0.45]
+        },
+        {
+          "color": "#8a857c",
+          "position": [0.52, 0, 1.55],
+          "size": [0.45, 0.36, 0.45]
+        },
+        {
+          "color": "#77726a",
+          "position": [1.03, 0, 1.55],
+          "size": [0.45, 0.36, 0.45]
+        },
+        {
+          "color": "#8a857c",
+          "position": [1.55, 0, 1.55],
+          "size": [0.45, 0.36, 0.45]
+        },
+        {
+          "position": [0.15, 0, 0.15],
+          "size": [1.7, 2.3, 1.7]
+        },
+        {
+          "color": "#6e4632",
+          "position": [0.1, 0.36, 0.1],
+          "size": [1.8, 0.4, 1.8]
+        },
+        {
+          "color": "#17191a",
+          "position": [0.55, 0.05, 0.05],
+          "size": [0.9, 0.55, 0.12]
+        },
+        {
+          "color": "#17191a",
+          "position": [0.45, 1.15, 0.08],
+          "size": [1.1, 0.8, 0.1]
+        },
+        {
+          "position": [0.7, 2.3, 0.7],
+          "size": [0.6, 0.55, 0.6]
+        },
+        {
+          "color": "#17191a",
+          "position": [0.85, 2.85, 0.85],
+          "size": [0.3, 0.1, 0.3]
+        }
+      ],
+      "size": [2, 3, 2],
+      "solidFill": 0.01,
+      "takeApart": {
+        "yield": {
+          "skill": "crafting",
+          "timeGameMinutes": 10,
+          "yields": [
+            {
+              "count": 8,
+              "fractions": [0.5, 0.6, 0.7, 0.8, 0.9, 1],
+              "item": "rubble_stone",
+              "rounding": "floor"
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

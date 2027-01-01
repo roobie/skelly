@@ -11,6 +11,10 @@
     },
     {
       "kind": "content",
+      "path": "brick-kiln.json"
+    },
+    {
+      "kind": "content",
       "path": "structures-fixtures.json"
     },
     {

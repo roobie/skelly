@@ -1325,6 +1325,10 @@
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.holdout/industrial-estate.json"
     },
     {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.holdout/masonry.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.holdout/masonry.json"
+    },
+    {
       "source": "packages/deadvox/mods/skelly.deadvox.scenario.holdout/pack/manifest.content.ts",
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.holdout/pack/manifest.json"
     },
@@ -3353,6 +3357,10 @@
       "output": "packages/mods/skelly.containers/assets/manifest.json"
     },
     {
+      "source": "packages/mods/skelly.containers/clay-jar.content.ts",
+      "output": "packages/mods/skelly.containers/clay-jar.json"
+    },
+    {
       "source": "packages/mods/skelly.containers/containers-items.jsonnet",
       "output": "packages/mods/skelly.containers/containers-items.json"
     },
@@ -3733,6 +3741,14 @@
       "output": "packages/mods/skelly.manufactured-blocks/pack/manifest.json"
     },
     {
+      "source": "packages/mods/skelly.masonry/masonry-repair.content.ts",
+      "output": "packages/mods/skelly.masonry/masonry-repair.json"
+    },
+    {
+      "source": "packages/mods/skelly.masonry/pack/manifest.content.ts",
+      "output": "packages/mods/skelly.masonry/pack/manifest.json"
+    },
+    {
       "source": "packages/mods/skelly.materials/assets/manifest.content.ts",
       "output": "packages/mods/skelly.materials/assets/manifest.json"
     },
@@ -3845,6 +3861,10 @@
       "output": "packages/mods/skelly.natural-world/vegetation.json"
     },
     {
+      "source": "packages/mods/skelly.natural-world/water.content.ts",
+      "output": "packages/mods/skelly.natural-world/water.json"
+    },
+    {
       "source": "packages/mods/skelly.packaged-foods/pack/manifest.content.ts",
       "output": "packages/mods/skelly.packaged-foods/pack/manifest.json"
     },
@@ -3903,6 +3923,10 @@
     {
       "source": "packages/mods/skelly.structures/assets/manifest.content.ts",
       "output": "packages/mods/skelly.structures/assets/manifest.json"
+    },
+    {
+      "source": "packages/mods/skelly.structures/brick-kiln.content.ts",
+      "output": "packages/mods/skelly.structures/brick-kiln.json"
     },
     {
       "source": "packages/mods/skelly.structures/charcoal-kiln.content.ts",

@@ -15,6 +15,10 @@
     },
     {
       "kind": "content",
+      "path": "water.json"
+    },
+    {
+      "kind": "content",
       "path": "vegetation.json"
     },
     {

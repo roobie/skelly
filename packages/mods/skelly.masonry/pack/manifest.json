@@ -1,0 +1,14 @@
+{
+  "dependencies": ["skelly.building-blocks", "skelly.crafting", "skelly.materials"],
+  "files": [
+    {
+      "kind": "content",
+      "path": "masonry-repair.json"
+    }
+  ],
+  "id": "skelly.masonry",
+  "overrides": [],
+  "product": false,
+  "tier": "theme",
+  "version": "1"
+}

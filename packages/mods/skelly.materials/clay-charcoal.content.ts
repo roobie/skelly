@@ -23,5 +23,23 @@ export default itemPack({
       stack: 6,
       fuel: { kind: 'charcoal', burnTimeGameMinutes: 60 },
     },
+    {
+      id: 'clay_mortar',
+      name: 'Clay mortar',
+      category: 'material',
+      buoyancy: 'mineral',
+      weight: 600,
+      size: [1, 1],
+      stack: 6,
+    },
+    {
+      id: 'fired_brick',
+      name: 'Fired brick',
+      category: 'material',
+      buoyancy: 'mineral',
+      weight: 900,
+      size: [2, 1],
+      stack: 4,
+    },
   ],
 });
