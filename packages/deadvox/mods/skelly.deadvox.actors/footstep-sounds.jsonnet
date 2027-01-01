@@ -10,7 +10,7 @@ local rows(family, blocksBySound) = [
   footstepSounds: rows('shambler', {
     shambler_step_grass: ['grass', 'rock_grass'],
     shambler_step_heather: ['heather', 'rock_heather'],
-    shambler_step_wet_mud: ['mud'],
+    shambler_step_wet_mud: ['mud', 'clay_bank'],
     shambler_step_leaves: ['textile_rubble', 'fabric', 'carpet', 'leaves', 'leaf_litter', 'tall_grass'],
     // Wading borrows the mud event until the wading round gives water a sound of its own.
     shambler_step_mud: ['soil_rubble', 'dirt', 'water'],

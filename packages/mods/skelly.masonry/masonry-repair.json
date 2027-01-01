@@ -1,0 +1,45 @@
+{
+  "recipes": [
+    {
+      "category": "repair_structures",
+      "components": [
+        [
+          {
+            "count": 1,
+            "item": "fired_brick"
+          }
+        ],
+        [
+          {
+            "count": 1,
+            "item": "clay_mortar"
+          }
+        ]
+      ],
+      "coreStage": 1,
+      "id": "repair_brick",
+      "kind": "repair",
+      "qualities": {},
+      "repair": {
+        "amount": 60,
+        "block": "brick",
+        "perSkill": 30,
+        "skill": "crafting"
+      },
+      "result": {
+        "count": 1,
+        "item": "fired_brick"
+      },
+      "searchTerms": ["repair", "wall", "brickwork"],
+      "skillUnlock": {
+        "level": 0,
+        "skill": "crafting"
+      },
+      "skills": {
+        "crafting": 0
+      },
+      "tags": ["masonry"],
+      "timeGameMinutes": 20
+    }
+  ]
+}

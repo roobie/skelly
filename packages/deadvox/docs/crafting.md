@@ -58,6 +58,8 @@ Reading a recipe book progresses only while its page is open. Closing the page p
 
 Admission rejects any repeatable chain of solid-stock crafting, unpacking, disassembly, salvage, boarding removal or world destruction that returns net material gain, using exact rational conservation over solid transformations rather than single-recipe heuristics; recipes with liquid-only requirements and liquid alternatives within mixed groups stay outside the solid-stock solver, while crafting itself plans liquid draws and solid stock in exact integers so rounding cannot silently lose or mint stock. See `packages/engine/src/core/materialCycles.ts`, `materialCycle`; `packages/engine/src/core/content.ts`, `checkMaterialCycles`; and `packages/engine/src/core/crafting.ts`, `planCraft`.
 
+Charcoal is compact fuel and never free fuel: it is handier to carry than the wood it came from, so every recipe that makes it loses both mass and burn time over everything it takes, on each alternative. Only a recipe may give it, since salvage or rubble says nothing of what it was made from, and a charge whose mass or burn time can't be added up is refused. See `packages/engine/src/core/content.ts`, `checkCharcoalConversion`.
+
 Authoring validation enforces three additional safety policies across every reversible family:
 
 - **Replenishable resets are rejected even in lossy exchanges.** Returning a consumed replenishable input—such as a battery, fuel-bearing vessel, igniter, burning light, perishable item or item with factory-fitted children—lets the player trade cheap common scrap to mint fresh charge, fuel, burn time, fill or freshness instead of refuelling, recharging or preserving stock.
@@ -76,7 +78,7 @@ Scheduler batching must not make ongoing repair appear stuck. The arc may accoun
 
 Appliance behavior comes from components, not ids: containers own pockets, controls issue commands, workstations provide qualities, processes run without the player, and power joins the electricity graph. A process catches up when its chunk loads. Settle state at every rate change before applying the new rate; inside the block around the player, test catch-up against ordinary ticking, including a mid-run rate change; beyond it, test that the coarse result is deterministic (`docs/decisions/0008-deterministic-world.md`, "Decision"). Appliance controls, processes and power are Slice 5 work.
 
-Cooking uses a lit station for recipes that require heat. Losing it stops the player craft; an appliance-owned process does not occupy hands or require compression.
+A recipe that requires heat is paused when its fire goes out (`docs/heat.md`, "Heat for recipes"). An appliance-owned process does not occupy hands or require compression.
 
 ## Reachability and tests
 

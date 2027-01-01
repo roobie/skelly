@@ -22,7 +22,7 @@ import { POWER_UNITS, unitCount } from '../powerContent.ts';
 import { shapeBlocks } from '../shapeSolid.ts';
 import { BlowSoundsSchema } from './blowSounds.ts';
 import { capabilitySelection } from './capability.ts';
-import { ContainerSchema, ReadableSchema, RecoveryWorkSchema } from './items.ts';
+import { ContainerSchema, FuelKindSchema, ReadableSchema, RecoveryWorkSchema } from './items.ts';
 import { PowerInstrumentsSchema } from './powerInstruments.ts';
 import { PowerSocketSchema, socketCorners } from './powerSockets.ts';
 import {
@@ -498,6 +498,20 @@ export const FurnitureSchema = pipe(
             /** Blocks from the centre of the piece's origin cell, in its own axes; absent, it shines from that centre. */
             offset: optional(tuple([FiniteBlocks, FiniteBlocks, FiniteBlocks])),
           }),
+        ),
+      }),
+    ),
+    /** A place a batch is fired and left to finish: `pocket` is the chamber that holds its charge and then its output. */
+    processor: optional(strictObject({ pocket: pipe(number(), safeInteger(), minValue(0)) })),
+    /** A place a fire burns: `level` says how hot, and `pocket` is the firebox that holds its fuel. */
+    heatSource: optional(
+      strictObject({
+        level: pipe(number(), safeInteger(), minValue(1, 'must be at least 1')),
+        pocket: pipe(number(), safeInteger(), minValue(0)),
+        fuels: pipe(
+          array(FuelKindSchema),
+          nonEmpty('a heat source takes at least one kind of fuel'),
+          check((fuels) => new Set(fuels).size === fuels.length, 'name each fuel kind once'),
         ),
       }),
     ),

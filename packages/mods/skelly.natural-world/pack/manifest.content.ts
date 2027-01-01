@@ -7,6 +7,8 @@ export default packManifest({
   content: [
     'block-materials',
     'natural-blocks',
+    'clay-bank',
+    'water',
     'vegetation',
     'furniture-materials',
     'natural-sounds',

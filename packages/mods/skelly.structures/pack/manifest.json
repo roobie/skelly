@@ -7,6 +7,14 @@
     },
     {
       "kind": "content",
+      "path": "charcoal-kiln.json"
+    },
+    {
+      "kind": "content",
+      "path": "brick-kiln.json"
+    },
+    {
+      "kind": "content",
       "path": "structures-fixtures.json"
     },
     {

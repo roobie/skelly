@@ -20,6 +20,7 @@ import { resolveSpawnTime, type SpawnTimeWindow } from './clock.ts';
 import { compareCodeUnits } from './codeUnitOrder.ts';
 import { composedSiteIssues } from './composeLayout.ts';
 import { CONSUMABLE_SLOT, chargerCells } from './consumable.ts';
+import { profileSurfaces } from './coverMix.ts';
 import { checkDamageKinds } from './damageContent.ts';
 import { maxAttainableToolLevels, maxRecoveryOutputs } from './disassembly.ts';
 import { checkDropSounds } from './dropSounds.ts';
@@ -30,6 +31,7 @@ import { BLOCK_FOOTSTEP_FAMILY, footstepEventForBlock } from './footsteps.ts';
 import { liftableFurniture } from './furnitureMove.ts';
 import { FUSED_MASS_FIGURE_SEED, fusedMassCollisionEnvelope } from './fusedMassFigure.ts';
 import { guidanceIssues } from './guidance.ts';
+import { burnGameMilliseconds, fitsFirebox } from './heat.ts';
 import { admitsType, holderRefusal } from './holders.ts';
 import {
   housingBlueprint,
@@ -53,6 +55,7 @@ import {
   createFittedItemIndex,
   type FittedItemIndex,
   indexedComesWithComponentFitted,
+  indexedDefaultFittedEntries,
   indexedFittedDistinctCount,
   indexedItemFittedSignature,
   indexedModelComponentFitted,
@@ -83,9 +86,11 @@ import {
 } from './materialCycles.ts';
 import { modelBodyMassKg } from './modelMass.ts';
 import { parkedVehicleIssues } from './parkedVehicles.ts';
+import { fitsOnePile } from './pileBound.ts';
 import { templateStockIssues } from './placementLoot.ts';
 import { POWER_UNITS, type PowerDeviceDef } from './powerContent.ts';
 import { powerInstrumentIssues } from './powerInstruments.ts';
+import { chamberTakes, chargeOfRecipe, inertMaterial, processDurationMs } from './processRules.ts';
 import { RegistryReadMemo } from './registryReads.ts';
 import { reversibleFamilyIssues } from './reversibleFamilies.ts';
 import { blockTransitions, rubbleBlockIds } from './rubble.ts';
@@ -879,6 +884,34 @@ const checkItemConsumable = (item: ItemDef, registry: Registry, report: Report) 
     !Number.isSafeInteger(item.consumable.capacity * item.consumable.rechargeable.microjoulesPerCharge)
   ) {
     report('items', item.id, '.consumable', 'rechargeable capacity must be a safe integer number of microjoules');
+  }
+};
+
+const checkItemFuel = (item: ItemDef, report: Report) => {
+  if (!item.fuel) {
+    return;
+  }
+  const burn = burnGameMilliseconds(item.fuel.burnTimeGameMinutes);
+  if (burn === 0 || !Number.isSafeInteger(burn * itemStackLimit(item))) {
+    report('items', item.id, '.fuel.burnTimeGameMinutes', 'must be a safe whole number of game milliseconds');
+  }
+};
+
+/** Its firebox exists, and something it takes fits in it. */
+const checkFurnitureHeat = (registry: Registry, furniture: FurnitureDef, report: Report) => {
+  const source = furniture.heatSource;
+  if (!source) {
+    return;
+  }
+  if (furniture.door) {
+    report('furniture', furniture.id, '.heatSource', 'a door is not a heat source');
+  }
+  if (!furniture.container?.pockets[source.pocket]?.grid) {
+    report('furniture', furniture.id, '.heatSource.pocket', 'must name a grid pocket of this furniture');
+    return;
+  }
+  if (![...registry.items.values()].some((item) => fitsFirebox(registry, furniture, item))) {
+    report('furniture', furniture.id, '.heatSource.fuels', 'no fuel of these kinds fits the firebox');
   }
 };
 
@@ -2353,6 +2386,7 @@ const checkItems = (registry: Registry, report: Report): boolean => {
     checkFuelTank(item, report);
     checkItemConsumable(item, registry, report);
     checkItemLight(item, hasIgniter, registry, report);
+    checkItemFuel(item, report);
     checkItemLightModel(item, registry, report);
     checkItemFaceMount(item, registry, report);
     checkItemHeldDisplay(item, registry, report);
@@ -2791,6 +2825,8 @@ const checkFurniture = (registry: Registry, report: Report) => {
       report('furniture', furniture.id, '.massKg', 'liftable furniture needs an estimated mass');
     }
     checkFurniturePower(registry, furniture, report);
+    checkFurnitureHeat(registry, furniture, report);
+    checkFurnitureProcessor(furniture, report);
     if (furniture.container) {
       checkContainerWidth({ section: 'furniture', id: furniture.id, container: furniture.container, registry, report });
       checkSlotPockets({ section: 'furniture', id: furniture.id, container: furniture.container, registry, report });
@@ -3638,6 +3674,173 @@ const checkRepairDestination = (registry: Registry, recipe: RecipeDef, report: R
   }
 };
 
+/**
+ * A processor that runs on its own firebox has that pocket beside the chamber. Both are named, for the player to tell
+ * them apart, and the container sets no limit over both, so fuel never takes the room or weight the chamber needs.
+ */
+const checkFedProcessor = (furniture: FurnitureDef, report: Report) => {
+  const { processor, heatSource, container } = furniture;
+  if (heatSource!.pocket === processor!.pocket) {
+    report('furniture', furniture.id, '.heatSource.pocket', 'the firebox and the chamber are different pockets');
+  }
+  if (container?.pockets.some((pocket) => pocket.name === undefined)) {
+    report('furniture', furniture.id, '.container.pockets', 'a fed processor names its chamber and its firebox');
+  }
+  for (const limit of ['accepts', 'maxCount', 'maxMassGrams', 'maxVolumeCm3'] as const) {
+    if (container?.[limit] !== undefined) {
+      report('furniture', furniture.id, `.container.${limit}`, 'a fed processor sets no limit over both its pockets');
+    }
+  }
+};
+
+/** A chamber is a grid of its own: nothing else in the piece takes a share of what it can hold. */
+const checkFurnitureProcessor = (furniture: FurnitureDef, report: Report) => {
+  const { processor, heatSource, container } = furniture;
+  if (!processor) {
+    return;
+  }
+  const path = '.processor';
+  if (furniture.door || furniture.charger || furniture.coldFoodRate || furniture.power) {
+    report('furniture', furniture.id, path, 'a processor has no other role over its contents or power');
+  }
+  const pocket = container?.pockets[processor.pocket];
+  if (
+    container?.pockets.length !== (heatSource ? 2 : 1) ||
+    !pocket?.grid ||
+    pocket.slot !== undefined ||
+    pocket.layout === 'pile' ||
+    container.stockpile
+  ) {
+    report(
+      'furniture',
+      furniture.id,
+      `${path}.pocket`,
+      'must name an ordinary grid that stockpiles nothing, with no pocket beside it but a firebox',
+    );
+  }
+  if (heatSource) {
+    checkFedProcessor(furniture, report);
+  }
+};
+
+/** A fed processor's recipe asks its firebox for heat it reaches; a self-burning one's asks for none. */
+const checkProcessHeat = (furniture: FurnitureDef, recipe: RecipeDef, report: Report): void => {
+  const level = furniture.heatSource?.level;
+  const asked = recipe.heat?.level;
+  if (level === undefined ? asked !== undefined : asked === undefined || asked > level) {
+    const why = level === undefined ? 'this processor burns its own charge' : `must ask for heat of at most ${level}`;
+    report('recipes', recipe.id, '.heat', why);
+  }
+};
+
+/** What a process recipe can't have, being fired in a piece and left alone. */
+const PROCESS_FORBIDS = [
+  'repair',
+  'activation',
+  'placementReviewOrder',
+  'facingBlocks',
+  'consumeFitted',
+  'workstation',
+] as const;
+
+const checkProcessCharge = (registry: Registry, recipe: RecipeDef, report: Report): boolean => {
+  const types = new Set<string>();
+  let sound = recipe.components.length > 0;
+  if (!sound) {
+    report('recipes', recipe.id, '.components', 'a process takes a charge');
+  }
+  recipe.components.forEach((group, g) => {
+    const path = `.components[${g}]`;
+    const [part] = group;
+    if (group.length !== 1 || !part || !('item' in part)) {
+      sound = false;
+      report('recipes', recipe.id, path, 'a process takes one item and count here, with no alternative or liquid');
+      return;
+    }
+    const def = registry.items.get(part.item);
+    if (types.has(part.item) || (def && !inertMaterial(registry, def))) {
+      sound = false;
+      const why = types.has(part.item) ? 'is named twice' : 'is not inert material';
+      report('recipes', recipe.id, `${path}[0].item`, `charge "${part.item}" ${why}`);
+    }
+    types.add(part.item);
+    sound &&= def !== undefined;
+  });
+  return sound;
+};
+
+/** What a process may not ask for or make: it is left alone, and its output waits without changing. */
+const checkProcessTerms = (registry: Registry, recipe: RecipeDef, report: Report): void => {
+  for (const field of PROCESS_FORBIDS) {
+    if (recipe[field] !== undefined && recipe[field] !== null) {
+      report('recipes', recipe.id, `.${field}`, 'a process takes no such field');
+    }
+  }
+  if (Object.keys(recipe.qualities).length > 0) {
+    report('recipes', recipe.id, '.qualities', 'a process is left alone, so no tool works it');
+  }
+  const duration = processDurationMs(recipe);
+  if (!(duration > 0 && Number.isSafeInteger(duration))) {
+    report('recipes', recipe.id, '.timeGameMinutes', 'must be a safe whole number of game milliseconds');
+  }
+  if (!('item' in recipe.result)) {
+    report('recipes', recipe.id, '.result', 'a process makes items');
+    return;
+  }
+  const output = registry.items.get(recipe.result.item);
+  if (output && !inertMaterial(registry, output)) {
+    report('recipes', recipe.id, '.result.item', 'a process makes only material that stays as it is');
+  }
+};
+
+const checkProcessRecipe = (registry: Registry, recipe: RecipeDef, report: Report): void => {
+  if (recipe.kind !== 'process') {
+    if (recipe.processor !== undefined) {
+      report('recipes', recipe.id, '.processor', 'only a process names a processor');
+    }
+    return;
+  }
+  checkProcessTerms(registry, recipe, report);
+  const charged = checkProcessCharge(registry, recipe, report);
+  const furniture = recipe.processor === undefined ? undefined : registry.furniture.get(recipe.processor);
+  if (!furniture?.processor) {
+    report('recipes', recipe.id, '.processor', 'a process names a furniture that is a processor');
+    return;
+  }
+  checkProcessHeat(furniture, recipe, report);
+  if (charged && !chamberTakes(registry, furniture, chargeOfRecipe(recipe))) {
+    report('recipes', recipe.id, '.components', 'the charge does not fit the empty chamber');
+  }
+  const made = 'item' in recipe.result ? recipe.result : undefined;
+  const output = made && registry.items.get(made.item);
+  // Only an inert result is safe to make here: others need a world, or a job inside them.
+  if (
+    made &&
+    output &&
+    inertMaterial(registry, output) &&
+    !chamberTakes(registry, furniture, [[made.item, made.count]])
+  ) {
+    report('recipes', recipe.id, '.result', 'the output does not fit the empty chamber');
+  }
+};
+
+/** A chamber's contents name the recipe to fire, so no two of one processor's recipes take the same charge. */
+const checkProcessCharges = (registry: Registry, report: Report): void => {
+  const taken = new Map<string, string>();
+  for (const recipe of registry.recipes.values()) {
+    if (recipe.kind !== 'process') {
+      continue;
+    }
+    const key = JSON.stringify([recipe.processor, [...chargeOfRecipe(recipe)].sort()]);
+    const other = taken.get(key);
+    if (other === undefined) {
+      taken.set(key, recipe.id);
+    } else {
+      report('recipes', recipe.id, '.components', `the same charge as "${other}" in the same processor`);
+    }
+  }
+};
+
 const checkRecipeRepair = (registry: Registry, recipe: RecipeDef, report: Report): void => {
   if (recipe.activation && (recipe.kind !== 'repair' || recipe.components.length > 0)) {
     report('recipes', recipe.id, '.activation', 'held sharpening needs a repair effect and no components');
@@ -3714,12 +3917,15 @@ const checkRecipe = ({
   recipe,
   qualities,
   workstations,
+  buildable,
   report,
 }: {
   registry: Registry;
   recipe: RecipeDef;
   qualities: ReadonlySet<string>;
   workstations: ReadonlySet<string>;
+  /** Whether items can be made to check what they take up. */
+  buildable: boolean;
   report: Report;
 }) => {
   const checkItem = (id: string, path: string) => {
@@ -3737,6 +3943,9 @@ const checkRecipe = ({
   });
   checkRecipeResult(registry, recipe, report);
   checkRecipeRepair(registry, recipe, report);
+  if (buildable) {
+    checkProcessRecipe(registry, recipe, report);
+  }
   recipe.components.forEach((group, g) => {
     group.forEach((component, c) => {
       if ('item' in component) {
@@ -10894,6 +11103,141 @@ const checkMaterialCycles = (registry: Registry, report: Report, fittedIndex: Fi
   );
 };
 
+interface FuelTotal {
+  readonly grams: number;
+  readonly burnGameMs: number;
+}
+
+/** One of an item as fuel, or undefined where its mass or burn time can't be worked out. */
+const fuelUnit = (registry: Registry, itemId: string): FuelTotal | undefined => {
+  const fuel = registry.items.get(itemId)?.fuel;
+  const grams = safeItemTypeWeightGrams(registry, itemId);
+  return fuel && grams !== undefined && Number.isFinite(grams)
+    ? { grams, burnGameMs: burnGameMilliseconds(fuel.burnTimeGameMinutes) }
+    : undefined;
+};
+
+const fuelStack = (registry: Registry, itemId: string, count: number): FuelTotal | undefined => {
+  const unit = fuelUnit(registry, itemId);
+  return unit && { grams: unit.grams * count, burnGameMs: unit.burnGameMs * count };
+};
+
+/** The least this component group can put in, mass and burn time each at its leanest alternative. */
+const leanestPart = (registry: Registry, group: RecipeDef['components'][number]): FuelTotal | undefined => {
+  let grams = Number.POSITIVE_INFINITY;
+  let burnGameMs = Number.POSITIVE_INFINITY;
+  for (const part of group) {
+    const stack = 'item' in part ? fuelStack(registry, part.item, part.count) : undefined;
+    // Each alternative must add up: a minimum would hide an unsafe one behind a safe smaller one.
+    if (!(stack && Number.isFinite(stack.grams) && Number.isSafeInteger(stack.burnGameMs))) {
+      return undefined;
+    }
+    grams = Math.min(grams, stack.grams);
+    burnGameMs = Math.min(burnGameMs, stack.burnGameMs);
+  }
+  return { grams, burnGameMs };
+};
+
+const leanestCharge = (registry: Registry, recipe: RecipeDef): FuelTotal | undefined => {
+  let grams = 0;
+  let burnGameMs = 0;
+  for (const group of recipe.components) {
+    const part = leanestPart(registry, group);
+    if (!part) {
+      return undefined;
+    }
+    grams += part.grams;
+    burnGameMs += part.burnGameMs;
+  }
+  return Number.isFinite(grams) && Number.isSafeInteger(burnGameMs) ? { grams, burnGameMs } : undefined;
+};
+
+/** Rounding in summed part masses, which must not pass equal masses off as a loss. */
+const MASS_TOLERANCE = 1e-9;
+
+const checkCharcoalRecipe = (registry: Registry, recipe: RecipeDef, report: Report): void => {
+  if (!('item' in recipe.result)) {
+    return;
+  }
+  const made = fuelStack(registry, recipe.result.item, recipe.result.count);
+  const charge = leanestCharge(registry, recipe);
+  if (!(made && charge && Number.isSafeInteger(made.burnGameMs))) {
+    report('recipes', recipe.id, '.components', 'what makes charcoal takes only fuel whose mass and burn time add up');
+    return;
+  }
+  if (!(charge.grams - made.grams > MASS_TOLERANCE * charge.grams)) {
+    report('recipes', recipe.id, '.result', 'charcoal must weigh less than everything that went into it');
+  }
+  if (!(made.burnGameMs < charge.burnGameMs)) {
+    report('recipes', recipe.id, '.result', 'charcoal must burn for less time than everything that went into it');
+  }
+};
+
+/** Everything but a recipe that hands out items, with what it names. */
+const unweighedYields = (
+  registry: Registry,
+): readonly (readonly [Parameters<Report>[0], string, string, readonly { readonly item: string }[]])[] => [
+  ...[...registry.items.values()].flatMap((item) =>
+    itemSupplyOutputs(item).map(([path, output]) => ['items', item.id, path, [{ item: output }]] as const),
+  ),
+  ...[...registry.actors.values()].flatMap((actor) =>
+    Object.entries(actor.severedItems ?? {}).map(
+      ([bone, parts]) => ['actors', actor.id, `.severedItems.${bone}`, parts] as const,
+    ),
+  ),
+  ...[...registry.furniture.values()].flatMap((furniture) => [
+    ['furniture', furniture.id, '.takeApart.yield', furniture.takeApart?.yield?.yields ?? []] as const,
+    ['furniture', furniture.id, '.ruin.debris', furniture.ruin?.debris ?? []] as const,
+  ]),
+  ...[...registry.boardings.values()].map(
+    (boarding) => ['boardings', boarding.id, '.takeApart', boarding.takeApart?.yields ?? []] as const,
+  ),
+  ...registry.blocks.flatMap((block) => [
+    ['blocks', block.id, '.fallsTo', block.fallsTo && 'yields' in block.fallsTo ? block.fallsTo.yields : []] as const,
+    ['blocks', block.id, '.dig.outputs', block.dig?.outputs ?? []] as const,
+    ['blocks', block.id, '.fell', Object.values(block.fell?.shapes ?? {}).flatMap((shape) => shape.outputs)] as const,
+  ]),
+  ...[...registry.blockMaterials.values()].flatMap((material) => [
+    ['blockMaterials', material.id, '.rubble', material.rubble] as const,
+    [
+      'blockMaterials',
+      material.id,
+      '.fallsTo',
+      material.fallsTo && 'yields' in material.fallsTo ? material.fallsTo.yields : [],
+    ] as const,
+  ]),
+];
+
+/**
+ * Charcoal is compact fuel, never free fuel: every recipe that makes it loses both mass and burn time over all it
+ * takes, and nothing else hands it out, since nothing else says what it was made from.
+ */
+const checkCharcoalConversion = (registry: Registry, report: Report): void => {
+  const charcoal = new Set(
+    [...registry.items.values()].flatMap((item) => (item.fuel?.kind === 'charcoal' ? [item.id] : [])),
+  );
+  if (charcoal.size === 0) {
+    return;
+  }
+  for (const recipe of registry.recipes.values()) {
+    if (recipe.kind !== 'repair' && 'item' in recipe.result && charcoal.has(recipe.result.item)) {
+      checkCharcoalRecipe(registry, recipe, report);
+    }
+  }
+  for (const [section, id, path, yields] of unweighedYields(registry)) {
+    if (yields.some(({ item }) => charcoal.has(item))) {
+      report(section, id, path, 'only a recipe gives charcoal, so its mass and burn time can be checked');
+    }
+  }
+  // Whatever makes such an item makes its fitted charcoal too. Each link of a fitted chain is an item of its own.
+  const fitted = createFittedItemIndex(registry);
+  for (const item of registry.items.values()) {
+    if (indexedDefaultFittedEntries(fitted, item).some((entry) => charcoal.has(entry.item))) {
+      report('items', item.id, '', 'only a recipe gives charcoal, so no item comes with it fitted');
+    }
+  }
+};
+
 const checkRecipeCategories = (registry: Registry, report: Report): void => {
   const checked = new Set<string>();
   for (const category of registry.recipeCategories.values()) {
@@ -10932,8 +11276,10 @@ const checkRecipes = (registry: Registry, report: Report, skipMaterialCycles = f
     [...registry.furniture.values()].flatMap((furniture) => (furniture.workstation ? [furniture.workstation.id] : [])),
   );
   for (const recipe of registry.recipes.values()) {
-    checkRecipe({ registry, recipe, qualities, workstations, report });
+    checkRecipe({ registry, recipe, qualities, workstations, buildable: !skipMaterialCycles, report });
   }
+  checkProcessCharges(registry, report);
+  checkCharcoalConversion(registry, report);
 };
 
 const checkKeys = (registry: Registry, report: Report) => {
@@ -11579,6 +11925,21 @@ const checkBlockShape = (registry: Registry, block: BlockDef, report: Report): v
   }
 };
 
+/** A vessel dips into a surface that shows: a medium that neither stops the body nor sight, with nothing drawn in it. */
+const checkCollectsLiquid = (registry: Registry, block: BlockDef, report: Report): void => {
+  const liquid = block.collectsLiquid;
+  if (liquid === undefined) {
+    return;
+  }
+  const path = '.collectsLiquid';
+  if (!registry.liquids.has(liquid)) {
+    report('blocks', block.id, path, `no liquid "${liquid}"`);
+  }
+  if (!block.liquid || block.solid || (block.opaque ?? block.solid) || block.wireMesh || block.fencePosts) {
+    report('blocks', block.id, path, 'only a see-through, passable liquid medium with no other shape can be collected');
+  }
+};
+
 /** A ramp reaches past its chunk only as far as the mesher's border, so an edit dirties no more chunks than a cube does. */
 const checkRampLength = (block: BlockDef, report: Report): void => {
   const length = block.rampLength ?? 0;
@@ -11620,11 +11981,196 @@ const checkBlockBurnResult = (registry: Registry, block: BlockDef, report: Repor
   }
 };
 
+/** The blocks something in content can put into the world again once it is gone. */
+const remadeBlocks = (registry: Registry): ReadonlySet<string> =>
+  new Set([
+    ...[...registry.recipes.values()].flatMap((recipe) => ('block' in recipe.result ? placedBlockIds(recipe) : [])),
+    ...[...registry.blocks, ...registry.blockMaterials.values()].flatMap(({ fallsTo }) =>
+      fallsTo && 'block' in fallsTo ? [fallsTo.block] : [],
+    ),
+    ...registry.blocks.flatMap(({ burnsTo }) => (burnsTo ? [burnsTo] : [])),
+    ...[...registry.blockMaterials.values()].flatMap(({ flammability }) =>
+      flammability ? [flammability.burnsTo] : [],
+    ),
+  ]);
+
+/** A job pays its items where it ends, and a paper map is made only with the coverage of where it is found. */
+const PAPER_MAP_YIELD = 'a paper map is drawn for where it is found, so no job can give one';
+
+const checkFellOutputs = (
+  registry: Registry,
+  shapes: NonNullable<Registry['blocks'][number]['fell']>['shapes'],
+  issue: (path: string, message: string) => void,
+): void => {
+  for (const [shape, { outputs }] of Object.entries(shapes)) {
+    outputs.forEach(({ item }, index) => {
+      const path = `.shapes.${shape}.outputs[${index}].item`;
+      if (!registry.items.has(item)) {
+        issue(path, `no item "${item}"`);
+      }
+      if (registry.items.get(item)?.paperMap) {
+        issue(path, PAPER_MAP_YIELD);
+      }
+      if (outputs.findIndex((other) => other.item === item) !== index) {
+        issue(path, `"${item}" is listed twice`);
+      }
+    });
+  }
+};
+
+/** A quality a fell asks for needs a name to refuse it by, and some tool that gives it. */
+const checkFellQualities = (
+  registry: Registry,
+  qualities: NonNullable<Registry['blocks'][number]['fell']>['qualities'],
+  issue: (path: string, message: string) => void,
+): void => {
+  for (const [quality, level] of Object.entries(qualities)) {
+    if (!registry.toolQualities.has(quality)) {
+      issue(`.qualities.${quality}`, `no toolQualities entry names "${quality}"`);
+    }
+    if (![...registry.items.values()].some((item) => (item.tool?.qualities[quality] ?? 0) >= level)) {
+      issue(`.qualities.${quality}`, `no tool gives "${quality}" at level ${level}`);
+    }
+  }
+};
+
+/** A tree is felled once: only a planted trunk declares it, and nothing makes that block again. */
+const checkFelling = (registry: Registry, report: Report): void => {
+  const declared = registry.blocks.filter(({ fell }) => fell);
+  if (declared.length === 0) {
+    return;
+  }
+  const planted = new Set([...registry.siteGeneration.values()].map(({ palette }) => palette.trees.trunk));
+  const remade = remadeBlocks(registry);
+  const rubble = rubbleBlockIds(registry);
+  for (const { id, tree, solid, fell } of declared) {
+    const issue = (path: string, message: string): void => report('blocks', id, `.fell${path}`, message);
+    if (!(tree === 'trunk' && solid && planted.has(id))) {
+      issue('', 'only the solid trunk block that trees are planted with is felled');
+    }
+    if (remade.has(id) || rubble.has(id)) {
+      issue('', 'a felled trunk block can be neither rubble nor made again');
+    }
+    if (!claimed(registry.supportTuning, 'support')) {
+      issue('', 'naming a tree needs support tuning');
+    }
+    checkFellQualities(registry, fell!.qualities, issue);
+    checkFellOutputs(registry, fell!.shapes, issue);
+  }
+};
+
+type Stamp = readonly [section: ContentSection, id: string, path: string, block: string];
+
+/** The blocks a building's own template or assembly lays, its way and stairs included. */
+const buildingStamps = (registry: Registry): Stamp[] => [
+  ...[...registry.templates.values()].flatMap((template) =>
+    Object.entries(template.palette).flatMap(([char, entry]): Stamp[] =>
+      typeof entry === 'string' ? [['templates', template.id, `.palette["${char}"]`, entry]] : [],
+    ),
+  ),
+  ...[...registry.mapStyles.values()].flatMap((style) =>
+    Object.entries(style.bindings).map(
+      ([name, { block }]): Stamp => ['mapStyles', style.id, `.bindings.${name}.block`, block],
+    ),
+  ),
+  ...(['templates', 'mapAssemblies'] as const).flatMap((section) =>
+    [...registry[section].values()].flatMap(({ id, access }): Stamp[] => [
+      ...(access?.approach ? [[section, id, '.access.approach.surface', access.approach.surface] as const] : []),
+      ...(access?.stairs ?? []).map(({ block }, i): Stamp => [section, id, `.access.stairs[${i}].block`, block]),
+    ]),
+  ),
+];
+
+/** The blocks a site lays on its ground by plan: ways, floors, walls and the ground palette. */
+const siteStamps = (registry: Registry): Stamp[] => [
+  ...[...registry.roadProfiles.values()].map(({ id, surface }): Stamp => ['roadProfiles', id, '.surface', surface]),
+  ...[...registry.layouts.values()].flatMap(({ id, tracks, paving, showroom }): Stamp[] => [
+    ...tracks.map(({ surface }, i): Stamp => ['layouts', id, `.tracks[${i}].surface`, surface]),
+    ...(paving ?? []).map(({ surface }, i): Stamp => ['layouts', id, `.paving[${i}].surface`, surface]),
+    ...(showroom?.catalogue ? [['layouts', id, '.showroom.catalogue.floor', showroom.catalogue.floor] as const] : []),
+  ]),
+  ...[...registry.scenarios.values()].flatMap((scenario): Stamp[] => {
+    if ('asks' in scenario) {
+      return scenario.asks.flatMap((ask, i): Stamp[] =>
+        ask.kind === 'compound' && ask.paving
+          ? [['scenarios', scenario.id, `.asks[${i}].paving.surface`, ask.paving.surface]]
+          : [],
+      );
+    }
+    const { perimeter } = scenario.city;
+    return perimeter
+      ? [
+          ['scenarios', scenario.id, '.city.perimeter.block', perimeter.block],
+          ...(perimeter.wire
+            ? [['scenarios', scenario.id, '.city.perimeter.wire.block', perimeter.wire.block] as const]
+            : []),
+        ]
+      : [];
+  }),
+  ...[...registry.siteGeneration.values()].flatMap(({ id, palette }): Stamp[] => {
+    const { terrain, trees, ...single } = palette;
+    return Object.entries({ ...terrain, ...trees, ...single }).map(
+      ([key, block]): Stamp => ['siteGeneration', id, `.palette.${key}`, block],
+    );
+  }),
+];
+
+/** The deposits some ground cover puts down: what a mix or a covered region surfaces and can be dug. */
+const coverDeposits = (registry: Registry): ReadonlySet<string> => {
+  const profiles = claimed(registry.siteGeneration, 'authoredSite')?.vegetation.regionProfiles ?? {};
+  const surfaces = new Set(Object.values(profiles).flatMap(profileSurfaces));
+  return new Set(registry.blocks.flatMap(({ id, dig }) => (dig && surfaces.has(id) ? [id] : [])));
+};
+
+/** A deposit is dug once: nothing makes its block again, and it is no other kind of work. */
+const checkDigging = (registry: Registry, report: Report): void => {
+  // A deposit of the cover is a natural find, and a stamped cell is never dug, so laying one would only look diggable.
+  const natural = coverDeposits(registry);
+  for (const [section, id, path, block] of [...buildingStamps(registry), ...siteStamps(registry)]) {
+    if (natural.has(block)) {
+      report(section, id, path, `"${block}" is a deposit of the ground cover, which nothing else lays`);
+    }
+  }
+  const remade = remadeBlocks(registry);
+  const rubble = rubbleBlockIds(registry);
+  for (const { id, solid, fell, dig } of registry.blocks) {
+    if (!dig) {
+      continue;
+    }
+    const issue = (path: string, message: string): void => report('blocks', id, `.dig${path}`, message);
+    if (!solid) {
+      issue('', 'only solid ground is dug');
+    }
+    if (fell || remade.has(id) || rubble.has(id)) {
+      issue('', 'a dug block can be neither felled, rubble nor made again');
+    }
+    const missing = dig.outputs.filter(({ item }) => !registry.items.has(item));
+    dig.outputs.forEach(({ item }, index) => {
+      const path = `.outputs[${index}].item`;
+      if (!registry.items.has(item)) {
+        issue(path, `no item "${item}"`);
+      }
+      if (registry.items.get(item)?.paperMap) {
+        issue(path, PAPER_MAP_YIELD);
+      }
+      if (dig.outputs.findIndex((other) => other.item === item) !== index) {
+        issue(path, `"${item}" is listed twice`);
+      }
+    });
+    if (missing.length === 0 && !fitsOnePile(registry, dig.outputs)) {
+      issue('.outputs', 'what one dig gives must lie in one pile');
+    }
+  }
+};
+
 const checkBlockMaterials = (registry: Registry, report: Report): void => {
+  checkFelling(registry, report);
+  checkDigging(registry, report);
   checkBurnResults(registry, report);
   checkBlowSounds(registry, report, 'blockMaterials');
   for (const block of registry.blocks.slice(1)) {
     checkBlockShape(registry, block, report);
+    checkCollectsLiquid(registry, block, report);
     checkRampLength(block, report);
     checkBlockBurnResult(registry, block, report);
     if (block.fallsTo) {

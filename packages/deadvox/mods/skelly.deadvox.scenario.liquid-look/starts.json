@@ -1,0 +1,617 @@
+{
+  "blocks": [
+    {
+      "collectsLiquid": "liquid_look_brew",
+      "color": "#7a4f8f",
+      "drops": {
+        "default": "item_drop_wood"
+      },
+      "footsteps": {
+        "player": "footstep_mud"
+      },
+      "id": "liquid_look_pool",
+      "liquid": {
+        "eyeClearanceMetres": 0.25,
+        "pace": [0.7, 0.5, 0.32],
+        "surface": {
+          "deep": {
+            "brightness": 0.72,
+            "pattern": "none"
+          },
+          "shelf": {
+            "brightness": 1.35,
+            "pattern": "noise"
+          }
+        },
+        "verticalMetresPerSimSecond": 1
+      },
+      "material": "liquid",
+      "name": "Test brew pool",
+      "opaque": false,
+      "solid": false,
+      "weatherable": false
+    }
+  ],
+  "footstepSounds": [
+    {
+      "block": "liquid_look_pool",
+      "family": "shambler",
+      "id": "8_shambler_liquid_look_pool",
+      "sound": "shambler_step_mud"
+    }
+  ],
+  "items": [
+    {
+      "category": "tool",
+      "id": "liquid_look_flask",
+      "name": "Test flask",
+      "size": [1, 2],
+      "vessel": {
+        "accepts": ["liquid_look_brew", "liquid_look_oil"],
+        "capacityMicrolitres": 500000,
+        "initialContents": {
+          "kind": "empty"
+        },
+        "pour": {
+          "incrementMicrolitres": 100000,
+          "microlitresPerSimSecond": 50000
+        }
+      },
+      "weight": 200,
+      "workInProgress": false
+    },
+    {
+      "category": "tool",
+      "id": "liquid_look_half",
+      "name": "Half-full test flask",
+      "size": [1, 2],
+      "vessel": {
+        "accepts": ["liquid_look_brew", "liquid_look_oil"],
+        "capacityMicrolitres": 500000,
+        "initialContents": {
+          "kind": "filled",
+          "liquid": "liquid_look_brew",
+          "volumeMicrolitres": 250000
+        },
+        "pour": {
+          "incrementMicrolitres": 100000,
+          "microlitresPerSimSecond": 50000
+        }
+      },
+      "weight": 200,
+      "workInProgress": false
+    },
+    {
+      "category": "tool",
+      "id": "liquid_look_full",
+      "name": "Full test flask",
+      "size": [1, 2],
+      "vessel": {
+        "accepts": ["liquid_look_brew", "liquid_look_oil"],
+        "capacityMicrolitres": 500000,
+        "initialContents": {
+          "kind": "filled",
+          "liquid": "liquid_look_brew",
+          "volumeMicrolitres": 500000
+        },
+        "pour": {
+          "incrementMicrolitres": 100000,
+          "microlitresPerSimSecond": 50000
+        }
+      },
+      "weight": 200,
+      "workInProgress": false
+    },
+    {
+      "category": "tool",
+      "id": "liquid_look_oily",
+      "name": "Oily test flask",
+      "size": [1, 2],
+      "vessel": {
+        "accepts": ["liquid_look_brew", "liquid_look_oil"],
+        "capacityMicrolitres": 500000,
+        "initialContents": {
+          "kind": "filled",
+          "liquid": "liquid_look_oil",
+          "volumeMicrolitres": 100000
+        },
+        "pour": {
+          "incrementMicrolitres": 100000,
+          "microlitresPerSimSecond": 50000
+        }
+      },
+      "weight": 200,
+      "workInProgress": false
+    },
+    {
+      "category": "tool",
+      "id": "liquid_look_oil_flask",
+      "name": "Oil-only test flask",
+      "size": [1, 2],
+      "vessel": {
+        "accepts": ["liquid_look_oil"],
+        "capacityMicrolitres": 500000,
+        "initialContents": {
+          "kind": "empty"
+        },
+        "pour": {
+          "incrementMicrolitres": 100000,
+          "microlitresPerSimSecond": 50000
+        }
+      },
+      "weight": 200,
+      "workInProgress": false
+    },
+    {
+      "category": "tool",
+      "id": "liquid_look_fuel_flask",
+      "name": "Test fuel flask",
+      "size": [1, 2],
+      "vessel": {
+        "accepts": ["gasoline"],
+        "capacityMicrolitres": 500000,
+        "initialContents": {
+          "kind": "filled",
+          "liquid": "gasoline",
+          "volumeMicrolitres": 500000
+        },
+        "pour": {
+          "incrementMicrolitres": 100000,
+          "microlitresPerSimSecond": 50000
+        }
+      },
+      "weight": 200,
+      "workInProgress": false
+    },
+    {
+      "category": "material",
+      "id": "liquid_look_board",
+      "name": "Test board",
+      "size": [1, 3],
+      "weight": 500,
+      "workInProgress": false
+    }
+  ],
+  "layouts": [
+    {
+      "actors": [],
+      "attemptPolicy": {
+        "compressionThreshold": 1,
+        "countHidden": false,
+        "countPaused": false,
+        "exportFormat": "metrics",
+        "limits": {
+          "history": 512,
+          "marks": 128,
+          "pockets": 128
+        },
+        "persist": true,
+        "persistIntervalRealMs": 5000,
+        "persistOnInterruption": true,
+        "resumeStored": true
+      },
+      "bounds": {
+        "x0": -32,
+        "x1": 32,
+        "z0": -32,
+        "z1": 32
+      },
+      "buildings": [
+        {
+          "grid": "liquid_look_yard",
+          "position": [-3.5, 21, -5],
+          "rotation": 0,
+          "template": "liquid_look_yard"
+        }
+      ],
+      "ground": 21,
+      "id": "liquid_look",
+      "lootContext": {
+        "tier": "Tier1",
+        "usage": ["Residential"]
+      },
+      "player": {
+        "bearing": 0,
+        "position": [0, 21.5, -1.5]
+      },
+      "terrain": [],
+      "tracks": [],
+      "woodlands": []
+    }
+  ],
+  "liquids": [
+    {
+      "densityGramsPerMillilitre": 1,
+      "id": "liquid_look_brew",
+      "name": "Test brew"
+    },
+    {
+      "densityGramsPerMillilitre": 1,
+      "id": "liquid_look_oil",
+      "name": "Test oil"
+    }
+  ],
+  "recipes": [
+    {
+      "category": "materials",
+      "components": [
+        [
+          {
+            "liquid": "liquid_look_brew",
+            "volumeMicrolitres": 200000
+          }
+        ],
+        [
+          {
+            "count": 2,
+            "item": "stick"
+          }
+        ]
+      ],
+      "id": "liquid_look_boards",
+      "qualities": {},
+      "result": {
+        "count": 1,
+        "item": "liquid_look_board"
+      },
+      "searchTerms": ["brew test"],
+      "skillUnlock": {
+        "level": 0,
+        "skill": "crafting"
+      },
+      "skills": {
+        "crafting": 0
+      },
+      "tags": ["wood"],
+      "timeGameMinutes": 2
+    }
+  ],
+  "starts": [
+    {
+      "allSkills": 10,
+      "debugOnly": true,
+      "density": null,
+      "id": "liquid_look",
+      "kit": [
+        {
+          "condition": 0.7,
+          "count": 1,
+          "destination": {
+            "kind": "worn"
+          },
+          "id": "jeans",
+          "item": "jeans"
+        },
+        {
+          "condition": 0.8,
+          "count": 1,
+          "destination": {
+            "kind": "worn"
+          },
+          "id": "sneakers",
+          "item": "sneakers"
+        },
+        {
+          "condition": 0.8,
+          "count": 1,
+          "destination": {
+            "kind": "worn"
+          },
+          "id": "hoodie",
+          "item": "hoodie"
+        },
+        {
+          "destination": {
+            "kind": "pocket",
+            "parent": "hoodie",
+            "pocket": 0
+          },
+          "id": "matches",
+          "item": "matches"
+        },
+        {
+          "count": 2,
+          "destination": {
+            "kind": "pocket",
+            "parent": "jeans",
+            "pocket": 2
+          },
+          "id": "bandages",
+          "item": "bandage"
+        },
+        {
+          "destination": {
+            "kind": "worn"
+          },
+          "id": "pack",
+          "item": "school_backpack"
+        },
+        {
+          "destination": {
+            "kind": "hand",
+            "role": "dominant"
+          },
+          "id": "flask",
+          "item": "liquid_look_flask"
+        },
+        {
+          "count": 1,
+          "destination": {
+            "kind": "pile",
+            "pos": [-2, 43, -3]
+          },
+          "id": "half",
+          "item": "liquid_look_half"
+        },
+        {
+          "count": 1,
+          "destination": {
+            "kind": "pile",
+            "pos": [-2, 43, -3]
+          },
+          "id": "full",
+          "item": "liquid_look_full"
+        },
+        {
+          "count": 1,
+          "destination": {
+            "kind": "pile",
+            "pos": [-1, 43, -3]
+          },
+          "id": "oily",
+          "item": "liquid_look_oily"
+        },
+        {
+          "count": 1,
+          "destination": {
+            "kind": "pile",
+            "pos": [-1, 43, -3]
+          },
+          "id": "oil_only",
+          "item": "liquid_look_oil_flask"
+        },
+        {
+          "condition": 0,
+          "count": 1,
+          "destination": {
+            "kind": "pile",
+            "pos": [1, 43, -3]
+          },
+          "id": "broken",
+          "item": "liquid_look_flask"
+        },
+        {
+          "count": 1,
+          "destination": {
+            "kind": "pile",
+            "pos": [2, 43, -2]
+          },
+          "id": "fuel",
+          "item": "liquid_look_fuel_flask"
+        },
+        {
+          "count": 4,
+          "destination": {
+            "kind": "pile",
+            "pos": [1, 43, -2]
+          },
+          "id": "sticks",
+          "item": "stick"
+        }
+      ],
+      "recipes": [
+        "torch",
+        "candle",
+        "repair_kit",
+        "repair_crowbar",
+        "repair_planks",
+        "door_bar",
+        "build_sawhorse",
+        "make_rope",
+        "assemble_fastener_pack",
+        "rag_to_cloth_strip",
+        "build_plank_wall",
+        "build_plank_floor",
+        "build_timber_beam",
+        "build_wood_door",
+        "build_wood_shelf",
+        "build_workbench",
+        "build_fire_pit",
+        "board_up_door",
+        "board_up_window",
+        "panel_window",
+        "hang_window_curtain",
+        "repair_plank_wall",
+        "repair_plank_floor",
+        "repair_improvised_wood_door",
+        "repair_wood_shelf",
+        "cut_sheet_steel_torch",
+        "cut_sheet_steel_saw",
+        "cut_small_sheet_steel_torch",
+        "cut_small_sheet_steel_saw",
+        "grind_kitchen_knife",
+        "hone_kitchen_knife",
+        "grind_kabar",
+        "hone_kabar",
+        "grind_machete",
+        "hone_machete"
+      ],
+      "reentry": {
+        "abilities": [],
+        "allSkills": 10,
+        "attributes": {},
+        "blockedSpawnRadiusMetres": 100,
+        "id": "debug_reentry",
+        "kit": [
+          {
+            "condition": 0.7,
+            "count": 1,
+            "destination": {
+              "kind": "worn"
+            },
+            "id": "jeans",
+            "item": "jeans"
+          },
+          {
+            "condition": 0.8,
+            "count": 1,
+            "destination": {
+              "kind": "worn"
+            },
+            "id": "sneakers",
+            "item": "sneakers"
+          },
+          {
+            "condition": 0.8,
+            "count": 1,
+            "destination": {
+              "kind": "worn"
+            },
+            "id": "hoodie",
+            "item": "hoodie"
+          },
+          {
+            "destination": {
+              "kind": "pocket",
+              "parent": "hoodie",
+              "pocket": 0
+            },
+            "id": "matches",
+            "item": "matches"
+          },
+          {
+            "count": 2,
+            "destination": {
+              "kind": "pocket",
+              "parent": "jeans",
+              "pocket": 2
+            },
+            "id": "bandages",
+            "item": "bandage"
+          }
+        ],
+        "pools": [],
+        "recipes": [
+          "torch",
+          "candle",
+          "repair_kit",
+          "repair_crowbar",
+          "repair_planks",
+          "door_bar",
+          "build_sawhorse",
+          "make_rope",
+          "assemble_fastener_pack",
+          "rag_to_cloth_strip",
+          "build_plank_wall",
+          "build_plank_floor",
+          "build_timber_beam",
+          "build_wood_door",
+          "build_wood_shelf",
+          "build_workbench",
+          "build_fire_pit",
+          "board_up_door",
+          "board_up_window",
+          "panel_window",
+          "hang_window_curtain",
+          "repair_plank_wall",
+          "repair_plank_floor",
+          "repair_improvised_wood_door",
+          "repair_wood_shelf",
+          "cut_sheet_steel_torch",
+          "cut_sheet_steel_saw",
+          "cut_small_sheet_steel_torch",
+          "cut_small_sheet_steel_saw",
+          "grind_kitchen_knife",
+          "hone_kitchen_knife",
+          "grind_kabar",
+          "hone_kabar",
+          "grind_machete",
+          "hone_machete"
+        ],
+        "skills": {},
+        "spawnAttemptsPerFrame": 16,
+        "wounds": []
+      },
+      "seed": 1,
+      "site": "liquid_look",
+      "skills": {},
+      "startTimeGameTimeOfDay": "12:00",
+      "storeys": 1,
+      "wounds": []
+    }
+  ],
+  "templates": [
+    {
+      "id": "liquid_look_yard",
+      "layers": [
+        [
+          "==============",
+          "==============",
+          "==============",
+          "==============",
+          "=====~~~~~====",
+          "=====~~~~~====",
+          "==============",
+          "==============",
+          "==============",
+          "=============="
+        ],
+        [
+          "..............",
+          "..............",
+          "......CC......",
+          "......CC......",
+          ".........=....",
+          ".........=....",
+          "..........GG..",
+          "..........GG..",
+          "..............",
+          ".............."
+        ],
+        [
+          "..............",
+          "..............",
+          "......CC......",
+          "......CC......",
+          "..............",
+          "..............",
+          "..........GG..",
+          "..........GG..",
+          "..............",
+          ".............."
+        ],
+        [
+          "..............",
+          "..............",
+          "......CC......",
+          "......CC......",
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          ".............."
+        ]
+      ],
+      "lootContext": {
+        "tier": "Tier1",
+        "usage": ["Residential"]
+      },
+      "palette": {
+        ".": "air",
+        "=": "concrete",
+        "C": {
+          "facing": "s",
+          "furniture": "wood_stove"
+        },
+        "G": {
+          "facing": "s",
+          "fixed": true,
+          "furniture": "fuel_generator"
+        },
+        "~": "liquid_look_pool"
+      },
+      "size": [14, 4, 10]
+    }
+  ]
+}

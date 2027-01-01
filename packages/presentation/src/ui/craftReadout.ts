@@ -51,7 +51,7 @@ export const workName = (registry: Registry, item: Item): string => {
   if (work?.kind === 'disassembly') {
     return fillText(text.disassembly, { item: registry.items.get(work.source)!.name });
   }
-  if (work?.kind === 'partService') {
+  if (work?.kind === 'partService' || (work?.kind === 'cellDisassembly' && work.target.kind !== 'rubble')) {
     return jobName(registry, work);
   }
   const recipe = work?.kind === 'craft' ? registry.recipes.get(work.recipe) : undefined;
@@ -122,7 +122,7 @@ export interface CraftRow {
   name: string;
   /** The repair subject or craft result name, for the start button. */
   itemName: string;
-  kind: 'craft' | 'repair' | 'take_apart' | 'remove_part' | 'fit_part' | 'continue' | 'cancel';
+  kind: 'craft' | 'repair' | 'take_apart' | 'fell' | 'dig' | 'remove_part' | 'fit_part' | 'continue' | 'cancel';
   /** The Start button's label where the producer words it whole. */
   commit?: string;
   /** The commitment strip's formatted length, from `craftTime`; the time left when `progress` is set. */
@@ -144,6 +144,8 @@ export interface CraftRow {
   /** Take apart's read-only yield; crafting and repair choose inputs instead. */
   yields?: { name: string; count: number }[];
   reason: ActionRefusal | undefined;
+  /** Start judges again when pressed, so it stays pressable while it shows the last answer's reason. */
+  startAsksAgain?: true;
   components: {
     group: number;
     preferred: string;
@@ -157,6 +159,8 @@ export interface CraftRow {
   skills: { name: string; required: number; available: number }[];
   /** The piece that serves as the station, and what it draws if it is a machine. */
   workstation: { readonly name: string; readonly watts?: number } | null;
+  /** The level of heat the recipe needs, for the whole of its work. */
+  heat?: number;
 }
 /** An activation or world repair recipe never starts from the catalogue; the all-known view says where it does. */
 const startsElsewhere = (recipe: RecipeDef, text: ScreenText['crafting'], allKnown: boolean): string | undefined => {
@@ -242,6 +246,59 @@ export const takeApartRow = (
   };
 };
 
+export const fellLabel = (registry: Registry): string =>
+  claimed(registry.ui, 'interface')!.screenText.worldService.fell;
+
+/** Felling one tree, as the review's preview found it: what it needs, how long it takes and what it gives. */
+export const fellRow = (
+  registry: Registry,
+  target: import('./cellWork.ts').CellWorldWork,
+  preview: ReturnType<CraftCommands['previewFellCell']>,
+): CraftRow => {
+  const { work, refusal, qualities } = preview;
+  return {
+    id: `fell:${target.cell.join(',')}`,
+    name: fellLabel(registry),
+    itemName: registry.blocks[registry.blockIds.get(target.block)!]!.name,
+    kind: 'fell',
+    commit: fellLabel(registry),
+    ...(work ? { length: craftTime(work.timeGameMinutes, craftingText(registry)) } : {}),
+    yields: (work?.outputs ?? []).map(({ item, count }) => ({ name: registry.items.get(item)!.name, count })),
+    reason: refusal,
+    ...(preview.identity ? { startAsksAgain: true as const } : {}),
+    components: [],
+    qualities: qualities.map(({ name, required, available }) => ({ name, required, best: available })),
+    skills: [],
+    workstation: null,
+  };
+};
+
+export const digLabel = (registry: Registry): string => claimed(registry.ui, 'interface')!.screenText.worldService.dig;
+
+/** Digging one deposit, as the review's preview found it: how long it takes and what it gives. */
+export const digRow = (
+  registry: Registry,
+  target: import('./cellWork.ts').CellWorldWork,
+  preview: ReturnType<CraftCommands['previewDigCell']>,
+): CraftRow => {
+  const { work, refusal } = preview;
+  return {
+    id: `dig:${target.cell.join(',')}`,
+    name: digLabel(registry),
+    itemName: registry.blocks[registry.blockIds.get(target.block)!]!.name,
+    kind: 'dig',
+    commit: digLabel(registry),
+    ...(work ? { length: craftTime(work.timeGameMinutes, craftingText(registry)) } : {}),
+    yields: (work?.outputs ?? []).map(({ item, count }) => ({ name: registry.items.get(item)!.name, count })),
+    reason: refusal,
+    ...(preview.identity ? { startAsksAgain: true as const } : {}),
+    components: [],
+    qualities: [],
+    skills: [],
+    workstation: null,
+  };
+};
+
 /** A held job as its Continue resumes it: the command owner's progress, holdings and refusal. */
 export const heldWorkRow = (registry: Registry, work: PieceWorkProjection): CraftRow => {
   const text = craftingText(registry);
@@ -308,6 +365,17 @@ const placementRow = (
   return { placement, reason: preview.crafting.previewPlacement(id, preview.destination, prefer, sources).refusal };
 };
 
+/** What the recipe needs from the player's surroundings. */
+const placeNeeds = (
+  registry: Registry,
+  recipe: RecipeDef,
+  station: string | undefined,
+  reach: ReachSnapshot,
+): Pick<CraftRow, 'workstation' | 'heat'> => ({
+  workstation: stationPiece(registry, recipe.workstation, station, reach),
+  ...(recipe.heat ? { heat: recipe.heat.level } : {}),
+});
+
 export const craftRows = ({
   registry,
   character,
@@ -356,7 +424,11 @@ export const craftRows = ({
   return [...(recipeIds ?? character.knownRecipes)]
     .filter((id) => {
       const recipe = registry.recipes.get(id)!;
-      return character.knownRecipes.has(id) && (allKnown || (!recipe.activation && matchesTarget(recipe)));
+      return (
+        character.knownRecipes.has(id) &&
+        recipe.kind !== 'process' &&
+        (allKnown || (!recipe.activation && matchesTarget(recipe)))
+      );
     })
     .sort(compareCodeUnits)
     .map((id) => {
@@ -452,12 +524,7 @@ export const craftRows = ({
           required,
           available,
         })),
-        workstation: stationPiece(
-          registry,
-          recipe.workstation,
-          'plan' in result ? result.plan.workstation?.type : undefined,
-          reach,
-        ),
+        ...placeNeeds(registry, recipe, 'plan' in result ? result.plan.workstation?.type : undefined, reach),
       };
     });
 };

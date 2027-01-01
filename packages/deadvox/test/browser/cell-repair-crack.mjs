@@ -224,7 +224,7 @@ try {
     if (!(repairBrick?.repair && tuning)) {
       throw new Error('Content lacks the brick repair recipe or the player inventory tuning');
     }
-    const { components, qualities, timeGameMinutes } = repairBrick;
+    const { components, timeGameMinutes } = repairBrick;
     const ceilingWord = repairBrick.repair.ceiling ?? tuning.repairCeiling;
     const band = tuning.conditionBands.findIndex(({ word }) => word === ceilingWord);
     const ceilingBand = tuning.conditionBands[band];
@@ -239,14 +239,6 @@ try {
         }
         return component;
       }),
-      qualities,
-      tools: [...globalThis.skellyPlayTest.session.inventory.carriedTree()]
-        .filter(({ item }) =>
-          Object.entries(qualities).some(
-            ([quality, level]) => (registry.items.get(item.type)?.tool?.qualities?.[quality] ?? 0) >= level,
-          ),
-        )
-        .map(({ item }) => item.type),
       timeGameMinutes,
       ceiling: band === tuning.conditionBands.length - 1 ? 1 : ceilingBand.from,
       durability: material.durability,
@@ -263,7 +255,7 @@ try {
       { at: target, points: durability },
     );
   const conditionBefore = await conditionOf(damagedCell, recipe.durability);
-  const tracked = [...new Set([...recipe.components.map(({ item }) => item), ...recipe.tools])];
+  const tracked = recipe.components.map(({ item }) => item);
   const kitBefore = await page.evaluate(carriedCounts, tracked);
   phase('interaction-review');
   const releaseInteract = await holdAction(page, 'world.interact');
@@ -341,10 +333,6 @@ try {
       const carried = kitBefore[item];
       assert.ok(carried !== undefined, `the kit counts track ${item}`);
       assert.equal(kitAfter[item], carried - count, `the repair spends its ${item}`);
-    }
-    assert.ok(recipe.tools.length > 0, 'the check carries a qualifying tool');
-    for (const tool of recipe.tools) {
-      assert.equal(kitAfter[tool], kitBefore[tool], 'a repair tool is kept after the repair');
     }
   });
   await test('The brick mended to its repair ceiling shows no crack', () => {

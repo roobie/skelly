@@ -13,8 +13,15 @@ export interface PowerControlPanel {
   readonly status?: string;
   /** What the status means for what the piece holds, on hover or focus. */
   readonly detail?: string;
-  readonly label: string;
-  readonly payload: ReplayActionPayload;
+  /** Plain lines shown under the status. */
+  readonly lines?: readonly string[];
+  /** What pressing the button costs, on the button's own hover, focus and description. */
+  readonly consequence?: string;
+  /** A second control of the same piece, drawn first: the fire a fed processor runs on. */
+  readonly fire?: PowerControlPanel | undefined;
+  /** The button, absent where pressing it could do nothing: both or neither. */
+  readonly label?: string;
+  readonly payload?: ReplayActionPayload;
 }
 
 /** An opened consumer's switch and supply; sources and switches are worked in the world instead. */

@@ -17,7 +17,17 @@ import type { Depiction } from '../render/powerInstruments.ts';
 import { siteMarks, socketBoxes } from '../render/slotSockets.ts';
 import { cataloguePage, categoryPath, craftCatalogue, initialCraftCatalogue } from './craftCatalogue.ts';
 import { type CraftCatalogueView, type CraftPanelActions, type CraftPartsView, renderCrafting } from './crafting.ts';
-import { type CraftRow, craftingText, craftRows, pieceWorkRow, takeApartRow } from './craftReadout.ts';
+import {
+  type CraftRow,
+  craftingText,
+  craftRows,
+  digLabel,
+  digRow,
+  fellLabel,
+  fellRow,
+  pieceWorkRow,
+  takeApartRow,
+} from './craftReadout.ts';
 import type { FindActions } from './findField.ts';
 import type { WorldOperation } from './inventoryTabs.ts';
 import { type WorkSite, type WorkSiteProducer, type WorkTarget, workTargetKey } from './workSite.ts';
@@ -75,6 +85,8 @@ export const mountCraftPanel = (
       | 'previewPieceWork'
       | 'previewCellRepair'
       | 'previewTakeApartCell'
+      | 'previewFellCell'
+      | 'previewDigCell'
     >;
   },
   controls: {
@@ -98,6 +110,19 @@ export const mountCraftPanel = (
   const { itemViewer: viewTuning, siteMark } = claimed(registry.graphics, 'graphics')!;
   let world: WorldWork | undefined;
   let cellWorld: import('./cellWork.ts').CellWorldWork | undefined;
+  /** What the open fell or dig review found. Its proof is dear, so it is asked once and redraws read it from here. */
+  let proof: ReturnType<typeof proveCell> | undefined;
+  const proveCell = () => {
+    const target = cellWorld!;
+    if (target.operation === 'dig') {
+      const preview = session.crafting.previewDigCell(target.cell);
+      return { row: digRow(registry, target, preview), identity: preview.identity };
+    }
+    const preview = session.crafting.previewFellCell(target.cell);
+    return { row: fellRow(registry, target, preview), identity: preview.identity };
+  };
+  /** Whether the pinned cell's review is one the world must prove. */
+  const proves = () => cellWorld?.operation === 'fell' || cellWorld?.operation === 'dig';
   /** The pinned piece, for the reviews of a whole piece, which no other model has. */
   const piece = () => {
     const { target } = world!;
@@ -199,12 +224,25 @@ export const mountCraftPanel = (
       controls.pickSpot(id);
     }
   };
+  /**
+   * Start judges the tree or deposit again, and a refusal stays beside Start with the rest of that answer, sending
+   * nothing. The command may only be recorded here, so a refusal on its tick never reaches this review.
+   */
+  const provenStart = (): void => {
+    proof = proveCell();
+    revision += 1;
+    const { identity, row } = proof;
+    if (identity && row.reason === undefined) {
+      dispatch({ kind: 'craft.take-apart-cell', cell: cellWorld!.cell, expected: identity });
+    }
+    refresh();
+  };
   const startPayload = (id: string): ReplayActionPayload | undefined => {
     if (cellWorld?.operation === 'take_apart') {
       return {
         kind: 'craft.take-apart-cell',
         cell: cellWorld.cell,
-        expected: { block: cellWorld.block, epoch: cellWorld.epoch },
+        expected: { kind: 'rubble', block: cellWorld.block, epoch: cellWorld.epoch },
       };
     }
     if (cellWorld) {
@@ -231,6 +269,10 @@ export const mountCraftPanel = (
     start: (id) => {
       if (!(world || cellWorld) && registry.recipes.get(id)?.placementReviewOrder !== undefined) {
         placementStart(id);
+        return;
+      }
+      if (proves()) {
+        provenStart();
         return;
       }
       dispatch(startPayload(id));
@@ -433,6 +475,9 @@ export const mountCraftPanel = (
     return operation === 'repair' ? text.repairName : text.takeApartName;
   };
   const reviewHeading = () => {
+    if (proves()) {
+      return cellWorld!.operation === 'dig' ? digLabel(registry) : fellLabel(registry);
+    }
     if (cellWorld) {
       return fillText(cellWorld.operation === 'repair' ? text.repairName : text.takeApartName, { item: targetName() });
     }
@@ -463,6 +508,10 @@ export const mountCraftPanel = (
     requests = new Map();
     if (cellWorld?.operation === 'take_apart') {
       return [takeApartRow(registry, cellWorld, session.crafting)];
+    }
+    if (proves()) {
+      proof ??= proveCell();
+      return [proof.row];
     }
     if (world?.operation === 'continue') {
       const owned = pieceWorkRow(registry, piece().uid, session.crafting);
@@ -555,6 +604,15 @@ export const mountCraftPanel = (
     const canvas = panel.querySelector<HTMLCanvasElement>('.craft-target-canvas');
     return canvas && [canvas.clientWidth, canvas.clientHeight, globalThis.devicePixelRatio];
   };
+  /** What a redraw of a cell's review watches; a fell or dig review holds its answer, so it watches nothing here. */
+  const cellReading = ({ cell, operation }: import('./cellWork.ts').CellWorldWork) => {
+    if (operation === 'fell' || operation === 'dig') {
+      return null;
+    }
+    return operation === 'repair'
+      ? session.inventory.cellRepair?.state(cell)
+      : session.crafting.previewTakeApartCell(cell);
+  };
   const drawKey = ({ knowledge, skills, stations }: Readings) =>
     JSON.stringify([
       state,
@@ -565,10 +623,7 @@ export const mountCraftPanel = (
       world && workTargetKey(world.target),
       world && controls.targetView?.version?.(world.target),
       cellWorld,
-      cellWorld &&
-        (cellWorld.operation === 'repair'
-          ? session.inventory.cellRepair?.state(cellWorld.cell)
-          : session.crafting.previewTakeApartCell(cellWorld.cell)),
+      cellWorld && cellReading(cellWorld),
       world?.operation,
       world?.target.work?.work?.elapsed,
       session.crafting.startReason(),
@@ -672,6 +727,7 @@ export const mountCraftPanel = (
         work?.operation !== world?.operation ||
         work?.site !== world?.site;
       if (cellWork !== cellWorld || repinned) {
+        proof = undefined;
         openGroup = undefined;
         shownSlot = undefined;
         pickedService = undefined;

@@ -8,16 +8,15 @@ read_if:
 
 Enable this start mod and choose its start, or open
 `/?start-mod=skelly.deadvox.scenario.test-house.rubble-look#{debug:true}`.
-The start beside the cracked brick and rubble carries the repair kit and supplies,
-knows the repair recipes and has maximum skills; see `starts.content.ts` and
-`layouts.jsonnet`.
+The start beside the cracked brick and rubble carries a fired brick and mortar and
+has maximum skills; see `starts.content.ts` and `layouts.jsonnet`.
 
 ## By-eye checks
 
 - Hold interact on the cracked brick. Repair opens the shared world-work review,
   with requirements and condition bands, not a terrain screen. Looking elsewhere
   must not change its target.
-- Start the repair. The review closes, supplies are spent and the tool stays.
+- Start the repair. The review closes and the brick and mortar are spent.
   The crack disappears when the repair completes. A cell at its ceiling offers
   no further Repair.
 - Aim at neighbouring rubble and hold interact. Take apart opens the same review

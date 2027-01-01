@@ -6,6 +6,8 @@ export default packManifest({
   tier: 'theme',
   content: [
     'structures-furniture',
+    'charcoal-kiln',
+    'brick-kiln',
     'structures-fixtures',
     'structures-items',
     'structures-sounds',

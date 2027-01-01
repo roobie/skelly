@@ -1,10 +1,12 @@
 import process from 'node:process';
 import type { RecipeDef, Registry } from '@skelly/engine/content';
 import { admissionRefusal, type WorkPlan } from '@skelly/engine/internal/core/crafting.ts';
+import { fitsFirebox, lightFire } from '@skelly/engine/internal/core/heat.ts';
+import { vesselAccepts } from '@skelly/engine/internal/core/liquids.ts';
 import { ContentFileSchema } from '@skelly/engine/internal/core/schema.ts';
 import { SKILL_LEVEL_LEGENDARY } from '@skelly/engine/internal/core/skillLevels.ts';
 import { gameMinutes, simSeconds } from '@skelly/engine/internal/core/time.ts';
-import { Inventory, indexCraftReach, planCraft, requirementStatus } from '@skelly/engine/inventory';
+import { Inventory, type Item, indexCraftReach, planCraft, requirementStatus } from '@skelly/engine/inventory';
 import { bindReach, Character, practiceForNextLevel, type ReachSnapshot } from '@skelly/engine/sim';
 import { recipeForDestination } from '@skelly/engine/world';
 import { getDotPath, safeParse } from 'valibot';
@@ -21,7 +23,24 @@ const benchmarking = process.env.SKELLY_BENCH === '1';
 interface BenchmarkEntry {
   type: string;
   count: number;
+  contents?: NonNullable<Item['liquidContents']>;
 }
+
+/** A vessel holding each liquid the recipes draw, with the most that one of them takes. */
+const filledVessels = (source: Registry): BenchmarkEntry[] => {
+  const draws = new Map<string, number>();
+  for (const component of [...source.recipes.values()].flatMap(({ components }) => components.flat())) {
+    if ('liquid' in component) {
+      draws.set(component.liquid, Math.max(draws.get(component.liquid) ?? 0, component.volumeMicrolitres));
+    }
+  }
+  return [...draws].map(([liquid, volumeMicrolitres]) => {
+    const holder = [...source.items.values()].find(
+      ({ vessel }) => vessel && vesselAccepts(vessel, liquid) && vessel.capacityMicrolitres >= volumeMicrolitres,
+    )!;
+    return { type: holder.id, count: 1, contents: { kind: 'filled', liquid, volumeMicrolitres } };
+  });
+};
 
 const recipeInputs = (definition: RecipeDef, source: Registry): Map<string, number> => {
   const required = new Map<string, number>();
@@ -62,7 +81,7 @@ const benchmarkEntries = (source: Registry): BenchmarkEntry[] => {
   for (let next = 0; entries.length < 199; next += 1) {
     entries.push({ ...entries[next % inputs]! });
   }
-  return entries;
+  return [...entries, ...filledVessels(source)];
 };
 
 const recipe = (components: RecipeDef['components'], qualities: RecipeDef['qualities'] = {}): RecipeDef => ({
@@ -533,10 +552,14 @@ describe('pure craft planner', () => {
       },
     });
     const inventory = new Inventory(benchmarkRegistry);
+    inventory.foodClock = () => 0;
     const bag = inventory.create('fixture_bag');
     expect(inventory.add(bag, { kind: 'worn' })).toBe(true);
-    entries.forEach(({ type: itemType, count }, entryIndex) => {
+    entries.forEach(({ type: itemType, count, contents }, entryIndex) => {
       const item = inventory.create(itemType, count);
+      if (contents) {
+        item.liquidContents = contents;
+      }
       expect(
         inventory.add(item, {
           kind: 'pocket',
@@ -571,6 +594,14 @@ describe('pure craft planner', () => {
         );
       }
     } // Timings exercise successful plans, including skill-gated recipes.
+    // The hottest fire there is, for the recipes that need one.
+    const hottest = [...registry.furniture.values()].reduce((best, def) =>
+      (def.heatSource?.level ?? 0) > (best.heatSource?.level ?? 0) ? def : best,
+    );
+    const fire = inventory.entities.add({ type: hottest.id, pos: [2, 0, 0], size: hottest.size, facing: 'n' })!;
+    const fuel = [...registry.items.values()].find((def) => fitsFirebox(registry, hottest, def))!;
+    const firebox = { kind: 'furniture', entity: fire, pocket: hottest.heatSource!.pocket } as const;
+    expect(inventory.add(inventory.create(fuel.id), firebox) && lightFire(inventory, fire)).toBe(true);
     // Each workstation's recipes are planned with only that station placed, so any number of stations is in reach.
     const stations = [undefined, ...new Set([...registry.recipes.values()].flatMap((r) => r.workstation ?? []))];
     let items = 0;

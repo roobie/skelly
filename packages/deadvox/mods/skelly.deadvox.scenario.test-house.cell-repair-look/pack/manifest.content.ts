@@ -12,6 +12,7 @@ export default packManifest({
     'skelly.deadvox.scenario.debug',
     'skelly.deadvox.scenario.test-house',
     'skelly.manufactured-blocks',
+    'skelly.masonry',
     'skelly.materials',
   ]),
 });

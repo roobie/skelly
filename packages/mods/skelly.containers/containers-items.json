@@ -2,13 +2,12 @@
   "items": [
     {
       "category": "misc",
-      "description": "A fuel-filled can.",
       "id": "jerry_can",
       "model": "jerry_can",
       "name": "Jerry can",
       "size": [4, 5],
       "vessel": {
-        "accepts": "any",
+        "accepts": ["diesel", "gasoline", "lamp_fuel"],
         "capacityMicrolitres": 20000000,
         "initialContents": {
           "kind": "filled",
@@ -24,13 +23,12 @@
     },
     {
       "category": "misc",
-      "description": "A fuel-filled can.",
       "id": "diesel_can",
       "model": "jerry_can",
       "name": "Diesel can",
       "size": [4, 5],
       "vessel": {
-        "accepts": "any",
+        "accepts": ["diesel", "gasoline", "lamp_fuel"],
         "capacityMicrolitres": 20000000,
         "initialContents": {
           "kind": "filled",

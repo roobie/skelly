@@ -7,6 +7,10 @@
     },
     {
       "kind": "content",
+      "path": "clay-charcoal.json"
+    },
+    {
+      "kind": "content",
       "path": "models-materials.json"
     },
     {
@@ -104,6 +108,10 @@
     {
       "kind": "asset",
       "path": "assets/models/hinge_set.glb"
+    },
+    {
+      "kind": "asset",
+      "path": "assets/models/log.glb"
     },
     {
       "kind": "asset",

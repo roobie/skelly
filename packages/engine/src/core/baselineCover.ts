@@ -116,6 +116,38 @@ const openBands = (when: Rule['when'], rangeOf: (input: Input) => Range): Rule['
   return Object.keys(open).length > 0 ? open : undefined;
 };
 
+/**
+ * The rules, in order, that can give a class where each input stays in `rangeOf`'s range, each keeping only its bands
+ * the range leaves open: a rule with a band that misses the range cannot win, and none follows one whose bands all hold.
+ */
+const possibleRules = <R extends { readonly when?: Rule['when'] }>(
+  rules: readonly R[],
+  rangeOf: (input: Input) => Range,
+) => {
+  const possible: (R & { when: Rule['when'] })[] = [];
+  for (const rule of rules) {
+    const when = openBands(rule.when, rangeOf);
+    if (when === 'fails') {
+      continue;
+    }
+    possible.push({ ...rule, when });
+    if (when === undefined) {
+      break;
+    }
+  }
+  return possible;
+};
+
+/**
+ * The rules that can give a class somewhere on a site, judged by what holds there whatever the seed and the ground: a
+ * site without standing water is nowhere near any.
+ */
+export const rulesThatCanWin = (rules: CoverRules['rules'], hasWater: boolean) => {
+  const unknown: Range = { low: Number.NEGATIVE_INFINITY, high: Number.POSITIVE_INFINITY };
+  const noWater: Range = { low: Number.POSITIVE_INFINITY, high: Number.POSITIVE_INFINITY };
+  return possibleRules(rules, (input) => (input === 'waterMetres' && !hasWater ? noWater : unknown));
+};
+
 const once = <T>(make: () => T): (() => T) => {
   let made: T | undefined;
   return () => {
@@ -314,18 +346,7 @@ const reliefClasses = (cover: CoverRules, ground: BaselineCoverData['ground']) =
       return { low: value - spread, high: Math.min(value + spread, cap) };
     };
     // A plan's rules keep only their open bands, so a point never reads an input the range settles.
-    const possible: ReliefRule[] = [];
-    for (const rule of rules) {
-      const when = openBands(rule.when, (input) => rangeWithin(input, radius));
-      if (when === 'fails') {
-        continue;
-      }
-      possible.push({ ...rule, when });
-      if (when === undefined) {
-        break;
-      }
-    }
-    return { rules: possible, centre: [x, z], rangeWithin };
+    return { rules: possibleRules(rules, (input) => rangeWithin(input, radius)), centre: [x, z], rangeWithin };
   };
   /** The class `plan`'s first rule to hold gives a point, or undefined where none of them holds. */
   const classIn = (x: number, z: number, plan: RulePlan): string | undefined => {
@@ -333,6 +354,32 @@ const reliefClasses = (cover: CoverRules, ground: BaselineCoverData['ground']) =
     return rule && winnerOf(rule, x, z).winner;
   };
   return { at, classIn, planNear, inDomain };
+};
+
+/**
+ * The classes explicit regions can give one point under some seed, ordered as `createBaselineCover` tries them. Where
+ * a region holds under every seed, `certain` is set: nothing it outranks, relief included, can reach the point.
+ */
+export const regionsThatMayHold = (
+  regions: SiteLayoutDef['woodlands'],
+  profiles: Vegetation['regionProfiles'],
+  x: number,
+  z: number,
+): { readonly classes: readonly string[]; readonly certain: boolean } => {
+  const classes: string[] = [];
+  for (let index = regions.length - 1; index >= 0; index--) {
+    const { polygon, profile } = regions[index]!;
+    const distance = polylineDistance([x, z], [...polygon, polygon[0]!]);
+    const signed = inPolygon([x, z], polygon) ? distance : -distance;
+    const stray = (profiles[profile]?.edge?.variationMetres ?? 0) * SIMPLEX_NOISE2_BOUND;
+    if (signed + stray >= 0) {
+      classes.push(profile);
+      if (signed - stray >= 0) {
+        return { classes, certain: true };
+      }
+    }
+  }
+  return { classes, certain: false };
 };
 
 export function createBaselineCover(data: BaselineCoverData) {

@@ -33,7 +33,8 @@
         "assets/models/glass_shards.glb",
         "assets/models/wood_offcut.glb",
         "assets/models/rubber_strip.glb",
-        "assets/models/cloth_bundle.glb"
+        "assets/models/cloth_bundle.glb",
+        "assets/models/log.glb"
       ],
       "licence": "CC0-1.0",
       "title": "Project-built low-poly hand-tool and content stand-ins",

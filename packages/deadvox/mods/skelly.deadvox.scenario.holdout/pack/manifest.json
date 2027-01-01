@@ -14,6 +14,7 @@
     "skelly.structures",
     "skelly.hand-tools",
     "skelly.electronics",
+    "skelly.masonry",
     "skelly.materials",
     "skelly.deadvox.loot",
     "skelly.readables",
@@ -47,6 +48,14 @@
     {
       "kind": "content",
       "path": "guard-tower.json"
+    },
+    {
+      "kind": "content",
+      "path": "charcoal.json"
+    },
+    {
+      "kind": "content",
+      "path": "masonry.json"
     }
   ],
   "id": "skelly.deadvox.scenario.holdout",

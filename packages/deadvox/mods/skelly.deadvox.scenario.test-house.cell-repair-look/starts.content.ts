@@ -12,8 +12,8 @@ export default {
       kit: [
         ...fixtureBase.kit,
         { id: 'repair_kit', item: 'repair_kit', destination: { kind: 'pocket', parent: 'debug_start_kit', pocket: 0 } },
-        { id: 'scrap_1', item: 'scrap_steel', destination: { kind: 'pocket', parent: 'jeans', pocket: 0 } },
-        { id: 'scrap_2', item: 'scrap_steel', destination: { kind: 'pocket', parent: 'jeans', pocket: 1 } },
+        { id: 'brick', item: 'fired_brick', destination: { kind: 'pocket', parent: 'jeans', pocket: 0 } },
+        { id: 'mortar', item: 'clay_mortar', destination: { kind: 'pocket', parent: 'jeans', pocket: 1 } },
       ],
       recipes: [...fixtureBase.recipes, 'repair_brick', 'repair_planks'],
     }),

@@ -99,6 +99,11 @@
       "id": "tailoring",
       "label": "Tailoring",
       "searchTerms": ["sewing", "needlework"]
+    },
+    {
+      "id": "masonry",
+      "label": "Masonry",
+      "searchTerms": ["stonework"]
     }
   ],
   "skills": [

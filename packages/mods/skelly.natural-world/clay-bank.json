@@ -1,0 +1,40 @@
+{
+  "blocks": [
+    {
+      "color": "#a86b49",
+      "dig": {
+        "outputs": [
+          {
+            "count": 2,
+            "item": "clay"
+          }
+        ],
+        "timeGameMinutes": 5
+      },
+      "drops": {
+        "brass_case": "brass_case_9mm_on_dirt",
+        "default": "item_drop_wood"
+      },
+      "fallsTo": {
+        "yields": [
+          {
+            "count": 1,
+            "item": "clay"
+          }
+        ]
+      },
+      "footsteps": {
+        "player": "footstep_wet_mud"
+      },
+      "id": "clay_bank",
+      "material": "soil",
+      "name": "Clay bank",
+      "pattern": "noise",
+      "rampLength": 8,
+      "slopesFrom": "any",
+      "softEdge": true,
+      "solid": true,
+      "weatherable": false
+    }
+  ]
+}

@@ -229,6 +229,7 @@
       "weatherable": false
     },
     {
+      "collectsLiquid": "water",
       "color": "#3b6e8f",
       "drops": {
         "default": "item_drop_wood"

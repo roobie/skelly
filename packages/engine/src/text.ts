@@ -2,6 +2,7 @@ export { type ActionRefusal, coreLabel, coreMessage, type Refusal, refusalText }
 export {
   countText,
   decimalText,
+  durationText,
   hundredthsText,
   microlitresText,
   percentText,

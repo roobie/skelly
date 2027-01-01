@@ -61,6 +61,7 @@ local rockColors = {
     block('sand', 'Sand', '#d6c68f', 'soil', 'sand', { pattern: 'noise', weatherable: false }),
     block('gravel', 'Gravel', '#9a9388', 'soil', 'stone', { pattern: 'noise', weatherable: false }),
     block('water', 'Water', '#3b6e8f', 'liquid', 'wade', {
+      collectsLiquid: 'water',
       solid: false,
       opaque: false,
       weatherable: false,

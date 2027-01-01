@@ -92,11 +92,30 @@
     {
       "buoyancy": "wood",
       "category": "material",
+      "fuel": {
+        "burnTimeGameMinutes": 5,
+        "kind": "wood"
+      },
       "id": "stick",
       "model": "stick",
       "name": "Stick",
       "size": [1, 4],
       "stack": 6,
+      "workInProgress": false
+    },
+    {
+      "buoyancy": "wood",
+      "category": "material",
+      "fuel": {
+        "burnTimeGameMinutes": 100,
+        "kind": "wood"
+      },
+      "id": "log",
+      "model": "log",
+      "name": "Log",
+      "size": [3, 4],
+      "twoHanded": true,
+      "weight": 4000,
       "workInProgress": false
     },
     {
@@ -193,6 +212,10 @@
             "rounding": "floor"
           }
         ]
+      },
+      "fuel": {
+        "burnTimeGameMinutes": 8,
+        "kind": "wood"
       },
       "id": "wood_offcut",
       "model": "wood_offcut",

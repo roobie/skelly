@@ -5,7 +5,7 @@ import type { RecipeDef, Registry } from '../content.ts';
 import { ONE_RAT } from '../exactLinear.ts';
 import { isMachine } from '../machineWork.ts';
 import { recipeSkillRequirements } from '../recipeSkills.ts';
-import type { ClosureInput, ClosureResult } from './closure.ts';
+import { type ClosureInput, type ClosureResult, heatAdmitted, usableFirestarter } from './closure.ts';
 import {
   type BalanceDemand,
   type BalanceGoal,
@@ -230,6 +230,35 @@ const recipeQualityDiagnostics = (
   return out;
 };
 
+const recipeProcessDiagnostics = (
+  registry: Registry,
+  recipe: RecipeDef,
+  closure: ClosureResult,
+): RecipeDiagnostic[] => {
+  const { processor } = recipe;
+  if (processor === undefined) {
+    return [];
+  }
+  const issues: RecipeDiagnostic[] = [];
+  if (!closure.placedTypes.has(processor)) {
+    issues.push({
+      recipe: recipe.id,
+      path: '.processor',
+      code: 'processor-unavailable',
+      message: `processor "${processor}" is neither placed nor craftable in this world`,
+    });
+  }
+  if (!usableFirestarter(registry, closure.presentItems, closure.itemCharge)) {
+    issues.push({
+      recipe: recipe.id,
+      path: '.processor',
+      code: 'ignition-unavailable',
+      message: 'nothing that can light the processor is obtainable in this world',
+    });
+  }
+  return issues;
+};
+
 const recipeStationDiagnostics = (
   registry: Registry,
   recipe: RecipeDef,
@@ -276,6 +305,23 @@ const recipeStationDiagnostics = (
       message: sawUnservedMachine
         ? `powered workstation "${stationId}" has no operational power supply`
         : `workstation "${stationId}" is neither placed nor craftable in this world`,
+    },
+  ];
+};
+
+const recipeHeatDiagnostics = (registry: Registry, recipe: RecipeDef, closure: ClosureResult): RecipeDiagnostic[] => {
+  const level = recipe.heat?.level;
+  if (level === undefined || heatAdmitted(registry, closure.admittedOps, { level, source: recipe.processor })) {
+    return [];
+  }
+  return [
+    {
+      recipe: recipe.id,
+      path: '.heat',
+      code: 'heat-unavailable',
+      message: recipe.processor
+        ? `the firebox of "${recipe.processor}" cannot be placed, fuelled and lit in this world`
+        : `no heat source of level ${level} can be placed, fuelled and lit in this world`,
     },
   ];
 };
@@ -556,6 +602,8 @@ const diagnoseSingleRecipe = (
     ...recipeSkillDiagnostics(registry, recipe, closure),
     ...recipeQualityDiagnostics(registry, recipe, closureInput, closure),
     ...recipeStationDiagnostics(registry, recipe, closure),
+    ...recipeHeatDiagnostics(registry, recipe, closure),
+    ...recipeProcessDiagnostics(registry, recipe, closure),
     ...repairTargetDiagnostics(recipe, closureInput, closure, ctx.mintedBy),
   );
   if (perRecipe.length === 0 && mode === 'any-alternative' && !closure.admittedRecipes.has(recipe.id)) {

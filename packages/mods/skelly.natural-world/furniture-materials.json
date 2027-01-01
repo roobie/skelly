@@ -97,6 +97,44 @@
         {
           "from": 0.01,
           "strength": 0.14999999999999999,
+          "tint": "#3c3a36"
+        },
+        {
+          "from": 0.40000000000000002,
+          "strength": 0.34999999999999998,
+          "tint": "#3c3a36"
+        },
+        {
+          "from": 0.75,
+          "strength": 0.40000000000000002,
+          "tint": "#b5ada0"
+        }
+      ],
+      "drops": {
+        "default": "item_drop_wood"
+      },
+      "id": "stone",
+      "resistance": {
+        "acid": 0.80000000000000004,
+        "blast": 0.10000000000000001,
+        "blunt": 0.10000000000000001,
+        "breach": 0,
+        "crush": 0.10000000000000001,
+        "cut": 0.80000000000000004,
+        "fragment": 0.69999999999999996,
+        "heat": 1,
+        "pierce": 0.80000000000000004
+      }
+    },
+    {
+      "blowSounds": {
+        "damage": "bash_damage",
+        "noDamage": "bash_no_damage"
+      },
+      "damaged": [
+        {
+          "from": 0.01,
+          "strength": 0.14999999999999999,
           "tint": "#2e2c22"
         },
         {
